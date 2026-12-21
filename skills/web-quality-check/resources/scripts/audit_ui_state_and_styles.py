@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 import json
+import posixpath
 import re
 import subprocess
 import sys
@@ -37,10 +38,33 @@ EXCLUDED_DIRS = frozenset(
         ".git",
         "dist",
         ".astro",
+        ".next",
+        ".svelte-kit",
+        ".nuxt",
         ".devtool",
         "docs",
         "target",
         "tests",
+    }
+)
+
+DOM_SCRIPT_EXTENSIONS = frozenset({".js", ".ts"})
+DOM_SCRIPT_EXCLUDED_DIRS = frozenset({"vendor", "public"})
+
+REDUPLICATIVE_ALLOWLIST = frozenset(
+    {
+        "song",
+        "từ",
+        "luôn",
+        "mãi",
+        "nhanh",
+        "chậm",
+        "nhẹ",
+        "nhỏ",
+        "dần",
+        "lần",
+        "ngày",
+        "mỗi",
     }
 )
 
@@ -53,7 +77,21 @@ CLASS_DEF_PATTERN = re.compile(r"\.([A-Za-z0-9_-]+)(?=[^\{]*\{)")
 STYLE_BLOCK_PATTERN = re.compile(
     r"<style[^>]*>(.*?)</style>", re.DOTALL | re.IGNORECASE
 )
-CLASS_REF_PATTERN = re.compile(r"""(?:class|className)=['"]([^'"]+)['"]""")
+CLASS_REF_PATTERN = re.compile(r"""\b(?:class|className)\s*=\s*['"]([^'"]+)['"]""")
+_HTML_COMMENT_PATTERN = re.compile(r"<!--.*?-->", re.DOTALL)
+_COMPOSITION_OR_CSS_IMPORT_PATTERN = re.compile(
+    r"""\{%-?\s*(?:extends|include|import)\b|<slot\b|<layout\b|(?:^|[\s;{])import\s+(?:[^;'"\n]+\s+from\s+)?['"][^'"]+\.(?:css|scss)(?:\?[^'"]*)?['"]""",
+    re.IGNORECASE,
+)
+_LINK_TAG_PATTERN = re.compile(r"<link\b[^>]*>", re.IGNORECASE | re.DOTALL)
+_ATTR_REL_PATTERN = re.compile(
+    r"""\srel\s*=\s*(?:"([^"]*)"|'([^']*)'|((?:[^\s>/]|/(?!>))+))""",
+    re.IGNORECASE,
+)
+_ATTR_HREF_PATTERN = re.compile(
+    r"""\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|((?:[^\s>/]|/(?!>))+))""",
+    re.IGNORECASE,
+)
 UNSTYLED_CARD_PATTERN = re.compile(
     r"""<(?:div|section|aside|span)[^>]*class=['"][^'"]*?\b(card|drawer|badge|panel|modal)\b[^'"]*?['"][^>]*style=['"][^'"]*?(?:background:\s*(?:transparent|none)|border:\s*0|padding:\s*0)[^'"]*?['"]""",
     re.IGNORECASE,
@@ -253,6 +291,22 @@ def _is_excluded(p: Path, repo_root: Path) -> bool:
         except ValueError:
             rel_parts = p.parts
     return any(part in EXCLUDED_DIRS for part in rel_parts)
+
+
+def _is_excluded_dom_script(p: Path, repo_root: Path) -> bool:
+    """Exclude vendor/, public/, and minified JS/TS files from DOM-builder class auditing."""
+    if p.suffix.lower() not in DOM_SCRIPT_EXTENSIONS:
+        return False
+    if p.name.lower().endswith(".min.js"):
+        return True
+    try:
+        rel_parts = p.relative_to(repo_root).parts
+    except ValueError:
+        try:
+            rel_parts = p.resolve().relative_to(repo_root.resolve()).parts
+        except ValueError:
+            rel_parts = p.parts
+    return any(part in DOM_SCRIPT_EXCLUDED_DIRS for part in rel_parts)
 
 
 def _normalize_repo_rel_path(rel_path: str) -> str | None:
@@ -523,17 +577,137 @@ def _unstyled_default_messages(content: str, rel_path: str) -> Counter[str]:
     return counts
 
 
+def _first_duplicate_phrase(line: str) -> str | None:
+    """Return the first non-allowlisted consecutive duplicate phrase on a line, or None."""
+    for dup_match in DUPLICATE_PHRASE_PATTERN.finditer(line):
+        phrase = dup_match.group(1)
+        if (
+            len(phrase) >= 4
+            and not phrase.startswith(("//", "/*", "#"))
+            and phrase.lower() not in REDUPLICATIVE_ALLOWLIST
+        ):
+            return phrase
+    return None
+
+
 def _duplicate_phrase_counts(content: str, rel_path: str) -> Counter[str]:
     counts: Counter[str] = Counter()
     if "test_" in rel_path or "mock" in rel_path.lower():
         return counts
     for line in content.splitlines():
-        dup_match = DUPLICATE_PHRASE_PATTERN.search(line)
-        if dup_match:
-            phrase = dup_match.group(1)
-            if len(phrase) >= 4 and not phrase.startswith(("//", "/*", "#")):
-                counts[phrase.lower()] += 1
+        phrase = _first_duplicate_phrase(line)
+        if phrase is not None:
+            counts[phrase.lower()] += 1
     return counts
+
+
+def _extract_local_stylesheet_hrefs(content: str) -> list[str] | None:
+    """Extract local stylesheet hrefs from a full standalone document, or None for repo-wide fallback."""
+    lower = content.lower()
+    if "<!doctype" not in lower and "<html" not in lower:
+        return None
+    if _COMPOSITION_OR_CSS_IMPORT_PATTERN.search(content):
+        return None
+
+    stripped = _HTML_COMMENT_PATTERN.sub("", content)
+    local_hrefs: list[str] = []
+    for match in _LINK_TAG_PATTERN.finditer(stripped):
+        tag = match.group(0)
+        rel_m = _ATTR_REL_PATTERN.search(tag)
+        if not rel_m:
+            continue
+        rel_val = rel_m.group(1) or rel_m.group(2) or rel_m.group(3) or ""
+        if "stylesheet" not in rel_val.lower().split():
+            continue
+        href_m = _ATTR_HREF_PATTERN.search(tag)
+        if not href_m:
+            return None
+        href = (href_m.group(1) or href_m.group(2) or href_m.group(3) or "").strip()
+        if not href or any(ch in href for ch in ("{", "$", "%")):
+            return None
+        if href.lower().startswith(("http://", "https://", "//", "data:")):
+            continue
+        clean_href = href.split("#", 1)[0].split("?", 1)[0].strip()
+        if not clean_href:
+            return None
+        local_hrefs.append(clean_href)
+    return local_hrefs or None
+
+
+def _candidate_stylesheet_rel_paths(rel_page: str, clean_href: str) -> list[str] | None:
+    """Compute normalized repo-relative stylesheet path candidates without escaping repo_root."""
+    href_posix = clean_href.replace("\\", "/")
+    if href_posix.startswith("/"):
+        stripped = href_posix.lstrip("/")
+        if not stripped:
+            return None
+        norm = posixpath.normpath(stripped)
+        if norm in (".", "..") or norm.startswith("../"):
+            return None
+        return [norm] if norm.startswith("public/") else [norm, f"public/{norm}"]
+    page_dir = posixpath.dirname(rel_page)
+    joined = posixpath.join(page_dir, href_posix) if page_dir else href_posix
+    norm = posixpath.normpath(joined)
+    if norm in (".", "..") or norm.startswith("../"):
+        return None
+    return [norm]
+
+
+def _resolve_page_stylesheets(
+    cf: Path, content: str, repo_root: Path
+) -> set[str] | None:
+    """Resolve CSS classes defined in local stylesheets linked by a standalone page plus inline <style>."""
+    local_hrefs = _extract_local_stylesheet_hrefs(content)
+    if local_hrefs is None:
+        return None
+    resolved_root = repo_root.resolve()
+    try:
+        rel_page = cf.resolve().relative_to(resolved_root).as_posix()
+    except ValueError:
+        return None
+
+    page_classes = _extract_defined_classes_from_component(content)
+    for clean_href in local_hrefs:
+        candidates = _candidate_stylesheet_rel_paths(rel_page, clean_href)
+        if not candidates:
+            return None
+        css_text: str | None = None
+        for rel_cand in candidates:
+            cand_path = (resolved_root / rel_cand).resolve()
+            if not cand_path.is_relative_to(resolved_root) or not cand_path.is_file():
+                continue
+            try:
+                css_text = cand_path.read_text(encoding="utf-8")
+                break
+            except (OSError, UnicodeDecodeError):
+                continue
+        if css_text is None:
+            return None
+        page_classes.update(_extract_defined_classes_from_css(css_text))
+    return page_classes
+
+
+def _resolve_base_page_stylesheets(
+    rel_page: str, base_content: str, repo_root: Path, base_ref: str
+) -> set[str] | None:
+    """Resolve CSS classes defined in local stylesheets linked by a standalone page at base_ref."""
+    local_hrefs = _extract_local_stylesheet_hrefs(base_content)
+    if local_hrefs is None:
+        return None
+    page_classes = _extract_defined_classes_from_component(base_content)
+    for clean_href in local_hrefs:
+        candidates = _candidate_stylesheet_rel_paths(rel_page, clean_href)
+        if not candidates:
+            return None
+        css_text: str | None = None
+        for rel_cand in candidates:
+            css_text = _get_base_file_content(repo_root, base_ref, rel_cand)
+            if css_text is not None:
+                break
+        if css_text is None:
+            return None
+        page_classes.update(_extract_defined_classes_from_css(css_text))
+    return page_classes
 
 
 def _state_machine_contradiction_messages(content: str, rel_path: str) -> set[str]:
@@ -655,6 +829,7 @@ def _filter_preexisting_base_findings(
         else set()
     )
     base_ref_classes_by_file: dict[str, set[str]] = {}
+    base_scope_by_file: dict[str, set[str] | None] = {}
     base_unstyled_by_file: dict[str, Counter[str]] = {}
     base_duplicates_by_file: dict[str, Counter[str]] = {}
     base_contradictions_by_file: dict[str, set[str]] = {}
@@ -667,6 +842,9 @@ def _filter_preexisting_base_findings(
             continue
         if "orphaned_class" in categories_present:
             base_ref_classes_by_file[rel_f] = _extract_referenced_classes(base_text)
+            base_scope_by_file[rel_f] = _resolve_base_page_stylesheets(
+                rel_f, base_text, repo_root, base_ref
+            )
         if "unstyled_default" in categories_present:
             base_unstyled_by_file[rel_f] = _unstyled_default_messages(base_text, rel_f)
         if "duplicate_text" in categories_present:
@@ -695,9 +873,12 @@ def _filter_preexisting_base_findings(
         cat = str(finding.get("category", ""))
         if cat == "orphaned_class":
             cls = str(finding.get("class", ""))
+            effective_base_defined = base_scope_by_file.get(rel_f)
+            if effective_base_defined is None:
+                effective_base_defined = base_defined_classes
             if (
                 cls in base_ref_classes_by_file.get(rel_f, set())
-                and cls not in base_defined_classes
+                and cls not in effective_base_defined
             ):
                 continue
         elif cat == "unstyled_default":
@@ -774,10 +955,23 @@ def audit_orphaned_classes_and_styles(
             repo_root / f for f in target_files if (repo_root / f).is_file()
         ]
     else:
-        for ext in ("*.html", "*.astro", "*.jinja", "*.jinja2", "*.jsx", "*.tsx"):
+        for ext in (
+            "*.html",
+            "*.astro",
+            "*.jinja",
+            "*.jinja2",
+            "*.jsx",
+            "*.tsx",
+            "*.js",
+            "*.ts",
+        ):
             candidate_files.extend(repo_root.rglob(ext))
 
-    candidate_files = [f for f in candidate_files if not _is_excluded(f, repo_root)]
+    candidate_files = [
+        f
+        for f in candidate_files
+        if not _is_excluded(f, repo_root) and not _is_excluded_dom_script(f, repo_root)
+    ]
 
     for cf in candidate_files:
         try:
@@ -803,6 +997,10 @@ def audit_orphaned_classes_and_styles(
                 }
             )
 
+        page_classes = _resolve_page_stylesheets(cf, content, repo_root)
+        is_page_scoped = page_classes is not None
+        scoped_classes = page_classes if page_classes is not None else defined_classes
+
         # Check class references
         for cm in CLASS_REF_PATTERN.finditer(content):
             classes = cm.group(1).split()
@@ -814,14 +1012,21 @@ def audit_orphaned_classes_and_styles(
                     ("w-", "h-", "m-", "p-", "text-", "bg-", "border-")
                 ):
                     continue
-                if defined_classes and cls not in defined_classes:
+                if (is_page_scoped or scoped_classes) and cls not in scoped_classes:
+                    scope_suffix = (
+                        "not defined in any stylesheet linked by this page."
+                        if is_page_scoped
+                        else "not defined in any stylesheet of the repository."
+                    )
                     findings.append(
                         {
                             "category": "orphaned_class",
                             "severity": "FAIL",
                             "file": rel_path,
                             "class": cls,
-                            "message": f"Referenced CSS class '{cls}' in '{rel_path}' is not defined in any loaded stylesheet.",
+                            "message": (
+                                f"Referenced CSS class '{cls}' in '{rel_path}' is {scope_suffix}"
+                            ),
                         }
                     )
 
@@ -887,23 +1092,20 @@ def audit_text_truncation_and_overflow(
             # Only inspect text inside tags or string literals, skip pure comments or repetitive tests
             if "test_" in rel_path or "mock" in rel_path.lower():
                 continue
-            dup_match = DUPLICATE_PHRASE_PATTERN.search(line)
-            if dup_match:
-                phrase = dup_match.group(1)
-                # Filter benign repetitions like "1 1" or common code syntax
-                if len(phrase) >= 4 and not phrase.startswith(("//", "/*", "#")):
-                    findings.append(
-                        {
-                            "category": "duplicate_text",
-                            "severity": "FAIL",
-                            "file": rel_path,
-                            "line": idx,
-                            "duplicate_phrase": phrase,
-                            "message": (
-                                f"Consecutive duplicate phrase '{phrase} {phrase}' detected in '{rel_path}:{idx}'."
-                            ),
-                        }
-                    )
+            phrase = _first_duplicate_phrase(line)
+            if phrase is not None:
+                findings.append(
+                    {
+                        "category": "duplicate_text",
+                        "severity": "FAIL",
+                        "file": rel_path,
+                        "line": idx,
+                        "duplicate_phrase": phrase,
+                        "message": (
+                            f"Consecutive duplicate phrase '{phrase} {phrase}' detected in '{rel_path}:{idx}'."
+                        ),
+                    }
+                )
 
     return findings
 

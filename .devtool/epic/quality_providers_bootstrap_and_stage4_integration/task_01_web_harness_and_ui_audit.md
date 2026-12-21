@@ -1,13 +1,13 @@
 ---
 id: "task_01_web_harness_and_ui_audit"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "quality_providers_bootstrap_and_stage4_integration"
 dueDate: null
 created: "2026-12-21T13:25:00+07:00"
-modified: "2026-12-21T13:25:00+07:00"
-completedAt: null
+modified: "2026-12-21T07:17:52Z"
+completedAt: "2026-12-21T07:17:52Z"
 labels: ["feature", "web-quality"]
 order: "a01"
 review_tier: "full"
@@ -113,10 +113,10 @@ Then both invocations fail fast with SystemExit code 2 and stderr containing "'-
 
 ## Definition of Done
 
-- [ ] `run_playwright_harness.py` forwards dashed `--test-cmd` flags via `argparse.REMAINDER`, strips optional leading `"--"`, and exits `2` on empty `--test-cmd` (V2, V3)
-- [ ] `audit_ui_state_and_styles.py` excludes `.next`/`.svelte-kit`/`.nuxt`, exempts `REDUPLICATIVE_ALLOWLIST` across audit and base-ref filtering, matches spaced `className =`, and enforces per-page vs repo-wide stylesheet scoping with accurate messages (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/qpbs-task-01.xml` (V5)
+- [x] `run_playwright_harness.py` forwards dashed `--test-cmd` flags via `argparse.REMAINDER`, strips optional leading `"--"`, and exits `2` on empty `--test-cmd` (V2, V3) — exit 0, V2 6 passed, V3 22 passed
+- [x] `audit_ui_state_and_styles.py` excludes `.next`/`.svelte-kit`/`.nuxt`, exempts `REDUPLICATIVE_ALLOWLIST` across audit and base-ref filtering, matches spaced `className =`, and enforces per-page vs repo-wide stylesheet scoping with accurate messages (V2, V3) — exit 0, V2 6 passed, V3 22 passed
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — exit 0, 3 files clean
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/qpbs-task-01.xml` (V5) — exit 0, 6 passed, fresh JUnit XML
 
 ## Dependencies & Blockers
 

@@ -322,7 +322,10 @@ def main(argv: list[str] | None = None) -> int:
         description="Run Playwright harness with webServer lifecycle."
     )
     parser.add_argument(
-        "--test-cmd", nargs="+", required=True, help="Test execution command"
+        "--test-cmd",
+        nargs=argparse.REMAINDER,
+        required=True,
+        help="Test execution command",
     )
     parser.add_argument(
         "--web-server-cmd", nargs="*", default=None, help="WebServer start command"
@@ -341,8 +344,13 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     args = parser.parse_args(argv)
+    test_cmd = list(args.test_cmd or [])
+    if test_cmd and test_cmd[0] == "--":
+        test_cmd = test_cmd[1:]
+    if not test_cmd:
+        parser.error("--test-cmd requires at least one command token")
     res = run_playwright_suite(
-        test_command=args.test_cmd,
+        test_command=test_cmd,
         cwd=args.cwd,
         web_server_command=args.web_server_cmd,
         healthcheck_url=args.healthcheck_url,

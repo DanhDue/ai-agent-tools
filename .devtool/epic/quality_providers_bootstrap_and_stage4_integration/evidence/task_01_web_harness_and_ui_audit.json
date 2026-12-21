@@ -1,0 +1,199 @@
+{
+  "schema": 1,
+  "task": "task_01_web_harness_and_ui_audit",
+  "runs": {
+    "red": {
+      "head": "a145416be4ce8185dab085abcdb925c97996545a",
+      "tree": "48a11247d5b89c83e408c7a9f84e815775d3437e",
+      "patch_id": "544007f8a19ad9499d4aa9d0b92a3d0305fa9bbc",
+      "started": "2026-12-21T06:57:41Z",
+      "finished": "2026-12-21T06:57:42Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qpbs_web_harness_and_ui_audit_integration.py::test_qpbs_hp_01_playwright_remainder_and_clean_reduplicatives",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T06:57:41Z",
+          "finished": "2026-12-21T06:57:41Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "________ test_qpbs_hp_01_playwright_remainder_and_clean_reduplicatives _________",
+            "tests/test_qpbs_web_harness_and_ui_audit_integration.py:92: in test_qpbs_hp_01_playwright_remainder_and_clean_reduplicatives",
+            "    rc_direct = pw_harness.main(",
+            "skills/web-quality-check/resources/scripts/run_playwright_harness.py:343: in main",
+            "    args = parser.parse_args(argv)",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^",
+            "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/argparse.py:2153: in parse_args",
+            "    self.error(msg)",
+            "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/argparse.py:2958: in error",
+            "    self.exit(2, fmt % args)",
+            "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/argparse.py:2940: in exit",
+            "    _sys.exit(status)",
+            "E   SystemExit: 2",
+            "----------------------------- Captured stderr call -----------------------------",
+            "usage: python3.15 -m pytest [-h] --test-cmd TEST_CMD [TEST_CMD ...]",
+            "                            [--web-server-cmd [WEB_SERVER_CMD ...]]",
+            "                            [--healthcheck-url HEALTHCHECK_URL]",
+            "                            [--healthcheck-port HEALTHCHECK_PORT] [--cwd CWD]",
+            "                            [--auto-worktree-port]",
+            "python3.15 -m pytest: error: unrecognized arguments: -c import json, pathlib, sys; pathlib.Path(sys.argv[1]).write_text(json.dumps(sys.argv[2:]), encoding='utf-8') /private/tmp/ag_lixitet/pytest-of-danhdueexoictif/pytest-6/test_qpbs_hp_01_playwright_rem0/clean_web/captured_direct.json --no-install --project chromium",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_qpbs_web_harness_and_ui_audit_integration.py::test_qpbs_hp_01_playwright_remainder_and_clean_reduplicatives",
+            "1 failed in 0.09s"
+          ],
+          "output_sha256": "b164f279cbe09540c48c9e97d0890b6994f027fa11fb937dd881b01e1c15b775",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "a145416be4ce8185dab085abcdb925c97996545a",
+      "tree": "fdd7804d7e723a4682119839e8aabd2814898239",
+      "patch_id": "893c841a2c2e736248f6f06ec3b781aabf0cf2d5",
+      "started": "2026-12-21T07:02:04Z",
+      "finished": "2026-12-21T07:02:16Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qpbs_web_harness_and_ui_audit_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:02:04Z",
+          "finished": "2026-12-21T07:02:05Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 0.49s"
+          ],
+          "output_sha256": "af88bdd7a54cc39cfb5904eec849f46c36db3b008cd00a1693c86331142646eb",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ohk_web_ui_audit.py tests/test_v142_quality_providers.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:02:05Z",
+          "finished": "2026-12-21T07:02:15Z",
+          "output_tail": [
+            "......................                                                   [100%]",
+            "22 passed in 9.25s"
+          ],
+          "output_sha256": "c30fd14263759e5b48d830c68c5033127eec3e9fc35de82c6196d7a59daaa864",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/web-quality-check/resources/scripts/audit_ui_state_and_styles.py tests/test_qpbs_web_harness_and_ui_audit_integration.py && ruff format --check skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/web-quality-check/resources/scripts/audit_ui_state_and_styles.py tests/test_qpbs_web_harness_and_ui_audit_integration.py && mypy skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/web-quality-check/resources/scripts/audit_ui_state_and_styles.py tests/test_qpbs_web_harness_and_ui_audit_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:02:15Z",
+          "finished": "2026-12-21T07:02:15Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "c5c6c08982e5f414e59975e25c54efb6a40f89b31dc568fac65ec8b686aedfd3",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/qpbs-task-01.xml tests/test_qpbs_web_harness_and_ui_audit_integration.py",
+          "expect": "exit 0; results build/test-results/qpbs-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:02:15Z",
+          "finished": "2026-12-21T07:02:15Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 0.41s"
+          ],
+          "output_sha256": "4bc723534368cae7a98c3a48888f5bdd267d42c722661a186fe9dc9679cec951",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/qpbs-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 6,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_qpbs_hp_01_playwright_remainder_and_clean_reduplicatives",
+                  "classname": "tests.test_qpbs_web_harness_and_ui_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_ec_01_excluded_dirs_public_css_spaced_classname_and_reduplicatives",
+                  "classname": "tests.test_qpbs_web_harness_and_ui_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_st_01_per_page_stylesheet_scoping_and_fallbacks",
+                  "classname": "tests.test_qpbs_web_harness_and_ui_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_ar_01_base_ref_filtering_symmetry_for_reduplicatives_classname_and_page_scope",
+                  "classname": "tests.test_qpbs_web_harness_and_ui_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_fr_01_playwright_harness_rejects_empty_and_bare_separator[empty-test-cmd]",
+                  "classname": "tests.test_qpbs_web_harness_and_ui_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_fr_01_playwright_harness_rejects_empty_and_bare_separator[bare-double-dash]",
+                  "classname": "tests.test_qpbs_web_harness_and_ui_audit_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/web-quality-check/resources/scripts/audit_ui_state_and_styles.py",
+            "skills/web-quality-check/resources/scripts/run_playwright_harness.py",
+            "tests/test_qpbs_web_harness_and_ui_audit_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
