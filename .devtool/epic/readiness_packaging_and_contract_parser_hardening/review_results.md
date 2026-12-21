@@ -38,3 +38,42 @@ Position: concerns
 Strongest-Objection: The new validators can approve missing dependency and test coverage while rejecting valid contracts.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-21T17:03:51Z
+- **SHA**: 56002ecdf0254e7f3edd5edb9a59e400538aef15
+- **Base**: main
+- **CLI**: codex
+- **Profile**: default
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: openai
+- **Skipped**: agy: deferred (shares excluded family 'google')
+- **Scope**: delta from round 1 (bef32b1)
+- **Position**: concerns
+- **Strongest-Objection**: The revisions still credit unexecuted tests and accept invalid CLI commands while rejecting valid verification commands.
+- **Raw log**: `build/reviews/readiness_packaging_and_contract_parser_hardening_code_round2_56002ec.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. Cargo caller coverage remains falsely satisfied.
+2. Option-value handling hides unknown CLI flags.
+3. Inline-code and results parsing reject valid commands.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | skills/dev-implementation/resources/scripts/check_task_contract.py:1895 | [INCOMPLETE_FIX] With autotests=false and flow mapped to it/flow.rs, cargo test --test flow still credits tests/flow.rs because omitting -p activates the unconditional fallback. Named wildcard selectors also credit overridden conventional targets when autotests=true. Proposed: apply manifest exclusions to unnamed-package and wildcard matching; add negative coverage for both. |  |
+| 2 | Important | skills/dev-implementation/resources/scripts/check_task_contract.py:1483 | [NEW_REGRESSION] Blindly consuming option values hides unknown flags: dev_config.py --project-root --invented status --json produces no validator problem, whereas the previous revision detected --invented and argparse rejects the command. This violates Task 01’s unknown-flag contract. Proposed: distinguish option tokens from consumable values using argparse semantics. |  |
+| 3 | Important | skills/dev-implementation/resources/scripts/check_task_contract.py:932 | [NEW_REGRESSION] Interpreter-option values prematurely end inline-code filtering. Valid commands such as python3 -W ignore -c "print('a/b/c')" now extract the payload as a filesystem path, causing grounding failures; the previous revision excluded it. The same occurs with -X dev and bash -o pipefail. Proposed: consume interpreter-option operands before determining the script boundary. |  |
+| 4 | Important | skills/dev-implementation/resources/scripts/check_task_contract.py:4485 | [NEW_REGRESSION] R6 mistakes output-option values for test operands. With a scoped TIER-C file, python3 -m pytest --junitxml build/out.xml triggers an uncovered-file failure, while the equivalent --junitxml=build/out.xml retains the accepted no-explicit-target behavior. Proposed: exclude output/configuration option values when deciding whether results name test targets. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The revisions still credit unexecuted tests and accept invalid CLI commands while rejecting valid verification commands.
+Verdict: CHANGES REQUIRED
+```
