@@ -586,3 +586,105 @@ def test_rpcph_st_01_project_root_value_is_not_the_dispatch_subcommand(
     rejected = _design(repo, _task(repo, "2_pr", decisions=wrong))
     assert rejected.returncode == 1, _output(rejected)
     assert "--json" in rejected.stdout
+
+
+ARITY_WITH_LIMIT_SCRIPT = """\
+import argparse
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--root", "-r")
+parser.add_argument("--limit", type=int)
+parser.add_argument("--pair", nargs=2)
+subs = parser.add_subparsers(dest="cmd")
+subs.add_parser("run").add_argument("--fast", action="store_true")
+subs.add_parser("status").add_argument("--json", action="store_true")
+parser.parse_args()
+"""
+
+
+def test_option_value_consumption_does_not_swallow_option_tokens(
+    tmp_path: Path,
+) -> None:
+    """Missing option arguments do not hide a following flag; negative numbers and '-' still count as values."""
+    model = ctc._argparse_model(
+        str(_write(tmp_path, "cli_limit.py", ARITY_WITH_LIMIT_SCRIPT))
+    )
+    assert model is not None
+    unknown = ctc._unknown_options
+
+    assert unknown(model, ["--root", "--invented", "status", "--json"]) == [
+        ("--invented", "")
+    ]
+    assert unknown(model, ["-r", "--invented", "status", "--json"]) == [
+        ("--invented", "")
+    ]
+    assert unknown(model, ["--pair", "one", "--invented", "status", "--json"]) == [
+        ("--invented", "")
+    ]
+    assert unknown(model, ["--limit", "-1", "status", "--json"]) == []
+    assert unknown(model, ["--limit", "-0.5e2", "status", "--json"]) == []
+    assert unknown(model, ["--root", "-", "status", "--json"]) == []
+    assert unknown(model, ["--root", "--", "--not-an-option"]) == []
+
+
+def test_dev_config_project_root_without_value_reports_following_unknown_flag(
+    repo: Path,
+) -> None:
+    """`dev_config.py --project-root --invented status --json` fails naming `--invented`."""
+    decisions = "- Bad: `python3 $D3NEXUS_KIT/scripts/dev_config.py --project-root --invented status --json`.\n"
+    done = _design(repo, _task(repo, "1_r2_opt", decisions=decisions))
+
+    assert done.returncode == 1, _output(done)
+    assert "--invented" in done.stdout
+
+
+def test_interpreter_option_operands_do_not_end_inline_code_filtering() -> None:
+    """Value-taking interpreter flags are consumed inside the prefix before `-c`/`-e` inline code."""
+    for command in (
+        "python3 -W ignore -c \"print('a/b/c')\"",
+        "python3 -X dev -c \"print('a/b/c')\"",
+        "python3 -Q new -c \"print('a/b/c')\"",
+        "python3 -Wignore -Xdev -uc \"print('a/b/c')\"",
+        'bash -o pipefail -c "echo a/b/c"',
+        'bash +o errexit -e -c "echo a/b/c"',
+        'bash -euo pipefail -c "echo a/b/c"',
+        'bash -eoc pipefail "echo a/b/c"',
+        "deno -c deno.json eval \"console.log('a/b/c')\"",
+    ):
+        assert "a/b/c" not in _command_paths(command), command
+
+    node_paths = _command_paths("node -r ./hooks/setup.mjs -e \"console.log('a/b/c')\"")
+    assert "hooks/setup.mjs" in node_paths
+    assert "a/b/c" not in node_paths
+
+    py_script_paths = _command_paths(
+        "python3 -W ignore scripts/runner.py -c configs/later.yaml"
+    )
+    assert "scripts/runner.py" in py_script_paths
+    assert "configs/later.yaml" in py_script_paths
+
+    sh_script_paths = _command_paths("bash -e scripts/missing.sh")
+    assert "scripts/missing.sh" in sh_script_paths
+
+
+def test_interpreter_value_options_grounding_and_kit_cli_validation(
+    repo: Path,
+) -> None:
+    """`-W`/`-X`/`-o` inline snippets pass grounding, while `-W ignore <kit_script.py>` still validates CLI flags."""
+    rows = (
+        RED
+        + "| V2 | GREEN | `python3 -W ignore -c \"print('a/b/c')\" && python3 -X dev -c \"print('d/e/f')\"` | exit 0 | — |\n"
+        + TIER_B
+        + TIER_C
+        + '| V6 | REGRESSION | `bash -o pipefail -c "echo g/h/i" && bash +o errexit -e -c "echo j/k/l"` | exit 0 | — |\n'
+    )
+    inline_only = '- Inline: `python3 -c "dev_config.py" --invented`.\n'
+    ok_done = _design(
+        repo, _task(repo, "1_r2_interp_ok", rows=rows, decisions=inline_only)
+    )
+    assert ok_done.returncode == 0, _output(ok_done)
+
+    bad_kit = "- Flagged: `python3 -W ignore $D3NEXUS_KIT/scripts/dev_config.py --invented`.\n"
+    bad_done = _design(repo, _task(repo, "2_r2_interp_bad", decisions=bad_kit))
+    assert bad_done.returncode == 1, _output(bad_done)
+    assert "--invented" in bad_done.stdout

@@ -749,3 +749,203 @@ def test_rpcph_st_03_r6_wrapper_script_path_and_output_are_not_test_paths(
         done = _design(repo, opaque, task_1_st=_r6_task())
 
         assert done.returncode == 0, (command, _output(done))
+
+
+@pytest.mark.parametrize(
+    ("package_extra", "targets", "cmd", "caller", "covered"),
+    [
+        (
+            "autotests = false\n",
+            CART_EXPLICIT_FLOW,
+            "cargo test --test flow",
+            "tests/flow.rs",
+            False,
+        ),
+        (
+            "autotests = false\n",
+            CART_EXPLICIT_FLOW,
+            "cargo test --test flow",
+            "it/flow.rs",
+            True,
+        ),
+        (
+            "",
+            CART_EXPLICIT_FLOW,
+            "cargo test --test flow",
+            "tests/flow.rs",
+            False,
+        ),
+        (
+            "",
+            CART_EXPLICIT_FLOW,
+            "cargo test --test flow",
+            "it/flow.rs",
+            True,
+        ),
+        (
+            "",
+            CART_EXPLICIT_FLOW,
+            "cargo test -p cart --test 'fl*'",
+            "tests/flow.rs",
+            False,
+        ),
+        (
+            "",
+            CART_EXPLICIT_FLOW,
+            "cargo test -p cart --test 'fl*'",
+            "it/flow.rs",
+            True,
+        ),
+        (
+            "",
+            CART_EXPLICIT_FLOW,
+            "cargo test -p cart --test 'fl*'",
+            "tests/flat.rs",
+            True,
+        ),
+        (
+            "",
+            CART_EXPLICIT_FLOW,
+            "cargo test -p 'cart*' --test 'fl*'",
+            "tests/flow.rs",
+            False,
+        ),
+        (
+            "",
+            CART_EXPLICIT_FLOW,
+            "cargo test -p 'cart*' --test 'fl*'",
+            "it/flow.rs",
+            True,
+        ),
+    ],
+)
+def test_unnamed_and_wildcard_cargo_test_selectors_respect_manifest_targets(
+    repo: Path,
+    package_extra: str,
+    targets: str,
+    cmd: str,
+    caller: str,
+    covered: bool,
+) -> None:
+    """Unnamed `--test` and wildcard `-p`/`--test` selectors apply `autotests` and `[[test]]` overrides."""
+    _write(repo, "Cargo.toml", '[workspace]\nmembers = ["crates/*"]\n')
+    _write(repo, "Cargo.lock", "# lockfile\n")
+    _write(
+        repo,
+        "crates/cart-core/Cargo.toml",
+        f'[package]\nname = "cart"\nversion = "0.1.0"\n{package_extra}\n{targets}',
+    )
+    _write(repo, "crates/cart-core/src/lib.rs", "pub fn total() -> u32 { 42 }\n")
+    _write(repo, "crates/cart-core/tests/flow.rs", "#[test]\nfn flow() {}\n")
+    _write(repo, "crates/cart-core/tests/flat.rs", "#[test]\nfn flat() {}\n")
+    _write(repo, "crates/cart-core/it/flow.rs", "#[test]\nfn flow() {}\n")
+    nextest_cmd = cmd.replace("cargo test", "cargo nextest run", 1) + " --profile ci"
+    task = _task(
+        "task_1_r2_cargo",
+        allowed="- `crates/cart-core/src/lib.rs`",
+        rows=_rows(
+            ("RED", cmd, RUST_RED_101, "—"),
+            ("GREEN", "cargo test -p cart --lib", "exit 0", "—"),
+            ("REGRESSION", cmd, "exit 0", "—"),
+            ("TIER-B", RUST_TIER_B, "exit 0", "—"),
+            ("TIER-C", nextest_cmd, "exit 0; results build/out.xml", "—"),
+        ),
+        impact=_impact(
+            symbols="new `total` in `crates/cart-core/src/lib.rs`",
+            callers=f"`crates/cart-core/{caller}`",
+        ),
+    )
+    done = _design(repo, task_1_r2_cargo=task)
+
+    needle = f"Downstream caller test crates/cart-core/{caller} listed in Impact"
+    if covered:
+        assert done.returncode == 0, _output(done)
+        assert needle not in _output(done)
+    else:
+        assert done.returncode == 1, _output(done)
+        assert needle in done.stdout
+
+
+@pytest.mark.parametrize(
+    "cmd",
+    [
+        "cargo test -p cart --test flow",
+        "cargo test --test '*'",
+    ],
+)
+def test_root_dir_cargo_crate_does_not_leak_package_or_glob_operands(
+    repo: Path, cmd: str
+) -> None:
+    """A crate at `cart/Cargo.toml` with `autotests = false` is not covered by raw `-p cart` or `--test '*'` tokens."""
+    _write(repo, "Cargo.toml", '[workspace]\nmembers = ["cart"]\n')
+    _write(repo, "Cargo.lock", "# lockfile\n")
+    _write(
+        repo,
+        "cart/Cargo.toml",
+        '[package]\nname = "cart"\nversion = "0.1.0"\nautotests = false\n',
+    )
+    _write(repo, "cart/src/lib.rs", "pub fn total() -> u32 { 42 }\n")
+    _write(repo, "cart/tests/flow.rs", "#[test]\nfn flow() {}\n")
+    nextest_cmd = cmd.replace("cargo test", "cargo nextest run", 1) + " --profile ci"
+    task = _task(
+        "task_1_r2_root_cart",
+        allowed="- `cart/src/lib.rs`",
+        rows=_rows(
+            ("RED", cmd, RUST_RED_101, "—"),
+            ("GREEN", "cargo test -p cart --lib", "exit 0", "—"),
+            ("REGRESSION", cmd, "exit 0", "—"),
+            ("TIER-B", RUST_TIER_B, "exit 0", "—"),
+            ("TIER-C", nextest_cmd, "exit 0; results build/out.xml", "—"),
+        ),
+        impact=_impact(
+            symbols="new `total` in `cart/src/lib.rs`",
+            callers="`cart/tests/flow.rs`",
+        ),
+    )
+    done = _design(repo, task_1_r2_root_cart=task)
+
+    assert done.returncode == 1, _output(done)
+    assert "Downstream caller test cart/tests/flow.rs listed in Impact" in done.stdout
+
+
+def test_r6_space_separated_output_and_config_flags_are_not_test_operands(
+    repo: Path,
+) -> None:
+    """Space-separated output, config, directory and coverage option values do not count as explicit test targets."""
+    _write(repo, "tests/integration/test_b.py", "def test_b() -> None: ...\n")
+    for command in (
+        "python3 -m pytest --junitxml build/out.xml -> build/out.xml",
+        "python3 -m pytest -c configs/pytest.ini -o junit_family=xunit2 --basetemp build/tmp --rootdir . --cov src/pkg --cov-report xml:build/cov.xml -> build/out.xml",
+        "python3 -W ignore scripts/run_all.py -> build/out.xml",
+        "bash -o pipefail ./scripts/run_all.sh -> build/out.xml",
+    ):
+        hld = R6_HLD.replace(
+            "python3 -m pytest -q tests/integration/test_a.py -> build/out.xml",
+            command,
+        )
+        done = _design(repo, hld, task_1_st=_r6_task())
+
+        assert done.returncode == 0, (command, _output(done))
+
+
+def test_r6_output_and_cov_flags_do_not_mask_or_satisfy_test_targets(
+    repo: Path,
+) -> None:
+    """Positional targets alongside `--junitxml` or `--cov` still enforce R6 coverage without `--cov` satisfying it."""
+    _write(repo, "tests/integration/test_b.py", "def test_b() -> None: ...\n")
+    _write(repo, "tests/unit/test_a.py", "def test_a() -> None: ...\n")
+    for command in (
+        "python3 -m pytest --junitxml build/out.xml tests/unit/test_a.py -> build/out.xml",
+        "python3 -m pytest --cov tests/integration tests/unit/test_a.py -> build/out.xml",
+    ):
+        hld = R6_HLD.replace(
+            "python3 -m pytest -q tests/integration/test_a.py -> build/out.xml",
+            command,
+        )
+        done = _design(repo, hld, task_1_st=_r6_task())
+
+        assert done.returncode == 1, (command, _output(done))
+        assert (
+            "task_1_st:V5: tests/integration/test_b.py is in no Integration results command"
+            in done.stdout
+        )
