@@ -61,7 +61,7 @@ Verdict: CHANGES REQUIRED
 
 | # | Severity | Location | Problem | Decision |
 |---|----------|----------|---------|----------|
-| 1 | Important | skills/check-tasks/resources/scripts/check_tasks.py:4108 | [NEW_REGRESSION] The new headingless numbered-file fallback treats `PENDING` and `UNKNOWN` reviews as converged. Probes changed from `converged=False` before this revision to `True`; with completed tasks and matching QA, the pipeline reports “Converged (R2 PASS)” and requests Gate 5. This violates TDPT-HP-03’s completed-verdict requirement. Proposed: prevent incomplete verdicts from implying convergence and add a full-pipeline regression test. |  |
+| 1 | Important | skills/check-tasks/resources/scripts/check_tasks.py:4108 | [NEW_REGRESSION] The new headingless numbered-file fallback treats `PENDING` and `UNKNOWN` reviews as converged. Probes changed from `converged=False` before this revision to `True`; with completed tasks and matching QA, the pipeline reports “Converged (R2 PASS)” and requests Gate 5. This violates TDPT-HP-03’s completed-verdict requirement. Proposed: prevent incomplete verdicts from implying convergence and add a full-pipeline regression test. | fixed in 7b3de4dd |
 
 Raw output:
 
