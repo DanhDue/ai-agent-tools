@@ -2115,16 +2115,41 @@ _AMBIGUOUS_GATE1_BARE_REPLIES: frozenset[str] = frozenset(
 )
 
 
+_AMBIGUOUS_GATE1_FILLER_BIGRAMS: frozenset[str] = frozenset(
+    {"go ahead", "tiếp tục", "tiep tuc"}
+)
+_AMBIGUOUS_GATE1_FILLER_WORDS: frozenset[str] = (
+    _AMBIGUOUS_GATE1_BARE_REPLIES
+    | frozenset({"please", "pls", "vâng", "vang", "được", "duoc", "rồi", "roi"})
+)
+
+
+def _is_ambiguous_gate1_filler(cleaned: str) -> bool:
+    """True when `cleaned` is a bare reply or consists only of filler words/bigrams (#2252)."""
+    if cleaned in _AMBIGUOUS_GATE1_BARE_REPLIES:
+        return True
+    words = cleaned.split()
+    idx = 0
+    while idx < len(words):
+        if " ".join(words[idx : idx + 2]) in _AMBIGUOUS_GATE1_FILLER_BIGRAMS:
+            idx += 2
+        elif words[idx] in _AMBIGUOUS_GATE1_FILLER_WORDS:
+            idx += 1
+        else:
+            return False
+    return bool(words)
+
+
 def validate_gate1_confirmation(
     confirm_text: str | None, approved_text: str
 ) -> tuple[bool, str]:
-    """Reject bare ambiguous replies (e.g. 'continue') from recording Gate 1 (#2152/#2253)."""
+    """Reject bare and compound filler replies (e.g. 'okay, continue') from recording Gate 1 (#2152/#2253)."""
     for candidate in (confirm_text, approved_text):
         if candidate is None:
             continue
-        cleaned = re.sub(r"[.!?,;:]+", "", candidate.strip().lower())
+        cleaned = re.sub(r"[.!?,;:]+", " ", candidate.strip().lower())
         cleaned = re.sub(r"\s+", " ", cleaned).strip()
-        if cleaned in _AMBIGUOUS_GATE1_BARE_REPLIES:
+        if _is_ambiguous_gate1_filler(cleaned):
             return (
                 False,
                 f"AMBIGUOUS_GATE1_CONFIRMATION: bare reply {candidate.strip()!r} cannot "
@@ -3831,15 +3856,13 @@ def _resolve_programmer_boundaries(
         if allowed_sc:
             listed = ", ".join(f"`{p}`" for p in allowed_sc)
             return (
-                base
-                + "Never edit task Verification tables, DoD, or `Allowed files`. "
+                base + "Never edit task Verification tables, DoD, or `Allowed files`. "
                 f"Hub Mode (physical `shared-contracts/` directory): editing paths under "
                 f"`shared-contracts/` is permitted ONLY when explicitly listed in this task's "
                 f"`Allowed files` ({listed}); all other `shared-contracts/` files remain read-only."
             )
         return (
-            base
-            + "Never edit task Verification tables, DoD, or `Allowed files`. "
+            base + "Never edit task Verification tables, DoD, or `Allowed files`. "
             "Hub Mode (physical `shared-contracts/` directory): editing paths under "
             "`shared-contracts/` is permitted ONLY when explicitly listed in the active task's "
             "`Allowed files` (otherwise strictly read-only)."
@@ -3850,6 +3873,17 @@ def _resolve_programmer_boundaries(
 def _filter_english_doc_paths(paths: Sequence[str]) -> list[str]:
     """Filter out any Vietnamese mirror document path (`*.vi.md`)."""
     return [p for p in paths if p and not p.endswith(".vi.md")]
+
+
+def _epic_has_backlog_task(epic_docs: Any, epic_path: Path) -> bool:
+    """True when any `task_*.md` of the epic declares `status: backlog` in its frontmatter."""
+    for task in epic_docs.iter_task_files(epic_path):
+        text = task.read_text(encoding="utf-8")
+        if text.startswith("---") and re.search(
+            r'^status:\s*"?backlog"?\s*$', text.split("\n---", 1)[0], re.MULTILINE
+        ):
+            return True
+    return False
 
 
 def _resolve_prompt_epic_docs(
@@ -3872,8 +3906,10 @@ def _resolve_prompt_epic_docs(
     bdd_rel = f".devtool/epic/{target_dir}/bdd_scenarios.md"
     handoff_rel = f".devtool/epic/{target_dir}/handoff.md"
     design_rels: list[str] = []
+    has_backlog = False
 
     if epic_path is not None:
+        has_backlog = _epic_has_backlog_task(epic_docs, epic_path)
         hld_doc = epic_docs.resolve_epic_doc(epic_path, epic_path.name)
         if hld_doc is None:
             hld_doc = epic_docs.resolve_epic_doc(epic_path, target_dir)
@@ -3903,6 +3939,7 @@ def _resolve_prompt_epic_docs(
         "bdd": _filter_english_doc_paths([bdd_rel])[0],
         "handoff": _filter_english_doc_paths([handoff_rel])[0],
         "docs": doc_list,
+        "has_backlog": has_backlog,
     }
 
 
@@ -3984,6 +4021,15 @@ def emit_handoff_prompt(
     bdd_rel = docs["bdd"]
     handoff_rel = docs["handoff"]
     docs_summary = ", ".join(docs["docs"])
+    sync_status = f"python3 {skills_prefix}/dev-implementation/resources/scripts/sync_task_status.py"
+    promote_line = (
+        "Precondition (queued epic, tasks are `backlog`): before Gate 3 run "
+        f"`{sync_status} check-prereqs {target_dir}`, "
+        f"`{sync_status} check-conflicts {target_dir}`, then "
+        f"`{sync_status} promote {target_dir}`.\n"
+        if docs["has_backlog"]
+        else ""
+    )
 
     orch_banner = _PERSONA_DISPLAY["orchestrator"][1]
     arch_banner = _PERSONA_DISPLAY["ai_architect_reviewer"][1]
@@ -4008,7 +4054,7 @@ MANDATORY TASKS & RULES:
 You are acting as Role 2.2 Orchestrator (Model: {orch_binding.model_id}, Thinking/Effort: {orch_binding.effort}).
 {kit_env_header}Startup command:
 python3 {scripts_prefix}/resume_context.py --role orchestrator --epic {epic_slug}
-
+{promote_line}
 MANDATORY TASKS & RULES:
 1. Activate `/dev-implementation` (`d3nexus:dev-implementation`) for the `{epic_slug}` epic, following `{skills_prefix}/dev-lifecycle/references/orchestration-roles.md`.
 2. Read `{handoff_rel}` and English SSOT epic docs ({docs_summary}) first (author all internal orchestration, plans, code comments, and commits strictly in English).

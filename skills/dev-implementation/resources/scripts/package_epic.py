@@ -8,6 +8,7 @@ Validates epic readiness with check_epic_readiness.py, anchors handoff.md
 to the current HEAD commit, and preserves Open Notes while recording a
 re-anchoring history under ## Revisions.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -26,6 +27,7 @@ if str(KIT_SCRIPTS_DIR) not in sys.path:
 
 import _state_envelope  # noqa: E402
 import resume_context  # noqa: E402
+
 TEMPLATE_PATH = (
     REPO_ROOT / "skills" / "dev-lifecycle" / "references" / "handoff-template.md"
 )
@@ -48,6 +50,7 @@ SYNC_STATUS_SCRIPT = (
 
 sys.path.insert(0, str(Path(__file__).parent))
 from _epic_docs import iter_task_files, resolve_design_specs, resolve_epic_doc
+
 try:
     from sync_task_status import find_epic_slug, render_epic_tasks
 except ImportError:
@@ -220,13 +223,17 @@ def _is_stage3_active(root: Path, epic_path: Path, epic_slug: str) -> bool:
                 except Exception:
                     continue
                 if entry.get("gate") == 3 and (
-                    _state_envelope._sanitize_epic_slug(str(entry.get("epic", ""))) == norm_slug
+                    _state_envelope._sanitize_epic_slug(str(entry.get("epic", "")))
+                    == norm_slug
                 ):
                     return True
         ledger_md = dt_dir / "state" / "GATE_LEDGER.md"
         if ledger_md.is_file():
             md_txt = ledger_md.read_text(encoding="utf-8")
-            if re.search(rf"\bGate\s*3\b.*{re.escape(norm_slug)}|{re.escape(norm_slug)}.*\bGate\s*3\b", md_txt):
+            if re.search(
+                rf"\bGate\s*3\b.*{re.escape(norm_slug)}|{re.escape(norm_slug)}.*\bGate\s*3\b",
+                md_txt,
+            ):
                 return True
     return False
 
@@ -268,6 +275,7 @@ def render_initial_handoff(
     creator_pic: str | None = None,
     hld_doc_name: str | None = None,
     bdd_doc_name: str | None = None,
+    queued: bool = False,
 ) -> str:
     template = template_path.read_text(encoding="utf-8")
     resolved_pic = (creator_pic or "").strip() or "unknown"
@@ -317,6 +325,9 @@ def render_initial_handoff(
         rev_init,
     )
 
+    if queued:
+        text = _with_queued_promote_note(text, epic_dir, True)
+
     return _sanitize_read_first_english_only(text)
 
 
@@ -333,6 +344,7 @@ def revise_handoff_text(
     bdd_doc_name: str | None = None,
     base_branch: str | None = None,
     open_notes: list[str] | None = None,
+    queued: bool | None = None,
 ) -> str:
     old_sha_match = re.search(
         r"^-\s*\*\*Design commit\*\*:\s*`?([^`\s\n]+)`?", handoff_text, re.MULTILINE
@@ -340,6 +352,8 @@ def revise_handoff_text(
     old_sha = old_sha_match.group(1).strip() if old_sha_match else "unknown"
 
     text = handoff_text
+    if queued is not None:
+        text = _with_queued_promote_note(text, epic_dir or "<epic_dir>", queued)
     if task_count is not None:
         text = text.replace("<N>", str(task_count))
         text = re.sub(
@@ -451,11 +465,68 @@ def update_epic_status_to_packaged(root: Path, epic_dir: str, today_iso: str) ->
     )
     if m:
         cur_status = m.group(2).strip().strip("`").strip('"')
-        prefixes = ("packaged", "queued", "in progress", "done")
-        if not any(cur_status.lower().startswith(p) for p in prefixes):
+        new_status: str | None = None
+        if cur_status.lower().startswith("queued"):
+            behind = re.search(r"\bbehind\s+(.+)$", cur_status, re.IGNORECASE)
+            new_status = f"Packaged ({today_iso}) — queued" + (
+                f" behind {behind.group(1).strip()}" if behind else ""
+            )
+        elif not any(
+            cur_status.lower().startswith(p)
+            for p in ("packaged", "in progress", "done")
+        ):
             new_status = f"Packaged ({today_iso})"
+        if new_status is not None:
             content = content[: m.start(2)] + new_status + content[m.end(2) :]
             doc_path.write_text(content, encoding="utf-8")
+
+
+QUEUED_PROMOTE_NOTE = (
+    "Queued: run promote first — run sync_task_status.py check-prereqs, "
+    "check-conflicts, and sync_task_status.py promote <epic_dir> before Gate 3"
+)
+_NEXT_LINE_RE = re.compile(r"^(-\s*\*\*Next\*\*:.*)$", re.MULTILINE)
+_QUEUED_NOTE_LINE_RE = re.compile(r"^- Queued: run promote first.*\n", re.MULTILINE)
+
+
+def _epic_has_backlog_tasks(epic_path: Path) -> bool:
+    """Return True when any task file of the epic still carries `status: backlog`."""
+    for task_file in iter_task_files(epic_path):
+        txt = task_file.read_text(encoding="utf-8")
+        if txt.startswith("---"):
+            fm = txt.split("\n---", 1)[0]
+            m = re.search(r'^status:\s*"?([^"\n]+)"?', fm, re.MULTILINE)
+            if m and m.group(1).strip().lower() == "backlog":
+                return True
+    return False
+
+
+def _with_queued_promote_note(handoff_text: str, epic_dir: str, queued: bool) -> str:
+    """Add the queued promote bullet under `## Status` when queued, strip it otherwise."""
+    note = f"- {QUEUED_PROMOTE_NOTE.replace('<epic_dir>', epic_dir)}"
+    stripped = _QUEUED_NOTE_LINE_RE.sub("", handoff_text)
+    if not queued:
+        return stripped
+    return _NEXT_LINE_RE.sub(lambda m: f"{m.group(1)}\n{note}", stripped, count=1)
+
+
+def _verify_packaged_hld_status(
+    root: Path, epic_dir: str, *, reanchoring: bool
+) -> None:
+    """Fail closed when the freshly written HLD Status and handoff.md break readiness R7."""
+    import check_epic_readiness
+
+    ctx = check_epic_readiness.load_context(root, epic_dir, reanchoring=reanchoring)
+    failures = [
+        f"R7 {f.message}"
+        for f in check_epic_readiness.check_metadata(ctx)
+        if f.check == "R7" and f.severity == "FAIL"
+    ]
+    if failures:
+        raise RuntimeError(
+            "Post-write readiness R7 check failed; packaging rolled back: "
+            + "; ".join(failures)
+        )
 
 
 def _assert_epic_unstarted_for_reground(
@@ -489,7 +560,11 @@ def _assert_epic_unstarted_for_reground(
             if not m_ep or m_ep.group(1).strip().lower().replace("_", "-") != norm_slug:
                 continue
             m_st = re.search(r'^status:\s*"?([^"\n]+)"?', fm, re.MULTILINE)
-            st_val = m_st.group(1).strip().lower() if m_st else ("done" if fdir.name == "done" else "")
+            st_val = (
+                m_st.group(1).strip().lower()
+                if m_st
+                else ("done" if fdir.name == "done" else "")
+            )
             if st_val in started_statuses:
                 raise ValueError(
                     f"Cannot --reground epic '{epic_path.name}': mirror task '{mfile.name}' "
@@ -520,14 +595,12 @@ def package_epic(
     if not is_update and handoff_file.is_file() and not force:
         raise ValueError(
             f"handoff.md already exists for epic '{epic_dir}'. "
-            "Use --revise --reason \"<text>\" to update an existing handoff record, "
+            'Use --revise --reason "<text>" to update an existing handoff record, '
             "--reground to re-anchor an unstarted epic, or --force to overwrite."
         )
 
     epic_slug_hint = (
-        find_epic_slug(root, epic_dir)
-        if find_epic_slug is not None
-        else None
+        find_epic_slug(root, epic_dir) if find_epic_slug is not None else None
     ) or epic_dir.replace("_", "-")
 
     if reground:
@@ -614,72 +687,108 @@ def package_epic(
     hld_doc_name = hld_doc.name if hld_doc is not None else None
     bdd_doc_name = bdd_doc.name if bdd_doc is not None else None
 
-    creator_pic = resume_context.detect_current_profile(root) or os.environ.get("USER", "unknown")
+    creator_pic = resume_context.detect_current_profile(root) or os.environ.get(
+        "USER", "unknown"
+    )
 
-    if not is_update:
-        update_epic_status_to_packaged(root, epic_dir, today_iso)
-        tpl = TEMPLATE_PATH
-        if not tpl.is_file():
-            tpl = root / "skills" / "dev-lifecycle" / "references" / "handoff-template.md"
-        if not tpl.is_file():
-            raise FileNotFoundError(f"handoff-template.md not found at {TEMPLATE_PATH}")
-        content = render_initial_handoff(
-            tpl,
-            epic_dir,
-            epic_slug,
-            design_commit,
-            resolved_base,
-            today_iso,
-            open_notes=open_notes,
-            task_count=task_count,
-            source_spec=source_spec,
-            creator_pic=creator_pic,
-            hld_doc_name=hld_doc_name,
-            bdd_doc_name=bdd_doc_name,
-        )
-        handoff_file.write_text(content, encoding="utf-8")
-    else:
-        existing = handoff_file.read_text(encoding="utf-8")
-        effective_base: str | None = resolved_base if (base_branch or reground) else None
-        if effective_base is None:
-            m_ex_base = re.search(
-                r"^-\s*\*\*Base branch\*\*:\s*`?([^`\s\n]+)`?",
-                existing,
-                re.MULTILINE,
-            )
-            ex_base = m_ex_base.group(1).strip() if m_ex_base else ""
-            if ex_base and _git_has_commits(root) and not _git_branch_exists(root, ex_base):
-                effective_base = resolved_base
-        effective_reason = reason
-        if reground:
-            base_sha = design_commit
-            if _git_has_commits(root):
-                b_res = subprocess.run(
-                    ["git", "-C", str(root), "rev-parse", "--short", resolved_base],
-                    capture_output=True,
-                    text=True,
-                    check=False,
+    queued = _epic_has_backlog_tasks(epic_path)
+    prior_hld_text = (
+        hld_doc.read_text(encoding="utf-8") if hld_doc is not None else None
+    )
+    prior_handoff_text = (
+        handoff_file.read_text(encoding="utf-8") if handoff_file.is_file() else None
+    )
+
+    try:
+        if not is_update:
+            update_epic_status_to_packaged(root, epic_dir, today_iso)
+            tpl = TEMPLATE_PATH
+            if not tpl.is_file():
+                tpl = (
+                    root
+                    / "skills"
+                    / "dev-lifecycle"
+                    / "references"
+                    / "handoff-template.md"
                 )
-                if b_res.returncode == 0 and b_res.stdout.strip():
-                    base_sha = b_res.stdout.strip()
-            prefix = f"[Regrounded onto `{resolved_base}` (`{base_sha}`)]"
-            effective_reason = f"{prefix} {reason}".strip() if reason else prefix
-        revised = revise_handoff_text(
-            existing,
-            design_commit,
-            effective_reason,
-            today_iso,
-            task_count=task_count,
-            source_spec=source_spec,
-            epic_dir=epic_dir,
-            hld_doc_name=hld_doc_name,
-            bdd_doc_name=bdd_doc_name,
-            base_branch=effective_base,
-            open_notes=open_notes,
-        )
-        if "<profile_account_id>" in revised:
-            revised = revised.replace("<profile_account_id>", creator_pic)
-        handoff_file.write_text(revised, encoding="utf-8")
+            if not tpl.is_file():
+                raise FileNotFoundError(
+                    f"handoff-template.md not found at {TEMPLATE_PATH}"
+                )
+            content = render_initial_handoff(
+                tpl,
+                epic_dir,
+                epic_slug,
+                design_commit,
+                resolved_base,
+                today_iso,
+                open_notes=open_notes,
+                task_count=task_count,
+                source_spec=source_spec,
+                creator_pic=creator_pic,
+                hld_doc_name=hld_doc_name,
+                bdd_doc_name=bdd_doc_name,
+                queued=queued,
+            )
+            handoff_file.write_text(content, encoding="utf-8")
+        else:
+            existing = handoff_file.read_text(encoding="utf-8")
+            effective_base: str | None = (
+                resolved_base if (base_branch or reground) else None
+            )
+            if effective_base is None:
+                m_ex_base = re.search(
+                    r"^-\s*\*\*Base branch\*\*:\s*`?([^`\s\n]+)`?",
+                    existing,
+                    re.MULTILINE,
+                )
+                ex_base = m_ex_base.group(1).strip() if m_ex_base else ""
+                if (
+                    ex_base
+                    and _git_has_commits(root)
+                    and not _git_branch_exists(root, ex_base)
+                ):
+                    effective_base = resolved_base
+            effective_reason = reason
+            if reground:
+                base_sha = design_commit
+                if _git_has_commits(root):
+                    b_res = subprocess.run(
+                        ["git", "-C", str(root), "rev-parse", "--short", resolved_base],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    if b_res.returncode == 0 and b_res.stdout.strip():
+                        base_sha = b_res.stdout.strip()
+                prefix = f"[Regrounded onto `{resolved_base}` (`{base_sha}`)]"
+                effective_reason = f"{prefix} {reason}".strip() if reason else prefix
+            revised = revise_handoff_text(
+                existing,
+                design_commit,
+                effective_reason,
+                today_iso,
+                task_count=task_count,
+                source_spec=source_spec,
+                epic_dir=epic_dir,
+                hld_doc_name=hld_doc_name,
+                bdd_doc_name=bdd_doc_name,
+                base_branch=effective_base,
+                open_notes=open_notes,
+                queued=queued,
+            )
+            if "<profile_account_id>" in revised:
+                revised = revised.replace("<profile_account_id>", creator_pic)
+            handoff_file.write_text(revised, encoding="utf-8")
+        _verify_packaged_hld_status(root, epic_dir, reanchoring=is_update)
+    except Exception:
+        if hld_doc is not None and prior_hld_text is not None:
+            hld_doc.write_text(prior_hld_text, encoding="utf-8")
+        if prior_handoff_text is None:
+            handoff_file.unlink(missing_ok=True)
+        else:
+            handoff_file.write_text(prior_handoff_text, encoding="utf-8")
+        raise
 
     _state_envelope.clear_pending_decision(root, epic_slug)
     try:
@@ -743,7 +852,7 @@ def main() -> None:
     if not is_update and handoff_file.is_file() and not args.force:
         sys.stderr.write(
             f"error: handoff.md already exists for epic '{args.epic_dir}'. "
-            "Use --revise --reason \"<text>\" to update, --reground to re-anchor an unstarted epic, "
+            'Use --revise --reason "<text>" to update, --reground to re-anchor an unstarted epic, '
             "or --force to overwrite.\n"
         )
         sys.exit(1)
@@ -759,7 +868,11 @@ def main() -> None:
             open_notes=args.open_note,
             force=args.force,
         )
-        action = "Regrounded" if args.reground else ("Revised" if args.revise else "Packaged")
+        action = (
+            "Regrounded"
+            if args.reground
+            else ("Revised" if args.revise else "Packaged")
+        )
         print(f"{action} epic '{args.epic_dir}' -> {out}")
     except (RuntimeError, FileNotFoundError, ValueError) as err:
         sys.stderr.write(f"error: {err}\n")

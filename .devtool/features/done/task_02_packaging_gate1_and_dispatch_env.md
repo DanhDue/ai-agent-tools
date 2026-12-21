@@ -1,13 +1,13 @@
 ---
 id: "task_02_packaging_gate1_and_dispatch_env"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "readiness_packaging_and_contract_parser_hardening"
 dueDate: null
 created: "2026-12-21T20:45:00+07:00"
-modified: "2026-12-21T20:45:00+07:00"
-completedAt: null
+modified: "2026-12-21T15:58:55Z"
+completedAt: "2026-12-21T15:58:55Z"
 labels: ["feature", "packaging", "dispatch"]
 order: "a02"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 02: Queued Packaging Symmetry, Gate 1 Filler Guard, and Dispatch Env/Role CLI
 
-Epic: [readiness_packaging_and_contract_parser_hardening](../epic/readiness_packaging_and_contract_parser_hardening/readiness_packaging_and_contract_parser_hardening.md)
+Epic: [readiness_packaging_and_contract_parser_hardening](../../epic/readiness_packaging_and_contract_parser_hardening/readiness_packaging_and_contract_parser_hardening.md)
 
 ## Requirement Analysis
 
@@ -125,11 +125,11 @@ Then every compound filler returns "(False, 'AMBIGUOUS_GATE1_CONFIRMATION...')" 
 
 ## Definition of Done
 
-- [ ] `package_epic.py` transitions `Queued` HLD status to `Packaged (<date>) — queued ...`, validates R7 post-write, and injects/removes promote guidance according to `backlog` task status (V2, V3)
-- [ ] `resume_context.py` rejects compound bare filler replies in `validate_gate1_confirmation` and emits `promote` guidance in `--emit-prompt implement` for `backlog` epics (V2, V3)
-- [ ] `dev_config.py` exposes `--role` `choices=("orchestrator", "runner")` + `help` on `dispatch` and `dispatch-wave` and supports `dispatch --print-env` in `json` and `shell` formats matching `_isolate_launch_env` (V2, V3)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
-- [ ] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/rpcph-task-02.xml` (V5)
+- [x] `package_epic.py` transitions `Queued` HLD status to `Packaged (<date>) — queued ...`, validates R7 post-write, and injects/removes promote guidance according to `backlog` task status (V2, V3) — V2 exit 0, 26 passed; V3 exit 0, 57 passed
+- [x] `resume_context.py` rejects compound bare filler replies in `validate_gate1_confirmation` and emits `promote` guidance in `--emit-prompt implement` for `backlog` epics (V2, V3) — V2 exit 0, 26 passed; V3 exit 0, 57 passed
+- [x] `dev_config.py` exposes `--role` `choices=("orchestrator", "runner")` + `help` on `dispatch` and `dispatch-wave` and supports `dispatch --print-env` in `json` and `shell` formats matching `_isolate_launch_env` (V2, V3) — V2 exit 0, 26 passed; V3 exit 0, 57 passed
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — V4 exit 0 (ruff check, ruff format --check, mypy: no issues in 4 files)
+- [x] Assigned BDD integration scenarios pass with a fresh JUnit XML report at `build/test-results/rpcph-task-02.xml` (V5) — V5 exit 0, 26 passed, build/test-results/rpcph-task-02.xml written
 
 ## Dependencies & Blockers
 
@@ -137,4 +137,4 @@ Then every compound filler returns "(False, 'AMBIGUOUS_GATE1_CONFIRMATION...')" 
 
 ## References & Rollback
 
-- Reference HLD: [readiness_packaging_and_contract_parser_hardening.md](../epic/readiness_packaging_and_contract_parser_hardening/readiness_packaging_and_contract_parser_hardening.md)
+- Reference HLD: [readiness_packaging_and_contract_parser_hardening.md](../../epic/readiness_packaging_and_contract_parser_hardening/readiness_packaging_and_contract_parser_hardening.md)
