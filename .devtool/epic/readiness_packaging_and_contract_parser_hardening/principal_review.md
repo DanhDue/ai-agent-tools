@@ -44,3 +44,38 @@ Position: concerns
 Strongest-Objection: Two prescribed changes break pinned regressions, and the CLI and recovery contracts admit incorrect behavior.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-21T15:26:05Z
+- **SHA**: 3ca63cd58f0be3cbbb3097e2b0a2c3b6e2c53e6d
+- **Base**: main
+- **CLI**: codex
+- **Profile**: default
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: openai
+- **Skipped**: agy: deferred (shares excluded family 'google')
+- **Kind**: principal
+- **Scope**: delta from round 1 (6a60732)
+- **Position**: concerns
+- **Strongest-Objection**: Task 01’s revised directory-witness rule still permits circular grounding.
+- **Raw log**: `build/reviews/readiness_packaging_and_contract_parser_hardening_principal_round2_3ca63cd.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. Ungrounded sibling claims can validate each other, while an explicitly declared directory still fails to validate its nested file.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | .devtool/epic/readiness_packaging_and_contract_parser_hardening/task_01_parser_builtin_and_kit_cli_flags.md:123 (Decisions Already Made) | [INCOMPLETE_FIX] Applying the specified per-entry pool to the existing predicate at skills/dev-implementation/resources/scripts/check_task_contract.py:500 accepts `deep/er/est/a` and `deep/er/est/b` through mutual witnessing. The same read-only probe rejects the promised `packages/new_pkg` plus `packages/new_pkg/lib/src/core.py` case: adding the directory to the pool does not establish descendant coverage. Proposed: retain self-exclusion, require witnesses to resolve acyclically to existing or ancestor-owned directories, explicitly recognize descendants of validated directory claims, and add both cases to V2. | fixed in 27c2862a |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: Task 01’s revised directory-witness rule still permits circular grounding.
+Verdict: CHANGES REQUIRED
+```
