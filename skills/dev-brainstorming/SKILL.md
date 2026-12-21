@@ -25,7 +25,7 @@ Every project goes through this process. A todo list, a single-function utility,
 
 You MUST create a task for each of these items and complete them in order:
 
-1. **Explore project context** — check files, docs, recent commits
+1. **Explore project context** — check files, docs, recent commits; stamp Stage 1 inception once with `python3 scripts/resume_context.py --state --epic <topic_slug> --role architect --status "Stage 1: Brainstorming design spec"`
 2. **Check the problem space is settled** — if nobody has validated who the customer is or which
    need is underserved, stop here and route to `lean-product-lifecycle` (see Upstream Escape below)
 3. **Offer visual companion** (if topic will involve visual questions) — this is its own message, not combined with a clarifying question. See the Visual Companion section below.

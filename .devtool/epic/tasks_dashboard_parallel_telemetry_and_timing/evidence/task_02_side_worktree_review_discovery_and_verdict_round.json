@@ -1,0 +1,166 @@
+{
+  "schema": 1,
+  "task": "task_02_side_worktree_review_discovery_and_verdict_round",
+  "runs": {
+    "red": {
+      "head": "ff782110253b57cc6fa8861dfee726bef48b00d4",
+      "tree": "e5735df80fa8bb988e6992b4fac557a4799127ed",
+      "patch_id": "6b8ab360c12a6a8fb13674ed350f8dcc544a2bf4",
+      "started": "2026-12-21T07:23:56Z",
+      "finished": "2026-12-21T07:23:57Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "pytest -q --tb=short tests/test_tdpt_review_worktree_and_sdd_plans_integration.py::test_tdpt_hp_03_side_worktree_review_discovery_and_latest_verdict",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:23:56Z",
+          "finished": "2026-12-21T07:23:56Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______ test_tdpt_hp_03_side_worktree_review_discovery_and_latest_verdict _______",
+            "tests/test_tdpt_review_worktree_and_sdd_plans_integration.py:121: in test_tdpt_hp_03_side_worktree_review_discovery_and_latest_verdict",
+            "    assert result[\"present\"] is True",
+            "E   assert False is True",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_tdpt_review_worktree_and_sdd_plans_integration.py::test_tdpt_hp_03_side_worktree_review_discovery_and_latest_verdict",
+            "1 failed in 0.18s"
+          ],
+          "output_sha256": "25c9893950681e0cdf9f7840f4177729f6e892c215340f3bdc73239d1b757796",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "ff782110253b57cc6fa8861dfee726bef48b00d4",
+      "tree": "7f486367f60e8a95c3ca8957f04e6201e482d612",
+      "patch_id": "bdabe5010d7700d20645485737dea2a17b4b6ea3",
+      "started": "2026-12-21T07:24:04Z",
+      "finished": "2026-12-21T07:24:18Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "pytest -q --tb=short tests/test_tdpt_review_worktree_and_sdd_plans_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:24:04Z",
+          "finished": "2026-12-21T07:24:06Z",
+          "output_tail": [
+            ".................                                                        [100%]",
+            "17 passed in 1.90s"
+          ],
+          "output_sha256": "6c9175573bc97ac942e6efb0b3dd0416957f110b3fb9e202d3da1dff788810ce",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "pytest -q --tb=short tests/test_check_tasks_server.py tests/test_cehm_history_aggregator.py tests/test_cqra_review_action_e2e.py tests/test_check_tasks_harvester.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:24:06Z",
+          "finished": "2026-12-21T07:24:15Z",
+          "output_tail": [
+            ".................................................................                                                                 [100%]",
+            "65 passed, 15 subtests passed in 9.50s"
+          ],
+          "output_sha256": "f27cd86a4d9345075a9313bfc4a1ab7ae242214654d14a44d275404640861916",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff format --check skills/check-tasks/resources/scripts/tasks_server.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_cehm_history_aggregator.py tests/test_cqra_review_action_e2e.py tests/test_cehm_e2e_cdp.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py && ruff check skills/check-tasks/resources/scripts/tasks_server.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_cehm_history_aggregator.py tests/test_cqra_review_action_e2e.py tests/test_cehm_e2e_cdp.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py && mypy skills/check-tasks/resources/scripts/tasks_server.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_cehm_history_aggregator.py tests/test_cqra_review_action_e2e.py tests/test_cehm_e2e_cdp.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:24:15Z",
+          "finished": "2026-12-21T07:24:15Z",
+          "output_tail": [
+            "6 files already formatted",
+            "All checks passed!",
+            "Success: no issues found in 6 source files"
+          ],
+          "output_sha256": "65bde19b74e5d1486be8e7c9862ea71c07a8a02d81d22fe59a034c67d4fcce45",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "pytest -q --tb=short tests/test_tdpt_review_worktree_and_sdd_plans_integration.py --junitxml=build/test-results/task_02.xml",
+          "expect": "exit 0; results build/test-results/task_02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T07:24:15Z",
+          "finished": "2026-12-21T07:24:18Z",
+          "output_tail": [
+            ".................                                                        [100%]",
+            "17 passed in 1.91s"
+          ],
+          "output_sha256": "7787bb95d86bb6da5ab8aa1b32e572b43ee0f325dd7452f87b4d8f0f6713e8c1",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/task_02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 2,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_tdpt_hp_03_side_worktree_review_discovery_and_latest_verdict",
+                  "classname": "tests.test_tdpt_review_worktree_and_sdd_plans_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tdpt_ec_01_unverdicted_skip_stale_copy_and_side_worktree_cache",
+                  "classname": "tests.test_tdpt_review_worktree_and_sdd_plans_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/check-tasks/resources/scripts/check_tasks.py",
+            "skills/check-tasks/resources/scripts/tasks_server.py",
+            "tests/test_cehm_e2e_cdp.py",
+            "tests/test_cehm_history_aggregator.py",
+            "tests/test_cqra_review_action_e2e.py",
+            "tests/test_tdpt_review_worktree_and_sdd_plans_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

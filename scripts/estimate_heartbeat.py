@@ -24,6 +24,7 @@ PROFILE_BASELINES: dict[str, int] = {
     "fast": 15,
     "pr": 120,
     "epic": 210,
+    "scheduled": 245,
     "release": 245,
     "full": 245,
 }
@@ -407,7 +408,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--quality-profile",
-        choices=("fast", "pr", "epic", "release", "full"),
+        choices=("fast", "pr", "epic", "scheduled", "release", "full"),
         default=None,
         help="Quality profile baseline duration",
     )

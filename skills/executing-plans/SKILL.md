@@ -33,6 +33,7 @@ For each task:
 ### Step 3: Complete Development
 
 After all tasks complete and verified:
+- Tick every task checkbox `- [x]` in the plan file: the `check-tasks` dashboard marks a plan done only when all its checkboxes are checked (or its `.superpowers/sdd/<plan-stem>[.en]/progress.md` ledger marks every task complete).
 - Announce: "I'm using the finishing-a-development-branch skill to complete this work."
 - **REQUIRED SUB-SKILL:** Use d3nexus:finishing-a-development-branch
 - Follow that skill to verify tests, present options, execute choice

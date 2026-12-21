@@ -4652,6 +4652,21 @@ Loading evidence data...
       return candidates;
     }
 
+    function normalizeQualityWorktreePath(p) {
+      return String(p || '').trim().replace(/\\/g, '/').replace(/\/+$/, '');
+    }
+
+    function renderRunningCheckRow(check) {
+      const provider = String(check?.provider || '');
+      const capability = String(check?.capability || '');
+      const label = String(check?.label || capability || provider || 'check');
+      const startMs = parseEpicIsoMs(check?.started_at);
+      const elapsedSec = Number.isNaN(startMs) ? null : Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+      const elapsedAttr = elapsedSec === null ? '' : ` data-running-check-elapsed="${elapsedSec}"`;
+      const elapsedHtml = elapsedSec === null ? '' : `<span style="font-family: monospace; color: #c084fc; font-weight: 700;">${elapsedSec}s</span>`;
+      return `<div data-running-check="${escapeHtml(provider + ':' + capability)}"${elapsedAttr} style="display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 10px; font-family: monospace; color: #e9d5ff; background: rgba(168, 85, 247, 0.16); border: 1px solid #a855f7; border-radius: 4px; padding: 1px 6px;"><span>⚡ ${escapeHtml(provider)}${provider ? ' · ' : ''}${escapeHtml(label)}</span>${elapsedHtml}</div>`;
+    }
+
     function renderLiveTelemetryBanner(repo, slug, isPrimaryActive) {
       const blocks = [];
       const hb = repo.heartbeat;
@@ -4683,12 +4698,32 @@ Loading evidence data...
       const alertRuns = runningRuns.length === 0 ? runs.filter(r => r.status === 'failed' || r.status === 'aborted') : [];
 
       runningRuns.forEach(run => {
-        const stepIndex = Number(run.step_index || 0);
-        const stepTotal = Number(run.step_total || 0);
-        const stepPct = stepTotal > 0 ? Math.min(100, Math.round((stepIndex / stepTotal) * 100)) : 0;
+        const toCount = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
+        const hasParallelChecks = run.total_checks != null || Array.isArray(run.running_checks);
+        const completedChecks = hasParallelChecks ? toCount(run.completed_checks) : toCount(run.step_index);
+        const totalChecks = hasParallelChecks ? toCount(run.total_checks || run.step_total) : toCount(run.step_total);
+        const stepPct = totalChecks > 0 ? Math.min(100, Math.round((completedChecks / totalChecks) * 100)) : 0;
         const provider = String(run.provider || 'quality_check');
         const capability = String(run.capability_label || run.capability || run.profile || '');
         const elapsed = run.elapsed_sec != null ? `${Math.round(Number(run.elapsed_sec))}s` : '';
+        const runningRowsHtml = (hasParallelChecks && Array.isArray(run.running_checks))
+          ? run.running_checks.map(renderRunningCheckRow).join('')
+          : '';
+        const cachedChecks = toCount(run.cached_checks);
+        const failedChecks = toCount(run.failed_checks);
+        const runWorktree = normalizeQualityWorktreePath(run.worktree);
+        const metaHtml = [
+          (runWorktree && runWorktree !== normalizeQualityWorktreePath(repo.path))
+            ? `<span data-quality-worktree="${escapeHtml(runWorktree)}" title="${escapeHtml(runWorktree)}" style="font-size: 10px; font-family: monospace; color: #bae6fd; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 4px; padding: 0 5px;">🌲 ${escapeHtml(runWorktree.split('/').pop())}</span>`
+            : '',
+          cachedChecks > 0
+            ? `<span data-quality-cached="${cachedChecks}" style="font-size: 10px; font-family: monospace; color: #6ee7b7; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 4px; padding: 0 5px;">${cachedChecks} cached</span>`
+            : '',
+          failedChecks > 0
+            ? `<span data-quality-failed="${failedChecks}" style="font-size: 10px; font-family: monospace; color: #fca5a5; background: rgba(239, 68, 68, 0.2); border: 1px solid #ef4444; border-radius: 4px; padding: 0 5px;">${failedChecks} failed</span>`
+            : '',
+          elapsed ? `<span style="font-family: monospace; color: #c084fc; font-weight: 700;">${escapeHtml(elapsed)}</span>` : '',
+        ].filter(Boolean).join('');
         const stepsArr = Array.isArray(run.steps) ? run.steps : [];
         const stepChipsHtml = stepsArr.map(st => {
           const stStatus = String(st.status || 'pending');
@@ -4706,12 +4741,13 @@ Loading evidence data...
         blocks.push(`
           <div class="quality-live-banner" data-telemetry="quality" style="background: rgba(168, 85, 247, 0.1); border: 1px solid rgba(168, 85, 247, 0.4); border-radius: 4px; padding: 7px 10px; margin-bottom: 8px;">
             <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #e9d5ff; margin-bottom: 4px; gap: 8px;">
-              <span>🔬 <strong>Quality Running:</strong> ${escapeHtml(provider)}${capability ? ' · ' + escapeHtml(capability) : ''}${stepTotal > 0 ? ` (${stepIndex}/${stepTotal})` : ''}</span>
-              ${elapsed ? `<span style="font-family: monospace; color: #c084fc; font-weight: 700;">${escapeHtml(elapsed)}</span>` : ''}
+              <span>🔬 <strong>Quality Running:</strong> ${escapeHtml(provider)}${capability ? ' · ' + escapeHtml(capability) : ''}${totalChecks > 0 ? ` (${completedChecks}/${totalChecks})` : ''}</span>
+              ${metaHtml ? `<span style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end;">${metaHtml}</span>` : ''}
             </div>
-            <div style="background: #1e1b2e; border-radius: 3px; height: 4px; overflow: hidden; margin-bottom: ${stepChipsHtml ? '6px' : '0'};">
-              <div style="background: linear-gradient(90deg, #a855f7 0%, #38bdf8 100%); width: ${stepPct}%; height: 100%; transition: width 0.3s ease;"></div>
+            <div data-quality-progress-track style="background: #1e1b2e; border-radius: 3px; height: 4px; overflow: hidden; margin-bottom: ${(stepChipsHtml || runningRowsHtml) ? '6px' : '0'};">
+              <div data-quality-progress-bar style="background: linear-gradient(90deg, #a855f7 0%, #38bdf8 100%); width: ${stepPct}%; height: 100%; transition: width 0.3s ease;"></div>
             </div>
+            ${runningRowsHtml ? `<div style="display: flex; flex-direction: column; gap: 3px; margin-bottom: ${stepChipsHtml ? '6px' : '0'};">${runningRowsHtml}</div>` : ''}
             ${stepChipsHtml ? `<div style="display: flex; gap: 5px; flex-wrap: wrap;">${stepChipsHtml}</div>` : ''}
           </div>
         `);
@@ -5433,7 +5469,7 @@ Loading evidence data...
 
     function resolveEpicTimingMeta(repo, slug, epicMeta, epicExecState, nowMs = Date.now()) {
       const hasMetaTiming = Boolean(
-        epicMeta && (epicMeta.started_at !== undefined || epicMeta.ended_at !== undefined)
+        epicMeta && (epicMeta.started_at != null || epicMeta.ended_at != null)
       );
       const src = hasMetaTiming
         ? epicMeta

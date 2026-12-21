@@ -184,12 +184,8 @@ def _estimate_ttl_sec(profile: str, has_e2e: bool = False) -> int:
             sys.path.insert(0, str(scripts_dir))
         try:
             eh = importlib.import_module("estimate_heartbeat")
-            valid_profiles = {"fast", "pr", "epic", "release", "full"}
-            mapped = (
-                profile
-                if profile in valid_profiles
-                else ("epic" if profile == "scheduled" else None)
-            )
+            valid_profiles = {"fast", "pr", "epic", "scheduled", "release", "full"}
+            mapped = profile if profile in valid_profiles else None
             est = eh.estimate_workload(quality_profile=mapped, has_e2e=has_e2e)
             return max(120, int(est["estimated_sec"]) * 2)
         except (ImportError, ValueError, KeyError, TypeError):
@@ -507,6 +503,34 @@ def format_capability_label(provider: str, capability: str) -> str:
     return "Quality Check"
 
 
+def _summarize_parallel_checks(
+    steps: list[dict[str, Any]], step_total: int
+) -> dict[str, Any]:
+    """Derive the additive parallel capability counters from a snapshot of step dicts."""
+    return {
+        "total_checks": max(step_total, len(steps)),
+        "completed_checks": sum(
+            1 for s in steps if s.get("status") in ("passed", "failed", "aborted")
+        ),
+        "cached_checks": sum(
+            1 for s in steps if s.get("status") == "passed" and bool(s.get("cached"))
+        ),
+        "failed_checks": sum(
+            1 for s in steps if s.get("status") in ("failed", "aborted")
+        ),
+        "running_checks": [
+            {
+                "provider": s.get("provider"),
+                "capability": s.get("capability"),
+                "label": s.get("label"),
+                "started_at": s.get("started_at"),
+            }
+            for s in steps
+            if s.get("status") == "running"
+        ],
+    }
+
+
 class _QualityRunCoordinator:
     """Tracks run_id ownership, stderr heartbeat ticks, quality_active.json, and child PGs."""
 
@@ -543,6 +567,7 @@ class _QualityRunCoordinator:
         self.abort_signal: int | None = None
         self._lock = threading.Lock()
         self._next_step = 0
+        self._snapshot_seq = 0
         self._active_procs: dict[int, subprocess.Popen[Any]] = {}
         self._last_provider = ""
         self._last_capability = ""
@@ -628,6 +653,7 @@ class _QualityRunCoordinator:
                     and item.get("status") == "pending"
                 ):
                     item["status"] = "running"
+                    item["started_at"] = _utc_now_iso()
                     matched = True
                     break
             if not matched:
@@ -637,6 +663,7 @@ class _QualityRunCoordinator:
                         and item.get("status") == "pending"
                     ):
                         item["status"] = "running"
+                        item["started_at"] = _utc_now_iso()
                         matched = True
                         break
             if not matched:
@@ -647,6 +674,7 @@ class _QualityRunCoordinator:
                         "capability": capability,
                         "label": format_capability_label(provider, capability),
                         "status": "running",
+                        "started_at": _utc_now_iso(),
                         "elapsed_sec": 0.0,
                     }
                 )
@@ -674,6 +702,7 @@ class _QualityRunCoordinator:
         status: str = "passed",
         elapsed_sec: float = 0.0,
         wait_stats: Mapping[str, float] | None = None,
+        cached: bool = False,
     ) -> None:
         norm_status = (
             "passed" if str(status).lower() in ("pass", "passed") else "failed"
@@ -686,6 +715,7 @@ class _QualityRunCoordinator:
                     and item.get("capability") == capability
                 ):
                     item["status"] = norm_status
+                    item["cached"] = bool(cached)
                     item["elapsed_sec"] = round(float(elapsed_sec), 3)
                     if wait_stats:
                         item.update(wait_stats)
@@ -784,7 +814,11 @@ class _QualityRunCoordinator:
         now_iso = _utc_now_iso()
         elapsed = round(max(0.0, time.monotonic() - self.start_monotonic), 3)
         with self._lock:
+            self._snapshot_seq += 1
+            seq = self._snapshot_seq
+            step_total = self.step_total
             steps_copy = [dict(s) for s in self._steps]
+            parallel_checks = _summarize_parallel_checks(steps_copy, step_total)
         entry: dict[str, Any] = {
             "run_id": self.run_id,
             "epic_slug": self.epic_slug,
@@ -796,8 +830,11 @@ class _QualityRunCoordinator:
             if (provider or capability)
             else "",
             "step_index": step_index,
-            "step_total": self.step_total,
+            "step_total": step_total,
             "steps": steps_copy,
+            "worktree": str(self.repo_root),
+            **parallel_checks,
+            "snapshot_seq": seq,
             "head_sha": self.head_sha,
             "pid": self.pid,
             "host": self.host,
@@ -813,12 +850,19 @@ class _QualityRunCoordinator:
         def _mutate(current: dict[str, Any]) -> dict[str, Any]:
             runs_raw = current.get("runs")
             runs: dict[str, Any] = dict(runs_raw) if isinstance(runs_raw, dict) else {}
-            runs[self.run_id] = entry
+            existing = runs.get(self.run_id)
+            stored = (
+                existing
+                if isinstance(existing, dict)
+                and int(existing.get("snapshot_seq", 0) or 0) >= seq
+                else entry
+            )
+            runs[self.run_id] = stored
 
             summary_run_id = self.run_id
             summary_profile = self.profile
-            summary_status = status
-            if status != "running":
+            summary_status = str(stored.get("status", status))
+            if summary_status != "running":
                 active_sibling = next(
                     (
                         r
@@ -1132,14 +1176,24 @@ def _is_git_repo(repo_root: Path) -> bool:
 
 
 def _git_ref_commit(repo_root: Path, ref: str) -> str | None:
-    out = _git_stdout(repo_root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+    out = _git_stdout(
+        repo_root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"
+    )
     return out if out else None
 
 
 def _git_is_ancestor(repo_root: Path, ancestor: str, descendant: str) -> bool:
     try:
         proc = subprocess.run(
-            ["git", "-C", str(repo_root), "merge-base", "--is-ancestor", ancestor, descendant],
+            [
+                "git",
+                "-C",
+                str(repo_root),
+                "merge-base",
+                "--is-ancestor",
+                ancestor,
+                descendant,
+            ],
             capture_output=True,
             check=False,
         )
@@ -1194,7 +1248,9 @@ def resolve_default_base_ref(
                 return cm_base.strip(), None
 
     # 4. Ancestor-aware refs/remotes/origin/HEAD
-    sym_ref = _git_stdout(repo_root, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
+    sym_ref = _git_stdout(
+        repo_root, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"
+    )
     prefix = "refs/remotes/origin/"
     if sym_ref and sym_ref.startswith(prefix):
         branch = sym_ref[len(prefix) :].strip()
@@ -1242,7 +1298,9 @@ def _resolve_and_verify_base_ref(
     registry_data: Mapping[str, Any] | None,
     explicit_base_ref: str | None,
 ) -> tuple[str | None, str | None]:
-    resolved, err = resolve_default_base_ref(repo_root, registry_data, explicit_base_ref)
+    resolved, err = resolve_default_base_ref(
+        repo_root, registry_data, explicit_base_ref
+    )
     if resolved is None:
         return None, err
     if _git_ref_commit(repo_root, resolved) is None:
@@ -2851,6 +2909,7 @@ def execute_provider(
                 status="passed" if c_status in ("PASS", "NOT_APPLICABLE") else "failed",
                 elapsed_sec=cap_duration,
                 wait_stats=cap_wait_stats,
+                cached=bool(cache_outcome and cache_outcome.get("hit")),
             )
             prior_statuses.append(c_status)
             if not first_failed and c_status in ("FAIL", "BLOCKED"):
@@ -3111,7 +3170,10 @@ def plan_polyglot_execution(
             )
             if platform_name:
                 p_scripts = (
-                    skills_dir / f"{platform_name}-quality-check" / "resources" / "scripts"
+                    skills_dir
+                    / f"{platform_name}-quality-check"
+                    / "resources"
+                    / "scripts"
                 )
                 if p_scripts.is_dir() and str(p_scripts) not in sys.path:
                     sys.path.insert(0, str(p_scripts))
@@ -3129,7 +3191,9 @@ def plan_polyglot_execution(
                     )
 
         profiles = manifest_data.get("profiles", {})
-        caps_to_run = profiles.get(requested_profile) if isinstance(profiles, dict) else None
+        caps_to_run = (
+            profiles.get(requested_profile) if isinstance(profiles, dict) else None
+        )
         if not isinstance(caps_to_run, list):
             findings.append(
                 {
@@ -3146,7 +3210,9 @@ def plan_polyglot_execution(
             cache_entries = {}
 
         for cap_name in caps_to_run:
-            cap_val = capabilities.get(cap_name) if isinstance(capabilities, dict) else None
+            cap_val = (
+                capabilities.get(cap_name) if isinstance(capabilities, dict) else None
+            )
             if isinstance(cap_val, dict):
                 cmd = cap_val.get("command", [])
             elif isinstance(cap_val, list):
@@ -3192,7 +3258,9 @@ def plan_polyglot_execution(
                 if would_hit is True:
                     cache_status = "would_hit"
                 elif would_hit is None:
-                    cache_status = str(cache_peek.get("reason") or "key_commands_unprobed")
+                    cache_status = str(
+                        cache_peek.get("reason") or "key_commands_unprobed"
+                    )
                 else:
                     cache_status = f"miss:{cache_peek.get('reason', 'unknown')}"
             steps.append(
@@ -3439,9 +3507,7 @@ def _format_branch_history_hint(
     else:
         merge_base = ""
     if merge_base:
-        diff_out = _git_stdout(
-            repo_root, "diff", "--name-only", f"{merge_base}..HEAD"
-        )
+        diff_out = _git_stdout(repo_root, "diff", "--name-only", f"{merge_base}..HEAD")
         branch_files = [
             _normalize_repo_rel_path(ln.strip())
             for ln in (diff_out or "").splitlines()
@@ -3696,7 +3762,9 @@ def main(argv: list[str] | None = None) -> int:
         help="Path to check_quality.json (optional for --mark-gate4-complete / --rebind-if-code-unchanged)",
     )
     parser.add_argument(
-        "--profile", default="epic", help="Quality profile (pr, epic, release)"
+        "--profile",
+        default="epic",
+        help="Quality profile (pr, epic, scheduled, release)",
     )
     parser.add_argument(
         "--sha", default="", help="Commit SHA (defaults to git rev-parse HEAD)"

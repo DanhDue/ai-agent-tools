@@ -1,13 +1,13 @@
 ---
 id: "task_02_side_worktree_review_discovery_and_verdict_round"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "tasks_dashboard_parallel_telemetry_and_timing"
 dueDate: null
 created: "2026-12-21T13:30:00+07:00"
-modified: "2026-12-21T13:30:00+07:00"
-completedAt: null
+modified: "2026-12-21T07:28:00Z"
+completedAt: "2026-12-21T07:28:00Z"
 labels: ["architecture", "telemetry"]
 order: "a2"
 review_tier: "full"
@@ -31,6 +31,8 @@ Allowed files:
 - `skills/check-tasks/resources/scripts/tasks_server.py`
 - `skills/check-tasks/resources/scripts/check_tasks.py`
 - `tests/test_cehm_history_aggregator.py` (amend) — TDPT-HP-03 changes default round on mixed_epic from Round 1 to latest verdicted Round 2
+- `tests/test_cqra_review_action_e2e.py` (amend) — TDPT-HP-03 changes default review round in test_cqra_hp_05 from Round 1 to latest verdicted round
+- `tests/test_cehm_e2e_cdp.py` (amend) — TDPT-HP-03 changes default review round in multi-round history fixture from Round 1 to latest verdicted round
 - `tests/test_tdpt_review_worktree_and_sdd_plans_integration.py` (new)
 
 Read-only context:
@@ -115,7 +117,7 @@ And after priming the cache from root while a clean non-slug-matching detached w
 | V1 | RED | `pytest -q --tb=short tests/test_tdpt_review_worktree_and_sdd_plans_integration.py::test_tdpt_hp_03_side_worktree_review_discovery_and_latest_verdict` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `pytest -q --tb=short tests/test_tdpt_review_worktree_and_sdd_plans_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `pytest -q --tb=short tests/test_check_tasks_server.py tests/test_cehm_history_aggregator.py tests/test_cqra_review_action_e2e.py tests/test_check_tasks_harvester.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff format --check skills/check-tasks/resources/scripts/tasks_server.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_cehm_history_aggregator.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py && ruff check skills/check-tasks/resources/scripts/tasks_server.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_cehm_history_aggregator.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py && mypy skills/check-tasks/resources/scripts/tasks_server.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_cehm_history_aggregator.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py` | exit 0 | — |
+| V4 | TIER-B | `ruff format --check skills/check-tasks/resources/scripts/tasks_server.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_cehm_history_aggregator.py tests/test_cqra_review_action_e2e.py tests/test_cehm_e2e_cdp.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py && ruff check skills/check-tasks/resources/scripts/tasks_server.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_cehm_history_aggregator.py tests/test_cqra_review_action_e2e.py tests/test_cehm_e2e_cdp.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py && mypy skills/check-tasks/resources/scripts/tasks_server.py skills/check-tasks/resources/scripts/check_tasks.py tests/test_cehm_history_aggregator.py tests/test_cqra_review_action_e2e.py tests/test_cehm_e2e_cdp.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py` | exit 0 | — |
 | V5 | TIER-C | `pytest -q --tb=short tests/test_tdpt_review_worktree_and_sdd_plans_integration.py --junitxml=build/test-results/task_02.xml` | exit 0; results build/test-results/task_02.xml | — |
 
 ## Stop and Report If
@@ -140,10 +142,10 @@ And after priming the cache from root while a clean non-slug-matching detached w
 
 ## Definition of Done
 
-- [ ] Linked and suffixed side-worktree review files are discovered by `tasks_server.py` and `check_tasks.py` (V2, V5)
-- [ ] `parse_review_results` defaults to the latest round with a completed verdict and falls back cleanly when all rounds are unverdicted (V2, V5)
-- [ ] Pinned assertion in `tests/test_cehm_history_aggregator.py` updated and all regression suites pass (V3)
-- [ ] `ruff format --check`, `ruff check`, and `mypy` pass across all Allowed files (V4)
+- [x] Linked and suffixed side-worktree review files are discovered by `tasks_server.py` and `check_tasks.py` (V2, V5) — V2 exit 0, 17 passed; V5 exit 0, junit written
+- [x] `parse_review_results` defaults to the latest round with a completed verdict and falls back cleanly when all rounds are unverdicted (V2, V5) — V2 exit 0, 17 passed; V5 exit 0
+- [x] Pinned assertion in `tests/test_cehm_history_aggregator.py` updated and all regression suites pass (V3) — V3 exit 0, 65 passed, 15 subtests passed; `test_cqra_review_action_e2e.py` 13 passed, `test_cehm_e2e_cdp.py` 1 passed
+- [x] `ruff format --check`, `ruff check`, and `mypy` pass across all Allowed files (V4) — exit 0; 6 files formatted, ruff clean, mypy no issues in 6 source files
 
 ## Dependencies & Blockers
 

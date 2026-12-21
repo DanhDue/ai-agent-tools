@@ -468,13 +468,13 @@ def test_cqra_hp_05_cross_model_proposed_action_cdp_e2e(
         "document.readyState === 'complete' && typeof openEpicHistoryModal === 'function'",
     )
 
-    # Open Epic History modal on Cross-Model Review Round 1
+    # Open Epic History modal (defaults to the latest verdicted round) and pin Cross-Model Review Round 1
     chrome_cdp_session.eval_js(
         """
         (async () => {
-          epicHistoryState.roundCross = 1;
           await openEpicHistoryModal('demo', 'duet_harmonize');
           switchEpicHistoryTab('cross_model');
+          await switchEpicHistoryReviewRound('cross_model', 1);
           return true;
         })()
         """
