@@ -105,7 +105,7 @@ Scenario: [TDPT-EC-01] [Tier C - Integration] Unverdicted Round 1 is skipped, st
   Then "ec_rev" returns round == 2 and verdict containing "LGTM" despite the unrelated worktree's newer mtime
   And "ec_empty" returns round == 2 and verdict == "UNKNOWN"
   And passing target_round=1 on "ec_rev" still returns round == 1 explicitly
-  And after priming the cache from root, writing a new Round 3 verdict in a side worktree is returned on the very next parse_review_results call
+  And after priming the cache from root while a clean non-slug-matching detached worktree already exists, writing a new Round 3 verdict in-place inside that pre-existing detached worktree is returned on the very next parse_review_results call
 ```
 
 ### [TDPT-EC-02] Checkbox-Only Standalone Plan Completion
