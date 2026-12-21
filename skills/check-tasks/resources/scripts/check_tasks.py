@@ -1112,14 +1112,15 @@ _PLACEHOLDER_VERDICTS = frozenset(
 )
 
 
+def _is_completed_verdict_value(value: str) -> bool:
+    """Return True when a verdict value is neither empty nor a placeholder such as PENDING."""
+    return re.sub(r"[`*_]+", "", value).strip().lower() not in _PLACEHOLDER_VERDICTS
+
+
 def _has_completed_verdict(text: str) -> bool:
     """Return True when `text` has a verdict line whose value is not empty or a placeholder."""
     match = _REVIEW_VERDICT_RE.search(text)
-    if match is None:
-        return False
-    return re.sub(r"[`*_]+", "", match.group(1)).strip().lower() not in (
-        _PLACEHOLDER_VERDICTS
-    )
+    return match is not None and _is_completed_verdict_value(match.group(1))
 
 
 def _scan_round_headings(content: str) -> list[tuple[int, list[str]]]:
@@ -4154,7 +4155,8 @@ def _parse_review_rounds_summary(
                         "sha": meta.get("SHA", ""),
                         "cli": meta.get("CLI", ""),
                         "model": meta.get("Model", ""),
-                        "verdict": meta.get("Verdict", ""),
+                        "verdict": meta.get("Verdict")
+                        or meta.get("Overall Verdict", ""),
                         "crit": crit,
                         "imp": imp,
                         "minor": minor,
@@ -4182,9 +4184,10 @@ def _parse_review_rounds_summary(
         summary["has_fix_commit"] = has_fix_commit
         verdict_upper = str(last["verdict"] or "").strip().upper()
         verdict_requires_changes = any(
-            k in verdict_upper for k in ("CHANGES REQUIRED", "BLOCKED", "FAIL")
+            k in verdict_upper
+            for k in ("CHANGES REQUIRED", "BLOCKED", "FAIL", "REVISE")
         )
-        if (
+        if _is_completed_verdict_value(verdict_upper) and (
             verdict_upper == "PASS"
             or (
                 not verdict_requires_changes

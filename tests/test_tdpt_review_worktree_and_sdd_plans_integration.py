@@ -345,6 +345,75 @@ def test_tdpt_review_rounds_summary_reads_headingless_numbered_file_as_its_round
     assert summary["verdict"] == "PASS"
 
 
+def _pipeline_after_numbered_review(
+    tmp_path: Path, verdict_lines: str
+) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    """Run the full pipeline for a finished epic whose only review is a headingless Round 2 file."""
+    repo = _init_repo(tmp_path)
+    _write_text(
+        _review(repo, "gate_epic", "review_results_round_2.md"),
+        f"# Cross-Model Review\n\n{verdict_lines}",
+    )
+    head = _git(repo, "rev-parse", "--short", "HEAD").strip()
+    telemetry = check_tasks.build_epic_pipeline_telemetry(
+        repo,
+        "gate_epic",
+        done_tasks=2,
+        total_tasks=2,
+        heartbeat={},
+        quality_active={"status": "passed", "head_sha": head},
+    )
+    return telemetry, {stage["id"]: stage for stage in telemetry["stages"]}
+
+
+def test_tdpt_headingless_numbered_review_with_completed_pass_requests_gate_5(
+    tmp_path: Path,
+) -> None:
+    """[TDPT-HP-03] Control: a completed PASS in a headingless numbered file converges and requests Gate 5."""
+    telemetry, stages = _pipeline_after_numbered_review(
+        tmp_path, "- **Verdict**: PASS\n- **SHA**: abc1234\n"
+    )
+
+    assert stages["cross_review"]["status"] == "done"
+    assert stages["cross_review"]["summary"] == "Converged (R2 PASS)"
+    assert stages["finish"]["status"] == "action_required"
+    assert telemetry["current_stage_index"] == 6
+
+
+@pytest.mark.parametrize(
+    "verdict_lines",
+    [
+        "- **Verdict**: PENDING\n",
+        "- **Verdict**: UNKNOWN\n",
+        "- **Verdict**: **TBD**\n",
+        "- **Overall Verdict**: PENDING\n",
+        "- **Verdict**: 🔴 REVISE\n",
+        "- **SHA**: abc1234\n",
+    ],
+)
+def test_tdpt_headingless_numbered_review_without_completed_verdict_never_requests_gate_5(
+    tmp_path: Path, verdict_lines: str
+) -> None:
+    """[TDPT-HP-03] A headingless numbered review whose verdict is pending, unknown, absent or non-passing is not converged and never requests Gate 5."""
+    path = _review(tmp_path / "plain", "gate_epic", "review_results_round_2.md")
+    _write_text(path, f"# Cross-Model Review\n\n{verdict_lines}")
+    summary = check_tasks._parse_review_rounds_summary(
+        path, "abc1234", None, None, "code"
+    )
+    assert summary["active"] is True
+    assert summary["round"] == 2
+    assert summary["converged"] is False
+    assert summary["phase"] != "converged"
+
+    telemetry, stages = _pipeline_after_numbered_review(tmp_path, verdict_lines)
+
+    assert stages["cross_review"]["status"] != "done"
+    assert not str(stages["cross_review"]["summary"]).startswith("Converged")
+    assert stages["finish"]["status"] != "action_required"
+    assert telemetry["current_stage_index"] != 6
+    assert telemetry["lifecycle_progress_pct"] < 98.0
+
+
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
