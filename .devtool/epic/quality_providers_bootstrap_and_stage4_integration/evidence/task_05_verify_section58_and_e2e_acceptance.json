@@ -1,0 +1,296 @@
+{
+  "schema": 1,
+  "task": "task_05_verify_section58_and_e2e_acceptance",
+  "runs": {
+    "red": {
+      "head": "36ef255f9144f73d0c3d99fef2753e4532466bb1",
+      "tree": "4bf75f8ed667c5464ca3d43ea9e4ab39f3e982b2",
+      "patch_id": "a144c5d36aa1dc24e5a0a5ce00c1c750c7f557a5",
+      "started": "2026-12-21T08:27:48Z",
+      "finished": "2026-12-21T08:27:49Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qpbs_e2e_acceptance_integration.py::test_qpbs_hp_05_verify_section58_and_e2e_acceptance",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T08:27:48Z",
+          "finished": "2026-12-21T08:27:48Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____________ test_qpbs_hp_05_verify_section58_and_e2e_acceptance ______________",
+            "tests/test_qpbs_e2e_acceptance_integration.py:398: in test_qpbs_hp_05_verify_section58_and_e2e_acceptance",
+            "    assert sec58_indices, (",
+            "E   AssertionError: Section '58' is not registered in scripts/verify.sh SUITES list",
+            "E   assert []",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_qpbs_e2e_acceptance_integration.py::test_qpbs_hp_05_verify_section58_and_e2e_acceptance",
+            "1 failed in 0.08s"
+          ],
+          "output_sha256": "9bbe0c271d5017f423c045aec39fa0f43e8c33d46f6452878870cc1150969242",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "36ef255f9144f73d0c3d99fef2753e4532466bb1",
+      "tree": "3025d2278bd9d0e7db45c214aa339fe09464a292",
+      "patch_id": "0ff19db884db250fe93f30ce6337179d1adae00d",
+      "started": "2026-12-21T09:00:33Z",
+      "finished": "2026-12-21T09:01:17Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qpbs_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T09:00:33Z",
+          "finished": "2026-12-21T09:00:39Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 6.19s"
+          ],
+          "output_sha256": "8bb0d423bd7ef7ca38af53bd8c9b6e02744812fa1d19bd6669fb5d503835f50f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qpbs_web_harness_and_ui_audit_integration.py tests/test_qpbs_pool_mounts_and_mobile_providers_integration.py tests/test_qpbs_storage_bootstrap_and_rfc_cli_integration.py tests/test_qpbs_stage4_conflicts_and_sdd_integration.py tests/test_qpbs_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T09:00:39Z",
+          "finished": "2026-12-21T09:00:55Z",
+          "output_tail": [
+            "..............................                                           [100%]",
+            "30 passed in 16.08s"
+          ],
+          "output_sha256": "05cc982101b099393e48dde27a550df9d22bc6e7fbf6110109b69189bd3b4e70",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_qpbs_e2e_acceptance_integration.py && ruff format --check tests/test_qpbs_e2e_acceptance_integration.py && mypy tests/test_qpbs_e2e_acceptance_integration.py --ignore-missing-imports --follow-imports=silent && bash -n scripts/verify.sh && env VERIFY_SH_ACTIVE=1 bash scripts/verify.sh --static-only --quiet",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T09:00:55Z",
+          "finished": "2026-12-21T09:00:59Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 1 source file",
+            "  ok   == 1. JSON manifests parse & 1b. Runtime versions and Codex marketplace agree ==",
+            "  ok   == 2. Skill frontmatter is exactly name + description ==",
+            "  ok   == 3. Relative links resolve ==",
+            "  ok   == 4. ToC anchors match headings ==",
+            "  ok   == 5. No stale cross-namespace references ==",
+            "  ok   == 5b. Rule files start with frontmatter ==",
+            "  ok   == 6. Session-start hook emits valid JSON for both runtimes ==",
+            "  ok   == 7. Methodology skills stay faithful to their sources ==",
+            "  ok   == 8. Every supporting skill file is referenced by something ==",
+            "  ok   == 9. The dev-* rename is complete ==",
+            "  ok   == 10. Orchestrators route to a variant, never the router ==",
+            "  ok   == 10b. Observation log schema (shared log: errors are warnings) ==",
+            "PASS — safe to publish"
+          ],
+          "output_sha256": "f5808316841f37183e4199749cace11d0db2df4883699b531a8f30490ab3c1c1",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/qpbs-integration.xml tests/test_qpbs_web_harness_and_ui_audit_integration.py tests/test_qpbs_pool_mounts_and_mobile_providers_integration.py tests/test_qpbs_storage_bootstrap_and_rfc_cli_integration.py tests/test_qpbs_stage4_conflicts_and_sdd_integration.py tests/test_qpbs_e2e_acceptance_integration.py",
+          "expect": "exit 0; results build/test-results/qpbs-integration.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-21T09:00:59Z",
+          "finished": "2026-12-21T09:01:16Z",
+          "output_tail": [
+            "..............................                                           [100%]",
+            "30 passed in 16.94s"
+          ],
+          "output_sha256": "0abf4ecbd78d3a10ff5a022c515e87285cb2966962c880cf488651f4afbb0243",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/qpbs-integration.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 26,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_qpbs_hp_01_playwright_remainder_and_clean_reduplicatives",
+                  "classname": "tests.test_qpbs_web_harness_and_ui_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_ec_01_excluded_dirs_public_css_spaced_classname_and_reduplicatives",
+                  "classname": "tests.test_qpbs_web_harness_and_ui_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_st_01_per_page_stylesheet_scoping_and_fallbacks",
+                  "classname": "tests.test_qpbs_web_harness_and_ui_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_ar_01_base_ref_filtering_symmetry_for_reduplicatives_classname_and_page_scope",
+                  "classname": "tests.test_qpbs_web_harness_and_ui_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_fr_01_playwright_harness_rejects_empty_and_bare_separator[empty-test-cmd]",
+                  "classname": "tests.test_qpbs_web_harness_and_ui_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_fr_01_playwright_harness_rejects_empty_and_bare_separator[bare-double-dash]",
+                  "classname": "tests.test_qpbs_web_harness_and_ui_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_ar_02_forbids_symlink_on_mutable_build_dirs",
+                  "classname": "tests.test_qpbs_pool_mounts_and_mobile_providers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_hp_02_cow_copy_and_mobile_scaffolder_parity",
+                  "classname": "tests.test_qpbs_pool_mounts_and_mobile_providers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_ec_02_non_hermetic_test_closure_and_profraw_sweep",
+                  "classname": "tests.test_qpbs_pool_mounts_and_mobile_providers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_st_02_flutter_run_capabilities_disk_headroom_transition",
+                  "classname": "tests.test_qpbs_pool_mounts_and_mobile_providers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_fr_02_mobile_preflight_low_disk_and_profraw_oserror",
+                  "classname": "tests.test_qpbs_pool_mounts_and_mobile_providers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_hp_03_rust_profiles_ffi_bootstrap_and_multivalue_rfc",
+                  "classname": "tests.test_qpbs_storage_bootstrap_and_rfc_cli_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_ec_03_warm_trigger_size_age_hysteresis_and_mixed_rfc_flags",
+                  "classname": "tests.test_qpbs_storage_bootstrap_and_rfc_cli_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_st_03_warm_base_partial_sweep_disable_and_bootstrap_seed_warning",
+                  "classname": "tests.test_qpbs_storage_bootstrap_and_rfc_cli_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_ar_03_sweep_stale_rust_profiles_safety_guards",
+                  "classname": "tests.test_qpbs_storage_bootstrap_and_rfc_cli_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_fr_03_flutter_quality_ffi_bindings_preflight_blocks_fail_closed",
+                  "classname": "tests.test_qpbs_storage_bootstrap_and_rfc_cli_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_hp_04_hyphen_title_changed_tests_and_sdd_anchoring",
+                  "classname": "tests.test_qpbs_stage4_conflicts_and_sdd_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_ec_04_preflight_warns_sha_pinned_refs_ignoring_vi_mirrors",
+                  "classname": "tests.test_qpbs_stage4_conflicts_and_sdd_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_st_04_rebase_strategy_merge_preserves_shas_across_verify_and_land",
+                  "classname": "tests.test_qpbs_stage4_conflicts_and_sdd_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_ar_04_check_epic_file_conflicts_contract_and_analyze_isolation",
+                  "classname": "tests.test_qpbs_stage4_conflicts_and_sdd_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_fr_04_rebase_strategy_merge_conflict_refuses_verify_and_aborts_cleanly",
+                  "classname": "tests.test_qpbs_stage4_conflicts_and_sdd_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_hp_05_verify_section58_and_e2e_acceptance",
+                  "classname": "tests.test_qpbs_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_ec_05_sdd_override_playwright_strip_and_offboard_exclusions",
+                  "classname": "tests.test_qpbs_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_st_05_check_conflicts_ordering_backlog_and_runtime_surfaces",
+                  "classname": "tests.test_qpbs_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_ar_05_batch2b_isolation_boundary_and_check_document",
+                  "classname": "tests.test_qpbs_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_qpbs_fr_05_sdd_workspace_fallback_and_missing_plan_exit_2",
+                  "classname": "tests.test_qpbs_e2e_acceptance_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/verify.sh",
+            "tests/test_qpbs_e2e_acceptance_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

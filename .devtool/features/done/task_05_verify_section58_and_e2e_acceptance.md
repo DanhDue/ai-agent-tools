@@ -1,13 +1,13 @@
 ---
 id: "task_05_verify_section58_and_e2e_acceptance"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "quality_providers_bootstrap_and_stage4_integration"
 dueDate: null
 created: "2026-12-21T13:25:00+07:00"
-modified: "2026-12-21T13:25:00+07:00"
-completedAt: null
+modified: "2026-12-21T09:02:24Z"
+completedAt: "2026-12-21T09:02:24Z"
 labels: ["feature", "integration"]
 order: "a05"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 05: Section 58 Verification Registration & End-to-End Acceptance
 
-Epic: [quality_providers_bootstrap_and_stage4_integration](../epic/quality_providers_bootstrap_and_stage4_integration/quality_providers_bootstrap_and_stage4_integration.md)
+Epic: [quality_providers_bootstrap_and_stage4_integration](../../epic/quality_providers_bootstrap_and_stage4_integration/quality_providers_bootstrap_and_stage4_integration.md)
 
 ## Requirement Analysis
 
@@ -106,14 +106,14 @@ Then the missing plan path exits 2 with "'no such plan file'" on stderr, and the
 
 ## Definition of Done
 
-- [ ] Section `"58"` in `scripts/verify.sh` registers all five `tests/test_qpbs_*_integration.py` suites and passes `bash -n` and `--static-only --quiet` (V2, V4)
-- [ ] All 25 BDD integration scenarios across the 5 Batch 2B suites pass with a fresh JUnit XML report at `build/test-results/qpbs-integration.xml` (V3, V5)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass on `tests/test_qpbs_e2e_acceptance_integration.py` (V4)
+- [x] Section `"58"` in `scripts/verify.sh` registers all five `tests/test_qpbs_*_integration.py` suites and passes `bash -n` and `--static-only --quiet` (V2, V4) — exit 0, 5 passed (V2) & bash -n + verify.sh --static-only --quiet PASS (V4)
+- [x] All 25 BDD integration scenarios across the 5 Batch 2B suites pass with a fresh JUnit XML report at `build/test-results/qpbs-integration.xml` (V3, V5) — exit 0, 30 passed (25/25 BDD scenarios covered), fresh XML at build/test-results/qpbs-integration.xml
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass on `tests/test_qpbs_e2e_acceptance_integration.py` (V4) — exit 0, 0 findings across ruff check, ruff format --check, and mypy
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 01](../epic/quality_providers_bootstrap_and_stage4_integration/task_01_web_harness_and_ui_audit.md), [Task 02](../epic/quality_providers_bootstrap_and_stage4_integration/task_02_pool_mounts_and_mobile_providers.md), [Task 03](../epic/quality_providers_bootstrap_and_stage4_integration/task_03_rust_sweep_ffi_bootstrap_and_rfc_cli.md), [Task 04](../epic/quality_providers_bootstrap_and_stage4_integration/task_04_stage4_integration_conflicts_and_sdd.md).
+- Blocked by: [Task 01](../../epic/quality_providers_bootstrap_and_stage4_integration/task_01_web_harness_and_ui_audit.md), [Task 02](../../epic/quality_providers_bootstrap_and_stage4_integration/task_02_pool_mounts_and_mobile_providers.md), [Task 03](../../epic/quality_providers_bootstrap_and_stage4_integration/task_03_rust_sweep_ffi_bootstrap_and_rfc_cli.md), [Task 04](../../epic/quality_providers_bootstrap_and_stage4_integration/task_04_stage4_integration_conflicts_and_sdd.md).
 
 ## References & Rollback
 
-- Reference HLD: [quality_providers_bootstrap_and_stage4_integration.md](../epic/quality_providers_bootstrap_and_stage4_integration/quality_providers_bootstrap_and_stage4_integration.md)
+- Reference HLD: [quality_providers_bootstrap_and_stage4_integration.md](../../epic/quality_providers_bootstrap_and_stage4_integration/quality_providers_bootstrap_and_stage4_integration.md)

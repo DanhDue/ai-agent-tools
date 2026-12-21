@@ -857,6 +857,13 @@ SUITES = [
     ("56", "pytest", "tests/test_asdl_sync_contracts_integration.py", 25, False),
     ("56", "pytest", "tests/test_asdl_check_code_impact_integration.py", 20, False),
     ("56", "pytest", "tests/test_asdl_e2e_acceptance_integration.py", 20, True),
+
+    # 58. Quality Providers, Worktree Bootstrap, and Stage 4 Integration suites
+    ("58", "pytest", "tests/test_qpbs_web_harness_and_ui_audit_integration.py", 20, False),
+    ("58", "pytest", "tests/test_qpbs_pool_mounts_and_mobile_providers_integration.py", 20, False),
+    ("58", "pytest", "tests/test_qpbs_storage_bootstrap_and_rfc_cli_integration.py", 25, False),
+    ("58", "pytest", "tests/test_qpbs_stage4_conflicts_and_sdd_integration.py", 25, False),
+    ("58", "pytest", "tests/test_qpbs_e2e_acceptance_integration.py", 20, True),
 ]
 
 active_suites = [

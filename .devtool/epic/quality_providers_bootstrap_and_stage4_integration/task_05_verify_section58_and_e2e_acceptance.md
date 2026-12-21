@@ -1,13 +1,13 @@
 ---
 id: "task_05_verify_section58_and_e2e_acceptance"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "quality_providers_bootstrap_and_stage4_integration"
 dueDate: null
 created: "2026-12-21T13:25:00+07:00"
-modified: "2026-12-21T13:25:00+07:00"
-completedAt: null
+modified: "2026-12-21T09:02:24Z"
+completedAt: "2026-12-21T09:02:24Z"
 labels: ["feature", "integration"]
 order: "a05"
 review_tier: "full"
@@ -106,9 +106,9 @@ Then the missing plan path exits 2 with "'no such plan file'" on stderr, and the
 
 ## Definition of Done
 
-- [ ] Section `"58"` in `scripts/verify.sh` registers all five `tests/test_qpbs_*_integration.py` suites and passes `bash -n` and `--static-only --quiet` (V2, V4)
-- [ ] All 25 BDD integration scenarios across the 5 Batch 2B suites pass with a fresh JUnit XML report at `build/test-results/qpbs-integration.xml` (V3, V5)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass on `tests/test_qpbs_e2e_acceptance_integration.py` (V4)
+- [x] Section `"58"` in `scripts/verify.sh` registers all five `tests/test_qpbs_*_integration.py` suites and passes `bash -n` and `--static-only --quiet` (V2, V4) — exit 0, 5 passed (V2) & bash -n + verify.sh --static-only --quiet PASS (V4)
+- [x] All 25 BDD integration scenarios across the 5 Batch 2B suites pass with a fresh JUnit XML report at `build/test-results/qpbs-integration.xml` (V3, V5) — exit 0, 30 passed (25/25 BDD scenarios covered), fresh XML at build/test-results/qpbs-integration.xml
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass on `tests/test_qpbs_e2e_acceptance_integration.py` (V4) — exit 0, 0 findings across ruff check, ruff format --check, and mypy
 
 ## Dependencies & Blockers
 
