@@ -49,3 +49,42 @@ Strongest-Objection: The design can accept stale evidence while leaving required
 Verdict: CHANGES REQUIRED
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-22T02:39:17Z
+- **SHA**: 8299c69acbce3fdd98933b998471e73d74f28ba2
+- **Base**: main
+- **CLI**: agy
+- **Profile**: lixitet
+- **Model**: gemini-4-carbon-medium
+- **Thinking**: medium
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: google (same-family)
+- **Kind**: principal
+- **Scope**: delta from round 1 (417adea)
+- **Position**: concerns
+- **Strongest-Objection**: Measurement-only tasks with RED rows in TPDR-HP-02 deterministically fail Condition 5 at task_contract.py:1541 because fingerprint() strips .devtool/, while top-level run_before_review lacks 6-stack JSON Schema and additive validator coverage.
+- **Raw log**: `build/reviews/tierc_provenance_done_gate_and_shift_left_replay_principal_round2_8299c69.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. TPDR-HP-02 combines a measurement-only task (patch_id is None) with a RED-to-verify .devtool/-only ancestor commit on one task, causing task_contract.py:1541 (red["tree"] == verify["tree"]) and prove_epic_tests.py (proof_revert keeps .devtool/) to fail closed.
+2. Top-level run_before_review in *-quality.json violates additionalProperties: false in all six *-quality.schema.json files, bypasses _provider_manifest_common.validate_additive_provider_fields, does not propagate into validate_web_quality.run_capabilities without a profile copy, and conflicts with stale immutable DoD text in task_04.
+3. Unspecified byte framing between task_03 (reader) and task_05 (writer) for allowed_files_sha and task_contracts_sha, raw glob("task_*.md") without iter_task_files() (*.vi.md leak), and writing replay_proof.json on SKIP_ENV runs undermine strict replay proof verification.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | .devtool/epic/tierc_provenance_done_gate_and_shift_left_replay/task_02_done_gate_measure_rerun_and_same_epic_scope.md:36-37,74-78,123-124 | [INCOMPLETE_FIX] fingerprint() (task_contract.py:1205-1240) excludes .devtool/, so any measurement-only task (verify["patch_id"] is None) with a RED row across .devtool/-only commits has red["tree"] == verify["tree"] and fails Condition 5 at task_contract.py:1541, while prove_epic_tests.py:158 (proof_revert.py:27,128 keeps .devtool/) marks .devtool/-only RED rows NOT_PROVEN; TPDR-HP-02 (also in bdd_scenarios.md:26-29) combines both on a single task. Proposed: Exempt red["tree"] == verify["tree"] at task_contract.py:1541 when the measurement-only predicate holds and red["finished"] <= verify["started"], and split TPDR-HP-02 in bdd_scenarios.md:26-29 and task_02:74-78 into (a) a code-changing task testing RED -> .devtool/-only commit -> code edit -> verify (Condition 5) and (b) a RED: n/a measurement-only task testing MEASURE + (derived) verify + patch_id is None (Conditions 4/8 and audit_epic.py). | fixed in 58af0b5e |
+| 2 | Important | .devtool/epic/tierc_provenance_done_gate_and_shift_left_replay/task_04_shift_left_resolver_and_pre_review_gates.md:31-44,56,117-125 | [INCOMPLETE_FIX] Top-level "run_before_review" violates additionalProperties: false in all 6 skills/*-quality-check/resources/schemas/*-quality.schema.json files and lacks validation in skills/quality_check/resources/scripts/_provider_manifest_common.py::validate_additive_provider_fields; _execute_web_provider (verify_polyglot_registry.py:2434-2472) passes unexpanded manifest_data["profiles"]["pr"] to validate_web_quality.run_capabilities; synthetic downstream_tests placement/filtering is unspecified against reconcile_results (validate_quality_contract.py:745-760); and lines 56 and 125 (immutable DoD) still require --include-fast-epic-static / "run_before_review": true. Proposed: Add _provider_manifest_common.py and all 6 *-quality.schema.json files to task_04 Allowed files/V3/V4 (inserting "run_before_review" after "proof_keep_globs" to preserve tests/test_g4t_capability_cache.py:680, and validating non-boolean string arrays of declared capabilities), pass a shallow-copied manifest with profiles[profile] = _effective_profile_capabilities(...) (intersected with capabilities) into web_mod.run_capabilities, specify that downstream_tests runs as a synthetic check inside the Python provider's execute_provider result whenever pr lacks an unfiltered pytest run covering the target (treating -k/:: as filtered), and update lines 56 and 125 to --no-fast-epic-static and top-level "run_before_review". | fixed in 58af0b5e |
+| 3 | Important | .devtool/epic/tierc_provenance_done_gate_and_shift_left_replay/task_05_replay_engine_bootstrap_run_and_skill_docs.md:33-34,127 | [INCOMPLETE_FIX] task_03:27 (Wave 2 reader) and task_05:33-34 (Wave 3 writer) define allowed_files_sha and task_contracts_sha without a shared helper or framing for (new)/glob Allowed files absent at base_commit, replay_task_text.py:391-403 copies/globs task_*.md without _epic_docs.iter_task_files() (risking *.vi.md reads/divergence), and writing replay_proof.json on exit-0 SKIP_ENV runs lets --strict-replay-proof pass unexecuted epics. Proposed: Expose a shared compute_replay_proof_digests(root, epic_dir, rev) helper in package_epic.py (using _epic_docs.iter_task_files(), excluding *.vi.md, and hashing sortedAllowed paths with MISSING sentinels for (new)/unmatched globs) imported by replay_task_text.py, filter worktree task overlays/globs in replay_task_text.py through _epic_docs.is_task_markdown, compare both allowed_files_sha and task_contracts_sha in package_epic.py:27, and either skip writing replay_proof.json on SKIP_ENV or record skipped_env_tasks and fail --strict-replay-proof when non-empty. | fixed in 58af0b5e |
+| 4 | Minor | .devtool/epic/tierc_provenance_done_gate_and_shift_left_replay/task_03_stage3_revise_links_and_readiness_gates.md:77,134 | [INCOMPLETE_FIX] Impact Analysis (line 77) and immutable Definition of Done (line 134) still reference check_baseline and check_epic_readiness.py --baseline, contradicting Round 2's move of contract_map.json and pr_impact lockstep checks to unconditional R1 check_preflight (lines 34-36, 85-88). Proposed: Update line 77 to reference check_preflight (L130-L320) and line 134 to state unconditional R1 check_epic_readiness.py and package_epic.py enforcement without --baseline. | fixed in 58af0b5e |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: Measurement-only tasks with RED rows in TPDR-HP-02 deterministically fail Condition 5 at task_contract.py:1541 because fingerprint() strips .devtool/, while top-level run_before_review lacks 6-stack JSON Schema and additive validator coverage.
+Verdict: CHANGES REQUIRED
+```
