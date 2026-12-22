@@ -73,6 +73,15 @@ For any multi-step state-changing shell sequence (git add/commit chains, pool tr
   - Failed tasks emit `sync --status failed --no-reset`; dirty or unmerged `failed` slots are guarded against destructive resets (`SLOT_PRESERVED_FAILED`) until inspected or explicitly cleared with `--force-reset`.
   - Before Gate 4/5, sweep every logged task review observation via `manage_worker_pool.py sweep-observations --epic-dir <epic_dir> --list` and `--record <note_id> --disposition <FIX_NOW|DEFER|DISMISS> --rationale "<text>" [--ref <sha>]` (`DEFER` is refused on fail-open verification findings; `audit_epic.py` flags unswept observations via `HUMAN_READ_REQUIRED: yes reasons=unswept-task-observations`).
 
+## Mid-Stage-3 Amendment Resume
+
+When a `BLOCKED` task exposes a shared upstream assumption (contract, config, fixture, or symbol drift), sweep all remaining open tasks in the epic for the same root assumption and batch-amend them via Role 2.1:
+1. Update open task contracts and single-line `[SE-NN]` HLD errata.
+2. Mirror task changes via `sync_task_status.py render <epic_dir>`.
+3. Validate without writes via `package_epic.py <epic_dir> --check-only`.
+4. Re-anchor via `package_epic.py <epic_dir> --revise --reason "<summary>"` (preserves active Stage 3 heartbeat stage/slots and exempts `done` tasks from `check_surgical_anchors`), then commit the `.devtool/`-only amendment.
+5. Tasks that already recorded `RED` before a `.devtool/`-only amendment commit pass Condition 5 without re-running `RED` when `<= 20` linear `.devtool/`-only commits separate `red.head` from `verify.head` and the `RED` row command/expectation is unchanged.
+
 ## Headless PTY Pager Guard
 
 Headless worker shells allocate a PTY (`isatty(stdout) == true`), so interactive pagers (`less`) block indefinitely until killed.

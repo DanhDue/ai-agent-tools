@@ -1460,7 +1460,11 @@ def row_problems(rows: list[Row], runs: dict) -> list[str]:
 
 
 def _is_devtool_only_ancestor(
-    root: Path, red_head: str, verify_head: str, max_commits: int = 20
+    root: Path,
+    red_head: str,
+    verify_head: str,
+    max_commits: int = 20,
+    own_evidence_rel: str | None = None,
 ) -> bool:
     """True when `red_head` is a linear `.devtool/`-only ancestor of `verify_head` within `max_commits`."""
     if not red_head or not verify_head or max_commits < 0:
@@ -1527,7 +1531,11 @@ def _is_devtool_only_ancestor(
         if shown.returncode != 0:
             return False
         paths = [p.strip() for p in shown.stdout.splitlines() if p.strip()]
-        if any(not p.startswith(".devtool/") for p in paths):
+        if (
+            not paths
+            or any(not p.startswith(".devtool/") for p in paths)
+            or (own_evidence_rel is not None and own_evidence_rel in paths)
+        ):
             return False
     return True
 
@@ -1654,10 +1662,16 @@ def evaluate_done_gate(task_file: Path) -> list[str]:
         red_head = red.get("head")
         verify_head = verify.get("head")
         if red_head != verify_head:
+            own_evidence_rel = layout.evidence.relative_to(layout.root).as_posix()
             if not (
                 isinstance(red_head, str)
                 and isinstance(verify_head, str)
-                and _is_devtool_only_ancestor(layout.root, red_head, verify_head)
+                and _is_devtool_only_ancestor(
+                    layout.root,
+                    red_head,
+                    verify_head,
+                    own_evidence_rel=own_evidence_rel,
+                )
                 and _red_rows_match_table(rows, red)
             ):
                 problems.append(

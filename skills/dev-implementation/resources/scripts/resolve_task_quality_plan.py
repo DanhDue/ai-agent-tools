@@ -1918,18 +1918,21 @@ def _format_stack_tests_line(sp: StackQualityPlan) -> str:
 
 def _format_shift_left_extra_lines(plan: ResolvedQualityPlan) -> list[str]:
     extra: list[str] = []
-    for row in plan.audit_security_rows:
-        files_str = ", ".join(row.scanned_files)
-        if row.kind == "security":
-            extra.append(
-                f"TIER-B [security/{row.stack_id}]: {row.command} "
-                f"(files: {files_str}; no branch history)"
-            )
-        else:
-            extra.append(
-                f"TIER-B [audit/{row.stack_id}/{row.capability}]: {row.command} "
-                f"(files: {files_str})"
-            )
+    if plan.audit_security_rows:
+        segments: list[str] = []
+        for row in plan.audit_security_rows:
+            files_str = ", ".join(row.scanned_files)
+            if row.kind == "security":
+                segments.append(
+                    f"security/{row.stack_id}={row.command} "
+                    f"(files: {files_str}; no branch history)"
+                )
+            else:
+                segments.append(
+                    f"{row.stack_id}/{row.capability}={row.command} "
+                    f"(files: {files_str})"
+                )
+        extra.append(f"TIER-B [audits/security]: {'; '.join(segments)}")
     if plan.contract_map_hits:
         rendered_cm = "; ".join(
             (

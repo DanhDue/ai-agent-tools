@@ -1393,12 +1393,19 @@ def check_baseline(ctx: Context) -> list[Finding]:
                 )
             )
         else:
-            replay_code, msgs = replay_epic_in_worktree(
-                ctx.root,
-                ctx.epic_dir,
-                timeout=ctx.row_timeout,
-                replay_worktree=ctx.replay_worktree,
-            )
+            if ctx.replay_worktree is not None:
+                replay_code, msgs = replay_epic_in_worktree(
+                    ctx.root,
+                    ctx.epic_dir,
+                    timeout=ctx.row_timeout,
+                    replay_worktree=ctx.replay_worktree,
+                )
+            else:
+                replay_code, msgs = replay_epic_in_worktree(
+                    ctx.root,
+                    ctx.epic_dir,
+                    timeout=ctx.row_timeout,
+                )
             if replay_code != 0:
                 for msg in msgs:
                     findings.append(Finding("R8", "FAIL", msg))
@@ -1731,7 +1738,10 @@ def replay_with_prerequisites(
 
     for d in all_epics_to_replay:
         wt_arg = replay_worktree if d == epic_dir else None
-        code, msgs = replay_fn(root, d, timeout=row_timeout, replay_worktree=wt_arg)
+        if wt_arg is not None:
+            code, msgs = replay_fn(root, d, timeout=row_timeout, replay_worktree=wt_arg)
+        else:
+            code, msgs = replay_fn(root, d, timeout=row_timeout)
         if code != 0:
             return msgs or [f"Replay of epic '{d}' failed with exit code {code}"]
 

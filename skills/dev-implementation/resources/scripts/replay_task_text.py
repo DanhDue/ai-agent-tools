@@ -1274,7 +1274,7 @@ def replay_task(
         if skip_reason is not None:
             if "test-creation" in skip_reason and prod_directives:
                 apply_task_directives(root, prod_directives)
-            return EXIT_SKIPPED, [f"SKIPPED: {task_path.name}: {skip_reason}"]
+            return 0, [f"SKIP: {task_path.name}: {skip_reason}"]
 
     # 1. Apply test directives
     apply_task_directives(root, test_directives)
@@ -1289,9 +1289,9 @@ def replay_task(
 
     rows, red_na = parse_verification(task_text)
 
-    # 1b. If task has RED rows, verify expected failure
+    # 1b. If task has test/Run directives and RED rows, verify expected failure
     red_rows = [r for r in rows if r.phase == "RED"]
-    if red_na is None and red_rows:
+    if (test_directives or run_directives) and red_na is None and red_rows:
         for r in red_rows:
             unset = next((name for name in r.needs if not os.environ.get(name)), None)
             if unset:
@@ -1617,7 +1617,10 @@ def replay_epic_in_worktree(
             code, msgs = replay_task(
                 worktree_path, task_path, text, run_rows=True, timeout=timeout
             )
-            if code == 0:
+            if code == 0 and msgs and all(m.startswith("SKIP:") for m in msgs):
+                skipped_tasks.append(task_path.name)
+                skip_msgs.extend(msgs)
+            elif code == 0:
                 replayed_tasks.append(task_path.name)
             elif code == EXIT_SKIPPED and any(m.startswith("SKIP_ENV:") for m in msgs):
                 skipped_env_tasks.append(task_path.name)
@@ -1703,6 +1706,14 @@ def main(argv: list[str] | None = None) -> int:
             run_rows=args.run_rows,
             timeout=args.timeout,
         )
+        if (
+            args.run_rows
+            and code == 0
+            and msgs
+            and all(m.startswith("SKIP:") for m in msgs)
+        ):
+            code = EXIT_SKIPPED
+            msgs = [f"SKIPPED:{m[len('SKIP:') :]}" for m in msgs]
         stream = sys.stdout if code in (0, EXIT_SKIPPED) else sys.stderr
         for msg in msgs:
             print(msg, file=stream)

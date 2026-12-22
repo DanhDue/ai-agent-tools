@@ -2436,6 +2436,8 @@ def _is_review_metadata_path(rel_path: str) -> bool:
         return False
     if norm in (".devtool/GATE_LEDGER.md", ".devtool/PROJECT_LEDGER.md"):
         return True
+    if norm.startswith(".devtool/state/"):
+        return True
     parts = [p for p in norm.split("/") if p]
     if len(parts) == 4 and parts[0] == ".devtool" and parts[1] == "epic":
         fname = parts[3]
