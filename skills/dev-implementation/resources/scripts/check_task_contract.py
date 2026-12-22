@@ -5676,6 +5676,38 @@ def _check_multi_crate_nextest_warning(
             )
 
 
+def _python_target_ast_classnames(
+    root: Path, raw_target: str, module_classname: str
+) -> list[str]:
+    """Extract `<module>.<ClassName>` candidates from top-level classes in a Python target."""
+    parts = raw_target.strip().replace("\\", "/").split("::")
+    file_part = parts[0].strip()
+    while file_part.startswith("./"):
+        file_part = file_part[2:]
+    if not file_part.endswith(".py"):
+        return []
+    target_path = Path(file_part)
+    if not target_path.is_absolute():
+        target_path = root / target_path
+    if not target_path.is_file():
+        return []
+    try:
+        tree = ast.parse(
+            target_path.read_text(encoding="utf-8"),
+            filename=str(target_path),
+        )
+    except (OSError, SyntaxError, ValueError):
+        return []
+    selected = parts[1].strip() if len(parts) > 1 and parts[1].strip() else None
+    prefix = f"{module_classname}." if module_classname else ""
+    return [
+        f"{prefix}{node.name}"
+        for node in tree.body
+        if isinstance(node, ast.ClassDef)
+        and (selected is None or node.name == selected)
+    ]
+
+
 def check_tier_c_provenance(
     check: Checker,
     stem: str,
@@ -5727,18 +5759,33 @@ def check_tier_c_provenance(
     for row in tier_c_rows:
         targets = _extract_tier_c_provenance_targets(row.command)
         derived_targets = [
-            (raw_target, rr.derive_expected_classname(raw_target, stack))
+            (raw_target, stack, rr.derive_expected_classname(raw_target, stack))
             for raw_target, stack in targets
         ]
-        derived_classnames = [classname for _, classname in derived_targets]
+        derived_classnames = [classname for _, _, classname in derived_targets]
         if tier_c_ids:
-            for raw_target, classname in derived_targets:
+            for raw_target, stack, classname in derived_targets:
                 case = rr.Case("", classname, "passed")
                 failing = [
                     cid
                     for cid in tier_c_ids
                     if not rr.is_valid_integration_provenance(case, cid)
                 ]
+                if failing and stack == "python":
+                    ast_classnames = _python_target_ast_classnames(
+                        check.root, raw_target, classname
+                    )
+                    if ast_classnames:
+                        failing = [
+                            cid
+                            for cid in failing
+                            if not any(
+                                rr.is_valid_integration_provenance(
+                                    rr.Case("", cls_name, "passed"), cid
+                                )
+                                for cls_name in ast_classnames
+                            )
+                        ]
                 if failing:
                     check.problem(
                         f"{stem}:{row.id}",

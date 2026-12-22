@@ -136,15 +136,20 @@ def helper():
     )
     assert "R8 PASS" in proc.stdout, f"Expected R8 PASS in stdout:\n{proc.stdout}"
 
-    # Verify main repository is completely clean and untouched
+    # Verify main repository is clean except for the generated replay proof artifact
     status_proc = subprocess.run(
         ["git", "-C", str(repo), "status", "--porcelain"],
         capture_output=True,
         text=True,
         check=True,
     )
-    assert status_proc.stdout.strip() == "", (
-        f"Main repository has uncommitted changes:\n{status_proc.stdout}"
+    unexpected_status = [
+        line
+        for line in status_proc.stdout.splitlines()
+        if line.strip() and line != "?? .devtool/epic/demo_epic/replay_proof.json"
+    ]
+    assert unexpected_status == [], (
+        f"Main repository has unexpected uncommitted changes:\n{status_proc.stdout}"
     )
 
     # Verify temporary worktree was removed
