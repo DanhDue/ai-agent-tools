@@ -173,6 +173,14 @@
       "minItems": 1,
       "items": { "type": "string", "minLength": 1 }
     },
+    "run_before_review": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9_]+$"
+      }
+    },
     "capabilities": {
       "type": "object",
       "additionalProperties": false,

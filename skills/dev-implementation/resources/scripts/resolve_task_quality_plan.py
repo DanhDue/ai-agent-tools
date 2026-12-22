@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import posixpath
 import re
 import shlex
 import sys
@@ -129,6 +130,111 @@ _STATIC_CAP_GROUPS: tuple[tuple[str, ...], ...] = (
     ("type_check",),
 )
 _BOUNDARY_CAP_KEYS: tuple[str, ...] = ("boundaries", "architecture", "bcv")
+_SOURCE_AUDIT_CAP_KEYS: tuple[str, ...] = ("pr_diff_audit", "anti_stub", "license")
+_SECURITY_HISTORY_FLAGS: frozenset[str] = frozenset(
+    {
+        "--history",
+        "--scan-history",
+        "--branch-history",
+        "--all-commits",
+        "--git-history",
+    }
+)
+_AUDIT_ROOT_FLAGS: frozenset[str] = frozenset(
+    {
+        "--root",
+        "--roots",
+        "--target-dir",
+        "--dir",
+        "--dirs",
+        "--path",
+        "--paths",
+        "--scan-dir",
+        "--src",
+        "--include",
+    }
+)
+_CONTRACT_MAP_META_KEYS: frozenset[str] = frozenset(
+    {
+        "schema_version",
+        "version",
+        "base_ref",
+        "ack_file",
+        "ack_path",
+        "waiver_file",
+        "carrier",
+        "contract_sync",
+        "description",
+        "notes",
+        "mode",
+        "hub",
+        "satellites",
+    }
+)
+
+
+@dataclass(frozen=True)
+class ContractMapHit:
+    """Matched `.agents/contract_map.json` domain for planned Allowed files."""
+
+    domain: str
+    matched_files: tuple[str, ...]
+    patterns: tuple[str, ...]
+    ack_carrier: str
+    ack_owned: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "domain": self.domain,
+            "matched_files": list(self.matched_files),
+            "patterns": list(self.patterns),
+            "ack_carrier": self.ack_carrier,
+            "ack_owned": self.ack_owned,
+        }
+
+
+@dataclass(frozen=True)
+class PrImpactHit:
+    """Unmatched `pr_impact` lockstep co-change rule triggered by planned files."""
+
+    rule_id: str
+    matched_files: tuple[str, ...]
+    trigger_patterns: tuple[str, ...]
+    counterpart_patterns: tuple[str, ...]
+    missing_counterparts: tuple[str, ...]
+    source: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "rule_id": self.rule_id,
+            "matched_files": list(self.matched_files),
+            "trigger_patterns": list(self.trigger_patterns),
+            "counterpart_patterns": list(self.counterpart_patterns),
+            "missing_counterparts": list(self.missing_counterparts),
+            "source": self.source,
+        }
+
+
+@dataclass(frozen=True)
+class AuditSecurityRow:
+    """Task-scoped shift-left TIER-B entry for source audits or security scans."""
+
+    stack_id: str
+    capability: str
+    kind: str
+    command: str
+    scanned_files: tuple[str, ...]
+    scanned_roots: tuple[str, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "stack_id": self.stack_id,
+            "capability": self.capability,
+            "kind": self.kind,
+            "command": self.command,
+            "scanned_files": list(self.scanned_files),
+            "scanned_roots": list(self.scanned_roots),
+        }
 
 
 class QualityPlanError(RuntimeError):
@@ -191,6 +297,9 @@ class ResolvedQualityPlan:
     scoped_tier_b_commands: tuple[str, ...]
     has_quality_manifests: bool = False
     unmatched_files: tuple[str, ...] = ()
+    contract_map_hits: tuple[ContractMapHit, ...] = ()
+    pr_impact_hits: tuple[PrImpactHit, ...] = ()
+    audit_security_rows: tuple[AuditSecurityRow, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -204,6 +313,9 @@ class ResolvedQualityPlan:
             "scoped_tier_b_commands": list(self.scoped_tier_b_commands),
             "has_quality_manifests": self.has_quality_manifests,
             "unmatched_files": list(self.unmatched_files),
+            "contract_map_hits": [h.to_dict() for h in self.contract_map_hits],
+            "pr_impact_hits": [h.to_dict() for h in self.pr_impact_hits],
+            "audit_security_rows": [r.to_dict() for r in self.audit_security_rows],
         }
 
 
@@ -619,12 +731,31 @@ def _is_file_scoping_tool(tokens: Sequence[str]) -> tuple[bool, frozenset[str]]:
 def _rewrite_for_wrapper_dir(path: str, wrapper_dir: str | None) -> str:
     if not wrapper_dir:
         return path
-    prefix = wrapper_dir.rstrip("/") + "/"
-    if path.startswith(prefix):
-        return path[len(prefix) :]
-    if path == wrapper_dir.rstrip("/"):
+    norm_wrapper = posixpath.normpath(
+        wrapper_dir.strip().replace("\\", "/").removeprefix("./").rstrip("/")
+    )
+    if not norm_wrapper or norm_wrapper in (".", "/") or norm_wrapper.startswith(".."):
+        return path
+    raw_clean = path.strip().replace("\\", "/")
+    if raw_clean.startswith("/"):
+        return path
+    norm_path = posixpath.normpath(raw_clean.removeprefix("./"))
+    if not norm_path or norm_path == ".." or norm_path.startswith(("/", "../")):
+        return path
+    if norm_path == norm_wrapper:
         return "."
-    return path
+    prefix = norm_wrapper + "/"
+    if norm_path.startswith(prefix):
+        return norm_path[len(prefix) :]
+    rel = posixpath.relpath(norm_path, norm_wrapper)
+    reconstructed = posixpath.normpath(f"{norm_wrapper}/{rel}")
+    if (
+        reconstructed != norm_path
+        or reconstructed == ".."
+        or reconstructed.startswith(("../", "/"))
+    ):
+        return path
+    return rel
 
 
 def _synthesize_scoped_command(
@@ -1055,6 +1186,556 @@ def _synthesize_stack_tier_b_commands(
     return tuple(commands)
 
 
+def _path_matches_pattern(rel_path: str, pattern: str) -> bool:
+    norm_path = rel_path.strip().replace("\\", "/").removeprefix("./")
+    pat = pattern.strip().replace("\\", "/").removeprefix("./")
+    if not norm_path or not pat:
+        return False
+    if pat in (".", "./", "**", "*"):
+        return True
+    if pat.endswith("/"):
+        prefix = pat.rstrip("/")
+        return norm_path == prefix or norm_path.startswith(prefix + "/")
+    if any(ch in pat for ch in "*?["):
+        return registry._glob_matches(pat, norm_path)
+    return norm_path == pat or norm_path.startswith(pat + "/")
+
+
+def _coerce_str_tuple(raw: Any) -> tuple[str, ...]:
+    if isinstance(raw, str):
+        cleaned = raw.strip()
+        return (cleaned,) if cleaned else ()
+    if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)):
+        out: list[str] = []
+        for item in raw:
+            if isinstance(item, str) and item.strip():
+                val = item.strip()
+                if val not in out:
+                    out.append(val)
+        return tuple(out)
+    return ()
+
+
+def _extract_contract_domain_patterns(entry: Any) -> tuple[str, ...]:
+    if isinstance(entry, str) or (
+        isinstance(entry, Sequence) and not isinstance(entry, (str, bytes))
+    ):
+        return _coerce_str_tuple(entry)
+    if isinstance(entry, Mapping):
+        for key in (
+            "patterns",
+            "paths",
+            "globs",
+            "source_globs",
+            "triggers",
+            "watch",
+            "files",
+            "match",
+        ):
+            pats = _coerce_str_tuple(entry.get(key))
+            if pats:
+                return pats
+    return ()
+
+
+def _extract_ack_carrier(entry: Mapping[str, Any], default_carrier: str) -> str:
+    for key in (
+        "ack_file",
+        "ack_path",
+        "carrier",
+        "waiver_carrier",
+        "contract_sync",
+    ):
+        val = entry.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return default_carrier
+
+
+def _resolve_contract_map_hits(
+    repo_root: Path,
+    planned_files: Sequence[str],
+) -> tuple[ContractMapHit, ...]:
+    """Intersect planned Allowed files with `.agents/contract_map.json` domains."""
+    cm_path = repo_root / ".agents" / "contract_map.json"
+    if not cm_path.is_file() or not planned_files:
+        return ()
+    data, err = registry._read_json_dict(cm_path)
+    if err is not None or data is None:
+        raise QualityPlanError(err or "malformed .agents/contract_map.json")
+
+    default_carrier = _extract_ack_carrier(data, ".agents/contract_sync.json")
+    domain_specs: list[tuple[str, tuple[str, ...], str]] = []
+
+    def _collect_container(container: Any) -> None:
+        if isinstance(container, Mapping):
+            for key, val in container.items():
+                if not isinstance(key, str) or not key.strip():
+                    continue
+                pats = _extract_contract_domain_patterns(val)
+                if pats:
+                    carrier = (
+                        _extract_ack_carrier(val, default_carrier)
+                        if isinstance(val, Mapping)
+                        else default_carrier
+                    )
+                    domain_specs.append((key.strip(), pats, carrier))
+        elif isinstance(container, list):
+            for idx, item in enumerate(container):
+                if not isinstance(item, Mapping):
+                    continue
+                name = str(
+                    item.get("domain")
+                    or item.get("name")
+                    or item.get("id")
+                    or f"domain_{idx + 1}"
+                ).strip()
+                pats = _extract_contract_domain_patterns(item)
+                if pats:
+                    carrier = _extract_ack_carrier(item, default_carrier)
+                    domain_specs.append((name, pats, carrier))
+
+    found_structured = False
+    for section_key in ("domains", "rules", "mappings", "contracts"):
+        if section_key in data:
+            _collect_container(data[section_key])
+            found_structured = True
+
+    if not found_structured:
+        for key, val in data.items():
+            if not isinstance(key, str) or key in _CONTRACT_MAP_META_KEYS:
+                continue
+            pats = _extract_contract_domain_patterns(val)
+            if pats:
+                carrier = (
+                    _extract_ack_carrier(val, default_carrier)
+                    if isinstance(val, Mapping)
+                    else default_carrier
+                )
+                domain_specs.append((key.strip(), pats, carrier))
+
+    hits: list[ContractMapHit] = []
+    for domain, patterns, ack_carrier in domain_specs:
+        matched = tuple(
+            fpath
+            for fpath in planned_files
+            if any(_path_matches_pattern(fpath, pat) for pat in patterns)
+        )
+        if not matched:
+            continue
+        ack_owned = any(
+            fpath == ack_carrier or _path_matches_pattern(fpath, ack_carrier)
+            for fpath in planned_files
+        )
+        hits.append(
+            ContractMapHit(
+                domain=domain,
+                matched_files=matched,
+                patterns=patterns,
+                ack_carrier=ack_carrier,
+                ack_owned=ack_owned,
+            )
+        )
+    return tuple(hits)
+
+
+def _extract_lockstep_rules_from_doc(
+    doc: Mapping[str, Any],
+    source_label: str,
+) -> list[tuple[str, tuple[str, ...], tuple[str, ...], bool, str]]:
+    """Extract `(rule_id, triggers, counterparts, bidirectional, source)` tuples."""
+    rules: list[tuple[str, tuple[str, ...], tuple[str, ...], bool, str]] = []
+
+    def _parse_rule_list(raw_list: Any, prefix: str) -> None:
+        if isinstance(raw_list, Mapping):
+            for idx, (trig, cp) in enumerate(raw_list.items()):
+                if not isinstance(trig, str):
+                    continue
+                if trig in (
+                    "lockstep_rules",
+                    "rules",
+                    "pairs",
+                    "co_change",
+                    "co_change_rules",
+                    "impact_rules",
+                ):
+                    _parse_rule_list(cp, f"{prefix}.{trig}")
+                    continue
+                cp_pats = _coerce_str_tuple(cp)
+                if cp_pats:
+                    rules.append(
+                        (f"{prefix}_{idx + 1}", (trig,), cp_pats, False, source_label)
+                    )
+            return
+        if not isinstance(raw_list, list):
+            return
+        for idx, item in enumerate(raw_list):
+            if not isinstance(item, Mapping):
+                continue
+            rule_id = str(
+                item.get("id")
+                or item.get("name")
+                or item.get("rule")
+                or f"{prefix}_{idx + 1}"
+            ).strip()
+            bidirectional = bool(item.get("bidirectional", False))
+            pair_vals = _coerce_str_tuple(item.get("pair") or item.get("group"))
+            if len(pair_vals) >= 2:
+                for p_idx, trig_pat in enumerate(pair_vals):
+                    others = tuple(
+                        p for o_idx, p in enumerate(pair_vals) if o_idx != p_idx
+                    )
+                    rules.append((rule_id, (trig_pat,), others, False, source_label))
+                continue
+            triggers: tuple[str, ...] = ()
+            for key in (
+                "trigger",
+                "triggers",
+                "source",
+                "sources",
+                "when",
+                "watch",
+                "from",
+                "left",
+                "paths",
+                "globs",
+                "match",
+            ):
+                triggers = _coerce_str_tuple(item.get(key))
+                if triggers:
+                    break
+            counterparts: tuple[str, ...] = ()
+            for key in (
+                "counterpart",
+                "counterparts",
+                "target",
+                "targets",
+                "require",
+                "requires",
+                "required",
+                "co_change",
+                "then",
+                "to",
+                "with",
+                "right",
+                "must_touch",
+            ):
+                counterparts = _coerce_str_tuple(item.get(key))
+                if counterparts:
+                    break
+            if triggers and counterparts:
+                rules.append(
+                    (rule_id, triggers, counterparts, bidirectional, source_label)
+                )
+
+    for key in (
+        "pr_impact",
+        "pr_impact_rules",
+        "lockstep_rules",
+        "impact_rules",
+        "co_change_rules",
+        "pairs",
+    ):
+        if key in doc:
+            _parse_rule_list(doc[key], key)
+
+    return rules
+
+
+def _resolve_pr_impact_hits(
+    repo_root: Path,
+    planned_files: Sequence[str],
+    raw_manifests: Mapping[str, Mapping[str, Any]],
+) -> tuple[PrImpactHit, ...]:
+    """Read `pr_impact` lockstep rules from manifests and standards catalogs."""
+    if not planned_files:
+        return ()
+
+    rules: list[tuple[str, tuple[str, ...], tuple[str, ...], bool, str]] = []
+    catalog_paths: list[Path] = []
+
+    default_catalog = repo_root / ".agents" / "quality" / "standards_catalog.json"
+    if default_catalog.is_file():
+        catalog_paths.append(default_catalog)
+
+    for sid, manifest in raw_manifests.items():
+        rules.extend(_extract_lockstep_rules_from_doc(manifest, f"{sid}-quality.json"))
+        rel_cat = manifest.get("standards_catalog")
+        if isinstance(rel_cat, str) and registry._is_safe_relative_path(
+            rel_cat, repo_root
+        ):
+            cand = repo_root / rel_cat
+            if cand.is_file() and cand not in catalog_paths:
+                catalog_paths.append(cand)
+        caps = manifest.get("capabilities")
+        if isinstance(caps, Mapping) and "pr_impact" in caps:
+            raw_pi = caps["pr_impact"]
+            if isinstance(raw_pi, Mapping):
+                rules.extend(
+                    _extract_lockstep_rules_from_doc(
+                        raw_pi, f"{sid}-quality.json:pr_impact"
+                    )
+                )
+            else:
+                toks = _extract_cmd_tokens(raw_pi)
+                for flag in ("--config", "--catalog", "--rules"):
+                    cfg_rel = _extract_flag_value(toks, flag)
+                    if cfg_rel and registry._is_safe_relative_path(cfg_rel, repo_root):
+                        cand = repo_root / cfg_rel
+                        if cand.is_file() and cand not in catalog_paths:
+                            catalog_paths.append(cand)
+
+    for cat_path in catalog_paths:
+        data, err = registry._read_json_dict(cat_path)
+        if err is not None or data is None:
+            raise QualityPlanError(err or f"malformed {cat_path.name}")
+        rel_label = cat_path.relative_to(repo_root).as_posix()
+        rules.extend(_extract_lockstep_rules_from_doc(data, rel_label))
+
+    hits: list[PrImpactHit] = []
+    seen_keys: set[tuple[str, tuple[str, ...], tuple[str, ...]]] = set()
+
+    def _evaluate_direction(
+        rule_id: str,
+        triggers: tuple[str, ...],
+        counterparts: tuple[str, ...],
+        source_label: str,
+    ) -> None:
+        matched = tuple(
+            fpath
+            for fpath in planned_files
+            if any(_path_matches_pattern(fpath, pat) for pat in triggers)
+        )
+        if not matched:
+            return
+        missing = tuple(
+            cp
+            for cp in counterparts
+            if not any(_path_matches_pattern(fpath, cp) for fpath in planned_files)
+        )
+        if not missing:
+            return
+        dedup_key = (rule_id, matched, missing)
+        if dedup_key in seen_keys:
+            return
+        seen_keys.add(dedup_key)
+        hits.append(
+            PrImpactHit(
+                rule_id=rule_id,
+                matched_files=matched,
+                trigger_patterns=triggers,
+                counterpart_patterns=counterparts,
+                missing_counterparts=missing,
+                source=source_label,
+            )
+        )
+
+    for rule_id, triggers, counterparts, bidirectional, source_label in rules:
+        _evaluate_direction(rule_id, triggers, counterparts, source_label)
+        if bidirectional:
+            _evaluate_direction(rule_id, counterparts, triggers, source_label)
+
+    return tuple(hits)
+
+
+def _extract_audit_scanned_roots(tokens: Sequence[str]) -> tuple[str, ...]:
+    """Extract scanned root directories/globs from a source-audit capability command."""
+    roots: list[str] = []
+    idx = 0
+    while idx < len(tokens):
+        tok = tokens[idx]
+        matched_flag = False
+        for flag in _AUDIT_ROOT_FLAGS:
+            if tok == flag and idx + 1 < len(tokens):
+                for part in tokens[idx + 1].split(","):
+                    cleaned = (
+                        part.strip().replace("\\", "/").removeprefix("./").rstrip("/")
+                    )
+                    if cleaned and cleaned not in roots:
+                        roots.append(cleaned)
+                idx += 2
+                matched_flag = True
+                break
+            prefix = f"{flag}="
+            if tok.startswith(prefix):
+                for part in tok[len(prefix) :].split(","):
+                    cleaned = (
+                        part.strip().replace("\\", "/").removeprefix("./").rstrip("/")
+                    )
+                    if cleaned and cleaned not in roots:
+                        roots.append(cleaned)
+                idx += 1
+                matched_flag = True
+                break
+        if matched_flag:
+            continue
+        idx += 1
+
+    if roots:
+        return tuple(roots)
+
+    unwrapped = registry._strip_command_wrappers(tokens)
+    pos_start = 1
+    if (
+        unwrapped
+        and registry._is_script_interpreter(unwrapped[0])
+        and len(unwrapped) > 1
+    ):
+        pos_start = 2
+    idx = pos_start
+    while idx < len(unwrapped):
+        tok = unwrapped[idx]
+        if tok in registry._VALUE_TAKING_CLI_FLAGS or tok in (
+            "--base-ref",
+            "--config",
+            "--output",
+        ):
+            idx += 2
+            continue
+        if tok.startswith("-") or "{base_ref}" in tok or "{skills_dir}" in tok:
+            idx += 1
+            continue
+        cleaned = tok.strip().replace("\\", "/").removeprefix("./").rstrip("/") or "."
+        if cleaned not in roots:
+            roots.append(cleaned)
+        idx += 1
+
+    return tuple(roots) if roots else (".",)
+
+
+def _synthesize_audit_or_security_command(
+    raw_tokens: Sequence[str],
+    *,
+    base_ref: str,
+    target_files: Sequence[str],
+    is_security: bool,
+) -> str:
+    interpolated = [
+        tok.replace("{skills_dir}", "$D3NEXUS_KIT/skills").replace(
+            "{base_ref}", base_ref
+        )
+        for tok in raw_tokens
+    ]
+    wrapper_dir = _extract_dir_wrapper(interpolated)
+    scoped_targets = [_rewrite_for_wrapper_dir(p, wrapper_dir) for p in target_files]
+
+    cmd: list[str] = []
+    idx = 0
+    while idx < len(interpolated):
+        tok = interpolated[idx]
+        if is_security:
+            if tok in _SECURITY_HISTORY_FLAGS:
+                idx += 1
+                continue
+            if tok == "--log-opts" and idx + 1 < len(interpolated):
+                idx += 2
+                continue
+            if tok.startswith("--log-opts="):
+                idx += 1
+                continue
+        if tok == "{files}":
+            cmd.extend(scoped_targets)
+            idx += 1
+            continue
+        cmd.append(tok)
+        idx += 1
+
+    if is_security and cmd:
+        unwrapped = registry._strip_command_wrappers(cmd)
+        tool = Path(unwrapped[0]).name.lower() if unwrapped else ""
+        if tool == "gitleaks" and "detect" in cmd and "--no-git" not in cmd:
+            detect_idx = cmd.index("detect")
+            cmd.insert(detect_idx + 1, "--no-git")
+
+    if (
+        len(cmd) > 1
+        and cmd[-1] in (".", "./")
+        and cmd[-2] not in registry._VALUE_TAKING_PATH_FLAGS
+        and scoped_targets
+    ):
+        if cmd[-2] == "--source":
+            cmd[-1] = (
+                scoped_targets[0]
+                if len(scoped_targets) == 1
+                else (posixpath.commonpath(scoped_targets) or ".")
+            )
+        else:
+            cmd.pop()
+            cmd.extend(scoped_targets)
+
+    return _join_command_tokens(cmd)
+
+
+def _collect_audit_and_security_rows(
+    active_stacks: Sequence[str],
+    raw_manifests: Mapping[str, Mapping[str, Any]],
+    stack_file_buckets: Mapping[str, Sequence[str]],
+    *,
+    base_ref: str,
+) -> tuple[AuditSecurityRow, ...]:
+    """Collect task-scoped TIER-B rows for repo-wide source audits and security scans."""
+    rows: list[AuditSecurityRow] = []
+    for sid in active_stacks:
+        raw_m = raw_manifests.get(sid)
+        if not isinstance(raw_m, Mapping):
+            continue
+        caps = raw_m.get("capabilities")
+        if not isinstance(caps, Mapping):
+            continue
+        stack_files = tuple(stack_file_buckets.get(sid, ()))
+        if not stack_files:
+            continue
+
+        for cap_key in _SOURCE_AUDIT_CAP_KEYS:
+            toks = _extract_cmd_tokens(caps.get(cap_key))
+            if not toks:
+                continue
+            roots = _extract_audit_scanned_roots(toks)
+            matched = tuple(
+                fpath
+                for fpath in stack_files
+                if any(_path_matches_pattern(fpath, root_pat) for root_pat in roots)
+            )
+            if not matched:
+                continue
+            cmd_str = _synthesize_audit_or_security_command(
+                toks,
+                base_ref=base_ref,
+                target_files=matched,
+                is_security=False,
+            )
+            rows.append(
+                AuditSecurityRow(
+                    stack_id=sid,
+                    capability=cap_key,
+                    kind="source_audit",
+                    command=cmd_str,
+                    scanned_files=matched,
+                    scanned_roots=roots,
+                )
+            )
+
+        sec_toks = _extract_cmd_tokens(caps.get("security"))
+        if sec_toks:
+            sec_cmd = _synthesize_audit_or_security_command(
+                sec_toks,
+                base_ref=base_ref,
+                target_files=stack_files,
+                is_security=True,
+            )
+            rows.append(
+                AuditSecurityRow(
+                    stack_id=sid,
+                    capability="security",
+                    kind="security",
+                    command=sec_cmd,
+                    scanned_files=stack_files,
+                    scanned_roots=(".",),
+                )
+            )
+    return tuple(rows)
+
+
 def resolve_quality_plan(
     repo_root: Path,
     planned_files: Sequence[str],
@@ -1175,6 +1856,15 @@ def resolve_quality_plan(
             )
         )
 
+    contract_map_hits = _resolve_contract_map_hits(root, normalized_files)
+    pr_impact_hits = _resolve_pr_impact_hits(root, normalized_files, raw_manifests)
+    audit_security_rows = _collect_audit_and_security_rows(
+        active_stacks,
+        raw_manifests,
+        stack_file_buckets,
+        base_ref=base_ref,
+    )
+
     return ResolvedQualityPlan(
         repo_root=str(root),
         base_ref=base_ref,
@@ -1186,6 +1876,9 @@ def resolve_quality_plan(
         scoped_tier_b_commands=tuple(all_tier_b),
         has_quality_manifests=has_manifests,
         unmatched_files=unmatched,
+        contract_map_hits=contract_map_hits,
+        pr_impact_hits=pr_impact_hits,
+        audit_security_rows=audit_security_rows,
     )
 
 
@@ -1223,17 +1916,54 @@ def _format_stack_tests_line(sp: StackQualityPlan) -> str:
     return f"TESTS [{sp.stack_id}]: {'; '.join(parts)}"
 
 
+def _format_shift_left_extra_lines(plan: ResolvedQualityPlan) -> list[str]:
+    extra: list[str] = []
+    for row in plan.audit_security_rows:
+        files_str = ", ".join(row.scanned_files)
+        if row.kind == "security":
+            extra.append(
+                f"TIER-B [security/{row.stack_id}]: {row.command} "
+                f"(files: {files_str}; no branch history)"
+            )
+        else:
+            extra.append(
+                f"TIER-B [audit/{row.stack_id}/{row.capability}]: {row.command} "
+                f"(files: {files_str})"
+            )
+    if plan.contract_map_hits:
+        rendered_cm = "; ".join(
+            (
+                f"{hit.domain} ({', '.join(hit.matched_files)}) -> "
+                + (
+                    f"ack/waiver carrier owned ({hit.ack_carrier})"
+                    if hit.ack_owned
+                    else f"requires ack/waiver carrier ({hit.ack_carrier})"
+                )
+            )
+            for hit in plan.contract_map_hits
+        )
+        extra.append(f"CONTRACT-MAP: {rendered_cm}")
+    if plan.pr_impact_hits:
+        rendered_pi = "; ".join(
+            f"{hit.rule_id} ({', '.join(hit.matched_files)}) -> "
+            f"missing counterpart {', '.join(hit.missing_counterparts)}"
+            for hit in plan.pr_impact_hits
+        )
+        extra.append(f"PR-IMPACT: {rendered_pi}")
+    return extra
+
+
 def format_compact_plan(plan: ResolvedQualityPlan) -> str:
     """Format a ResolvedQualityPlan into 5-10 compact lines for typical 1-2 stack tasks."""
     if not plan.stack_plans:
         unmatched_str = ", ".join(plan.unmatched_files) or "none"
-        return "\n".join(
-            [
-                f"QUALITY PLAN | stacks: none | files: {len(plan.planned_files)} | base-ref: {plan.base_ref}",
-                f"UNMATCHED: {unmatched_str}",
-                "VERIFY: no configured stack extensions matched planned files",
-            ]
-        )
+        empty_lines = [
+            f"QUALITY PLAN | stacks: none | files: {len(plan.planned_files)} | base-ref: {plan.base_ref}",
+            f"UNMATCHED: {unmatched_str}",
+            *_format_shift_left_extra_lines(plan),
+            "VERIFY: no configured stack extensions matched planned files",
+        ]
+        return "\n".join(empty_lines)
 
     lines: list[str] = [
         f"QUALITY PLAN | stacks: {', '.join(plan.active_stacks)} "
@@ -1262,6 +1992,8 @@ def format_compact_plan(plan: ResolvedQualityPlan) -> str:
     for sp in plan.stack_plans:
         joined_cmds = " && ".join(sp.scoped_tier_b_commands) or "none configured"
         lines.append(f"TIER-B [{sp.stack_id}]: {joined_cmds}")
+
+    lines.extend(_format_shift_left_extra_lines(plan))
 
     if plan.unmatched_files:
         lines.append(f"UNMATCHED: {', '.join(plan.unmatched_files)}")

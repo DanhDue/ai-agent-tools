@@ -8,6 +8,7 @@ heartbeats, atomic namespaced quality_active.json telemetry, and signal-safe chi
 from __future__ import annotations
 
 import argparse
+import ast
 from collections.abc import Callable, Mapping, MutableMapping, Sequence
 import concurrent.futures
 import contextlib
@@ -20,6 +21,7 @@ import inspect
 import json
 import os
 from pathlib import Path, PurePosixPath
+import posixpath
 import re
 import signal
 import socket
@@ -70,6 +72,98 @@ _KIT_BINDING_MARKERS: tuple[str, ...] = (
 )
 _PATH_TOKEN_RE = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+")
 _CACHE_HIT_SHA_RE = re.compile(r"from\s+([0-9a-fA-F]{7,40})\b")
+
+FAST_STATIC_EPIC_CAPABILITIES: frozenset[str] = frozenset(
+    {
+        "format",
+        "type_check",
+        "ui_audit",
+        "style_audit",
+        "divergence",
+        "license",
+        "anti_stub",
+        "boundaries",
+        "security",
+        "pr_diff_audit",
+        "contract_diff",
+    }
+)
+_DOWNSTREAM_IGNORED_DIRS: frozenset[str] = frozenset(
+    {
+        ".git",
+        ".venv",
+        "venv",
+        "node_modules",
+        ".worktrees",
+        "build",
+        "dist",
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        "target",
+        ".dart_tool",
+        ".gradle",
+        "Pods",
+        ".tox",
+        ".nox",
+        ".eggs",
+    }
+)
+_GENERIC_PY_STEMS: frozenset[str] = frozenset(
+    {
+        "__init__",
+        "init",
+        "main",
+        "__main__",
+        "app",
+        "base",
+        "core",
+        "common",
+        "utils",
+        "util",
+        "helpers",
+        "helper",
+        "types",
+        "models",
+        "config",
+        "constants",
+        "errors",
+        "exceptions",
+        "index",
+    }
+)
+_PYTEST_VALUE_FLAGS: frozenset[str] = frozenset(
+    {
+        "-c",
+        "-o",
+        "-p",
+        "-m",
+        "-k",
+        "-n",
+        "-W",
+        "--rootdir",
+        "--confcutdir",
+        "--basetemp",
+        "--junitxml",
+        "--junit-xml",
+        "--cov",
+        "--cov-report",
+        "--cov-config",
+        "--cov-fail-under",
+        "--ignore",
+        "--ignore-glob",
+        "--deselect",
+        "--maxfail",
+        "--tb",
+        "--durations",
+        "--dist",
+        "--log-level",
+        "--log-format",
+        "--html",
+        "--timeout",
+    }
+)
 
 _IN_PROCESS_STATE_LOCK = threading.Lock()
 
@@ -1849,8 +1943,355 @@ def _find_manifest_path(root: Path, provider_item: dict[str, Any]) -> Path | Non
     return next((c for c in candidates if c and c.is_file()), None)
 
 
+def _effective_profile_capabilities(
+    manifest_data: Mapping[str, Any],
+    profile: str,
+    *,
+    include_fast_epic_static: bool = True,
+) -> list[str]:
+    """Return ordered capabilities for `profile`, expanding fast static epic-only caps on `pr`."""
+    profiles = manifest_data.get("profiles")
+    if not isinstance(profiles, Mapping):
+        return []
+    base_caps = profiles.get(profile)
+    if not isinstance(base_caps, list):
+        return []
+    effective: list[str] = []
+    seen: set[str] = set()
+    for cap in base_caps:
+        if isinstance(cap, str) and cap and cap not in seen:
+            effective.append(cap)
+            seen.add(cap)
+
+    if profile != "pr" or not include_fast_epic_static:
+        return effective
+
+    epic_caps = profiles.get("epic")
+    if not isinstance(epic_caps, list):
+        return effective
+
+    raw_heavy = manifest_data.get("heavy_capabilities")
+    heavy_set = (
+        {str(c) for c in raw_heavy if isinstance(c, str)}
+        if isinstance(raw_heavy, list)
+        else set()
+    )
+    raw_rbr = manifest_data.get("run_before_review")
+    rbr_set = (
+        {str(c) for c in raw_rbr if isinstance(c, str)}
+        if isinstance(raw_rbr, list)
+        else set()
+    )
+
+    for cap in epic_caps:
+        if not isinstance(cap, str) or not cap or cap in seen:
+            continue
+        if cap in heavy_set:
+            continue
+        if cap in rbr_set or cap in FAST_STATIC_EPIC_CAPABILITIES:
+            effective.append(cap)
+            seen.add(cap)
+    return effective
+
+
+def _is_python_test_path(rel_path: str) -> bool:
+    name = PurePosixPath(rel_path).name
+    return (
+        name == "conftest.py"
+        or (name.startswith("test_") and name.endswith(".py"))
+        or name.endswith("_test.py")
+    )
+
+
+def discover_downstream_test_targets(
+    repo_root: Path,
+    changed_files: Sequence[str],
+) -> list[str]:
+    """Discover pytest files under `repo_root` covering changed Python source modules."""
+    root = repo_root.resolve()
+    if not root.is_dir() or not changed_files:
+        return []
+
+    full_modules: set[str] = set()
+    leaf_stems: set[str] = set()
+    path_refs: set[str] = set()
+
+    for raw_path in changed_files:
+        rel = _normalize_repo_rel_path(str(raw_path))
+        if not rel or not rel.endswith(".py") or _is_python_test_path(rel):
+            continue
+        no_ext = rel[:-3]
+        parts = [p for p in no_ext.split("/") if p]
+        if not parts:
+            continue
+        path_refs.add(rel)
+        dotted_full = ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+        if dotted_full:
+            full_modules.add(dotted_full)
+
+        stripped_parts: list[str] = []
+        if parts[0] in ("src", "lib") and len(parts) > 1:
+            stripped_parts = parts[1:]
+        elif "src" in parts:
+            src_idx = parts.index("src")
+            if src_idx + 1 < len(parts):
+                stripped_parts = parts[src_idx + 1 :]
+        if stripped_parts:
+            stripped_rel = "/".join(stripped_parts) + ".py"
+            path_refs.add(stripped_rel)
+            mod_parts = (
+                stripped_parts[:-1]
+                if stripped_parts[-1] == "__init__"
+                else stripped_parts
+            )
+            if mod_parts:
+                full_modules.add(".".join(mod_parts))
+
+        leaf = parts[-2] if parts[-1] == "__init__" and len(parts) >= 2 else parts[-1]
+        if len(leaf) >= 3 and leaf not in _GENERIC_PY_STEMS:
+            leaf_stems.add(leaf)
+
+    if not full_modules and not leaf_stems and not path_refs:
+        return []
+
+    discovered: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(str(root), topdown=True):
+        dirnames[:] = sorted(d for d in dirnames if d not in _DOWNSTREAM_IGNORED_DIRS)
+        for fname in sorted(filenames):
+            if not (
+                (fname.startswith("test_") and fname.endswith(".py"))
+                or fname.endswith("_test.py")
+            ):
+                continue
+            full_path = Path(dirpath) / fname
+            rel_test = full_path.relative_to(root).as_posix()
+
+            # 1. Delimited filename stem match
+            test_stem = PurePosixPath(fname).stem
+            stem_tokens = {tok for tok in re.split(r"[_-]+", test_stem) if tok}
+            if leaf_stems & stem_tokens:
+                discovered.append(rel_test)
+                continue
+
+            # 2. AST import match & literal path reference match
+            try:
+                source = full_path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+
+            if any(ref in source for ref in path_refs):
+                discovered.append(rel_test)
+                continue
+
+            matched_ast = False
+            try:
+                tree = ast.parse(source, filename=rel_test)
+            except SyntaxError:
+                tree = None
+            if tree is not None:
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Import):
+                        for alias in node.names:
+                            name = alias.name
+                            if (
+                                name in full_modules
+                                or name in leaf_stems
+                                or any(
+                                    name.startswith(f"{mod}.") for mod in full_modules
+                                )
+                            ):
+                                matched_ast = True
+                                break
+                    elif isinstance(node, ast.ImportFrom):
+                        mod = node.module or ""
+                        if (
+                            mod in full_modules
+                            or mod in leaf_stems
+                            or any(mod.startswith(f"{m}.") for m in full_modules)
+                        ):
+                            matched_ast = True
+                        else:
+                            for alias in node.names:
+                                combined = f"{mod}.{alias.name}" if mod else alias.name
+                                if (
+                                    combined in full_modules
+                                    or alias.name in full_modules
+                                ):
+                                    matched_ast = True
+                                    break
+                    if matched_ast:
+                        break
+            if matched_ast:
+                discovered.append(rel_test)
+
+    return sorted(set(discovered))
+
+
+def _collect_changed_files_for_downstream_tests(
+    repo_root: Path,
+    base_ref: str,
+) -> list[str]:
+    if not _is_git_repo(repo_root):
+        return []
+    changed: set[str] = set()
+    merge_base = _git_stdout(repo_root, "merge-base", base_ref, "HEAD")
+    diff_base = merge_base or base_ref
+    for git_args in (
+        ("diff", "--name-only", f"{diff_base}..HEAD"),
+        ("diff", "--name-only", "HEAD"),
+        ("diff", "--name-only", "--cached"),
+        ("ls-files", "--others", "--exclude-standard"),
+    ):
+        out = _git_stdout(repo_root, *git_args)
+        if out:
+            for line in out.splitlines():
+                norm = _normalize_repo_rel_path(line)
+                if norm:
+                    changed.add(norm)
+    return sorted(changed)
+
+
+def _extract_pytest_invocation(
+    cmd: Sequence[str],
+) -> tuple[list[str], list[str], str | None] | None:
+    """Return `(runner_prefix, pytest_args, wrapper_dir)` when `cmd` runs pytest."""
+    tokens = [str(t) for t in cmd if isinstance(t, str) and t.strip()]
+    if not tokens:
+        return None
+
+    wrapper_dir: str | None = None
+    for idx, tok in enumerate(tokens):
+        if tok == "--directory" and idx + 1 < len(tokens):
+            wrapper_dir = _normalize_repo_rel_path(tokens[idx + 1])
+        elif tok.startswith("--directory="):
+            wrapper_dir = _normalize_repo_rel_path(tok[len("--directory=") :])
+
+    for idx, tok in enumerate(tokens):
+        if tok == "-m" and idx + 1 < len(tokens) and tokens[idx + 1] == "pytest":
+            return tokens[: idx + 2], tokens[idx + 2 :], wrapper_dir
+        if Path(tok).name.lower() == "pytest":
+            return tokens[: idx + 1], tokens[idx + 1 :], wrapper_dir
+    return None
+
+
+def _pytest_command_uncovered_targets(
+    caps_to_run: Sequence[str],
+    capabilities: Mapping[str, Any],
+    targets: Sequence[str],
+) -> list[str]:
+    """Return targets not covered by an unfiltered pytest run in `caps_to_run`."""
+    if not targets:
+        return []
+    covered: set[str] = set()
+    for cap_name in caps_to_run:
+        cap_val = capabilities.get(cap_name)
+        if isinstance(cap_val, Mapping):
+            raw_cmd = cap_val.get("command", [])
+        elif isinstance(cap_val, list):
+            raw_cmd = cap_val
+        else:
+            raw_cmd = []
+        if not isinstance(raw_cmd, list) or not raw_cmd:
+            continue
+        parsed = _extract_pytest_invocation(raw_cmd)
+        if parsed is None:
+            continue
+        _, pytest_args, wrapper_dir = parsed
+
+        # Treat -k or :: as filtered (does not satisfy unfiltered downstream coverage)
+        is_filtered = False
+        for arg in pytest_args:
+            if arg == "-k" or arg.startswith("-k") or "::" in arg:
+                is_filtered = True
+                break
+        if is_filtered:
+            continue
+
+        pos_args: list[str] = []
+        idx = 0
+        while idx < len(pytest_args):
+            arg = pytest_args[idx]
+            if arg == "--":
+                pos_args.extend(pytest_args[idx + 1 :])
+                break
+            if arg in _PYTEST_VALUE_FLAGS:
+                idx += 2
+                continue
+            if arg.startswith("-"):
+                idx += 1
+                continue
+            pos_args.append(arg)
+            idx += 1
+
+        if not pos_args:
+            if not wrapper_dir:
+                return []
+            for target in targets:
+                if target == wrapper_dir or target.startswith(wrapper_dir + "/"):
+                    covered.add(target)
+            continue
+
+        for raw_arg in pos_args:
+            clean = raw_arg.strip().replace("\\", "/").removeprefix("./").rstrip("/")
+            if wrapper_dir and clean not in (".", ""):
+                resolved = posixpath.normpath(f"{wrapper_dir}/{clean}")
+            elif wrapper_dir and clean in (".", ""):
+                resolved = wrapper_dir
+            else:
+                resolved = clean or "."
+            for target in targets:
+                if (
+                    resolved == "."
+                    or target == resolved
+                    or target.startswith(resolved + "/")
+                ):
+                    covered.add(target)
+
+    return [t for t in targets if t not in covered]
+
+
+def _build_downstream_pytest_command(
+    capabilities: Mapping[str, Any],
+    uncovered_targets: Sequence[str],
+) -> list[str]:
+    """Build an unfiltered pytest command reusing the manifest's Python/uv runner when present."""
+    runner_prefix: list[str] | None = None
+    wrapper_dir: str | None = None
+
+    candidate_caps: list[Any] = []
+    if "test" in capabilities:
+        candidate_caps.append(capabilities["test"])
+    for cap_name, cap_val in capabilities.items():
+        if cap_name != "test":
+            candidate_caps.append(cap_val)
+
+    for cap_val in candidate_caps:
+        raw_cmd = (
+            cap_val.get("command", [])
+            if isinstance(cap_val, Mapping)
+            else (cap_val if isinstance(cap_val, list) else [])
+        )
+        parsed = _extract_pytest_invocation(raw_cmd)
+        if parsed is not None:
+            runner_prefix, _, wrapper_dir = parsed
+            break
+
+    if runner_prefix is None:
+        runner_prefix = [sys.executable, "-m", "pytest"]
+
+    scoped_targets = [
+        posixpath.relpath(t, wrapper_dir) if wrapper_dir else t
+        for t in uncovered_targets
+    ]
+    return [*runner_prefix, "-q", "--tb=short", *scoped_targets]
+
+
 def _collect_planned_steps(
-    plan_providers: list[dict[str, Any]], profile: str, repo_root: Path | None
+    plan_providers: list[dict[str, Any]],
+    profile: str,
+    repo_root: Path | None,
+    *,
+    include_fast_epic_static: bool = True,
 ) -> list[tuple[str, str]]:
     """Return ordered (provider_id, capability) pairs planned for profile."""
     steps: list[tuple[str, str]] = []
@@ -1867,8 +2308,12 @@ def _collect_planned_steps(
         except (OSError, json.JSONDecodeError):
             steps.append((p_id, "check"))
             continue
-        caps = manifest.get("profiles", {}).get(profile)
-        if isinstance(caps, list) and caps:
+        caps = _effective_profile_capabilities(
+            manifest,
+            profile,
+            include_fast_epic_static=include_fast_epic_static,
+        )
+        if caps:
             for cap in caps:
                 steps.append((p_id, str(cap)))
         else:
@@ -1877,7 +2322,11 @@ def _collect_planned_steps(
 
 
 def _plan_step_stats(
-    plan_providers: list[dict[str, Any]], profile: str, repo_root: Path | None
+    plan_providers: list[dict[str, Any]],
+    profile: str,
+    repo_root: Path | None,
+    *,
+    include_fast_epic_static: bool = True,
 ) -> tuple[int, bool]:
     """Count total planned capabilities across providers and detect E2E workloads."""
     if repo_root is None:
@@ -1894,8 +2343,12 @@ def _plan_step_stats(
         except (OSError, json.JSONDecodeError):
             total += 1
             continue
-        caps = manifest.get("profiles", {}).get(profile)
-        if isinstance(caps, list) and caps:
+        caps = _effective_profile_capabilities(
+            manifest,
+            profile,
+            include_fast_epic_static=include_fast_epic_static,
+        )
+        if caps:
             total += len(caps)
             if any(
                 "e2e" in str(c).lower() or "playwright" in str(c).lower() for c in caps
@@ -2348,6 +2801,7 @@ def _execute_web_provider(
     use_cache: bool = True,
     host_memory_gate: int | None = None,
     host_load_max: float | None = None,
+    include_fast_epic_static: bool = True,
 ) -> dict[str, Any]:
     """Run web-quality provider with one step per capability, a heartbeat thread and run-isolated log copies."""
     p_id = provider_item.get("id", "")
@@ -2428,8 +2882,25 @@ def _execute_web_provider(
         p_log_dir = root / "build" / "quality" / p_id
         p_log_dir.mkdir(parents=True, exist_ok=True)
         slot_count = resolve_heavy_slot_count(registry_data)
+        effective_manifest: dict[str, Any] = dict(manifest_data)
+        raw_profiles = manifest_data.get("profiles")
+        raw_capabilities = manifest_data.get("capabilities")
+        if isinstance(raw_profiles, Mapping) and isinstance(raw_capabilities, Mapping):
+            effective_caps = [
+                cap
+                for cap in _effective_profile_capabilities(
+                    manifest_data,
+                    profile,
+                    include_fast_epic_static=include_fast_epic_static,
+                )
+                if cap in raw_capabilities
+            ]
+            if effective_caps:
+                copied_profiles = dict(raw_profiles)
+                copied_profiles[profile] = effective_caps
+                effective_manifest["profiles"] = copied_profiles
         run_caps_kwargs: dict[str, Any] = {
-            "config": manifest_data,
+            "config": effective_manifest,
             "profile": profile,
             "repository_sha": sha,
             "repo_root": root,
@@ -2600,6 +3071,7 @@ def execute_provider(
     use_cache: bool = True,
     host_memory_gate: int | None = None,
     host_load_max: float | None = None,
+    include_fast_epic_static: bool = True,
 ) -> dict[str, Any]:
     """Execute one provider's profile capabilities with isolated logs and live heartbeats."""
     root = repo_root or Path.cwd()
@@ -2666,6 +3138,7 @@ def execute_provider(
                 use_cache=use_cache,
                 host_memory_gate=host_memory_gate,
                 host_load_max=host_load_max,
+                include_fast_epic_static=include_fast_epic_static,
             )
 
         validator_warnings: list[str] = []
@@ -2710,8 +3183,10 @@ def execute_provider(
 
         start_time = time.time()
         profiles = manifest_data.get("profiles", {})
-        caps_to_run = profiles.get(profile)
-        if caps_to_run is None:
+        raw_profile_caps = (
+            profiles.get(profile) if isinstance(profiles, Mapping) else None
+        )
+        if raw_profile_caps is None:
             return {
                 "provider_id": p_id,
                 "contract_version": 1,
@@ -2730,6 +3205,11 @@ def execute_provider(
                 ],
                 "warnings": validator_warnings,
             }
+        caps_to_run = _effective_profile_capabilities(
+            manifest_data,
+            profile,
+            include_fast_epic_static=include_fast_epic_static,
+        )
 
         capabilities = manifest_data.get("capabilities", {})
         cache_entries = manifest_data.get("capability_cache")
@@ -2973,6 +3453,164 @@ def execute_provider(
                     }
                 )
 
+        if (
+            profile == "pr"
+            and (
+                platform_name == "python"
+                or skill == "d3nexus:python-quality-check"
+                or "python" in p_id
+            )
+            and not coordinator.aborted
+        ):
+            changed_files = _collect_changed_files_for_downstream_tests(root, base_ref)
+            discovered_targets = discover_downstream_test_targets(root, changed_files)
+            uncovered_targets = _pytest_command_uncovered_targets(
+                caps_to_run,
+                capabilities if isinstance(capabilities, Mapping) else {},
+                discovered_targets,
+            )
+            if uncovered_targets:
+                ds_cap = "downstream_tests"
+                ds_cmd = _build_downstream_pytest_command(
+                    capabilities if isinstance(capabilities, Mapping) else {},
+                    uncovered_targets,
+                )
+                ds_skipping = should_skip_after_failure(
+                    cap_is_heavy=True,
+                    prior_statuses=prior_statuses,
+                    profile=profile,
+                    fail_fast=fail_fast,
+                    already_skipping=skipping,
+                )
+                if ds_skipping:
+                    coordinator.start_step(p_id, ds_cap)
+                    coordinator.complete_step(
+                        p_id, ds_cap, status="failed", elapsed_sec=0.0
+                    )
+                    checks.append(
+                        {
+                            "id": ds_cap,
+                            "category": "quality-check",
+                            "status": "BLOCKED",
+                            "source": " ".join(ds_cmd),
+                            "duration": 0.0,
+                            "summary": f"skipped_after_failure: {first_failed}",
+                            "evidence_refs": [],
+                        }
+                    )
+                    blockers.append(
+                        {
+                            "code": "skipped_after_failure",
+                            "capability": ds_cap,
+                            "message": f"{ds_cap}: skipped after {first_failed} failed",
+                        }
+                    )
+                else:
+                    ds_step_idx = coordinator.start_step(p_id, ds_cap)
+                    ds_run_log = run_log_dir / f"{ds_cap}.log"
+                    ds_compat_log = compat_log_dir / f"{ds_cap}.log"
+                    ds_wait_stats: dict[str, float] = {}
+                    ds_meta: dict[str, Any] = {}
+                    ds_status, ds_summary, ds_duration = _run_capability_subprocess(
+                        substituted_cmd=ds_cmd,
+                        root=root,
+                        run_log_file=ds_run_log,
+                        compat_log_file=ds_compat_log,
+                        coordinator=coordinator,
+                        provider_id=p_id,
+                        cap_name=ds_cap,
+                        step_idx=ds_step_idx,
+                        manifest_data=manifest_data,
+                        host_slot_count=resolve_heavy_slot_count(registry_data),
+                        python_provider=True,
+                        rust_provider=False,
+                        flutter_provider=False,
+                        wait_stats=ds_wait_stats,
+                        host_memory_gate=host_memory_gate,
+                        host_load_max=host_load_max,
+                        out_meta=ds_meta,
+                    )
+                    if ds_status == "FAIL":
+                        failed_nodes: list[str] = []
+                        try:
+                            ds_log_text = ds_run_log.read_text(
+                                encoding="utf-8", errors="replace"
+                            )
+                            for log_line in ds_log_text.splitlines():
+                                stripped_line = log_line.strip()
+                                if stripped_line.startswith("FAILED "):
+                                    node = (
+                                        stripped_line[len("FAILED ") :]
+                                        .split(" - ", 1)[0]
+                                        .strip()
+                                    )
+                                    if node and node not in failed_nodes:
+                                        failed_nodes.append(node)
+                        except OSError:
+                            pass
+                        targets_label = ", ".join(failed_nodes or uncovered_targets)
+                        ds_summary = f"downstream_tests: failed ({targets_label})"
+                    coordinator.complete_step(
+                        p_id,
+                        ds_cap,
+                        status="passed"
+                        if ds_status in ("PASS", "NOT_APPLICABLE")
+                        else "failed",
+                        elapsed_sec=ds_duration,
+                        wait_stats=ds_wait_stats,
+                    )
+                    ds_ev_id = f"{ds_cap}-evidence"
+                    ds_rel_log = (
+                        str(ds_run_log.relative_to(root))
+                        if ds_run_log.is_file()
+                        else ""
+                    )
+                    checks.append(
+                        {
+                            "id": ds_cap,
+                            "category": "quality-check",
+                            "status": ds_status,
+                            "source": " ".join(ds_cmd),
+                            "duration": ds_duration,
+                            "summary": ds_summary,
+                            "evidence_refs": [ds_ev_id] if ds_rel_log else [],
+                            **ds_wait_stats,
+                        }
+                    )
+                    if ds_rel_log:
+                        evidence.append(
+                            {
+                                "id": ds_ev_id,
+                                "type": "command",
+                                "source": " ".join(ds_cmd),
+                                "location": ds_rel_log,
+                            }
+                        )
+                    if ds_status == "FAIL":
+                        overall_status = "FAIL"
+                        blockers.append(
+                            {
+                                "code": "capability_failed",
+                                "capability": ds_cap,
+                                "message": ds_summary,
+                            }
+                        )
+                    elif ds_status == "BLOCKED":
+                        if overall_status != "FAIL":
+                            overall_status = "BLOCKED"
+                        blocker_code = str(ds_meta.get("blocker_code") or "") or (
+                            "host_busy"
+                            if ds_summary.startswith("host_busy: ")
+                            else "capability_blocked"
+                        )
+                        blockers.append(
+                            {
+                                "code": blocker_code,
+                                "capability": ds_cap,
+                                "message": ds_summary,
+                            }
+                        )
+
         actual_finished_head = _get_git_head(root)
         if (
             actual_started_head
@@ -3033,8 +3671,18 @@ def execute_provider(
     if _coordinator is not None:
         return _run_with_coord(_coordinator)
 
-    step_total, has_e2e = _plan_step_stats([provider_item], profile, root)
-    planned_steps = _collect_planned_steps([provider_item], profile, root)
+    step_total, has_e2e = _plan_step_stats(
+        [provider_item],
+        profile,
+        root,
+        include_fast_epic_static=include_fast_epic_static,
+    )
+    planned_steps = _collect_planned_steps(
+        [provider_item],
+        profile,
+        root,
+        include_fast_epic_static=include_fast_epic_static,
+    )
     return _execute_with_coordinator(
         repo_root=repo_root,
         profile=profile,
@@ -3082,6 +3730,7 @@ def plan_polyglot_execution(
     repo_root: Path,
     base_ref: str | None = None,
     use_cache: bool = True,
+    include_fast_epic_static: bool = True,
 ) -> dict[str, Any]:
     """Preview ordered capabilities and read-only cache peek status with zero side effects."""
     val_fn = _get_validator()
@@ -3191,10 +3840,10 @@ def plan_polyglot_execution(
                     )
 
         profiles = manifest_data.get("profiles", {})
-        caps_to_run = (
+        raw_profile_caps = (
             profiles.get(requested_profile) if isinstance(profiles, dict) else None
         )
-        if not isinstance(caps_to_run, list):
+        if not isinstance(raw_profile_caps, list):
             findings.append(
                 {
                     "code": "profile_not_configured",
@@ -3203,6 +3852,11 @@ def plan_polyglot_execution(
                 }
             )
             continue
+        caps_to_run = _effective_profile_capabilities(
+            manifest_data,
+            requested_profile,
+            include_fast_epic_static=include_fast_epic_static,
+        )
 
         capabilities = manifest_data.get("capabilities", {})
         cache_entries = manifest_data.get("capability_cache")
@@ -3314,6 +3968,7 @@ def verify_polyglot_execution(
     use_cache: bool = True,
     host_memory_gate: int | None = None,
     host_load_max: float | None = None,
+    include_fast_epic_static: bool = True,
 ) -> dict[str, Any]:
     """Verify multiple providers concurrently with live heartbeats and signal-safe cleanup."""
     results = list(provider_results) if provider_results is not None else []
@@ -3360,7 +4015,10 @@ def verify_polyglot_execution(
         plan_providers = val.get("providers", [])
         workers = max(1, len(plan_providers))
         step_total, has_e2e = _plan_step_stats(
-            plan_providers, requested_profile, repo_root
+            plan_providers,
+            requested_profile,
+            repo_root,
+            include_fast_epic_static=include_fast_epic_static,
         )
 
         def _execute_all(coordinator: _QualityRunCoordinator) -> dict[str, Any]:
@@ -3406,6 +4064,7 @@ def verify_polyglot_execution(
                         use_cache=use_cache,
                         host_memory_gate=host_memory_gate,
                         host_load_max=host_load_max,
+                        include_fast_epic_static=include_fast_epic_static,
                     )
                     for plan_item in plan_providers
                 ]
@@ -3439,7 +4098,10 @@ def verify_polyglot_execution(
             has_e2e=has_e2e,
             run_id=None,
             planned_steps=_collect_planned_steps(
-                plan_providers, requested_profile, repo_root
+                plan_providers,
+                requested_profile,
+                repo_root,
+                include_fast_epic_static=include_fast_epic_static,
             ),
             fn=_execute_all,
         )
@@ -3818,6 +4480,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Run every capability of profiles pr and epic even after an earlier one failed",
     )
+    parser.add_argument(
+        "--no-fast-epic-static",
+        action="store_true",
+        help="Disable default fast static epic-only capability expansion during --profile pr runs",
+    )
     mode_group = parser.add_mutually_exclusive_group()
     mode_group.add_argument(
         "--results", nargs="*", default=None, help="Paths to provider result JSON files"
@@ -3891,6 +4558,7 @@ def main(argv: list[str] | None = None) -> int:
             repo_root=repo_root,
             base_ref=args.base_ref,
             use_cache=not args.no_cache,
+            include_fast_epic_static=not args.no_fast_epic_static,
         )
         if args.compact:
             print(format_compact_output(res, repo_root))
@@ -3960,6 +4628,7 @@ def main(argv: list[str] | None = None) -> int:
                 use_cache=not args.no_cache,
                 host_memory_gate=args.host_memory_gate,
                 host_load_max=args.host_load_max,
+                include_fast_epic_static=not args.no_fast_epic_static,
             )
     except _SignalAbort as exc:
         sys.stderr.write(f"[quality_check] aborted by signal {exc.signum}\n")

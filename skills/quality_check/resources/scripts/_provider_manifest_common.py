@@ -735,6 +735,52 @@ def validate_additive_provider_fields(config: dict[str, Any]) -> list[dict[str, 
                 )
             )
 
+    if "run_before_review" in config:
+        run_before_review = config["run_before_review"]
+        if not isinstance(run_before_review, list):
+            findings.append(
+                _finding(
+                    "invalid_run_before_review",
+                    "Optional 'run_before_review' must be an array of declared capability name strings matching ^[a-z0-9_]+$",
+                    field="run_before_review",
+                )
+            )
+        else:
+            raw_caps = config.get("capabilities")
+            declared_caps = raw_caps if isinstance(raw_caps, dict) else {}
+            seen_rbr: set[str] = set()
+            for idx, cap_name in enumerate(run_before_review):
+                if (
+                    isinstance(cap_name, bool)
+                    or not isinstance(cap_name, str)
+                    or not CAPABILITY_NAME_PATTERN.match(cap_name)
+                ):
+                    findings.append(
+                        _finding(
+                            "invalid_run_before_review",
+                            f"run_before_review[{idx}] '{cap_name}' must be a non-empty capability name matching ^[a-z0-9_]+$",
+                            field=f"run_before_review[{idx}]",
+                        )
+                    )
+                elif cap_name not in declared_caps:
+                    findings.append(
+                        _finding(
+                            "invalid_run_before_review",
+                            f"run_before_review[{idx}] '{cap_name}' does not name a declared capability",
+                            field=f"run_before_review[{idx}]",
+                        )
+                    )
+                elif cap_name in seen_rbr:
+                    findings.append(
+                        _finding(
+                            "invalid_run_before_review",
+                            f"run_before_review[{idx}] '{cap_name}' is duplicated",
+                            field=f"run_before_review[{idx}]",
+                        )
+                    )
+                else:
+                    seen_rbr.add(cap_name)
+
     if "heavy_capabilities" in config:
         heavy_caps = config["heavy_capabilities"]
         if not isinstance(heavy_caps, list):

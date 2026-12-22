@@ -1,0 +1,187 @@
+{
+  "schema": 1,
+  "task": "task_04_shift_left_resolver_and_pre_review_gates",
+  "runs": {
+    "red": {
+      "head": "b67d6aa1fcb1b7e2c881ead870f66217bd513d9c",
+      "tree": "7c8372298b2d62833b7255b55649b6c9ecdf00ee",
+      "patch_id": "1fa95aac34b7afe5170621e61626940525d5a6d8",
+      "started": "2026-12-22T11:57:54Z",
+      "finished": "2026-12-22T11:57:55Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_resolver_and_prereview_integration.py::test_tpdr_hp_04_resolver_relpath_and_shift_left_guidance",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T11:57:54Z",
+          "finished": "2026-12-22T11:57:54Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___________ test_tpdr_hp_04_resolver_relpath_and_shift_left_guidance ___________",
+            "tests/test_tpdr_resolver_and_prereview_integration.py:420: in test_tpdr_hp_04_resolver_relpath_and_shift_left_guidance",
+            "    assert \"../../scripts/quality/tool.py\" in out",
+            "E   AssertionError: assert '../../scripts/quality/tool.py' in 'QUALITY PLAN | stacks: python | files: 1 | base-ref: main\\nTESTS [python]: canonical=tests/unit/**/test_*.py (Tier A)....py <test_files>\\nVERIFY: scope intermediate TIER-B to Allowed files; keep $D3NEXUS_KIT/skills and base-ref expanded\\n'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_tpdr_resolver_and_prereview_integration.py::test_tpdr_hp_04_resolver_relpath_and_shift_left_guidance",
+            "1 failed in 0.32s"
+          ],
+          "output_sha256": "467f2d23d1014e0c0b696f149fac99093cfe946b46f50232fa8727b9df1dbd7f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "b67d6aa1fcb1b7e2c881ead870f66217bd513d9c",
+      "tree": "925849dfbe0d79db684d88a354d2a6b01a26f9bc",
+      "patch_id": "2b798d1cef959df57a93fb412a25f9f8776a9194",
+      "started": "2026-12-22T12:04:11Z",
+      "finished": "2026-12-22T12:06:06Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_resolver_and_prereview_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T12:04:11Z",
+          "finished": "2026-12-22T12:05:13Z",
+          "output_tail": [
+            "...............                                                          [100%]",
+            "15 passed in 6.32s"
+          ],
+          "output_sha256": "63586660e8e927d80f30cd3e64b40aad0bc619a2f848f8fd72bb35c73b2c9512",
+          "test_state_wait_seconds": 55.6,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_slqr_quality_plan_resolver.py tests/test_slqr_receipt_coverage_and_scaffolder.py tests/test_v142_task_contract_and_dispatch.py tests/test_g4t_capability_cache.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T12:05:13Z",
+          "finished": "2026-12-22T12:05:59Z",
+          "output_tail": [
+            "........................................................................ [ 48%]",
+            "........................................................................ [ 96%]",
+            "......                                                                   [100%]",
+            "150 passed in 45.80s"
+          ],
+          "output_sha256": "f2fb4aa452c16d85075ca7b43202d7ad97613ed5eb0a59d2e64771253c5bc476",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/_provider_manifest_common.py tests/test_tpdr_resolver_and_prereview_integration.py && ruff format --check skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/_provider_manifest_common.py tests/test_tpdr_resolver_and_prereview_integration.py && mypy skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/_provider_manifest_common.py tests/test_tpdr_resolver_and_prereview_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T12:05:59Z",
+          "finished": "2026-12-22T12:05:59Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 4 source files"
+          ],
+          "output_sha256": "ca22f238bb26b683368f63c3d679af0d21dfb839ea49d44654d17f5c36e93e69",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/tpdr-task-04.xml tests/test_tpdr_resolver_and_prereview_integration.py",
+          "expect": "exit 0; results build/test-results/tpdr-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T12:05:59Z",
+          "finished": "2026-12-22T12:06:06Z",
+          "output_tail": [
+            "...............                                                          [100%]",
+            "15 passed in 6.76s"
+          ],
+          "output_sha256": "868be46aa2cf142a99b94eab19fb2fe8266cd78d971ab80d5899859f78790130",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/tpdr-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_tpdr_hp_04_resolver_relpath_and_shift_left_guidance",
+                  "classname": "tests.test_tpdr_resolver_and_prereview_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ec_04_prereview_fast_epic_static_and_downstream_tests",
+                  "classname": "tests.test_tpdr_resolver_and_prereview_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_st_04_contract_map_and_pr_impact_lockstep",
+                  "classname": "tests.test_tpdr_resolver_and_prereview_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ar_04_out_of_wrapper_relpath_roundtrip_and_no_escape",
+                  "classname": "tests.test_tpdr_resolver_and_prereview_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_fr_04_prereview_fails_fast_on_fast_static_epic_capability",
+                  "classname": "tests.test_tpdr_resolver_and_prereview_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/android-quality-check/resources/schemas/android-quality.schema.json",
+            "skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py",
+            "skills/flutter-quality-check/resources/schemas/flutter-quality.schema.json",
+            "skills/ios-quality-check/resources/schemas/ios-quality.schema.json",
+            "skills/python-quality-check/resources/schemas/python-quality.schema.json",
+            "skills/quality_check/resources/scripts/_provider_manifest_common.py",
+            "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+            "skills/rust-quality-check/resources/schemas/rust-quality.schema.json",
+            "skills/web-quality-check/resources/schemas/web-quality.schema.json",
+            "tests/test_tpdr_resolver_and_prereview_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

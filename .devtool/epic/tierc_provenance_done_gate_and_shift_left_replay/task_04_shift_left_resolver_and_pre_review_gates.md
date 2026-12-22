@@ -1,13 +1,13 @@
 ---
 id: "task_04_shift_left_resolver_and_pre_review_gates"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "tierc_provenance_done_gate_and_shift_left_replay"
 dueDate: null
 created: "2026-12-22T08:10:00+07:00"
-modified: null
-completedAt: null
+modified: "2026-12-22T12:14:02Z"
+completedAt: "2026-12-22T12:14:02Z"
 labels: ["feature", "security", "architecture"]
 order: "a04"
 review_tier: "full"
@@ -136,9 +136,9 @@ Then the aggregated Pre-Review verdict is "FAIL" naming the failing fast static 
 
 ## Definition of Done
 
-- [ ] `resolve_task_quality_plan.py` relativizes out-of-wrapper paths via `posixpath.relpath` and emits `contract_map`, `pr_impact`, source-audit, and `security` shift-left items (V2, V3, V5)
-- [ ] `verify_polyglot_registry.py` runs fast static `epic`-only capabilities by default on `--profile pr` (opt-out via `--no-fast-epic-static`), validates top-level `"run_before_review"` across all 6 provider schemas, and executes unfiltered downstream test targets as a synthetic Pre-Review check (V2, V3, V5)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
+- [x] `resolve_task_quality_plan.py` relativizes out-of-wrapper paths via `posixpath.relpath` and emits `contract_map`, `pr_impact`, source-audit, and `security` shift-left items (V2, V3, V5) — exit 0, V2: 15 passed, V3: 150 passed, V5: 15 passed
+- [x] `verify_polyglot_registry.py` runs fast static `epic`-only capabilities by default on `--profile pr` (opt-out via `--no-fast-epic-static`), validates top-level `"run_before_review"` across all 6 provider schemas, and executes unfiltered downstream test targets as a synthetic Pre-Review check (V2, V3, V5) — exit 0, V2: 15 passed, V3: 150 passed, V5: 15 passed
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — exit 0, 0 errors across 4 Python files
 
 ## Dependencies & Blockers
 
