@@ -1,0 +1,192 @@
+{
+  "schema": 1,
+  "task": "task_05_replay_engine_bootstrap_run_and_skill_docs",
+  "runs": {
+    "red": {
+      "head": "1c4d5608449fba8a325169ab2e210c45459a4442",
+      "tree": "fd1a238ce46f427f5e65f9c3b46c93631f72d535",
+      "patch_id": "7d7e0df9cbaf61acd9d401bb7bccfe50926353f5",
+      "started": "2026-12-22T14:04:20Z",
+      "finished": "2026-12-22T14:04:21Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_replay_engine_integration.py::test_tpdr_hp_05_replay_run_directive_and_proof_json",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T14:04:20Z",
+          "finished": "2026-12-22T14:04:20Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____________ test_tpdr_hp_05_replay_run_directive_and_proof_json ______________",
+            "tests/test_tpdr_replay_engine_integration.py:381: in test_tpdr_hp_05_replay_run_directive_and_proof_json",
+            "    assert (standalone_wt / \"generated_output.txt\").read_text(",
+            "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/pathlib/__init__.py:986: in read_text",
+            "    with self.open(mode='r', encoding=encoding, errors=errors, newline=newline) as f:",
+            "         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/pathlib/__init__.py:970: in open",
+            "    return io.open(self, mode, buffering, encoding, errors, newline)",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "E   FileNotFoundError: [Errno 2] No such file or directory: '/private/tmp/ag_lixitet01/pytest-of-danhdueexoictif/pytest-153/test_tpdr_hp_05_replay_run_dir0/standalone_wt/generated_output.txt'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_tpdr_replay_engine_integration.py::test_tpdr_hp_05_replay_run_directive_and_proof_json",
+            "1 failed in 0.41s"
+          ],
+          "output_sha256": "2f5fd616898aba6b4554d790d81befd7c4538c5727b4df4438f0c0b5965fdf14",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "1c4d5608449fba8a325169ab2e210c45459a4442",
+      "tree": "30319d971351fe7ce56dd7c51f340661594a9019",
+      "patch_id": "827c0e8d63bc6aab3a732aeb1bd7d0e4c294e4aa",
+      "started": "2026-12-22T14:30:26Z",
+      "finished": "2026-12-22T14:32:20Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_replay_engine_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T14:30:26Z",
+          "finished": "2026-12-22T14:31:13Z",
+          "output_tail": [
+            "..........................                                               [100%]",
+            "26 passed in 46.98s"
+          ],
+          "output_sha256": "22dd4c811bd7c66a45e155bd65178805ca9e6d2914406376f9616f02b922562d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ohk_revise_and_replay.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T14:31:13Z",
+          "finished": "2026-12-22T14:31:33Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 20.08s"
+          ],
+          "output_sha256": "dfea171c467cfafd1dc37f3b4f4aef74366bffb5bd5debc8215f7e12a8e2f8fe",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/replay_task_text.py skills/dev-implementation/resources/scripts/check_epic_readiness.py tests/test_tpdr_replay_engine_integration.py && ruff format --check skills/dev-implementation/resources/scripts/replay_task_text.py skills/dev-implementation/resources/scripts/check_epic_readiness.py tests/test_tpdr_replay_engine_integration.py && mypy skills/dev-implementation/resources/scripts/replay_task_text.py skills/dev-implementation/resources/scripts/check_epic_readiness.py tests/test_tpdr_replay_engine_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T14:31:33Z",
+          "finished": "2026-12-22T14:31:34Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "c5c6c08982e5f414e59975e25c54efb6a40f89b31dc568fac65ec8b686aedfd3",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/tpdr-task-05.xml tests/test_tpdr_replay_engine_integration.py",
+          "expect": "exit 0; results build/test-results/tpdr-task-05.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T14:31:34Z",
+          "finished": "2026-12-22T14:32:18Z",
+          "output_tail": [
+            "..........................                                               [100%]",
+            "26 passed in 44.65s"
+          ],
+          "output_sha256": "b05c2e697bcce3f38677aeff08802647b7b38c41034535c900fe2ed05d89ce55",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/tpdr-task-05.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_tpdr_hp_05_replay_run_directive_and_proof_json",
+                  "classname": "tests.test_tpdr_replay_engine_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ec_05_replay_skip_env_and_replay_worktree",
+                  "classname": "tests.test_tpdr_replay_engine_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_st_05_standalone_exit_3_and_readiness_r8_skip",
+                  "classname": "tests.test_tpdr_replay_engine_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ar_05_run_directive_scope_guard_and_temp_worktree_cleanup",
+                  "classname": "tests.test_tpdr_replay_engine_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_fr_05_unbootstrapped_skip_env_recovers_with_replay_worktree",
+                  "classname": "tests.test_tpdr_replay_engine_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-designer/SKILL.md",
+            "skills/dev-designer/references/task-template-examples.md",
+            "skills/dev-designer/references/verification-rows.md",
+            "skills/dev-implementation/SKILL.md",
+            "skills/dev-implementation/references/worker-execution-rules.md",
+            "skills/dev-implementation/resources/scripts/check_epic_readiness.py",
+            "skills/dev-implementation/resources/scripts/replay_task_text.py",
+            "tests/test_tpdr_replay_engine_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-22T14:04:21Z",
+      "red_seq": 1
+    }
+  }
+}

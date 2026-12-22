@@ -76,6 +76,7 @@ class Context:
     baseline: bool = False
     row_timeout: int = 600
     replay: bool = False
+    replay_worktree: Path | None = None
     strict_bilingual: bool = False
     post_design: bool = False
     reanchoring: bool = False
@@ -88,6 +89,7 @@ def load_context(
     baseline: bool = False,
     row_timeout: int = 600,
     replay: bool = False,
+    replay_worktree: Path | None = None,
     strict_bilingual: bool = False,
     reanchoring: bool = False,
 ) -> Context:
@@ -121,6 +123,7 @@ def load_context(
         baseline=baseline,
         row_timeout=row_timeout,
         replay=replay,
+        replay_worktree=replay_worktree,
         strict_bilingual=strict_bilingual,
         reanchoring=reanchoring,
     )
@@ -1391,11 +1394,33 @@ def check_baseline(ctx: Context) -> list[Finding]:
             )
         else:
             replay_code, msgs = replay_epic_in_worktree(
-                ctx.root, ctx.epic_dir, timeout=ctx.row_timeout
+                ctx.root,
+                ctx.epic_dir,
+                timeout=ctx.row_timeout,
+                replay_worktree=ctx.replay_worktree,
             )
             if replay_code != 0:
                 for msg in msgs:
                     findings.append(Finding("R8", "FAIL", msg))
+            elif any(
+                msg == "R8 SKIP (environment)" or msg.startswith("SKIP_ENV:")
+                for msg in msgs
+            ):
+                env_details = [
+                    msg[len("SKIP_ENV:") :].strip()
+                    for msg in msgs
+                    if msg.startswith("SKIP_ENV:")
+                ]
+                if env_details:
+                    for detail in env_details:
+                        findings.append(
+                            Finding("R8", "SKIP", f"(environment) {detail}")
+                        )
+                else:
+                    findings.append(Finding("R8", "SKIP", "(environment)"))
+                for msg in msgs:
+                    if msg.startswith("SKIP:"):
+                        findings.append(Finding("R8", "NOTE", msg))
             elif msgs and all(msg.startswith("SKIP:") for msg in msgs):
                 all_skipped_sentinels = {
                     "SKIP: no literal test-creation directives for (new) test files",
@@ -1558,6 +1583,7 @@ def run_checks(
     baseline: bool = False,
     row_timeout: int = 600,
     replay: bool = False,
+    replay_worktree: Path | None = None,
     strict_bilingual: bool | None = None,
     post_design: bool | None = None,
     reanchoring: bool | None = None,
@@ -1573,6 +1599,9 @@ def run_checks(
         baseline=baseline,
         row_timeout=row_timeout,
         replay=replay or ctx.replay,
+        replay_worktree=ctx.replay_worktree
+        if replay_worktree is None
+        else replay_worktree,
         strict_bilingual=ctx.strict_bilingual
         if strict_bilingual is None
         else strict_bilingual,
@@ -1675,7 +1704,10 @@ def _is_epic_done(root: Path, epic_dir: str) -> bool:
 
 
 def replay_with_prerequisites(
-    root: Path, epic_dir: str, row_timeout: int = 600
+    root: Path,
+    epic_dir: str,
+    row_timeout: int = 600,
+    replay_worktree: Path | None = None,
 ) -> list[str]:
     """Replay unfinished prerequisite epics in topological order before replaying epic_dir."""
     hld_file = resolve_epic_doc(root / ".devtool" / "epic" / epic_dir, epic_dir)
@@ -1698,7 +1730,8 @@ def replay_with_prerequisites(
     all_epics_to_replay = [*active_prereqs, epic_dir]
 
     for d in all_epics_to_replay:
-        code, msgs = replay_fn(root, d, timeout=row_timeout)
+        wt_arg = replay_worktree if d == epic_dir else None
+        code, msgs = replay_fn(root, d, timeout=row_timeout, replay_worktree=wt_arg)
         if code != 0:
             return msgs or [f"Replay of epic '{d}' failed with exit code {code}"]
 
@@ -1719,6 +1752,12 @@ def main(argv: list[str] | None = None) -> int:
         "--replay",
         action="store_true",
         help="Replay epic tasks in an isolated worktree and verify rows",
+    )
+    parser.add_argument(
+        "--replay-worktree",
+        type=Path,
+        default=None,
+        help="Existing pre-bootstrapped git worktree at matching HEAD to run --replay inside without deleting it",
     )
     parser.add_argument(
         "--post-design",
@@ -1775,7 +1814,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.replay_prereqs:
         errs = replay_with_prerequisites(
-            root, args.epic_dir, row_timeout=args.row_timeout
+            root,
+            args.epic_dir,
+            row_timeout=args.row_timeout,
+            replay_worktree=args.replay_worktree,
         )
         if errs:
             for err in errs:
@@ -1783,12 +1825,14 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         return 0
 
+    effective_replay = args.replay or args.replay_worktree is not None
     ctx = load_context(
         root,
         args.epic_dir,
         baseline=args.baseline,
         row_timeout=args.row_timeout,
-        replay=args.replay,
+        replay=effective_replay,
+        replay_worktree=args.replay_worktree,
         strict_bilingual=args.strict_bilingual,
         reanchoring=args.reanchoring,
     )
@@ -1796,7 +1840,8 @@ def main(argv: list[str] | None = None) -> int:
         ctx,
         baseline=args.baseline,
         row_timeout=args.row_timeout,
-        replay=args.replay,
+        replay=effective_replay,
+        replay_worktree=args.replay_worktree,
         strict_bilingual=args.strict_bilingual,
         post_design=args.post_design,
         reanchoring=args.reanchoring,

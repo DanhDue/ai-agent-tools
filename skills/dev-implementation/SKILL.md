@@ -47,6 +47,7 @@ This skill is **Stage 3** of the Epic Lifecycle. The surrounding stages, the fiv
    - `.devtool/epic/<epic_dir>/<epic_dir>.md` (legacy `<epic_dir>.en.md`) — canonical HLD & Maintenance Map ("Prompt to Maintain"; English SSOT, never open a `.vi.md` mirror). Read `Meta Data`, `Architecture, Feature Map & Technical Design`, `Integration Test Plan`, and `Verification Environment`.
    - Frontmatter, `Covers:`, and `Dependencies` of `.devtool/features/task_*.md` matching `epic: "<epic_slug>"` (read full task bodies one at a time in Phase 2).
    - Restore context and window title: `python3 scripts/resume_context.py --role orchestrator --epic <epic_slug>`.
+   - **Open-Observation Replay**: Inspect any prior open observations (`python3 "$SKILL_DIR"/resources/scripts/manage_worker_pool.py sweep-observations --epic-dir <epic_dir> --list` and existing review notes) before dispatching Wave 1 so known contract or fixture traps are addressed upfront.
    - Before Stage 3, each wave and each fix round run `python3 scripts/dev_config.py quota-check`; exit `2`: checkpoint `quota_low`, record a `quota` pending decision, stop.
 
 #### Bounded Context Injection & Spec Fidelity
@@ -158,7 +159,7 @@ Autonomous Mode: `lifecycle_runner.py` dispatches itself (`build_agy_command`, `
    > ### 🎯 MANDATORY 100% BDD-TO-TEST TRACEABILITY RULE
    > 1. **100% Scenario Traceability**: Every single BDD scenario authored in Phase 1 MUST map directly to at least one concrete automated test function or test block.
    > 2. **Tier Separation**: `[Tier A - Unit]` covered 100% by unit tests; `[Tier C - Integration]` split into mandatory fast host/VM subcutaneous **Tier C1** (`< 5s`) and `# tier: C2` + `Needs:`-gated simulator/emulator/device/Playwright **Tier C2** (`TierCTaxonomy`). Mocks do NOT substitute for Tier C integration tests.
-   > 3. **BDD Automation (Tier C, all platforms)**: For every identifier on task's `Covers:` line, author at least one integration test under HLD's `Integration test roots`, carrying the identifier in test name, description, or tag (in Kotlin/JUnit, use bare alphanumeric/underscore identifiers or `@DisplayName`/`@Tag` — never embed `[...]` brackets inside Kotlin function names).
+   > 3. **BDD Automation (Tier C, all platforms)**: For every identifier on task's `Covers:` line, author at least one integration test under HLD's `Integration test roots`, carrying the identifier in test name, description, or tag (in Kotlin/JUnit, use bare alphanumeric/underscore identifiers or `@DisplayName`/`@Tag` — never embed `[...]` brackets inside Kotlin function names). Tag each BDD scenario ID on **exactly one** test case (`check_bdd_traceability.py` fails on duplicate scenario ID hits across multiple test cases).
    > 4. **Gate to Done**:
    >    ```bash
    >    python3 "$SKILL_DIR"/resources/scripts/run_task_checks.py red <task mirror>                       # before implementing (exits 0 on expected fail)
@@ -192,11 +193,12 @@ Autonomous Mode: `lifecycle_runner.py` dispatches itself (`build_agy_command`, `
    >    ```
    >
    >    **Task Text Replay**:
-   >    To replay structured directives (`Create`, `Replace in`, `Insert in`) and test verification rows:
+   >    To replay structured directives (`Create`, `Replace in`, `Insert in`, `Run:` / `Run after edits:`) and test verification rows (standalone `--run-rows` exits `3` with `SKIPPED:` when a task has zero patch and zero `Run:` directives; epic replay supports `--replay-worktree <path>` and writes SHA-bound `.devtool/epic/<epic_dir>/replay_proof.json`):
    >    ```bash
    >    python3 "$SKILL_DIR"/resources/scripts/replay_task_text.py <task.md> [--worktree <dir>] [--run-rows]
+   >    python3 "$SKILL_DIR"/resources/scripts/check_epic_readiness.py <epic_dir> --replay [--replay-worktree <path>]
    >    ```
-   > 5. **Stop and Report**: A `Stop and Report If` condition in task is reported as `BLOCKED`. Never edit Verification table, Definition of Done, Allowed files or Covers line, or protected path, to force a pass. In Satellite Mode, report `BLOCKED` if an unmerged upstream contract change prevents local tests from passing. When the first `BLOCKED` task exposes a shared upstream assumption (contract, config, fixture, or symbol drift), sweep all remaining open tasks in the epic for the same root assumption and batch-amend them via Role 2.1 before resuming execution.
+   > 5. **Stop and Report & Mid-Stage-3 Amendment Resume**: A `Stop and Report If` condition in task is reported as `BLOCKED`. Never edit Verification table, Definition of Done, Allowed files or Covers line, or protected path, to force a pass. In Satellite Mode, report `BLOCKED` if an unmerged upstream contract change prevents local tests from passing. When the first `BLOCKED` task exposes a shared upstream assumption (contract, config, fixture, or symbol drift), sweep all remaining open tasks in the epic for the same root assumption and batch-amend them via Role 2.1: update open task contracts and single-line `[SE-NN]` HLD errata, mirror via `sync_task_status.py render <epic_dir>`, validate without writes via `package_epic.py <epic_dir> --check-only`, then re-anchor via `package_epic.py <epic_dir> --revise --reason "<summary>"` (preserves active Stage 3 heartbeat stage/slots and exempts `done` tasks from `check_surgical_anchors`), and commit the `.devtool/`-only amendment. Tasks that already recorded `RED` before a `.devtool/`-only amendment commit pass Condition 5 without re-running `RED` when `<= 20` linear `.devtool/`-only commits separate `red.head` from `verify.head` and the `RED` row command/expectation is unchanged.
 
 2. **Selective `task-reviewer` Gating & Runner-First AUTO MODE**: `needs_review` is true when `review_tier: "full"` is in frontmatter, labels include `security`, `architecture`, `concurrency`, or `contract`, `> 2` non-test modules change, or `deviations_from_task` is non-empty. Commit any approved task-contract amendment before dispatching implementer verification. The Orchestrator recomputes module counts via `git -C <slot> diff --name-only <base>..<head_sha>` and dispatches `task-reviewer` on mismatch (or delegates Stage 3 AUTO MODE to `d3nexus lifecycle-runner --epic <epic_slug> --base <base_ref>`).
 3. **Fix Loop & Two-Tier Risk Assessment Gate (`max_task_review_passes = 2`, `max_fix_passes = 1`)**:

@@ -1,13 +1,13 @@
 ---
 id: "task_05_replay_engine_bootstrap_run_and_skill_docs"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "tierc_provenance_done_gate_and_shift_left_replay"
 dueDate: null
 created: "2026-12-22T08:10:00+07:00"
-modified: null
-completedAt: null
+modified: "2026-12-22T14:35:13Z"
+completedAt: "2026-12-22T14:35:13Z"
 labels: ["feature", "contract"]
 order: "a05"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 05: Replay Engine Bootstrap, `Run:` Directives, `replay_proof.json` & Skill Authoring Docs
 
-Epic: [tierc_provenance_done_gate_and_shift_left_replay](../epic/tierc_provenance_done_gate_and_shift_left_replay/tierc_provenance_done_gate_and_shift_left_replay.md)
+Epic: [tierc_provenance_done_gate_and_shift_left_replay](../../epic/tierc_provenance_done_gate_and_shift_left_replay/tierc_provenance_done_gate_and_shift_left_replay.md)
 
 ## Requirement Analysis
 
@@ -130,14 +130,14 @@ Then every task row executes and passes, updating "replay_proof.json" with the c
 
 ## Definition of Done
 
-- [ ] `replay_task_text.py` bootstraps temp worktrees, supports `--replay-worktree`, and classifies missing-toolchain failures as `R8 SKIP (environment)` (V2, V5)
-- [ ] `replay_task_text.py` executes `Run:` directives between RED and GREEN, exits `3` (`SKIPPED:`) on standalone skipped `--run-rows`, and writes `replay_proof.json` (V2, V3, V5)
-- [ ] Skill docs (`dev-designer` and `dev-implementation`) updated concisely without breaking frontmatter or markdown lint (V2, V5)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Python Allowed files (V4)
+- [x] `replay_task_text.py` bootstraps temp worktrees, supports `--replay-worktree`, and classifies missing-toolchain failures as `R8 SKIP (environment)` (V2, V5) — exit 0, 26 passed
+- [x] `replay_task_text.py` executes `Run:` directives between RED and GREEN, exits `3` (`SKIPPED:`) on standalone skipped `--run-rows`, and writes `replay_proof.json` (V2, V3, V5) — exit 0, 26 passed (V2/V5), 7 passed (V3)
+- [x] Skill docs (`dev-designer` and `dev-implementation`) updated concisely without breaking frontmatter or markdown lint (V2, V5) — exit 0, 5 docs checked with 0 findings
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Python Allowed files (V4) — exit 0, 0 issues
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 03](../epic/tierc_provenance_done_gate_and_shift_left_replay/task_03_stage3_revise_links_and_readiness_gates.md), [Task 04](../epic/tierc_provenance_done_gate_and_shift_left_replay/task_04_shift_left_resolver_and_pre_review_gates.md)
+- Blocked by: [Task 03](../../epic/tierc_provenance_done_gate_and_shift_left_replay/task_03_stage3_revise_links_and_readiness_gates.md), [Task 04](../../epic/tierc_provenance_done_gate_and_shift_left_replay/task_04_shift_left_resolver_and_pre_review_gates.md)
 
 ## References & Rollback
 

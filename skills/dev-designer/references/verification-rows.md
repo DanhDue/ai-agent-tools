@@ -46,7 +46,18 @@ produces the test report a `TIER-C` row names after `results`. The table grammar
 - The `results` path must be ignored by git (for example `build/` in `.gitignore`), because the
   report is rewritten on every run and is never committed.
 - A report that records a test passing is what proves a scenario identifier. The test name, tag or
-  description carries the identifier, and the framework writes it into the report.
+  description carries the identifier, and the framework writes it into the report. For every
+  `[Tier C - Integration]` scenario, `check_task_contract.py --design` statically derives the
+  expected runner classname/path (Python dotted module, Dart file path, Rust `cargo nextest`
+  `--test <stem>`) and validates it through `result_reports.is_valid_integration_provenance`
+  (paths/stems must carry an integration directory or integration token).
+- **Atomic `MEASURE`, `(derived)` evidence & measurement-only tasks**: Primary `Evidence files:`
+  are produced inside `MEASURE` rows and bound to `measure` SHA-256 digests (`check_task_contract.py
+  --design` flags any `MEASURE` row reading an evidence path neither written earlier nor tracked at
+  `HEAD`). Post-processed artefacts generated during `GREEN`/`verify` take the `(derived)` marker
+  (e.g., `- \`.devtool/epic/<epic>/evidence/summary.md\` (derived)`) and are bound to `verify`
+  digests. `RED: n/a` measurement-only tasks pass the done gate and `audit_epic.py` without a code
+  patch when at least one `MEASURE` row passes and declared `Evidence files:` are non-empty.
 
 ## Tier C1 vs. Tier C2 Standard Across All 6 Stacks
 
@@ -56,9 +67,12 @@ produces the test report a `TIER-C` row names after `results`. The table grammar
   simulator, emulator, device, or live browser (`Needs: —`). Uses real DI, wire fixtures, and
   in-memory persistence.
 - **Tier C2 (`Needs:`-gated heavy E2E)**: Launches a simulator, emulator, device, or Playwright
-  browser. Command cells MUST end with `# tier: C2` and declare a non-empty `Needs` variable
-  documented in HLD `## Verification Environment` (unlabeled heavy-runtime commands emit a
-  non-blocking warning).
+  browser. Command cells MUST end with `# tier: C2` and declare a recognized device/runtime `Needs`
+  token (`FLUTTER_DEVICE`, `ANDROID_DEVICE`, `ANDROID_EMULATOR`, `IOS_SIMULATOR`,
+  `PLAYWRIGHT_BROWSER`, `DOCKER_LIVE`, `RUST_LIVE_ENV`, or the stack's `default_needs_hint`)
+  documented in HLD `## Verification Environment`. `TierCTaxonomy` inspects `RED`, `GREEN`,
+  `REGRESSION`, and `TIER-C` rows: non-device env vars never exempt a device-bound Tier C2 command,
+  and a device-bound `RED` row lacking a recognized device/runtime token fails design validation.
 
 | Stack | Tier C1 Canonical Target (`< 5s`, `Needs: —`) | Tier C2 Heavy Runtime (`# tier: C2` + `Needs:`) |
 | :--- | :--- | :--- |
@@ -188,7 +202,10 @@ integration binary `tests/<stem>.rs` of that crate (or the `path` of its matchin
 in `Cargo.toml`). List the caller under `Downstream Callers` by its repository path
 (`crates/<crate>/tests/<stem>.rs`); `check_task_contract.py` resolves `<crate>` through its
 manifest, so a renamed crate directory and a sibling crate's identically named test stay distinct,
-and without `-p` any `**/tests/<stem>.rs` matches.
+and without `-p` any `**/tests/<stem>.rs` matches. For `[Tier C - Integration]` tasks, every
+`--test <stem>` must satisfy `result_reports.is_valid_integration_provenance` (carry an integration
+token), and multi-crate `cargo nextest run -p crate_a -p crate_b` commands should cover each crate's
+integration `--test` binary (specifying fewer `--test` stems than `-p` crates emits a warning).
 
 Under `Target Files & Symbols`, `check_epic_readiness.py` R5 requires every identifier code span to
 exist in its file unless the word `new` immediately precedes that span. Write `new` before each new
@@ -213,7 +230,10 @@ the whole file as test content.
 Report: `flutter test --file-reporter json:<path>`, which writes the Dart JSON test events that
 `results` reads. `V5` is mandatory **Tier C1** host VM integration
 (`test/integration/*_integration_test.dart`); `V6` is opt-in **Tier C2** device/emulator E2E
-(`integration_test/` with `# tier: C2` + `Needs: FLUTTER_DEVICE`). In Flutter monorepos,
+(`integration_test/` with `# tier: C2` + `Needs: FLUTTER_DEVICE`). In `TIER-B`, pass explicit
+file-scoped `Allowed files` paths to `fvm dart analyze` rather than whole-package directories
+(such as `packages/core/lib`) when gitignored codegen (`*.g.dart`, `*.freezed.dart`) exists under
+that directory. In Flutter monorepos,
 `REGRESSION` rows run from the repository root should list explicit test subdirectories (e.g.
 `fvm flutter test packages/cart/test/bloc`) or resolve paths relative to `Platform.script`/package root
 so tests remain CWD-invariant when sibling tests open `File('test/fixtures/...')`. For non-CI

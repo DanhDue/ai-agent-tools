@@ -31,7 +31,7 @@ Set `review_tier: "full"` for any task whose `Allowed files` may edit a load-bea
 3. **Requirement Analysis**: Context, boundaries, and acceptance constraints for this single task.
 4. **Files**:
    - `Allowed files:` Exact paths or globs (`*`, `?`, `**`) this task may create `(new)`, edit, or delete (no bare directories; omit `.devtool/` status/mirror/evidence files except explicit protected paths). Whenever a task modifies shared `.css` or `.js` assets, grep every referencing `*.html`, `*.astro`, `*.jinja`, and `*.jinja2` template and add all of them to the same task's `Allowed files` so `?v=` cache-bust updates commit atomically.
-   - **`(amend)` for a pre-existing test**: a task may change a test that exists at the merge base only through an exact-path bullet with `(amend)` and a reason after the dash (rules: [verification-row-grammar.md](verification-row-grammar.md#rule-9-the-amend-marker-for-pre-existing-tests)). Worked example, where the first test file is amended and the second is created:
+   - **`(amend)` for a pre-existing test vs. same-epic `(new)`**: a task may change a test that exists at the merge base only through an exact-path bullet with `(amend)` and a reason after the dash (rules: [verification-row-grammar.md](verification-row-grammar.md#rule-9-the-amend-marker-for-pre-existing-tests)). A test file created `(new)` by a completed predecessor task in the same epic needs only to be listed in `Allowed files` (no `(amend)` required). Worked example, where the first test file is amended and the second is created:
      ```markdown
      Allowed files:
      - `src/session/verify.py`
@@ -89,10 +89,10 @@ Set `review_tier: "full"` for any task whose `Allowed files` may edit a load-bea
 ### Case A — Hub Mode (`shared-contracts/` Physical Directory)
 - **Title**: `# Task 1: Update Canonical Shared Contracts and Cross-Repo Ledger (<domain>)`
 - **Persona**: Contract Owner / System Architect + QA Red Team.
-- **Files Allowed**: `shared-contracts/<domain>/api_contract.md`, `shared-contracts/<domain>/architecture_and_flow.md`, `shared-contracts/<domain>/gaps_and_rfcs.md` (`(new)` if first creation).
-- **Decisions Already Made**: Exact schema shapes, field types, defaults, and Non-Breaking Schema Guarantees.
-- **Verification**: `check_document.py`, schema diff audit, Non-Breaking Schema checks.
-- **Output**: Parallel Handoff Summary listing domain, modified contract paths, payload additions/rules, and satellite task prompts.
+- **Files Allowed**: `shared-contracts/<domain>/api_contract.md`, `shared-contracts/<domain>/architecture_and_flow.md`, `shared-contracts/<domain>/gaps_and_rfcs.md` (`(new)` if first creation), and `.agents/contract_sync.json` (plus `.agents/contract_map.json` when adding waivers).
+- **Decisions Already Made**: Exact schema shapes, field types, defaults, Non-Breaking Schema Guarantees, and the `sync_contracts.py ack` watermark update owned by `task_01`.
+- **Verification**: `check_document.py`, schema diff audit, Non-Breaking Schema checks, `sync_contracts.py ack` + `sync_contracts.py diff-check` verification (use a `Run:` / `Run after edits:` fenced bash block if replaying command-driven ack updates).
+- **Output**: Parallel Handoff Summary listing domain, modified contract paths, `.agents/contract_sync.json` ack state, payload additions/rules, and satellite task prompts.
 
 ### Case B — Satellite Mode (`shared-contracts/` Symbolic Link)
 - **Title**: `# Task 1: Synchronize Consumer Models, Adapters, and Fixtures with Upstream Contract (<domain>)`
@@ -200,7 +200,7 @@ Required sections for `.devtool/epic/<epic_name>/<epic_name>.md` (English-only; 
 7. **BDD Suite Reference**: Links `.devtool/epic/<epic_name>/bdd_scenarios.md` (do not inline raw Gherkin in the HLD). Never fabricate counts, line numbers, or benchmark statistics for files not yet authored — use explicit `TBD (measured after Task N)` placeholders until the artefact exists.
 8. **Rollout Strategy & Mitigation**: Phased rollout and rollback plan. Assign every gated rollout or validation step to a concrete task or `(Gate 5)` DoD item, and include a 4-point manual smoke preamble (preconditions, exact launch command, observable pass signal, cleanup/rollback) whenever manual or live-cache validation is required.
 9. **Kanban Tasks Breakdown**: Format planned filenames as inline code spans (`` `task_01_<name>.md` ``) in Step 1 before Gate 2 creates task files so `check_document.py` passes, then upgrade them to relative Markdown links (`[Task 01](task_01_<name>.md)`) in Step 2 right after writing task files.
-10. **Spec Errata**: `[SE-NN]` entries, each with its section reference and the decision taken. Record mid-epic errata *after* implementation verification confirms the amended behavior (not speculatively ahead of verification).
+10. **Spec Errata**: Single-line bold `- **[SE-NN] <short title>**: <decision>` entries, each with its section reference and the decision taken (never wrap the bold heading across multiple lines; `package_epic.py --check-only` rejects malformed wrapped headings). Record mid-epic errata *after* implementation verification confirms the amended behavior (not speculatively ahead of verification).
 
 ### Diagram & Markdown Lint Rules
 - **Mermaid**: Always `flowchart` (never `graph`), quote labels containing `()[]{}::/&`, clean alphanumeric/underscore IDs, no trailing semicolons, close every `subgraph ... end`.
