@@ -1,0 +1,188 @@
+{
+  "schema": 1,
+  "task": "task_02_done_gate_measure_rerun_and_same_epic_scope",
+  "runs": {
+    "red": {
+      "head": "62cd941b3315b5e817e336f2d6e08ab8b2f2e20e",
+      "tree": "89888c5fe4368f6e75c24234da029a706af076d2",
+      "patch_id": "58c4625107bc4c399ccf71ce78ae762422e3543d",
+      "started": "2026-12-22T12:27:32Z",
+      "finished": "2026-12-22T12:27:34Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_done_gate_and_scope_integration.py::test_tpdr_hp_02_done_gate_devtool_ancestor_derived_and_measure_only",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T12:27:32Z",
+          "finished": "2026-12-22T12:27:34Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____ test_tpdr_hp_02_done_gate_devtool_ancestor_derived_and_measure_only ______",
+            "tests/test_tpdr_done_gate_and_scope_integration.py:278: in test_tpdr_hp_02_done_gate_devtool_ancestor_derived_and_measure_only",
+            "    assert verify_a.returncode == 0, verify_a.stdout + verify_a.stderr",
+            "E   AssertionError: V2 GREEN PASS exit 0",
+            "E     V3 TIER-C PASS exit 0",
+            "E     SCOPE SCOPE FAIL outside Allowed files: src/__pycache__/app.cpython-315.pyc",
+            "E     Result: FAIL",
+            "E     Evidence: /private/tmp/ag_lixitet01/pytest-of-danhdueexoictif/pytest-106/test_tpdr_hp_02_done_gate_devt0/code_task/repo/.devtool/epic/demo/evidence/task_01_code.json",
+            "E     TASK_CHECKS: mode=verify result=FAIL passed=2 failed=1 blocked=0 failing=SCOPE",
+            "E     ",
+            "E   assert 1 == 0",
+            "E    +  where 1 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...idence/task_01_code.json\\nTASK_CHECKS: mode=verify result=FAIL passed=2 failed=1 blocked=0 failing=SCOPE\\n', stderr='').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_tpdr_done_gate_and_scope_integration.py::test_tpdr_hp_02_done_gate_devtool_ancestor_derived_and_measure_only",
+            "1 failed in 1.39s"
+          ],
+          "output_sha256": "40ebe3a5c892d785e1517b04c9bca8a57b7cdf9a9acdd7220eef934c77e4866f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "62cd941b3315b5e817e336f2d6e08ab8b2f2e20e",
+      "tree": "ec5e3641a72586ec9bd53c843563e8bba82e3186",
+      "patch_id": "4e14e1cfaa0536c73c66973a35de589fb123be34",
+      "started": "2026-12-22T12:35:15Z",
+      "finished": "2026-12-22T12:37:17Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_done_gate_and_scope_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T12:35:15Z",
+          "finished": "2026-12-22T12:35:49Z",
+          "output_tail": [
+            "............                                                             [100%]",
+            "12 passed in 33.54s"
+          ],
+          "output_sha256": "49c25907192b903b1839fff41491dca05abf36b03b3474d282971e6a094efe79",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_task_checks_integration.py tests/test_vint_audit_and_flag_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T12:35:49Z",
+          "finished": "2026-12-22T12:36:47Z",
+          "output_tail": [
+            "............................................................             [100%]",
+            "60 passed in 57.91s"
+          ],
+          "output_sha256": "755aa48c27d03a711d227970e1ba39e983710becfcc8ad56c0c8f4560971a5d3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/run_task_checks.py skills/dev-implementation/resources/scripts/audit_epic.py tests/test_tpdr_done_gate_and_scope_integration.py && ruff format --check skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/run_task_checks.py skills/dev-implementation/resources/scripts/audit_epic.py tests/test_tpdr_done_gate_and_scope_integration.py && mypy skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/run_task_checks.py skills/dev-implementation/resources/scripts/audit_epic.py tests/test_tpdr_done_gate_and_scope_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T12:36:47Z",
+          "finished": "2026-12-22T12:36:47Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 4 source files"
+          ],
+          "output_sha256": "ca22f238bb26b683368f63c3d679af0d21dfb839ea49d44654d17f5c36e93e69",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/tpdr-task-02.xml tests/test_tpdr_done_gate_and_scope_integration.py",
+          "expect": "exit 0; results build/test-results/tpdr-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T12:36:47Z",
+          "finished": "2026-12-22T12:37:16Z",
+          "output_tail": [
+            "............                                                             [100%]",
+            "12 passed in 28.60s"
+          ],
+          "output_sha256": "aae89cfa6f224a0bed34bc268f30021aa980db8dcab8ff68b1cfcd55860c5388",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/tpdr-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_tpdr_hp_02_done_gate_devtool_ancestor_derived_and_measure_only",
+                  "classname": "tests.test_tpdr_done_gate_and_scope_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ec_02_same_epic_new_test_exempted_while_pre_epic_locked",
+                  "classname": "tests.test_tpdr_done_gate_and_scope_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_st_02_verify_preserves_rerun_after_failure_and_slot_diagnostic",
+                  "classname": "tests.test_tpdr_done_gate_and_scope_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ar_02_condition_5_rejects_non_devtool_revert_merge_and_over_20_commits",
+                  "classname": "tests.test_tpdr_done_gate_and_scope_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_fr_02_design_flags_unwritten_measure_and_cond8_rejects_missing_derived",
+                  "classname": "tests.test_tpdr_done_gate_and_scope_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/audit_epic.py",
+            "skills/dev-implementation/resources/scripts/run_task_checks.py",
+            "skills/dev-implementation/resources/scripts/task_contract.py",
+            "tests/test_tpdr_done_gate_and_scope_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-22T12:27:34Z"
+    }
+  }
+}

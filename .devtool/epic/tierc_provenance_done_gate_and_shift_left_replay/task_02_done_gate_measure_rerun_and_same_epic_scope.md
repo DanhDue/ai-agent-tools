@@ -1,13 +1,13 @@
 ---
 id: "task_02_done_gate_measure_rerun_and_same_epic_scope"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "tierc_provenance_done_gate_and_shift_left_replay"
 dueDate: null
 created: "2026-12-22T08:10:00+07:00"
-modified: null
-completedAt: null
+modified: "2026-12-22T12:46:57Z"
+completedAt: "2026-12-22T12:46:57Z"
 labels: ["feature", "contract"]
 order: "a02"
 review_tier: "full"
@@ -128,11 +128,11 @@ Then (a) flags the unwritten MEASURE input and (b) fails Condition 8 naming the 
 
 ## Definition of Done
 
-- [ ] Condition 5 accepts `.devtool/`-only ancestor commits (`<= 20`) with unchanged RED rows and rejects non-`.devtool/` commits (V2, V5)
-- [ ] Condition 4 & `audit_epic.py` accept measurement-only tasks with valid `MEASURE` + `Evidence files:`, and Condition 8 supports `(derived)` evidence digests (V2, V3, V5)
-- [ ] `run_task_checks.py verify` records `rerun_after_failure: true` and shared-test-state diagnostics on rerun pass (V2, V5)
-- [ ] `scope_row` exempts same-epic `(new)` test files declared in `Allowed files` while keeping `VINT-AR-04` pre-epic locks green (V2, V3, V5)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
+- [x] Condition 5 accepts `.devtool/`-only ancestor commits (`<= 20`) with unchanged RED rows and rejects non-`.devtool/` commits (V2, V5) — exit 0, 12 passed
+- [x] Condition 4 & `audit_epic.py` accept measurement-only tasks with valid `MEASURE` + `Evidence files:`, and Condition 8 supports `(derived)` evidence digests (V2, V3, V5) — exit 0, 12+60 passed
+- [x] `run_task_checks.py verify` records `rerun_after_failure: true` and shared-test-state diagnostics on rerun pass (V2, V5) — exit 0, 12 passed
+- [x] `scope_row` exempts same-epic `(new)` test files declared in `Allowed files` while keeping `VINT-AR-04` pre-epic locks green (V2, V3, V5) — exit 0, 12+60 passed
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — exit 0, 0 issues
 
 ## Dependencies & Blockers
 

@@ -43,7 +43,9 @@ RED_NA = re.compile(r"^RED:\s*n/a\s*[—-]\s*(.+?)\s*$")
 ALLOWED_BULLET = re.compile(
     r"^- `([^`]+)`((?:\s*(?:(?P<new>\(new\))|(?P<amend>\(amend\))|\(L\d+(?:\s*[-–:]\s*L?\d+)?\)|::\s*`?[A-Za-z_][\w.]*`?|[—–-]\s+(?P<reason>.*)))*)\s*$"
 )
-EVIDENCE_BULLET = re.compile(r"^- `([^`]+)`( \(new\))?\s*$")
+EVIDENCE_BULLET = re.compile(
+    r"^- `([^`]+)`(?:\s*(?:(?P<new>\(new\))|(?P<derived>\(derived\))|[—–-]\s+(?P<reason>.*)))*\s*$"
+)
 _INNER_LINE_RANGE_RE = re.compile(r"\s*\(L\d+(?:\s*[-–:]\s*L?\d+)?\)\s*$")
 EVIDENCE_FILE_RE = re.compile(
     r"^\.devtool/epic/[A-Za-z0-9_-]+/evidence/[A-Za-z0-9_.-]+$"
@@ -111,6 +113,7 @@ class AllowedPath:
     new: bool
     amend: bool = False
     reason: str = ""
+    derived: bool = False
 
 
 @dataclass(frozen=True)
@@ -289,7 +292,14 @@ def parse_evidence_files(task_text: str) -> list[AllowedPath]:
             if not line.strip() and not evidence:
                 continue
             break
-        evidence.append(AllowedPath(bullet.group(1), bool(bullet.group(2))))
+        evidence.append(
+            AllowedPath(
+                bullet.group(1),
+                bool(bullet.group("new")),
+                reason=(bullet.group("reason") or "").strip(),
+                derived=bool(bullet.group("derived")),
+            )
+        )
     return evidence
 
 
@@ -1449,6 +1459,103 @@ def row_problems(rows: list[Row], runs: dict) -> list[str]:
     return problems
 
 
+def _is_devtool_only_ancestor(
+    root: Path, red_head: str, verify_head: str, max_commits: int = 20
+) -> bool:
+    """True when `red_head` is a linear `.devtool/`-only ancestor of `verify_head` within `max_commits`."""
+    if not red_head or not verify_head or max_commits < 0:
+        return False
+    anc = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(root),
+            "merge-base",
+            "--is-ancestor",
+            red_head,
+            verify_head,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if anc.returncode != 0:
+        return False
+    rev = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(root),
+            "rev-list",
+            "--parents",
+            f"--max-count={max_commits + 1}",
+            f"{red_head}..{verify_head}",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if rev.returncode != 0:
+        return False
+    lines = [ln.strip() for ln in rev.stdout.splitlines() if ln.strip()]
+    if len(lines) > max_commits:
+        return False
+    shas: list[str] = []
+    for line in lines:
+        parts = line.split()
+        if not parts or len(parts) > 2:
+            return False
+        shas.append(parts[0])
+    for sha in shas:
+        shown = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(root),
+                "-c",
+                "core.quotepath=false",
+                "show",
+                "--no-renames",
+                "--pretty=format:",
+                "--name-only",
+                sha,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if shown.returncode != 0:
+            return False
+        paths = [p.strip() for p in shown.stdout.splitlines() if p.strip()]
+        if any(not p.startswith(".devtool/") for p in paths):
+            return False
+    return True
+
+
+def _red_rows_match_table(rows: Sequence[Row], red_run: dict) -> bool:
+    """True when every RED row in `red_run` and the task table match 1-to-1 in command and expect."""
+    table_red = [row for row in rows if row.phase == "RED"]
+    if not table_red:
+        return False
+    recorded_rows = [
+        r
+        for r in red_run.get("rows", [])
+        if isinstance(r, dict) and r.get("phase") == "RED"
+    ]
+    if len(recorded_rows) != len(table_red):
+        return False
+    recorded_by_id = {str(r.get("id")): r for r in recorded_rows}
+    for row in table_red:
+        rec = recorded_by_id.get(row.id)
+        if (
+            rec is None
+            or rec.get("command") != row.command
+            or rec.get("expect") != row.expect_text
+        ):
+            return False
+    return True
+
+
 def evaluate_done_gate(task_file: Path) -> list[str]:
     """One message per failed done-gate condition for a task mirror; empty when the gate passes."""
     layout = epic_layout(task_file)
@@ -1513,13 +1620,24 @@ def evaluate_done_gate(task_file: Path) -> list[str]:
             problems.append(
                 f"condition 3: {kind} row {r['id']} is BLOCKED ({r.get('reason')})"
             )
+    evidence_entries = parse_evidence_files(task_text)
+    all_evidence_present = bool(evidence_entries) and all(
+        (layout.root / ev.pattern).is_file()
+        and (layout.root / ev.pattern).stat().st_size > 0
+        for ev in evidence_entries
+    )
+    valid_measure_only = (
+        needs_measure
+        and runs.get("measure", {}).get("passed") is True
+        and all_evidence_present
+    )
     verify = runs["verify"]
     if verify["tree"] != fingerprint(layout.root)[0]:
         problems.append(
             "condition 4: the verify run's tree differs from the current tree — "
             "files changed after verification"
         )
-    if verify.get("patch_id") is None:
+    if verify.get("patch_id") is None and not valid_measure_only:
         problems.append(
             "condition 4: verify saw no change outside .devtool — record verify before committing"
         )
@@ -1533,11 +1651,21 @@ def evaluate_done_gate(task_file: Path) -> list[str]:
             )
     if needs_red:
         red = runs["red"]
-        if red.get("head") != verify.get("head"):
-            problems.append(
-                "condition 5: red and verify were recorded on different commits"
-            )
-        if red["tree"] == verify["tree"]:
+        red_head = red.get("head")
+        verify_head = verify.get("head")
+        if red_head != verify_head:
+            if not (
+                isinstance(red_head, str)
+                and isinstance(verify_head, str)
+                and _is_devtool_only_ancestor(layout.root, red_head, verify_head)
+                and _red_rows_match_table(rows, red)
+            ):
+                problems.append(
+                    "condition 5: red and verify were recorded on different commits"
+                )
+        if red["tree"] == verify["tree"] and not (
+            valid_measure_only and red["finished"] <= verify["started"]
+        ):
             problems.append(
                 "condition 5: the red run's tree equals the verify run's tree — "
                 "RED was not recorded before the change"
@@ -1563,12 +1691,19 @@ def evaluate_done_gate(task_file: Path) -> list[str]:
     if scope is None or scope["outcome"] != "PASS":
         detail = "; ".join(scope.get("violations", [])) if scope else "no SCOPE row"
         problems.append(f"condition 7: SCOPE row is not PASS ({detail})")
-    for ev in parse_evidence_files(task_text):
+    for ev in evidence_entries:
         ev_path = layout.root / ev.pattern
         if not ev_path.is_file() or ev_path.stat().st_size == 0:
             problems.append(
                 f"condition 8: evidence file {ev.pattern} declared in Evidence files was not created or is empty"
             )
+        elif ev.derived:
+            verify_digests = runs.get("verify", {}).get("evidence_digests", {})
+            sha256 = hashlib.sha256(ev_path.read_bytes()).hexdigest()
+            if sha256 != verify_digests.get(ev.pattern):
+                problems.append(
+                    f"condition 8: derived evidence file {ev.pattern} digest does not match verify run"
+                )
         elif needs_measure:
             measure_digests = runs.get("measure", {}).get("evidence_digests", {})
             sha256 = hashlib.sha256(ev_path.read_bytes()).hexdigest()

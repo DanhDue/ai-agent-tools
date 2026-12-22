@@ -12,6 +12,7 @@ Exit codes: 0 nothing fails; 1 missing evidence, a row that is not PASS, an unau
 .devtool/, an unauthorised change to a pre-existing test or, in enforce mode, a failed negative proof
 (--require-proof); 2 usage error (unknown base, no epic).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -31,6 +32,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _epic_docs import is_task_markdown, resolve_epic_doc_at
+
 tc: Any = importlib.import_module("task_contract")
 cb: Any = importlib.import_module("check_bdd_traceability")
 rtc: Any = importlib.import_module("run_task_checks")
@@ -75,12 +77,22 @@ class Commit:
 
 
 def git_lines(root: Path, *args: str) -> list[str]:
-    return [str(line) for line in git_run(root, *args).decode("utf-8", "replace").splitlines()]
+    return [
+        str(line)
+        for line in git_run(root, *args).decode("utf-8", "replace").splitlines()
+    ]
 
 
 def show(root: Path, rev: str, path: str) -> str | None:
     try:
         return str(git_run(root, "show", f"{rev}:{path}").decode("utf-8"))
+    except ContractError:
+        return None
+
+
+def _show_bytes(root: Path, rev: str, path: str) -> bytes | None:
+    try:
+        return bytes(git_run(root, "show", f"{rev}:{path}"))
     except ContractError:
         return None
 
@@ -95,34 +107,60 @@ def status_of(text: str) -> str | None:
 def marked_done(root: Path, mirror: str, text: str) -> bool:
     """True when the mirror or the task's features copy at HEAD says done."""
     stem = Path(mirror).stem
-    copies = [text] + [show(root, "HEAD", f".devtool/features/{folder}{stem}.md") or "" for folder in ("", "done/")]
+    copies = [text] + [
+        show(root, "HEAD", f".devtool/features/{folder}{stem}.md") or ""
+        for folder in ("", "done/")
+    ]
     return any(status_of(copy) == "done" for copy in copies)
 
 
 def patch_id(root: Path, commit: str) -> str | None:
-    diff = git_run(root, "diff", *DIFF_PLAIN, f"{commit}^", commit, "--", ".", EXCLUDE_DEVTOOL)
-    found = git_run(root, "patch-id", "--stable", stdin=diff).decode().split() if diff else []
+    diff = git_run(
+        root, "diff", *DIFF_PLAIN, f"{commit}^", commit, "--", ".", EXCLUDE_DEVTOOL
+    )
+    found = (
+        git_run(root, "patch-id", "--stable", stdin=diff).decode().split()
+        if diff
+        else []
+    )
     return found[0] if found else None
 
 
 def load_commits(root: Path, base: str) -> list[Commit]:
     commits: list[Commit] = []
-    for line in git_lines(root, "log", "--reverse", "--format=%H%x09%h%x09%s", f"{base}..HEAD"):
+    for line in git_lines(
+        root, "log", "--reverse", "--format=%H%x09%h%x09%s", f"{base}..HEAD"
+    ):
         sha, short, title = line.split("\t", 2)
-        paths = git_run(root, "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", sha)
-        commits.append(Commit(sha, short, title, tuple(p for p in paths.decode("utf-8", "replace").split("\0") if p)))
+        paths = git_run(
+            root, "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", sha
+        )
+        commits.append(
+            Commit(
+                sha,
+                short,
+                title,
+                tuple(p for p in paths.decode("utf-8", "replace").split("\0") if p),
+            )
+        )
     return commits
 
 
 def well_formed(data: object) -> bool:
     runs = data.get("runs") if isinstance(data, dict) else None
     return isinstance(runs, dict) and all(
-        isinstance(run, dict) and isinstance(run.get("rows"), list)
-        and all(isinstance(r, dict) and "id" in r and "outcome" in r for r in run["rows"])
-        for run in runs.values())
+        isinstance(run, dict)
+        and isinstance(run.get("rows"), list)
+        and all(
+            isinstance(r, dict) and "id" in r and "outcome" in r for r in run["rows"]
+        )
+        for run in runs.values()
+    )
 
 
-def audit_evidence(root: Path, epic_path: str, base: str, stem: str, text: str) -> tuple[list[str], bool]:
+def audit_evidence(
+    root: Path, epic_path: str, base: str, stem: str, text: str
+) -> tuple[list[str], bool]:
     evidence_path = f"{epic_path}/evidence/{stem}.json"
     raw = show(root, "HEAD", evidence_path)
     if raw is None:
@@ -142,29 +180,59 @@ def audit_evidence(root: Path, epic_path: str, base: str, stem: str, text: str) 
         + (["red"] if red_na is None and any(r.phase == "RED" for r in rows) else [])
         + (["measure"] if any(r.phase == "MEASURE" for r in rows) else [])
     )
-    absent = [f"{stem}: missing evidence ({kind} run)" for kind in needed if kind not in runs]
+    absent = [
+        f"{stem}: missing evidence ({kind} run)" for kind in needed if kind not in runs
+    ]
     if absent:
         return absent, True
     try:
         problems = [f"{stem}: {p}" for p in row_problems(rows, runs)]
     except (KeyError, TypeError):
         return [f"{stem}: malformed evidence"], True
-    problems += [f"{stem}: row {record['id']} not PASS" for run in runs.values() for record in run["rows"]
-                 if record["outcome"] != "PASS"]
+    problems += [
+        f"{stem}: row {record['id']} not PASS"
+        for run in runs.values()
+        for record in run["rows"]
+        if record["outcome"] != "PASS"
+    ]
 
-    if any(r.phase == "MEASURE" for r in rows) and "measure" in runs:
+    has_measure = any(r.phase == "MEASURE" for r in rows)
+    evidence_entries = tc.parse_evidence_files(text)
+    if has_measure and "measure" in runs:
         m_run = runs["measure"]
         if m_run.get("passed") is not True:
             problems.append(f"{stem}: measure run did not pass")
-        evidence_digests = m_run.get("evidence_digests", {})
-        for entry in tc.parse_evidence_files(text):
-            raw = show(root, "HEAD", entry.pattern)
-            if raw is None or not raw.strip():
-                problems.append(f"{stem}: evidence file {entry.pattern} missing or digest mismatch")
+        measure_digests = m_run.get("evidence_digests", {})
+        verify_digests = runs.get("verify", {}).get("evidence_digests", {})
+        for entry in evidence_entries:
+            raw_ev = _show_bytes(root, "HEAD", entry.pattern)
+            if raw_ev is None or not raw_ev.strip():
+                problems.append(
+                    f"{stem}: evidence file {entry.pattern} missing or digest mismatch"
+                )
             else:
-                digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()
-                if digest != evidence_digests.get(entry.pattern):
-                    problems.append(f"{stem}: evidence file {entry.pattern} missing or digest mismatch")
+                expected_digests = verify_digests if entry.derived else measure_digests
+                digest = hashlib.sha256(raw_ev).hexdigest()
+                if digest != expected_digests.get(entry.pattern):
+                    problems.append(
+                        f"{stem}: evidence file {entry.pattern} missing or digest mismatch"
+                    )
+    elif any(entry.derived for entry in evidence_entries):
+        verify_digests = runs.get("verify", {}).get("evidence_digests", {})
+        for entry in evidence_entries:
+            if not entry.derived:
+                continue
+            raw_ev = _show_bytes(root, "HEAD", entry.pattern)
+            if raw_ev is None or not raw_ev.strip():
+                problems.append(
+                    f"{stem}: evidence file {entry.pattern} missing or digest mismatch"
+                )
+            else:
+                digest = hashlib.sha256(raw_ev).hexdigest()
+                if digest != verify_digests.get(entry.pattern):
+                    problems.append(
+                        f"{stem}: evidence file {entry.pattern} missing or digest mismatch"
+                    )
 
     # Re-audit pytest RED evidence semantics
     if "red" in runs and isinstance(runs["red"].get("rows"), list):
@@ -172,53 +240,108 @@ def audit_evidence(root: Path, epic_path: str, base: str, stem: str, text: str) 
             cmd = record.get("command", "")
             code = record.get("exit")
             out_tail_val = record.get("output_tail", [])
-            out_tail = "\n".join(out_tail_val) if isinstance(out_tail_val, list) else str(out_tail_val)
+            out_tail = (
+                "\n".join(out_tail_val)
+                if isinstance(out_tail_val, list)
+                else str(out_tail_val)
+            )
             err = validate_pytest_red(cmd, code, out_tail)
             if err:
                 problems.append(f"{stem}: row {record['id']} {err}")
             if red_command_could_not_run(code):
-                problems.append(f"{stem} {record['id']}: {RED_UNRUNNABLE} (exit {code})")
+                problems.append(
+                    f"{stem} {record['id']}: {RED_UNRUNNABLE} (exit {code})"
+                )
 
     if tc.unchecked_dod_bullets(text):
-        problems.append(f"{stem}: Definition of Done contains unchecked '- [ ]' item(s)")
+        problems.append(
+            f"{stem}: Definition of Done contains unchecked '- [ ]' item(s)"
+        )
 
-    commit = next(iter(git_lines(root, "log", "-1", "--format=%H", f"{base}..HEAD", "--", evidence_path)), None)
-    if commit and patch_id(root, commit) != runs["verify"].get("patch_id"):
-        return problems + [f"{stem}: patch changed after verify"], bool(problems)
+    commit = next(
+        iter(
+            git_lines(
+                root, "log", "-1", "--format=%H", f"{base}..HEAD", "--", evidence_path
+            )
+        ),
+        None,
+    )
+    verify_patch_id = runs["verify"].get("patch_id")
+    if commit:
+        commit_patch_id = patch_id(root, commit)
+        if (
+            verify_patch_id is None
+            and has_measure
+            and runs.get("measure", {}).get("passed") is True
+            and evidence_entries
+        ):
+            if commit_patch_id is not None:
+                return problems + [f"{stem}: patch changed after verify"], bool(
+                    problems
+                )
+        elif commit_patch_id != verify_patch_id:
+            return problems + [f"{stem}: patch changed after verify"], bool(problems)
     return problems or [f"{stem}: PASS"], bool(problems)
 
 
-def audit_protected(root: Path, epic_path: str, commits: list[Commit], texts: dict[str, str]) -> tuple[list[str], bool]:
+def audit_protected(
+    root: Path, epic_path: str, commits: list[Commit], texts: dict[str, str]
+) -> tuple[list[str], bool]:
     hld_at_head = resolve_epic_doc_at(root, "HEAD", epic_path, Path(epic_path).name)
-    explicit = parse_protected_paths((show(root, "HEAD", hld_at_head) if hld_at_head else None) or "")
+    explicit = parse_protected_paths(
+        (show(root, "HEAD", hld_at_head) if hld_at_head else None) or ""
+    )
     programs: set[str] = set()
     allowed: set[str] = set()
     for text in texts.values():
         allowed.update(entry.pattern for entry in parse_allowed_files(text))
         try:
-            programs.update(p for p in (program_of(row.command, root) for row in parse_verification(text)[0]) if p)
+            programs.update(
+                p
+                for p in (
+                    program_of(row.command, root) for row in parse_verification(text)[0]
+                )
+                if p
+            )
         except ContractError:
             continue
     items: list[str] = []
     failed = False
     for commit in commits:
         for path in commit.paths:
-            if path not in programs and not any(path_matches(pattern, path) for pattern in explicit):
+            if path not in programs and not any(
+                path_matches(pattern, path) for pattern in explicit
+            ):
                 continue
             unauthorised = not path.startswith(".devtool/") and path not in allowed
-            items.append(f"{commit.short} {path}" + (" — unauthorised" if unauthorised else ""))
+            items.append(
+                f"{commit.short} {path}" + (" — unauthorised" if unauthorised else "")
+            )
             failed = failed or unauthorised
     return items, failed
 
 
 def grader_text(text: str) -> list[str]:
     covers = [line for line in text.splitlines() if COVERS_LINE.match(line)]
-    allowed = [f"`{entry.pattern}`" + (" (new)" if entry.new else "") + (f" (amend) — {entry.reason}" if entry.amend else "")
-               for entry in parse_allowed_files(text)]
-    dod_lines = (tc.normalize_dod_for_tamper(section(text, "Definition of Done")) or "").splitlines()
-    return (["# Verification"] + (section(text, "Verification") or "").splitlines()
-            + ["# Definition of Done"] + dod_lines
-            + ["# Allowed files"] + allowed + ["# Covers"] + covers)
+    allowed = [
+        f"`{entry.pattern}`"
+        + (" (new)" if entry.new else "")
+        + (f" (amend) — {entry.reason}" if entry.amend else "")
+        for entry in parse_allowed_files(text)
+    ]
+    dod_lines = (
+        tc.normalize_dod_for_tamper(section(text, "Definition of Done")) or ""
+    ).splitlines()
+    return (
+        ["# Verification"]
+        + (section(text, "Verification") or "").splitlines()
+        + ["# Definition of Done"]
+        + dod_lines
+        + ["# Allowed files"]
+        + allowed
+        + ["# Covers"]
+        + covers
+    )
 
 
 def scenario_ids_at(root: Path, rev: str, path: str) -> set[str]:
@@ -231,21 +354,40 @@ def scenario_ids_at(root: Path, rev: str, path: str) -> set[str]:
         return set(scenario_ids(copy)[0])
 
 
-def audit_amendments(root: Path, epic_path: str, base: str, texts: dict[str, str]) -> list[str]:
+def audit_amendments(
+    root: Path, epic_path: str, base: str, texts: dict[str, str]
+) -> list[str]:
     items: list[str] = []
     for path, text in texts.items():
         created = git_lines(root, "log", "--diff-filter=A", "--format=%H", "--", path)
         original = show(root, created[-1], path) if created else None
         if original is None or grader_text(original) == grader_text(text):
             continue
-        diff = difflib.unified_diff(grader_text(original), grader_text(text), f"{Path(path).stem} at creation",
-                                    f"{Path(path).stem} at HEAD", lineterm="", n=1)
-        since = git_lines(root, "log", "--format=%h %s", f"{created[-1]}..HEAD", "--", path)
-        items.append("\n  ".join([f"{Path(path).stem}: amended since creation", *diff,
-                                  *(f"changed by {entry}" for entry in since)]))
+        diff = difflib.unified_diff(
+            grader_text(original),
+            grader_text(text),
+            f"{Path(path).stem} at creation",
+            f"{Path(path).stem} at HEAD",
+            lineterm="",
+            n=1,
+        )
+        since = git_lines(
+            root, "log", "--format=%h %s", f"{created[-1]}..HEAD", "--", path
+        )
+        items.append(
+            "\n  ".join(
+                [
+                    f"{Path(path).stem}: amended since creation",
+                    *diff,
+                    *(f"changed by {entry}" for entry in since),
+                ]
+            )
+        )
     before_scenarios = resolve_epic_doc_at(root, base, epic_path, "bdd_scenarios")
     after_scenarios = resolve_epic_doc_at(root, "HEAD", epic_path, "bdd_scenarios")
-    before = scenario_ids_at(root, base, before_scenarios) if before_scenarios else set()
+    before = (
+        scenario_ids_at(root, base, before_scenarios) if before_scenarios else set()
+    )
     after = scenario_ids_at(root, "HEAD", after_scenarios) if after_scenarios else set()
     items += [f"scenario {i} added" for i in sorted(after - before)]
     items += [f"scenario {i} removed" for i in sorted(before - after)]
@@ -256,8 +398,7 @@ def hld_amendments(root: Path, epic_path: str, base: str) -> list[str]:
     """The HLD's Protected paths: and Integration results: lines, diffed between <base> and HEAD."""
     stem = Path(epic_path).name
     hld_by_rev = {
-        rev: resolve_epic_doc_at(root, rev, epic_path, stem)
-        for rev in (base, "HEAD")
+        rev: resolve_epic_doc_at(root, rev, epic_path, stem) for rev in (base, "HEAD")
     }
     lines = {
         rev: [
@@ -303,17 +444,31 @@ def audit_anti_stub(root: Path) -> tuple[list[str], bool]:
     if not git_lines(root, "ls-tree", "-r", "--name-only", "HEAD", "--", "src/"):
         return [], False
     proc = subprocess.run(
-        ["git", "-C", str(root), "grep", "-n", "-E", r"def .+_stub\(|raise NotImplementedError|# STUB",
-         "HEAD", "--", "src/"],
+        [
+            "git",
+            "-C",
+            str(root),
+            "grep",
+            "-n",
+            "-E",
+            r"def .+_stub\(|raise NotImplementedError|# STUB",
+            "HEAD",
+            "--",
+            "src/",
+        ],
         capture_output=True,
         text=True,
         check=False,
     )
-    items = [line.removeprefix("HEAD:") for line in proc.stdout.splitlines() if line.strip()]
+    items = [
+        line.removeprefix("HEAD:") for line in proc.stdout.splitlines() if line.strip()
+    ]
     return items, bool(items)
 
 
-def audit_existing_tests(root: Path, merge_base: str, texts: dict[str, str]) -> tuple[list[str], bool]:
+def audit_existing_tests(
+    root: Path, merge_base: str, texts: dict[str, str]
+) -> tuple[list[str], bool]:
     """Every pre-existing test the epic changes, deletes or renames, and the task bullet that authorises it."""
     authorised: dict[str, tuple[str, str]] = {}
     for path, text in sorted(texts.items()):
@@ -339,31 +494,56 @@ def read_proof_receipt(root: Path) -> dict[str, Any] | None:
     except (OSError, ValueError):
         return None
     rows = data.get("rows") if isinstance(data, dict) else None
-    shaped = (isinstance(rows, list) and isinstance(data.get("revert_set", []), list)
-              and all(isinstance(row, dict) and all(key in row for key in PROOF_ROW_KEYS) for row in rows))
+    shaped = (
+        isinstance(rows, list)
+        and isinstance(data.get("revert_set", []), list)
+        and all(
+            isinstance(row, dict) and all(key in row for key in PROOF_ROW_KEYS)
+            for row in rows
+        )
+    )
     return data if shaped else None
 
 
 def code_tree_fingerprint(root: Path) -> str:
-    quality_scripts = str(Path(__file__).resolve().parents[3] / "quality_check" / "resources" / "scripts")
+    quality_scripts = str(
+        Path(__file__).resolve().parents[3] / "quality_check" / "resources" / "scripts"
+    )
     if quality_scripts not in sys.path:
         sys.path.append(quality_scripts)
-    return str(importlib.import_module("verify_polyglot_registry").compute_code_tree_fingerprint(root))
+    return str(
+        importlib.import_module(
+            "verify_polyglot_registry"
+        ).compute_code_tree_fingerprint(root)
+    )
 
 
-def stale_binding(root: Path, epic_dir: str, merge_base: str, receipt: dict[str, Any]) -> str | None:
+def stale_binding(
+    root: Path, epic_dir: str, merge_base: str, receipt: dict[str, Any]
+) -> str | None:
     """The first receipt key that no longer matches the code tree, the merge base or the rows under proof."""
-    proof: Any = importlib.import_module("prove_epic_tests")  # imported late: it imports this module
+    proof: Any = importlib.import_module(
+        "prove_epic_tests"
+    )  # imported late: it imports this module
     try:
         digest: str | None = proof.rows_digest(proof.collect_units(root, epic_dir))
     except ContractError:
         digest = None
-    current = (("code_tree_sha", code_tree_fingerprint(root)), ("merge_base_sha", merge_base), ("rows_digest", digest))
+    current = (
+        ("code_tree_sha", code_tree_fingerprint(root)),
+        ("merge_base_sha", merge_base),
+        ("rows_digest", digest),
+    )
     return next((key for key, value in current if receipt.get(key) != value), None)
 
 
-def audit_negative_proof(root: Path, epic_dir: str, merge_base: str, receipt: dict[str, Any] | None,
-                         require_proof: bool) -> tuple[list[str], bool]:
+def audit_negative_proof(
+    root: Path,
+    epic_dir: str,
+    merge_base: str,
+    receipt: dict[str, Any] | None,
+    require_proof: bool,
+) -> tuple[list[str], bool]:
     """The proof receipt as report items; the flag is True when enforce mode must fail the audit on them."""
     if receipt is None:
         return (["missing receipt"], True) if require_proof else (["not run"], False)
@@ -372,17 +552,26 @@ def audit_negative_proof(root: Path, epic_dir: str, merge_base: str, receipt: di
         return [f"stale receipt ({stale})"], require_proof
     proof: Any = importlib.import_module("prove_epic_tests")
     items = [f"status={receipt.get('status')} mode={receipt.get('mode')}"]
-    items += [proof.row_line(row) for row in receipt["rows"] if row["status"] != "PROVEN"]
+    items += [
+        proof.row_line(row) for row in receipt["rows"] if row["status"] != "PROVEN"
+    ]
     return items, require_proof and receipt.get("status") != "PASS"
 
 
 def task_paths(commits: list[Commit], epic_path: str, stem: str) -> set[str]:
     """The paths of the commits that record evidence for one task."""
     evidence_path = f"{epic_path}/evidence/{stem}.json"
-    return {path for commit in commits if evidence_path in commit.paths for path in commit.paths}
+    return {
+        path
+        for commit in commits
+        if evidence_path in commit.paths
+        for path in commit.paths
+    }
 
 
-def unproven_production_change(receipt: dict[str, Any] | None, commits: list[Commit], epic_path: str) -> bool:
+def unproven_production_change(
+    receipt: dict[str, Any] | None, commits: list[Commit], epic_path: str
+) -> bool:
     """An UNPROVABLE row, or an EXEMPT task whose own commits changed a non-documentation path of the revert set."""
     if receipt is None:
         return False
@@ -391,37 +580,72 @@ def unproven_production_change(receipt: dict[str, Any] | None, commits: list[Com
     exempt = {row["task"] for row in rows if row["status"] == "EXEMPT"}
     return any(row["status"] == "UNPROVABLE" for row in rows) or any(
         path in revert_set and not path.endswith(DOC_SUFFIXES)
-        for stem in exempt for path in task_paths(commits, epic_path, stem))
+        for stem in exempt
+        for path in task_paths(commits, epic_path, stem)
+    )
 
 
-def out_of_scope_fix(commits: list[Commit], task_commits: set[str], texts: dict[str, str]) -> bool:
+def out_of_scope_fix(
+    commits: list[Commit], task_commits: set[str], texts: dict[str, str]
+) -> bool:
     """A commit outside the task commits changed a path outside .devtool/ that no task may touch."""
-    patterns = [entry.pattern for text in texts.values() for entry in parse_allowed_files(text)]
-    return any(not path.startswith(".devtool/") and not any(path_matches(pattern, path) for pattern in patterns)
-               for commit in commits if commit.sha not in task_commits for path in commit.paths)
+    patterns = [
+        entry.pattern for text in texts.values() for entry in parse_allowed_files(text)
+    ]
+    return any(
+        not path.startswith(".devtool/")
+        and not any(path_matches(pattern, path) for pattern in patterns)
+        for commit in commits
+        if commit.sha not in task_commits
+        for path in commit.paths
+    )
 
 
-def human_read_reasons(existing: list[str], protected: list[str], unproven: bool, out_of_scope: bool,
-                       report_only_failure: bool) -> list[str]:
+def human_read_reasons(
+    existing: list[str],
+    protected: list[str],
+    unproven: bool,
+    out_of_scope: bool,
+    report_only_failure: bool,
+) -> list[str]:
     """The reason codes of the human-read flag, in the order the contract fixes."""
-    triggers = (("existing-tests-amended", bool(existing)),
-                ("protected-paths-changed",
-                 any(not item.split(" ", 1)[1].startswith(".devtool/") for item in protected)),
-                ("unproven-production-change", unproven), ("out-of-scope-fix", out_of_scope),
-                ("integrity-report-mode", report_only_failure))
+    triggers = (
+        ("existing-tests-amended", bool(existing)),
+        (
+            "protected-paths-changed",
+            any(
+                not item.split(" ", 1)[1].startswith(".devtool/") for item in protected
+            ),
+        ),
+        ("unproven-production-change", unproven),
+        ("out-of-scope-fix", out_of_scope),
+        ("integrity-report-mode", report_only_failure),
+    )
     return [code for code, hit in triggers if hit]
 
 
-def build_audit(root: Path, epic_dir: str, base: str, *,
-                require_proof: bool = False) -> tuple[list[tuple[str, list[str]]], bool, list[str]]:
+def build_audit(
+    root: Path, epic_dir: str, base: str, *, require_proof: bool = False
+) -> tuple[list[tuple[str, list[str]]], bool, list[str]]:
     epic_path = f".devtool/epic/{epic_dir}"
-    mirrors = [p for p in git_lines(root, "ls-tree", "--name-only", "HEAD", "--", f"{epic_path}/")
-               if is_task_markdown(p)]
+    mirrors = [
+        p
+        for p in git_lines(
+            root, "ls-tree", "--name-only", "HEAD", "--", f"{epic_path}/"
+        )
+        if is_task_markdown(p)
+    ]
     if not mirrors:
-        raise ContractError(f"no task mirrors for epic {epic_dir} at HEAD under {epic_path}/")
+        raise ContractError(
+            f"no task mirrors for epic {epic_dir} at HEAD under {epic_path}/"
+        )
     texts = {path: show(root, "HEAD", path) or "" for path in mirrors}
     commits = load_commits(root, base)
-    task_commits = {c.sha for c in commits if any(p.startswith(f"{epic_path}/evidence/") for p in c.paths)}
+    task_commits = {
+        c.sha
+        for c in commits
+        if any(p.startswith(f"{epic_path}/evidence/") for p in c.paths)
+    }
     merge_base = git_run(root, "merge-base", base, "HEAD").decode().strip()
     evidence: list[str] = []
     legacy: list[str] = []
@@ -442,28 +666,59 @@ def build_audit(root: Path, epic_dir: str, base: str, *,
     anti_stub, bad_stub = audit_anti_stub(root)
     existing, bad_existing = audit_existing_tests(root, merge_base, texts)
     receipt = read_proof_receipt(root)
-    proof, bad_proof = audit_negative_proof(root, epic_dir, merge_base, receipt, require_proof)
-    outside = [f"{c.short} {c.title}" for c in commits
-               if c.sha not in task_commits and any(not p.startswith(".devtool/") for p in c.paths)]
-    gate5 = [f"{Path(path).stem}: {bullet}" for path, text in sorted(texts.items()) for bullet in dod_bullets(text)
-             if (reference := DOD_REFERENCE.search(bullet)) and reference.group(1) == "Gate 5"]
-    sections = [("Evidence", evidence), ("Legacy tasks", legacy), ("Protected paths", protected),
-                ("Anti-stub check", anti_stub), ("Existing tests", existing), ("Negative proof", proof),
-                ("Grader amendments", audit_amendments(root, epic_path, base, texts)),
-                ("Commits outside tasks", outside), ("Gate 5 items", gate5)]
+    proof, bad_proof = audit_negative_proof(
+        root, epic_dir, merge_base, receipt, require_proof
+    )
+    outside = [
+        f"{c.short} {c.title}"
+        for c in commits
+        if c.sha not in task_commits
+        and any(not p.startswith(".devtool/") for p in c.paths)
+    ]
+    gate5 = [
+        f"{Path(path).stem}: {bullet}"
+        for path, text in sorted(texts.items())
+        for bullet in dod_bullets(text)
+        if (reference := DOD_REFERENCE.search(bullet))
+        and reference.group(1) == "Gate 5"
+    ]
+    sections = [
+        ("Evidence", evidence),
+        ("Legacy tasks", legacy),
+        ("Protected paths", protected),
+        ("Anti-stub check", anti_stub),
+        ("Existing tests", existing),
+        ("Negative proof", proof),
+        ("Grader amendments", audit_amendments(root, epic_path, base, texts)),
+        ("Commits outside tasks", outside),
+        ("Gate 5 items", gate5),
+    ]
     integrity_failed = integrity_failed or bad_existing or bad_proof
     enforce = integrity_mode(root) == "enforce"
-    reasons = human_read_reasons(existing, protected, unproven_production_change(receipt, commits, epic_path),
-                                 out_of_scope_fix(commits, task_commits, texts), integrity_failed and not enforce)
-    return sections, failed or bad or bad_stub or (integrity_failed and enforce), reasons
+    reasons = human_read_reasons(
+        existing,
+        protected,
+        unproven_production_change(receipt, commits, epic_path),
+        out_of_scope_fix(commits, task_commits, texts),
+        integrity_failed and not enforce,
+    )
+    return (
+        sections,
+        failed or bad or bad_stub or (integrity_failed and enforce),
+        reasons,
+    )
 
 
-def build_report(root: Path, epic_dir: str, base: str) -> tuple[list[tuple[str, list[str]]], bool]:
+def build_report(
+    root: Path, epic_dir: str, base: str
+) -> tuple[list[tuple[str, list[str]]], bool]:
     sections, failed, _ = build_audit(root, epic_dir, base)
     return sections, failed
 
 
-def audit_load_bearing(root: Path, merge_base: str, commits: list[Commit]) -> tuple[list[str], list[str]]:
+def audit_load_bearing(
+    root: Path, merge_base: str, commits: list[Commit]
+) -> tuple[list[str], list[str]]:
     """Items of the `Load-bearing paths` section and the changed load-bearing paths, sorted and unique."""
     charter_mod: Any = importlib.import_module("design_risks").project_charter_module()
     charter_path: str = charter_mod.CHARTER_PATH
@@ -498,7 +753,9 @@ def audit_load_bearing(root: Path, merge_base: str, commits: list[Commit]) -> tu
             if is_lb(path):
                 items.append(f"{commit.short} {path}")
                 seen.add(path)
-    raw_diff = git_run(root, "diff", "--name-only", "--no-renames", "-z", merge_base, "HEAD")
+    raw_diff = git_run(
+        root, "diff", "--name-only", "--no-renames", "-z", merge_base, "HEAD"
+    )
     net_paths = {p for p in raw_diff.decode("utf-8", "replace").split("\0") if p}
     for path in sorted(net_paths - seen):
         if is_lb(path):
@@ -628,7 +885,9 @@ def audit_task_review_observations(
         return [], []
 
     dispositions: dict[str, dict[str, Any]] = {}
-    disp_raw = _read_epic_file(root, f"{epic_path}/review_observation_dispositions.jsonl")
+    disp_raw = _read_epic_file(
+        root, f"{epic_path}/review_observation_dispositions.jsonl"
+    )
     if disp_raw:
         for raw_line in disp_raw.splitlines():
             stripped = raw_line.strip()
@@ -670,12 +929,26 @@ def audit_task_review_observations(
     return items, codes
 
 
-def write_audit_receipt(root: Path, epic_dir: str, failed: bool, reasons: list[str], require_proof: bool,
-                        *, load_bearing: Sequence[str] = ()) -> None:
-    receipt = {"schema": 1, "head_sha": git_run(root, "rev-parse", "HEAD").decode().strip(),
-               "code_tree_sha": code_tree_fingerprint(root), "epic_dir": epic_dir,
-               "result": "FAIL" if failed else "PASS", "human_read": bool(reasons), "reasons": reasons,
-               "require_proof": require_proof, "load_bearing": list(load_bearing)}
+def write_audit_receipt(
+    root: Path,
+    epic_dir: str,
+    failed: bool,
+    reasons: list[str],
+    require_proof: bool,
+    *,
+    load_bearing: Sequence[str] = (),
+) -> None:
+    receipt = {
+        "schema": 1,
+        "head_sha": git_run(root, "rev-parse", "HEAD").decode().strip(),
+        "code_tree_sha": code_tree_fingerprint(root),
+        "epic_dir": epic_dir,
+        "result": "FAIL" if failed else "PASS",
+        "human_read": bool(reasons),
+        "reasons": reasons,
+        "require_proof": require_proof,
+        "load_bearing": list(load_bearing),
+    }
     target = root / AUDIT_RECEIPT
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -697,19 +970,32 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     try:
-        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], check=False, capture_output=True, text=True)
+        top = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
         if top.returncode != 0:
             raise ContractError("not inside a git repository")
         root = Path(top.stdout.strip())
-        base = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{args.base}^{{commit}}"], cwd=root,
-                              check=False, capture_output=True, text=True)
+        base = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", f"{args.base}^{{commit}}"],
+            cwd=root,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
         if base.returncode != 0 or args.base.startswith("-"):
             raise ContractError(f"unknown base reference: {args.base}")
         base_sha = base.stdout.strip()
-        sections, failed, reasons = build_audit(root, args.epic_dir, base_sha,
-                                                require_proof=args.require_proof)
+        sections, failed, reasons = build_audit(
+            root, args.epic_dir, base_sha, require_proof=args.require_proof
+        )
         merge_base = git_run(root, "merge-base", base_sha, "HEAD").decode().strip()
-        lb_items, lb_paths = audit_load_bearing(root, merge_base, load_commits(root, base_sha))
+        lb_items, lb_paths = audit_load_bearing(
+            root, merge_base, load_commits(root, base_sha)
+        )
         review_items, review_codes = audit_red_team_review(
             root, args.epic_dir, base_sha, due=not args.critic_not_due
         )
@@ -739,13 +1025,16 @@ def main(argv: list[str] | None = None) -> int:
     human = "yes" if reasons else "no"
     print(f"HUMAN_READ_REQUIRED: {human} reasons={','.join(reasons) or 'none'}")
     print(f"EPIC_AUDIT: result={'FAIL' if failed else 'PASS'} human_read={human}")
-    write_audit_receipt(root, args.epic_dir, failed, reasons, args.require_proof, load_bearing=lb_paths)
+    write_audit_receipt(
+        root, args.epic_dir, failed, reasons, args.require_proof, load_bearing=lb_paths
+    )
     with contextlib.suppress(Exception):
         if (root / ".devtool" / "state").is_dir():
             repo_root = Path(__file__).resolve().parents[4]
             if str(repo_root / "scripts") not in sys.path:
                 sys.path.insert(0, str(repo_root / "scripts"))
             import _state_envelope
+
             verdict = "FAIL" if failed else "PASS"
             _state_envelope.update_epic_heartbeat(
                 root,

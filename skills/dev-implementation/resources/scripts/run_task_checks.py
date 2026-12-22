@@ -726,11 +726,175 @@ def protected_patterns(layout: EpicLayout, root: Path) -> tuple[list[str], set[s
     return explicit, programs
 
 
+_FRONTMATTER_STATUS_RE = re.compile(
+    r"""^status:\s*["'`]?([\w-]+)["'`]?\s*(?:#.*)?$""", re.MULTILINE
+)
+
+
+def _frontmatter_status(text: str) -> str | None:
+    head = re.match(r"---\r?\n(.*?)\r?\n---", text, re.DOTALL)
+    found = _FRONTMATTER_STATUS_RE.search(head.group(1)) if head else None
+    return found.group(1) if found else None
+
+
+def _git_show_head(root: Path, rel_path: str) -> str | None:
+    try:
+        return cast(str, git_run(root, "show", f"HEAD:{rel_path}").decode("utf-8"))
+    except ContractError:
+        return None
+
+
+def _predecessor_created_path(
+    root: Path,
+    evidence_rel: str,
+    verify_head: str | None,
+    path: str,
+) -> bool:
+    """Confirm `path` exists at HEAD and did not exist before the predecessor's verified change."""
+    if (
+        subprocess.run(
+            ["git", "-C", str(root), "cat-file", "-e", f"HEAD:{path}"],
+            capture_output=True,
+            check=False,
+        ).returncode
+        != 0
+    ):
+        return False
+    if (
+        verify_head
+        and subprocess.run(
+            ["git", "-C", str(root), "cat-file", "-e", f"{verify_head}^{{commit}}"],
+            capture_output=True,
+            check=False,
+        ).returncode
+        == 0
+    ):
+        return (
+            subprocess.run(
+                ["git", "-C", str(root), "cat-file", "-e", f"{verify_head}:{path}"],
+                capture_output=True,
+                check=False,
+            ).returncode
+            != 0
+        )
+    ev_log = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(root),
+            "log",
+            "--diff-filter=A",
+            "--format=%H",
+            "HEAD",
+            "--",
+            evidence_rel,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if ev_log.returncode != 0 or not ev_log.stdout.strip():
+        return False
+    ev_sha = ev_log.stdout.strip().splitlines()[-1]
+    added = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(root),
+            "diff-tree",
+            "--no-commit-id",
+            "--name-only",
+            "--diff-filter=A",
+            "-r",
+            ev_sha,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return added.returncode == 0 and path in added.stdout.splitlines()
+
+
+def _same_epic_new_test_patterns(
+    layout: EpicLayout, current_task_stem: str
+) -> list[str]:
+    """Exact `(new)` paths created by completed (`status: done`) predecessors with committed evidence."""
+    if not current_task_stem:
+        return []
+    folder = layout.epic_dir.relative_to(layout.root).as_posix()
+    try:
+        committed = (
+            git_run(
+                layout.root, "ls-tree", "-z", "--name-only", "HEAD", "--", f"{folder}/"
+            )
+            .decode("utf-8", "surrogateescape")
+            .split("\0")
+        )
+    except ContractError:
+        return []
+    exempt: list[str] = []
+    seen: set[str] = set()
+    for entry_path in sorted(p for p in committed if p):
+        name = Path(entry_path).name
+        if not is_task_markdown(name):
+            continue
+        pred_stem = Path(name).stem
+        if pred_stem == current_task_stem:
+            continue
+        pred_text = _git_show_head(layout.root, entry_path)
+        if pred_text is None or _frontmatter_status(pred_text) != "done":
+            continue
+        evidence_rel = f"{folder}/evidence/{pred_stem}.json"
+        ev_raw = _git_show_head(layout.root, evidence_rel)
+        if ev_raw is None:
+            continue
+        try:
+            ev_data = json.loads(ev_raw)
+        except ValueError:
+            continue
+        if not isinstance(ev_data, dict):
+            continue
+        verify_run = ev_data.get("runs", {}).get("verify")
+        if not isinstance(verify_run, dict) or verify_run.get("passed") is not True:
+            continue
+        scope_rec = next(
+            (
+                r
+                for r in verify_run.get("rows", [])
+                if isinstance(r, dict) and r.get("id") == "SCOPE"
+            ),
+            None,
+        )
+        if scope_rec is None or scope_rec.get("outcome") != "PASS":
+            continue
+        changed_list = scope_rec.get("changed")
+        if not isinstance(changed_list, list):
+            continue
+        changed_set = {str(p).removeprefix("./") for p in changed_list}
+        verify_head = (
+            verify_run.get("head") if isinstance(verify_run.get("head"), str) else None
+        )
+        for allowed_entry in parse_allowed_files(pred_text):
+            if not allowed_entry.new:
+                continue
+            pat = str(allowed_entry.pattern)
+            if any(ch in pat for ch in "*?["):
+                continue
+            norm = pat.removeprefix("./")
+            if norm in seen or norm not in changed_set:
+                continue
+            if _predecessor_created_path(layout.root, evidence_rel, verify_head, norm):
+                seen.add(norm)
+                exempt.append(norm)
+    return exempt
+
+
 def scope_row(
     layout: EpicLayout,
     allowed_patterns: list[str],
     *,
     amend_patterns: Sequence[str] = (),
+    current_task_stem: str = "",
 ) -> dict[str, Any]:
     explicit, programs = protected_patterns(layout, layout.root)
     changed: list[str] = []
@@ -751,12 +915,25 @@ def scope_row(
                 )
         elif not any(path_matches(pattern, path) for pattern in allowed_patterns):
             violations.append(f"outside Allowed files: {path}")
-    # No base ref here (SE-02): a test tracked at HEAD counts as pre-existing.
+    # No base ref here (SE-02): a test tracked at HEAD counts as pre-existing,
+    # except exact paths created `(new)` by a completed predecessor task in this epic.
     locked = integrity_mode(layout.root) == "enforce"
+    same_epic_new = (
+        set(_same_epic_new_test_patterns(layout, current_task_stem))
+        if current_task_stem
+        else set()
+    )
+    exact_allowed = {
+        p.removeprefix("./") for p in allowed_patterns if not any(c in p for c in "*?[")
+    }
     for change in existing_test_modifications(layout.root, "HEAD", None):
-        if not any(path_matches(pattern, change.path) for pattern in amend_patterns):
-            text = f"existing test modified without (amend): {change.path}"
-            (violations if locked else disclosed).append(text)
+        if any(path_matches(pattern, change.path) for pattern in amend_patterns):
+            continue
+        norm_change = change.path.removeprefix("./")
+        if norm_change in exact_allowed and norm_change in same_epic_new:
+            continue
+        text = f"existing test modified without (amend): {change.path}"
+        (violations if locked else disclosed).append(text)
     return {
         "id": "SCOPE",
         "phase": "SCOPE",
@@ -863,6 +1040,90 @@ def stage_intent_to_add_allowed(root: Path, allowed_entries: list[Any]) -> list[
     return to_mark
 
 
+def _apply_verify_rerun_metadata(
+    run_entry: dict[str, Any],
+    existing_runs: dict[str, Any],
+    records: list[dict[str, Any]],
+    passed: bool,
+) -> None:
+    """Preserve `rerun_after_failure`, `prior_failed_rows`, and slot diagnostics until a fresh RED run."""
+    red_run = (
+        existing_runs.get("red") if isinstance(existing_runs.get("red"), dict) else None
+    )
+    current_red_finished = red_run.get("finished") if red_run else None
+    current_red_seq = red_run.get("red_seq") if red_run else None
+    if current_red_finished is not None:
+        run_entry["red_finished"] = current_red_finished
+    if current_red_seq is not None:
+        run_entry["red_seq"] = current_red_seq
+    prev_verify = (
+        existing_runs.get("verify")
+        if isinstance(existing_runs.get("verify"), dict)
+        else None
+    )
+    if prev_verify is None:
+        same_red_epoch = False
+    elif "red_finished" in prev_verify or "red_seq" in prev_verify:
+        same_red_epoch = (
+            prev_verify.get("red_finished") == current_red_finished
+            and prev_verify.get("red_seq") == current_red_seq
+        )
+    elif current_red_finished is None:
+        same_red_epoch = True
+    else:
+        prev_started = prev_verify.get("started")
+        same_red_epoch = (
+            isinstance(prev_started, str)
+            and isinstance(current_red_finished, str)
+            and current_red_finished <= prev_started
+        )
+    cumulative_failed: list[str] = []
+    prev_had_failure = False
+    if same_red_epoch and prev_verify is not None:
+        prev_had_failure = prev_verify.get("passed") is False or bool(
+            prev_verify.get("rerun_after_failure")
+        )
+        for row_id in prev_verify.get("prior_failed_rows", []):
+            if isinstance(row_id, str) and row_id not in cumulative_failed:
+                cumulative_failed.append(row_id)
+        for prev_rec in prev_verify.get("rows", []):
+            if (
+                isinstance(prev_rec, dict)
+                and prev_rec.get("outcome") == "FAIL"
+                and isinstance(prev_rec.get("id"), str)
+                and prev_rec["id"] not in cumulative_failed
+            ):
+                cumulative_failed.append(prev_rec["id"])
+    slot_token = os.environ.get("D3NEXUS_SLOT", "").strip()
+    if passed and prev_had_failure:
+        run_entry["rerun_after_failure"] = True
+        run_entry["prior_failed_rows"] = cumulative_failed
+        if slot_token:
+            failed_summary = ", ".join(cumulative_failed) or "verify"
+            run_entry["shared_state_diagnostic"] = (
+                f"D3NEXUS_SLOT={slot_token}: rerun passed after prior failure "
+                f"({failed_summary}); serialize shared test-state suites or inspect slot contention"
+            )
+        elif (
+            same_red_epoch
+            and prev_verify is not None
+            and isinstance(prev_verify.get("shared_state_diagnostic"), str)
+        ):
+            run_entry["shared_state_diagnostic"] = prev_verify[
+                "shared_state_diagnostic"
+            ]
+    elif not passed:
+        if cumulative_failed:
+            run_entry["prior_failed_rows"] = cumulative_failed
+        if slot_token:
+            now_failed = [str(r["id"]) for r in records if r.get("outcome") == "FAIL"]
+            failed_summary = ", ".join(now_failed) or "verify"
+            run_entry["shared_state_diagnostic"] = (
+                f"D3NEXUS_SLOT={slot_token}: verify failed ({failed_summary}); "
+                "check shared test-state contention across parallel slots"
+            )
+
+
 def run(args: argparse.Namespace) -> int:
     task_path = resolve_task_mirror(args.task)
     layout = epic_layout(task_path)
@@ -888,6 +1149,8 @@ def run(args: argparse.Namespace) -> int:
                 evidence_ok = True
                 m_digests = m_run.get("evidence_digests", {})
                 for entry in evidence_entries:
+                    if entry.derived:
+                        continue
                     ev_path = layout.root / entry.pattern
                     if not ev_path.is_file() or ev_path.stat().st_size == 0:
                         evidence_ok = False
@@ -913,6 +1176,7 @@ def run(args: argparse.Namespace) -> int:
                 layout,
                 [entry.pattern for entry in allowed],
                 amend_patterns=[entry.pattern for entry in allowed if entry.amend],
+                current_task_stem=Path(task_path).stem,
             )
         )
     tree, patch_id = fingerprint(layout.root)
@@ -922,6 +1186,9 @@ def run(args: argparse.Namespace) -> int:
         "task": Path(task_path).stem,
         "runs": {},
     }
+    existing_runs = (
+        evidence.get("runs", {}) if isinstance(evidence.get("runs"), dict) else {}
+    )
     passed = all(record["outcome"] == "PASS" for record in records)
     run_entry: dict[str, Any] = {
         "head": head,
@@ -932,15 +1199,36 @@ def run(args: argparse.Namespace) -> int:
         "rows": records,
         "passed": passed,
     }
-    if args.mode == "measure":
+    if args.mode == "red":
+        raw_red = existing_runs.get("red")
+        prev_red: dict[str, Any] = raw_red if isinstance(raw_red, dict) else {}
+        prev_seq = prev_red.get("red_seq")
+        run_entry["red_seq"] = (prev_seq + 1) if isinstance(prev_seq, int) else 1
+    elif args.mode == "measure":
         digests: dict[str, str] = {}
         for entry in parse_evidence_files(task_text):
+            if entry.derived:
+                continue
             ev_path = layout.root / entry.pattern
             if ev_path.is_file() and ev_path.stat().st_size > 0:
                 digests[entry.pattern] = hashlib.sha256(
                     ev_path.read_bytes()
                 ).hexdigest()
         run_entry["evidence_digests"] = digests
+    elif args.mode == "verify":
+        evidence_entries = parse_evidence_files(task_text)
+        if any(entry.derived for entry in evidence_entries):
+            derived_digests: dict[str, str] = {}
+            for entry in evidence_entries:
+                if not entry.derived:
+                    continue
+                ev_path = layout.root / entry.pattern
+                if ev_path.is_file() and ev_path.stat().st_size > 0:
+                    derived_digests[entry.pattern] = hashlib.sha256(
+                        ev_path.read_bytes()
+                    ).hexdigest()
+            run_entry["evidence_digests"] = derived_digests
+        _apply_verify_rerun_metadata(run_entry, existing_runs, records, passed)
     evidence["runs"][args.mode] = run_entry
     save_evidence(layout.evidence, evidence)
     for record in records:
