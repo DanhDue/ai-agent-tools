@@ -1,13 +1,13 @@
 ---
 id: "task_06_verify_section60_and_e2e_acceptance"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "tierc_provenance_done_gate_and_shift_left_replay"
 dueDate: null
 created: "2026-12-22T08:10:00+07:00"
-modified: null
-completedAt: null
+modified: "2026-12-22T15:02:58Z"
+completedAt: "2026-12-22T15:02:58Z"
 labels: ["feature", "integration"]
 order: "a06"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 06: Register `scripts/verify.sh` Section `"60"` & Full E2E Acceptance Suite
 
-Epic: [tierc_provenance_done_gate_and_shift_left_replay](../epic/tierc_provenance_done_gate_and_shift_left_replay/tierc_provenance_done_gate_and_shift_left_replay.md)
+Epic: [tierc_provenance_done_gate_and_shift_left_replay](../../epic/tierc_provenance_done_gate_and_shift_left_replay/tierc_provenance_done_gate_and_shift_left_replay.md)
 
 ## Requirement Analysis
 
@@ -119,13 +119,13 @@ Then traceability reports "30/30 covered — PASS" and readiness reports "0 FAIL
 
 ## Definition of Done
 
-- [ ] `scripts/verify.sh` Section `"60"` registers all six `tests/test_tpdr_*_integration.py` suites and passes `bash -n` (V2, V4, V5)
-- [ ] Full TPDR E2E acceptance suite passes all 5 scenarios (`TPDR-HP-06`..`TPDR-FR-06`) and all sibling TPDR suites pass (V2, V3, V5)
-- [ ] `ruff check`, `ruff format --check`, `mypy`, and `check_bdd_traceability.py plan` pass (V4)
+- [x] `scripts/verify.sh` Section `"60"` registers all six `tests/test_tpdr_*_integration.py` suites and passes `bash -n` (V2, V4, V5) — exit 0, 6 suites registered
+- [x] Full TPDR E2E acceptance suite passes all 5 scenarios (`TPDR-HP-06`..`TPDR-FR-06`) and all sibling TPDR suites pass (V2, V3, V5) — exit 0, 5 passed (V2), 76 passed (V3), 81 passed (V5)
+- [x] `ruff check`, `ruff format --check`, `mypy`, and `check_bdd_traceability.py plan` pass (V4) — exit 0, 0 issues, 30/30 covered — PASS
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 05](../epic/tierc_provenance_done_gate_and_shift_left_replay/task_05_replay_engine_bootstrap_run_and_skill_docs.md)
+- Blocked by: [Task 05](../../epic/tierc_provenance_done_gate_and_shift_left_replay/task_05_replay_engine_bootstrap_run_and_skill_docs.md)
 
 ## References & Rollback
 

@@ -1,0 +1,330 @@
+{
+  "schema": 1,
+  "task": "task_06_verify_section60_and_e2e_acceptance",
+  "runs": {
+    "red": {
+      "head": "6416e30aac19eb983e80d06c6795a38e0364a79c",
+      "tree": "2f984adf5db5167adb48006954cdd8a4dd575a09",
+      "patch_id": "534a821fd2f27ebb9524f4de0d765a08e9c2f15c",
+      "started": "2026-12-22T14:46:49Z",
+      "finished": "2026-12-22T14:46:50Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_e2e_acceptance_integration.py::test_tpdr_hp_06_verify_sh_section_60_registered",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T14:46:49Z",
+          "finished": "2026-12-22T14:46:50Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_______________ test_tpdr_hp_06_verify_sh_section_60_registered ________________",
+            "tests/test_tpdr_e2e_acceptance_integration.py:552: in test_tpdr_hp_06_verify_sh_section_60_registered",
+            "    assert SECTION_60_HEADER in verify_text, (",
+            "E   AssertionError: Expected Section 60 header comment in scripts/verify.sh: # 60. Tier C Provenance, Done-Gate Integrity & Shift-Left Replay Hardening suites",
+            "E   assert '# 60. Tier C Provenance, Done-Gate Integrity & Shift-Left Replay Hardening suites' in '#!/usr/bin/env bash\\n# Pre-release checks for the agent kit. Run before publishing — a broken skill\\n# propagates to ...; then\\n  echo \"PASS — safe to publish\"\\nelse\\n  echo \"FAILED — fix the above before publishing\"\\nfi\\nexit \"$FAILED\"\\n'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_tpdr_e2e_acceptance_integration.py::test_tpdr_hp_06_verify_sh_section_60_registered",
+            "1 failed in 0.12s"
+          ],
+          "output_sha256": "523a364f2b5ce2d19c8e6830064624a51fcfe035829b60623e2b07e83ae12186",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "6416e30aac19eb983e80d06c6795a38e0364a79c",
+      "tree": "4f30a81a167560ac3ef9d718f43a6a2dd5bb01ca",
+      "patch_id": "6895105071e1dd37259f5ac95d56167c6f789fc1",
+      "started": "2026-12-22T14:50:41Z",
+      "finished": "2026-12-22T14:55:59Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T14:50:41Z",
+          "finished": "2026-12-22T14:51:13Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 31.18s"
+          ],
+          "output_sha256": "cf903a1aff9c7bbb6f52af18d2f91afea58c1ad8198899fbe20e0d6afa7c6296",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_provenance_and_c2_integration.py tests/test_tpdr_done_gate_and_scope_integration.py tests/test_tpdr_revise_links_and_readiness_integration.py tests/test_tpdr_resolver_and_prereview_integration.py tests/test_tpdr_replay_engine_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T14:51:13Z",
+          "finished": "2026-12-22T14:53:18Z",
+          "output_tail": [
+            "........................................................................ [ 94%]",
+            "....                                                                     [100%]",
+            "76 passed in 125.18s (0:02:05)"
+          ],
+          "output_sha256": "7230ec62f037132a498d16aff6b7635a6bf3564d7163d99dd3685de67674f10c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "bash -n scripts/verify.sh && ruff check tests/test_tpdr_e2e_acceptance_integration.py && ruff format --check tests/test_tpdr_e2e_acceptance_integration.py && mypy tests/test_tpdr_e2e_acceptance_integration.py --ignore-missing-imports --follow-imports=silent && python3 \"$D3NEXUS_KIT/skills/dev-implementation/resources/scripts/check_bdd_traceability.py\" plan --scenarios .devtool/epic/tierc_provenance_done_gate_and_shift_left_replay/bdd_scenarios.md --tasks .devtool/epic/tierc_provenance_done_gate_and_shift_left_replay/task_*.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T14:53:18Z",
+          "finished": "2026-12-22T14:53:18Z",
+          "output_tail": [
+            "TPDR-EC-01    task_01_tierc_provenance_and_c2_gating.md",
+            "TPDR-EC-02    task_02_done_gate_measure_rerun_and_same_epic_scope.md",
+            "TPDR-EC-03    task_03_stage3_revise_links_and_readiness_gates.md",
+            "TPDR-EC-04    task_04_shift_left_resolver_and_pre_review_gates.md",
+            "TPDR-EC-05    task_05_replay_engine_bootstrap_run_and_skill_docs.md",
+            "TPDR-EC-06    task_06_verify_section60_and_e2e_acceptance.md",
+            "TPDR-ST-01    task_01_tierc_provenance_and_c2_gating.md",
+            "TPDR-ST-02    task_02_done_gate_measure_rerun_and_same_epic_scope.md",
+            "TPDR-ST-03    task_03_stage3_revise_links_and_readiness_gates.md",
+            "TPDR-ST-04    task_04_shift_left_resolver_and_pre_review_gates.md",
+            "TPDR-ST-05    task_05_replay_engine_bootstrap_run_and_skill_docs.md",
+            "TPDR-ST-06    task_06_verify_section60_and_e2e_acceptance.md",
+            "TPDR-AR-01    task_01_tierc_provenance_and_c2_gating.md",
+            "TPDR-AR-02    task_02_done_gate_measure_rerun_and_same_epic_scope.md",
+            "TPDR-AR-03    task_03_stage3_revise_links_and_readiness_gates.md",
+            "TPDR-AR-04    task_04_shift_left_resolver_and_pre_review_gates.md",
+            "TPDR-AR-05    task_05_replay_engine_bootstrap_run_and_skill_docs.md",
+            "TPDR-AR-06    task_06_verify_section60_and_e2e_acceptance.md",
+            "TPDR-FR-01    task_01_tierc_provenance_and_c2_gating.md",
+            "TPDR-FR-02    task_02_done_gate_measure_rerun_and_same_epic_scope.md",
+            "TPDR-FR-03    task_03_stage3_revise_links_and_readiness_gates.md",
+            "TPDR-FR-04    task_04_shift_left_resolver_and_pre_review_gates.md",
+            "TPDR-FR-05    task_05_replay_engine_bootstrap_run_and_skill_docs.md",
+            "TPDR-FR-06    task_06_verify_section60_and_e2e_acceptance.md",
+            "Result: 30/30 covered — PASS"
+          ],
+          "output_sha256": "066e2dc24e0e04986b2352c12ccfae855715aff58ac112bd98fc6dda4e8e9794",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/tpdr-integration.xml tests/test_tpdr_provenance_and_c2_integration.py tests/test_tpdr_done_gate_and_scope_integration.py tests/test_tpdr_revise_links_and_readiness_integration.py tests/test_tpdr_resolver_and_prereview_integration.py tests/test_tpdr_replay_engine_integration.py tests/test_tpdr_e2e_acceptance_integration.py",
+          "expect": "exit 0; results build/test-results/tpdr-integration.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T14:53:18Z",
+          "finished": "2026-12-22T14:55:57Z",
+          "output_tail": [
+            "........................................................................ [ 88%]",
+            ".........                                                                [100%]",
+            "81 passed in 158.95s (0:02:38)"
+          ],
+          "output_sha256": "1535ea9f90ac370920bd168bc4ab7e128ed9043558b59f8aefd931b57599681c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/tpdr-integration.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 30,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_tpdr_hp_01_design_validates_tier_c_provenance_and_live_store",
+                  "classname": "tests.test_tpdr_provenance_and_c2_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ec_01_multi_crate_nextest_warning_and_tier_a_finalize",
+                  "classname": "tests.test_tpdr_provenance_and_c2_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_st_01_tier_c2_device_needs_across_all_phases",
+                  "classname": "tests.test_tpdr_provenance_and_c2_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ar_01_finalize_slot_security_scan_blocks_fake_credential",
+                  "classname": "tests.test_tpdr_provenance_and_c2_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_fr_01_design_rejects_missing_integration_token_and_duplicate_id",
+                  "classname": "tests.test_tpdr_provenance_and_c2_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_hp_02_done_gate_devtool_ancestor_derived_and_measure_only",
+                  "classname": "tests.test_tpdr_done_gate_and_scope_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ec_02_same_epic_new_test_exempted_while_pre_epic_locked",
+                  "classname": "tests.test_tpdr_done_gate_and_scope_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_st_02_verify_preserves_rerun_after_failure_and_slot_diagnostic",
+                  "classname": "tests.test_tpdr_done_gate_and_scope_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ar_02_condition_5_rejects_non_devtool_revert_merge_and_over_20_commits",
+                  "classname": "tests.test_tpdr_done_gate_and_scope_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_fr_02_design_flags_unwritten_measure_and_cond8_rejects_missing_derived",
+                  "classname": "tests.test_tpdr_done_gate_and_scope_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_hp_03_revise_preserves_stage3_check_only_and_links",
+                  "classname": "tests.test_tpdr_revise_links_and_readiness_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ec_03_done_anchor_exemption_and_dart_analyze_dir_warning",
+                  "classname": "tests.test_tpdr_revise_links_and_readiness_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_st_03_mid_stage3_amendment_and_unconditional_r1_contract_map_pr_impact",
+                  "classname": "tests.test_tpdr_revise_links_and_readiness_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ar_03_check_only_rejects_wrapped_errata_headings_without_mutating_handoff",
+                  "classname": "tests.test_tpdr_revise_links_and_readiness_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_fr_03_mirror_link_rewriter_recovers_from_unmatched_backticks_and_r2_passes",
+                  "classname": "tests.test_tpdr_revise_links_and_readiness_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_hp_04_resolver_relpath_and_shift_left_guidance",
+                  "classname": "tests.test_tpdr_resolver_and_prereview_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ec_04_prereview_fast_epic_static_and_downstream_tests",
+                  "classname": "tests.test_tpdr_resolver_and_prereview_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_st_04_contract_map_and_pr_impact_lockstep",
+                  "classname": "tests.test_tpdr_resolver_and_prereview_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ar_04_out_of_wrapper_relpath_roundtrip_and_no_escape",
+                  "classname": "tests.test_tpdr_resolver_and_prereview_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_fr_04_prereview_fails_fast_on_fast_static_epic_capability",
+                  "classname": "tests.test_tpdr_resolver_and_prereview_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_hp_05_replay_run_directive_and_proof_json",
+                  "classname": "tests.test_tpdr_replay_engine_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ec_05_replay_skip_env_and_replay_worktree",
+                  "classname": "tests.test_tpdr_replay_engine_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_st_05_standalone_exit_3_and_readiness_r8_skip",
+                  "classname": "tests.test_tpdr_replay_engine_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ar_05_run_directive_scope_guard_and_temp_worktree_cleanup",
+                  "classname": "tests.test_tpdr_replay_engine_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_fr_05_unbootstrapped_skip_env_recovers_with_replay_worktree",
+                  "classname": "tests.test_tpdr_replay_engine_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_hp_06_verify_sh_section_60_registered",
+                  "classname": "tests.test_tpdr_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ec_06_replay_proof_staleness_warning_on_allowed_file_commit",
+                  "classname": "tests.test_tpdr_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_st_06_e2e_stage2_to_stage3_provenance_c2_cond5_and_replay_proof",
+                  "classname": "tests.test_tpdr_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ar_06_protected_kit_files_and_vi_md_untouched",
+                  "classname": "tests.test_tpdr_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_fr_06_full_tpdr_readiness_and_bdd_traceability_pass",
+                  "classname": "tests.test_tpdr_e2e_acceptance_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/verify.sh",
+            "tests/test_tpdr_e2e_acceptance_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-22T14:46:50Z",
+      "red_seq": 1
+    }
+  }
+}

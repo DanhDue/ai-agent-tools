@@ -876,6 +876,14 @@ SUITES = [
     ("59", "pytest", "tests/test_tdpt_parallel_quality_and_estimator_integration.py", 20, False),
     ("59", "pytest", "tests/test_tdpt_review_worktree_and_sdd_plans_integration.py", 20, False),
     ("59", "pytest", "tests/test_tdpt_stage1_timing_and_dashboard_ui_integration.py", 25, False),
+
+    # 60. Tier C Provenance, Done-Gate Integrity & Shift-Left Replay Hardening suites
+    ("60", "pytest", "tests/test_tpdr_provenance_and_c2_integration.py", 20, False),
+    ("60", "pytest", "tests/test_tpdr_done_gate_and_scope_integration.py", 20, False),
+    ("60", "pytest", "tests/test_tpdr_revise_links_and_readiness_integration.py", 25, False),
+    ("60", "pytest", "tests/test_tpdr_resolver_and_prereview_integration.py", 20, False),
+    ("60", "pytest", "tests/test_tpdr_replay_engine_integration.py", 25, False),
+    ("60", "pytest", "tests/test_tpdr_e2e_acceptance_integration.py", 20, True),
 ]
 
 active_suites = [
