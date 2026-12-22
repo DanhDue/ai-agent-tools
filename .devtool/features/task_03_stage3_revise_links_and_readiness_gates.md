@@ -23,17 +23,17 @@ Resolve seven mid-Stage-3 revision, link-rewriting, analyzer-scope, and readines
 
 1. **`package_epic.py` Stage 3 heartbeat preservation, `--check-only`, errata heading guard, & `replay_proof.json` staleness (`#2191`, `#2203`, `#2137`)**:
    - Add `--check-only` CLI flag to `package_epic.py` (`L809-L840`): run full readiness (`check_epic_readiness.py`), HLD Spec Errata single-line bold-heading validation, and `replay_proof.json` staleness check without modifying `handoff.md`, HLD status, or heartbeat.
-   - When `stage3_post_design` is `True` during `--revise` (`L797-L804`), read the existing epic heartbeat and preserve its active `stage` (e.g. `"Stage 3: ..."`) and slot records instead of overwriting with `"Stage 2: Packaged & Ready"`.
-   - If `.devtool/epic/<epic_dir>/replay_proof.json` exists, check whether its `base_commit` is an ancestor-equal of `HEAD` for every path in the epic's `Allowed files`; emit a clear warning (or fail under `--strict-replay-proof`) when any Allowed file changed after `base_commit` (`#2137`).
+   - When `stage3_post_design` is `True` during `--revise` (`L797-L804`), call `_state_envelope.update_epic_heartbeat(...)` **omitting** `stage` and `slots`/`slot_updates` (`stage=None`) so `_state_envelope`'s single atomic transaction preserves the live Stage 3 `stage` and active worker slot leases without any read-then-write race (`#2191`).
+   - If `.devtool/epic/<epic_dir>/replay_proof.json` exists, validate the shared schema (`base_commit`, `allowed_files`, `allowed_files_sha`, `task_contracts_sha`): warn (or fail under `--strict-replay-proof`) when `base_commit` is not ancestor-equal of `HEAD` for any Allowed file OR when `task_contracts_sha` differs from current `task_*.md` contents (`#2137`).
 2. **Paragraph-scoped backtick link rewriting in `sync_task_status.py` (`#2374`)**:
    - In `skills/dev-implementation/resources/scripts/sync_task_status.py` (`_transform_outside_inline_spans`, `L141-L152`), split `chunk` by blank-line paragraph boundaries (`\n\n`) before matching inline code spans so an unmatched backtick in one paragraph can never pair across paragraphs and expose inline code like `routers[action](call)` to `rewrite_mirror_links`.
 3. **`done` task exemption from `check_surgical_anchors`, `MEASURE` unwritten-input check, & whole-package `dart analyze` warning in `check_task_contract.py` (`#2374`, `#2115`, `#2350`)**:
-   - In `check_task_contract.py` (`check_task`, `L5465-L5466`), skip `check_surgical_anchors` when `allow_hist` is `True` (exempting `done` tasks during Stage 3 `--revise`).
+   - In `check_task_contract.py` (`check_task`, `L5465-L5466`), skip `check_surgical_anchors` ONLY when `task_status == "done"` (NOT `allow_hist`, so active `in-progress`/`review` amended tasks still require surgical anchors).
    - Add a `--design` check flagging any `MEASURE` row whose command references an `Evidence files:` path not written by an earlier row and not tracked at `HEAD` (`#2115`).
    - In `check_task_contract.py --design`, warn when a `TIER-B` static-analysis row (e.g. `dart analyze`, `ruff`, `mypy`) passes a directory argument that contains only a subset of the task's `Allowed files` and holds gitignored generated files (`git check-ignore`, `#2350`).
-4. **`contract_map.json` & `pr_impact` lockstep readiness gates in `check_epic_readiness.py` (`#2117`, `#2153`)**:
-   - In `skills/dev-implementation/resources/scripts/check_epic_readiness.py` (`check_baseline`, `L1232-L1330`), when `.agents/contract_map.json` exists, intersect all task `Allowed files` with its mapped domains and fail unless a task's `Allowed files` includes `.agents/contract_sync.json` or `.agents/contract_map.json` (or HLD declares an explicit exemption).
-   - When `.agents/quality/*-quality.json` or `.agents/quality/standards_catalog.json` defines `pr_impact` lockstep path pairs, fail readiness when an epic's planned `Allowed files` match a trigger glob without any planned file matching its counterpart glob (especially when the counterpart is in `Non-Goals`).
+4. **Unconditional R1 `contract_map.json` & `pr_impact` lockstep readiness gates in `check_epic_readiness.py` (`#2117`, `#2153`)**:
+   - In `skills/dev-implementation/resources/scripts/check_epic_readiness.py` (unconditional R1 preflight, NOT optional `--baseline`), when `.agents/contract_map.json` exists, intersect all task `Allowed files` with its mapped domains and fail unless a task's `Allowed files` includes `.agents/contract_sync.json` or `.agents/contract_map.json` (or HLD declares an explicit exemption).
+   - In unconditional R1 preflight, when `.agents/quality/*-quality.json` or `.agents/quality/standards_catalog.json` defines `pr_impact` lockstep path pairs, fail readiness (and therefore default `package_epic.py`) when an epic's planned `Allowed files` match a trigger glob without any planned file matching its counterpart glob.
 
 ## Files
 
@@ -82,10 +82,10 @@ Given a temporary git repository with (a) a completed ("status: done") task touc
 When "check_task_contract.py --design --allow-existing-done-new" executes
 Then task (a) passes with 0 anchor errors and task (b) emits a warning recommending file-scoped "dart analyze" arguments
 
-Scenario: [TPDR-ST-03] [Tier C - Integration] Mid-Stage-3 contract amendment passes readiness --post-design and package_epic --revise without rewinding Stage 3
-Given a temporary git repository with Task 01 "status: done" (having created a "(new)" file), Task 02 "status: todo" amended with a new scenario, and an active Stage 3 heartbeat
-When "package_epic.py --revise --reason 'Mid-Stage-3 amendment'" executes
-Then "check_epic_readiness.py --post-design" exits 0, "handoff.md" updates its task/revision anchor, and the epic heartbeat remains in Stage 3
+Scenario: [TPDR-ST-03] [Tier C - Integration] Mid-Stage-3 amendment passes readiness --post-design without rewinding Stage 3, while default R1 readiness and packaging reject unowned contract_map and pr_impact triggers
+Given a temporary git repository with (a) Task 01 "status: done", Task 02 "status: todo" amended with a new scenario, and an active Stage 3 heartbeat, and (b) a second epic touching ".agents/contract_map.json" and "pr_impact" lockstep triggers without an ack carrier or counterpart path
+When "package_epic.py --revise --reason 'Mid-Stage-3 amendment'" runs on (a) and default "check_epic_readiness.py" + "package_epic.py --check-only" run on (b)
+Then (a) passes "--post-design" and preserves the Stage 3 heartbeat atomically, while (b) fails unconditional R1 readiness and packaging without requiring "--baseline"
 
 Scenario: [TPDR-AR-03] [Tier C - Integration] package_epic --check-only rejects wrapped errata headings and refuses to mutate handoff.md
 Given a temporary git repository whose HLD contains a malformed multi-line wrapped Spec Errata bold heading
@@ -120,11 +120,11 @@ Then R2 passes with 0 findings and the mirror file matches the canonical task te
 
 - **Source (`skills/dev-implementation/resources/scripts/package_epic.py:575-883`)**:
   - Add `--check-only` and `--strict-replay-proof` flags to `main()`. When `--check-only` is set, run readiness + `_validate_errata_headings()` + `_check_replay_proof_staleness()` and return before mutating `handoff.md`, HLD, or heartbeat.
-  - When `stage3_post_design` is `True`, preserve existing heartbeat `stage` from `_state_envelope` instead of writing `"Stage 2: Packaged & Ready"`.
+  - When `stage3_post_design` is `True`, call `_state_envelope.update_epic_heartbeat(..., stage=None)` omitting `stage` and `slots` so the atomic lock preserves active Stage 3 state and worker leases (test interleaving against a worker slot update).
 - **Source (`skills/dev-implementation/resources/scripts/sync_task_status.py:141-152`)**:
   - Split `chunk` on `(\n[ \t]*\n)` preserving separators, and apply inline backtick span matching strictly inside each paragraph segment.
 - **Source (`skills/dev-implementation/resources/scripts/check_task_contract.py:5465-5466`)**:
-  - Guard `if design and not allow_hist: check_surgical_anchors(check, stem, text)`.
+  - Guard `if design and task_status != "done": check_surgical_anchors(check, stem, text)` (preserving anchor checks on `in-progress`/`review` active tasks).
 
 ## Definition of Done
 

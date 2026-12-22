@@ -28,9 +28,10 @@ Resolve seven shift-left quality-resolver and Pre-Review Gate defects (`#2054`, 
    - Read `pr_impact` lockstep rules from `.agents/quality/*-quality.json` / `.agents/quality/standards_catalog.json` and emit matching co-change counterpart warnings (`#2153`).
    - Emit task-scoped `TIER-B` rows for manifest-declared repo-wide source audits (`pr_diff_audit`, `anti_stub`, `license`) when `Allowed files` touch scanned roots (`#2159`).
    - Emit a task-scoped `security` `TIER-B` row (scanning `Allowed files` without branch history) whenever the quality manifest declares a `security` capability (`#2373`).
-3. **Pre-Review Gate fast static `epic`-only capabilities & changed-rule downstream test discovery in `verify_polyglot_registry.py` (`#2274`, `#2470`, `LCD-3`)**:
-   - In `skills/quality_check/resources/scripts/verify_polyglot_registry.py`, add `--include-fast-epic-static` to `main()` and `verify_polyglot_execution()` / `execute_provider()`. When `requested_profile == "pr"` and `--include-fast-epic-static` is enabled, append any capability declared in `profiles["epic"]` (and not already in `profiles["pr"]`) that either sets `"run_before_review": true` in the manifest or belongs to `FAST_STATIC_EPIC_CAPABILITIES` (`ui_audit`, `style_audit`, `divergence`, `license`, `anti_stub`, `boundaries`, `security`, `pr_diff_audit`, `contract_diff`).
-   - Add `discover_downstream_test_targets(repo_root: Path, changed_files: Sequence[str]) -> list[str]` in `verify_polyglot_registry.py` to locate unfiltered test files/binaries referencing changed production module stems (e.g. `src/auth/cancel.py` -> `tests/test_cancel_rbac.py`) so Pre-Review Gate runs the full test binary rather than a narrow `-k` filter (`#2470`).
+3. **Pre-Review Gate default fast static `epic`-only capabilities & unfiltered downstream test execution in `verify_polyglot_registry.py` (`#2274`, `#2470`, `LCD-3`)**:
+   - In `skills/quality_check/resources/scripts/verify_polyglot_registry.py`, add one shared helper `_effective_profile_capabilities(manifest_data, profile, *, include_fast_epic_static=True) -> list[str]` invoked uniformly by `_collect_planned_steps`, `plan_polyglot_execution`, `execute_provider`, `verify_polyglot_execution`, and web-provider execution.
+   - Default-enable fast static `epic`-only expansion for `profile == "pr"` (with `--no-fast-epic-static` opt-out so `lifecycle_runner.py`'s existing `--profile pr` call activates automatically): append any capability in `profiles["epic"]` (not in `profiles["pr"]` and not in `manifest_data.get("heavy_capabilities", [])`) that is listed in top-level manifest `"run_before_review": [...]` (schema-compatible with `validate_python_quality.py`, which requires capability values under `"capabilities"` to stay string arrays) OR in `FAST_STATIC_EPIC_CAPABILITIES` (`format`, `type_check`, `ui_audit`, `style_audit`, `divergence`, `license`, `anti_stub`, `boundaries`, `security`, `pr_diff_audit`, `contract_diff`).
+   - Add `discover_downstream_test_targets(repo_root: Path, changed_files: Sequence[str]) -> list[str]` and execute discovered unfiltered pytest targets as a synthetic `downstream_tests` Pre-Review step during `--profile pr --execute` when changed production files match test files not already covered by `pr`, aggregating its pass/fail verdict directly into the Pre-Review Gate result (`#2470`).
 
 ## Files
 
@@ -69,15 +70,15 @@ Given a temporary git repository with ".agents/quality/python-quality.json" usin
 When "resolve_task_quality_plan.py" resolves the task's Allowed files
 Then out-of-wrapper paths are rewritten as "../../scripts/quality/tool.py" via "posixpath.relpath", and the resolved plan emits task-scoped "security", source-audit, "contract_map", and "pr_impact" entries
 
-Scenario: [TPDR-EC-04] [Tier C - Integration] Pre-Review Gate runs fast static epic-only capabilities and discovers unfiltered downstream test binaries for changed source files
-Given a temporary git repository with ".agents/quality/python-quality.json" declaring a fast static capability ("run_before_review": true) only in the "epic" profile and a changed source module "src/auth/cancel.py" covered by "tests/test_cancel_rbac.py"
-When "verify_polyglot_registry.py --profile pr --include-fast-epic-static" and the downstream test discovery helper execute
-Then the fast static "epic"-only capability executes during the "pr" Pre-Review run and the discovery helper returns "tests/test_cancel_rbac.py" unfiltered
+Scenario: [TPDR-EC-04] [Tier C - Integration] Pre-Review Gate runs fast static epic-only capabilities by default and executes unfiltered downstream test targets for changed source files
+Given a temporary git repository with a valid ".agents/quality/python-quality.json" (passing "validate_python_quality.py") declaring a top-level "run_before_review" fast static capability only in the "epic" profile and a changed source module "src/auth/cancel.py" covered by "tests/test_cancel_rbac.py" containing a failing test outside any narrow "-k" filter
+When "verify_polyglot_registry.py --profile pr --execute" runs without extra flags
+Then the fast static "epic"-only capability executes during the default "pr" Pre-Review run, "discover_downstream_test_targets" executes "tests/test_cancel_rbac.py" unfiltered as a synthetic Pre-Review step, and the aggregated Pre-Review verdict is "FAIL" naming the failing downstream test
 
-Scenario: [TPDR-ST-04] [Tier C - Integration] Readiness --baseline intersects Allowed files with contract_map.json and pr_impact lockstep triggers
-Given a temporary git repository with ".agents/contract_map.json" mapping "src/api/**" and a "pr_impact" lockstep rule pairing "apps/bindings-wasm/src/**" with "apps/web-app/src/wasm/**", and an epic touching both triggers without an ack/waiver carrier or counterpart path
-When "check_epic_readiness.py --baseline" runs
-Then readiness reports failures naming the unowned "contract_map.json" domain and the unmatched "pr_impact" lockstep counterpart
+Scenario: [TPDR-ST-04] [Tier C - Integration] resolve_task_quality_plan surfaces contract_map.json domain hits and pr_impact lockstep counterparts for planned Allowed files
+Given a temporary git repository with ".agents/contract_map.json" mapping "src/api/**" and a "pr_impact" lockstep rule pairing "apps/bindings-wasm/src/**" with "apps/web-app/src/wasm/**"
+When "resolve_task_quality_plan.py" resolves planned Allowed files touching "src/api/routes.py" and "apps/bindings-wasm/src/lib.rs"
+Then the resolved plan reports both the matched "contract_map.json" domain requiring an ack/waiver carrier and the unmatched "pr_impact" lockstep counterpart "apps/web-app/src/wasm/**"
 
 Scenario: [TPDR-AR-04] [Tier C - Integration] Out-of-wrapper relpath never escapes repository root or corrupts in-wrapper targets
 Given a temporary git repository with wrapper "--directory apps/align-worker" and Allowed files mixing in-wrapper "apps/align-worker/src/core.py" and sibling "scripts/quality/check.py"
@@ -85,8 +86,8 @@ When "resolve_task_quality_plan._rewrite_for_wrapper_dir" and "check_task_contra
 Then "apps/align-worker/src/core.py" rewrites to "src/core.py", "scripts/quality/check.py" rewrites to "../../scripts/quality/check.py", and both normalize back to their exact repo-relative paths
 
 Scenario: [TPDR-FR-04] [Tier C - Integration] Pre-Review Gate fails fast when a fast static epic-only capability fails so fixes land before Cross-Model Review
-Given a temporary git repository where a fast static "epic"-only capability marked "run_before_review": true exits 1
-When "verify_polyglot_registry.py --profile pr --include-fast-epic-static" executes
+Given a temporary git repository where a fast static "epic"-only capability listed in top-level "run_before_review" exits 1
+When "verify_polyglot_registry.py --profile pr --execute" executes without extra flags
 Then the aggregated Pre-Review verdict is "FAIL" naming the failing fast static capability before external review starts
 ```
 
@@ -114,8 +115,8 @@ Then the aggregated Pre-Review verdict is "FAIL" naming the failing fast static 
   - Update `_rewrite_for_wrapper_dir(path, wrapper_dir)` to return `posixpath.relpath(path, wrapper_dir.rstrip("/"))` when `path` is not inside `wrapper_dir`.
   - Add `_resolve_contract_map_hits`, `_resolve_pr_impact_hits`, and `_collect_audit_and_security_rows` and render them cleanly in `format_compact_plan`.
 - **Source (`skills/quality_check/resources/scripts/verify_polyglot_registry.py:2588-2735,3302-3490,3753-3960`, `LCD-3`)**:
-  - Add `FAST_STATIC_EPIC_CAPABILITIES = frozenset({"ui_audit", "style_audit", "divergence", "license", "anti_stub", "boundaries", "security", "pr_diff_audit", "contract_diff"})` and `--include-fast-epic-static`.
-  - Add `discover_downstream_test_targets(repo_root: Path, changed_files: Sequence[str]) -> list[str]` scanning repository test directories for references to changed module stems.
+  - Add `FAST_STATIC_EPIC_CAPABILITIES = frozenset({"format", "type_check", "ui_audit", "style_audit", "divergence", "license", "anti_stub", "boundaries", "security", "pr_diff_audit", "contract_diff"})`, `_effective_profile_capabilities()`, and `--no-fast-epic-static` opt-out (default enabled on `--profile pr`), reading top-level manifest `"run_before_review": [...]` without altering capability command-array schemas.
+  - Add `discover_downstream_test_targets(repo_root: Path, changed_files: Sequence[str]) -> list[str]` and run discovered unfiltered pytest files as a synthetic `downstream_tests` Pre-Review step aggregated into the final verdict.
 
 ## Definition of Done
 

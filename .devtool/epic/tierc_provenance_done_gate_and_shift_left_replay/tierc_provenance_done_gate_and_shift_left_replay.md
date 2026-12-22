@@ -128,14 +128,14 @@ None — self-contained feature (`shared-contracts/` is absent in `ai-agent-tool
 
 ### LCD-2: Same-epic `(new)` test file detection in `run_task_checks.py` `SCOPE`
 
-- **Assumption**: Reading `(new)` entries from sibling `.devtool/epic/<epic_dir>/task_*.md` files lets `scope_row()` exempt same-epic test extensions (`#2471`) without needing a git base-ref argument (preserving SE-02) while keeping pre-epic test locks (`VINT-AR-04`) strictly enforced.
-- **If wrong**: A test file created by an earlier task via a broad glob or outside `task_*.md` would still require `(amend)`; shows first in `task_02` tests and `test_vint_task_checks_integration.py`.
+- **Assumption**: Passing `current_task_stem` explicitly into `scope_row()` and restricting same-epic `(new)` exemption (`#2471`) to completed (`status: "done"`) predecessor tasks with committed creation evidence (`evidence/<pred_stem>.json`) lets `scope_row()` exempt same-epic test extensions without a git base-ref argument while rejecting future-task declarations and pre-epic files matched by broad globs (`VINT-AR-04`).
+- **If wrong**: A test file created by a predecessor task without a recorded evidence file or via an unmatched glob would still require `(amend)`; shows first in `task_02` tests and `test_vint_task_checks_integration.py`.
 - **Tasks**: `task_02_done_gate_measure_rerun_and_same_epic_scope.md`
 
 ### LCD-3: Pre-Review Gate fast static `epic`-only capability selection
 
-- **Assumption**: Restricting Pre-Review Gate `epic`-only expansion (`#2274`) to capabilities marked `"run_before_review": true` or listed in `FAST_STATIC_EPIC_CAPABILITIES` catches static style/divergence/security defects before Cross-Model Review without pulling heavy test/build/e2e suites into `--profile pr`.
-- **If wrong**: A repository using a custom capability name for a fast static check would need to add `"run_before_review": true` in its manifest; shows first in `task_04` tests.
+- **Assumption**: Enabling fast static `epic`-only expansion by default on `--profile pr` (opt-out via `--no-fast-epic-static`) through one shared `_effective_profile_capabilities()` helper — selecting top-level manifest `"run_before_review": [...]` entries plus `FAST_STATIC_EPIC_CAPABILITIES` (`format`, `type_check`, `ui_audit`, `style_audit`, `divergence`, `license`, `anti_stub`, `boundaries`, `security`, `pr_diff_audit`, `contract_diff`) minus `heavy_capabilities` — catches static defects before Cross-Model Review while remaining compatible with existing provider manifest validators (`validate_python_quality.py`).
+- **If wrong**: A repository whose `epic`-only `format` or `type_check` is unexpectedly slow can opt out via `--no-fast-epic-static` or list it in `heavy_capabilities`; shows first in `task_04` tests.
 - **Tasks**: `task_04_shift_left_resolver_and_pre_review_gates.md`
 
 ---

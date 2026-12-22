@@ -64,10 +64,10 @@ Given a temporary git repository with (a) a completed ("status: done") task touc
 When "check_task_contract.py --design --allow-existing-done-new" executes
 Then task (a) passes with 0 anchor errors and task (b) emits a warning recommending file-scoped "dart analyze" arguments
 
-Scenario: [TPDR-EC-04] [Tier C - Integration] Pre-Review Gate runs fast static epic-only capabilities and discovers unfiltered downstream test binaries for changed source files
-Given a temporary git repository with ".agents/quality/python-quality.json" declaring a fast static capability ("run_before_review": true) only in the "epic" profile and a changed source module "src/auth/cancel.py" covered by "tests/test_cancel_rbac.py"
-When "verify_polyglot_registry.py --profile pr --include-fast-epic-static" and the downstream test discovery helper execute
-Then the fast static "epic"-only capability executes during the "pr" Pre-Review run and the discovery helper returns "tests/test_cancel_rbac.py" unfiltered
+Scenario: [TPDR-EC-04] [Tier C - Integration] Pre-Review Gate runs fast static epic-only capabilities by default and executes unfiltered downstream test targets for changed source files
+Given a temporary git repository with a valid ".agents/quality/python-quality.json" (passing "validate_python_quality.py") declaring a top-level "run_before_review" fast static capability only in the "epic" profile and a changed source module "src/auth/cancel.py" covered by "tests/test_cancel_rbac.py" containing a failing test outside any narrow "-k" filter
+When "verify_polyglot_registry.py --profile pr --execute" runs without extra flags
+Then the fast static "epic"-only capability executes during the default "pr" Pre-Review run, "discover_downstream_test_targets" executes "tests/test_cancel_rbac.py" unfiltered as a synthetic Pre-Review step, and the aggregated Pre-Review verdict is "FAIL" naming the failing downstream test
 
 Scenario: [TPDR-EC-05] [Tier C - Integration] replay_epic_in_worktree classifies missing-toolchain BLOCKED rows as R8 SKIP (environment) and supports --replay-worktree
 Given a temporary git repository whose TIER-B row fails with missing toolchain ("exit 2" / "command not found") inside an unbootstrapped temporary worktree and a pre-bootstrapped worktree passed via "--replay-worktree"
@@ -90,20 +90,20 @@ Given tasks whose RED and TIER-C rows run "fvm flutter test integration_test/app
 When "TierCTaxonomy.check_tier_c_rows" evaluates both tasks
 Then (a) flags a problem on the RED row and a warning on the TIER-C row because "SHARE_TEST_DOMAIN" is not a recognized device/runtime token, while (b) passes with 0 problems and 0 warnings
 
-Scenario: [TPDR-ST-02] [Tier C - Integration] run_task_checks verify records rerun_after_failure and shared-test-state diagnostics when a previously failing row passes on rerun
-Given a temporary git repository with "D3NEXUS_SLOT=1" set in the environment and a task whose REGRESSION row fails on the first "run_task_checks.py verify" attempt and passes on the second attempt
-When "run_task_checks.py verify" completes the second attempt
-Then "evidence/<task_id>.json" records "rerun_after_failure": true, lists the prior failed row ID, and attaches the active slot serialization diagnostic
+Scenario: [TPDR-ST-02] [Tier C - Integration] run_task_checks verify preserves rerun_after_failure across repeated passing reruns and attaches slot diagnostics
+Given a temporary git repository with "D3NEXUS_SLOT=1" set in the environment and a task whose REGRESSION row fails on attempt 1, passes on attempt 2, and passes again on attempt 3
+When "run_task_checks.py verify" completes attempts 2 and 3
+Then "evidence/<task_id>.json" preserves "rerun_after_failure": true and the prior failed row ID across both passing reruns (resetting only on a fresh RED run) and attaches the active slot serialization diagnostic
 
-Scenario: [TPDR-ST-03] [Tier C - Integration] Mid-Stage-3 contract amendment passes readiness --post-design and package_epic --revise without rewinding Stage 3
-Given a temporary git repository with Task 01 "status: done" (having created a "(new)" file), Task 02 "status: todo" amended with a new scenario, and an active Stage 3 heartbeat
-When "package_epic.py --revise --reason 'Mid-Stage-3 amendment'" executes
-Then "check_epic_readiness.py --post-design" exits 0, "handoff.md" updates its task/revision anchor, and the epic heartbeat remains in Stage 3
+Scenario: [TPDR-ST-03] [Tier C - Integration] Mid-Stage-3 amendment passes readiness --post-design without rewinding Stage 3, while default R1 readiness and packaging reject unowned contract_map and pr_impact triggers
+Given a temporary git repository with (a) Task 01 "status: done", Task 02 "status: todo" amended with a new scenario, and an active Stage 3 heartbeat, and (b) a second epic touching ".agents/contract_map.json" and "pr_impact" lockstep triggers without an ack carrier or counterpart path
+When "package_epic.py --revise --reason 'Mid-Stage-3 amendment'" runs on (a) and default "check_epic_readiness.py" + "package_epic.py --check-only" run on (b)
+Then (a) passes "--post-design" and preserves the Stage 3 heartbeat atomically, while (b) fails unconditional R1 readiness and packaging without requiring "--baseline"
 
-Scenario: [TPDR-ST-04] [Tier C - Integration] Readiness --baseline intersects Allowed files with contract_map.json and pr_impact lockstep triggers
-Given a temporary git repository with ".agents/contract_map.json" mapping "src/api/**" and a "pr_impact" lockstep rule pairing "apps/bindings-wasm/src/**" with "apps/web-app/src/wasm/**", and an epic touching both triggers without an ack/waiver carrier or counterpart path
-When "check_epic_readiness.py --baseline" runs
-Then readiness reports failures naming the unowned "contract_map.json" domain and the unmatched "pr_impact" lockstep counterpart
+Scenario: [TPDR-ST-04] [Tier C - Integration] resolve_task_quality_plan surfaces contract_map.json domain hits and pr_impact lockstep counterparts for planned Allowed files
+Given a temporary git repository with ".agents/contract_map.json" mapping "src/api/**" and a "pr_impact" lockstep rule pairing "apps/bindings-wasm/src/**" with "apps/web-app/src/wasm/**"
+When "resolve_task_quality_plan.py" resolves planned Allowed files touching "src/api/routes.py" and "apps/bindings-wasm/src/lib.rs"
+Then the resolved plan reports both the matched "contract_map.json" domain requiring an ack/waiver carrier and the unmatched "pr_impact" lockstep counterpart "apps/web-app/src/wasm/**"
 
 Scenario: [TPDR-ST-05] [Tier C - Integration] Standalone replay_task_text --run-rows exits 3 with SKIPPED summary while check_epic_readiness --replay maps it to R8 SKIP exit 0
 Given a temporary git repository with a command-driven task containing zero literal patch directives and zero "Run:" directives
@@ -126,10 +126,10 @@ Given a temporary git repository with a quality manifest declaring a "security" 
 When "manage_worker_pool.py" "_run_finalize_mechanical_gates" runs before merging the slot
 Then finalize-slot rejects the slot with "MECHANICAL_GATE_FAILED" naming the security violation before any merge commit enters branch history
 
-Scenario: [TPDR-AR-02] [Tier C - Integration] Condition 5 rejects a non-.devtool/ commit or >20 commits between red.head and verify.head
-Given a temporary git repository with a recorded RED run at commit C1 and a subsequent commit C2 modifying "src/app.py" (outside ".devtool/") before "run_task_checks.py verify" runs at C2
-When "task_contract.evaluate_done_gate" runs
-Then Condition 5 fails with "red and verify were recorded on different commits" because C2 touched a path outside ".devtool/"
+Scenario: [TPDR-AR-02] [Tier C - Integration] Condition 5 rejects non-.devtool/ commits, edit-plus-revert pairs, merge commits, or >20 commits between red.head and verify.head
+Given a temporary git repository with a recorded RED run at commit C1 and subsequent histories containing (a) a commit modifying "src/app.py", (b) a commit modifying "src/app.py" followed by a revert commit so endpoint diff is empty, and (c) a merge commit between C1 and verify.head
+When "task_contract.evaluate_done_gate" evaluates each history
+Then Condition 5 fails closed on all three with "red and verify were recorded on different commits"
 
 Scenario: [TPDR-AR-03] [Tier C - Integration] package_epic --check-only rejects wrapped errata headings and refuses to mutate handoff.md
 Given a temporary git repository whose HLD contains a malformed multi-line wrapped Spec Errata bold heading
@@ -141,10 +141,10 @@ Given a temporary git repository with wrapper "--directory apps/align-worker" an
 When "resolve_task_quality_plan._rewrite_for_wrapper_dir" and "check_task_contract._resolve_target_with_wrapper_dir" round-trip both paths
 Then "apps/align-worker/src/core.py" rewrites to "src/core.py", "scripts/quality/check.py" rewrites to "../../scripts/quality/check.py", and both normalize back to their exact repo-relative paths
 
-Scenario: [TPDR-AR-05] [Tier C - Integration] Replay engine rejects a Run: directive that modifies files outside Allowed files or leaves a temporary worktree leaked
-Given a temporary git repository where a task's "Run:" directive exits non-zero inside "replay_epic_in_worktree"
-When "replay_epic_in_worktree" finishes after the failure
-Then it returns a non-zero exit code with the failing "Run:" diagnostic and removes the temporary detached git worktree cleanly
+Scenario: [TPDR-AR-05] [Tier C - Integration] Replay engine rejects an exit-0 Run: directive writing outside Allowed files and cleans up temporary worktrees on non-zero failures
+Given a temporary git repository with (a) a task whose exit-0 "Run:" directive creates an undeclared file outside Allowed files (including inside "--replay-worktree"), and (b) a task whose "Run:" directive exits non-zero inside "replay_epic_in_worktree"
+When "replay_task" and "replay_epic_in_worktree" execute on (a) and (b)
+Then (a) fails closed reporting the out-of-scope write, and (b) returns a non-zero exit code while removing the temporary detached git worktree cleanly
 
 Scenario: [TPDR-AR-06] [Tier C - Integration] Protected kit files (.vscode/settings.json and quota_dashboard.html) remain untouched across all TPDR verification suites
 Given the active repository checkout with baseline hashes of ".vscode/settings.json" and "skills/check-quota/resources/dashboard/quota_dashboard.html"
@@ -173,8 +173,8 @@ When "sync_task_status.py render" writes the mirror and "check_epic_readiness.py
 Then R2 passes with 0 findings and the mirror file matches the canonical task text after prefix normalization
 
 Scenario: [TPDR-FR-04] [Tier C - Integration] Pre-Review Gate fails fast when a fast static epic-only capability fails so fixes land before Cross-Model Review
-Given a temporary git repository where a fast static "epic"-only capability marked "run_before_review": true exits 1
-When "verify_polyglot_registry.py --profile pr --include-fast-epic-static" executes
+Given a temporary git repository where a fast static "epic"-only capability listed in top-level "run_before_review" exits 1
+When "verify_polyglot_registry.py --profile pr --execute" executes without extra flags
 Then the aggregated Pre-Review verdict is "FAIL" naming the failing fast static capability before external review starts
 
 Scenario: [TPDR-FR-05] [Tier C - Integration] Unbootstrapped replay failure recovers cleanly when re-run with --replay-worktree on a bootstrapped checkout

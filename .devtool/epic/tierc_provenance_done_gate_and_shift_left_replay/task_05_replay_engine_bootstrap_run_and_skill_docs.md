@@ -21,17 +21,18 @@ Epic: [tierc_provenance_done_gate_and_shift_left_replay](tierc_provenance_done_g
 
 Resolve four replay-engine defects (`#2076`, `#2099`, `#2134`, `#2137`; `LCD-1`) and propagate the new authoring and execution rules into `dev-designer` and `dev-implementation` docs (`#0052`, `#2111`, `#2115`, `#2149`, `#2191`, `#2196`, `#2199`, `#2203`, `#2350`, `#2362`, `#2373`, `#2374`, `#2399`, `#2401`, `#2471`):
 
-1. **Worktree bootstrap, `--replay-worktree`, & `R8 SKIP (environment)` (`#2076`)**:
-   - In `skills/dev-implementation/resources/scripts/replay_task_text.py` (`replay_epic_in_worktree`, `L361-L445`), accept optional `replay_worktree: Path | None = None`: when provided, run inside the caller's pre-bootstrapped worktree without removing it in `finally:`; when omitted, create the temporary detached worktree, run project `bootstrap_worktree.sh` or manifest `bootstrap` commands if present, and classify rows that fail with missing-toolchain signals (`exit 127`, `exit 2` with `command not found` / `No such file` / `BLOCKED`) as `SKIP_ENV` (`R8 SKIP (environment)`) rather than `R8 FAIL`.
+1. **Worktree bootstrap, `--replay-worktree`, & preflight-proven `R8 SKIP (environment)` (`#2076`)**:
+   - In `skills/dev-implementation/resources/scripts/replay_task_text.py` (`replay_epic_in_worktree`, `L361-L445`), accept optional `replay_worktree: Path | None = None`: when provided, verify its `HEAD` matches `root`'s `HEAD` (and refuse dirty non-epic changes) and run inside it without removing it in `finally:`; when omitted, create the temporary detached worktree, run project `bootstrap_worktree.sh` or manifest `bootstrap` commands if present, and classify a failing row as `SKIP_ENV` (`R8 SKIP (environment)`) ONLY when explicit preflight confirms the row's required tool/runtime executable is missing (`shutil.which(tool)` is `None`, exit `127`, or missing `node_modules/.bin/<bin>` for `npx --no-install`). Missing repository scripts or test targets when the interpreter exists MUST remain `R8 FAIL`.
    - Expose `--replay-worktree <path>` in `skills/dev-implementation/resources/scripts/check_epic_readiness.py` (`L1559-L1620`) and wire `R8 SKIP (environment)` formatting.
-2. **`Run:` / `Run after edits:` directives & distinct exit code `3` (`#2099`, `#2134`, `LCD-1`)**:
+2. **`Run:` directives, scope guard, `(derived)` evidence ordering & distinct exit code `3` (`#2099`, `#2115`, `#2134`, `LCD-1`)**:
    - In `replay_task_text.py`, parse `Run:` or `Run after edits:` followed by a fenced `bash`/`sh`/`shell` block into executable command directives.
-   - In `replay_task()` (`L294-L359`), execute `Run:` directives after test directives + `RED` rows and before `MEASURE`/`GREEN` rows, failing closed if a `Run:` command exits non-zero.
+   - In `replay_task()` (`L294-L359`), execute `Run:` directives after test directives + `RED` rows and before `MEASURE`/`GREEN` rows, failing closed if a `Run:` command exits non-zero OR if a pre/post `git status --porcelain` diff shows an exit-0 `Run:` command created/modified any path outside the task's `Allowed files` or in protected paths (including inside `--replay-worktree`).
+   - Verify non-derived `Evidence files:` immediately after `MEASURE` rows (`L345-L349`), and verify `(derived)` `Evidence files:` after `GREEN`/`verify` rows complete (`#2115`).
    - Define `EXIT_SKIPPED = 3`. When standalone `replay_task_text.py --run-rows` encounters a task with zero patch directives AND zero `Run:` directives, emit `"SKIPPED: <task>: <reason>"` and return `EXIT_SKIPPED` (`3`). In `replay_epic_in_worktree`, map `EXIT_SKIPPED` to `R8 SKIP` (`exit 0`) so `tests/test_ohk_revise_and_replay.py` (`OHK-EC-02`) stays green.
 3. **SHA-bound `replay_proof.json` writer (`#2137`)**:
-   - On successful `replay_epic_in_worktree`, write `.devtool/epic/<epic_dir>/replay_proof.json` containing `base_commit` (`git rev-parse HEAD`), `replayed_tasks`, `skipped_tasks`, and `allowed_files` so `package_epic.py` can detect staleness when the base advances.
+   - On successful `replay_epic_in_worktree`, write `.devtool/epic/<epic_dir>/replay_proof.json` matching `package_epic.py`'s consumer schema: `schema_version: 1`, `base_commit` (actual replay worktree `HEAD`), `replayed_tasks`, `skipped_tasks`, `allowed_files`, `allowed_files_sha` (SHA-256 of sorted Allowed file blobs at `base_commit`), and `task_contracts_sha` (SHA-256 of overlaid `task_*.md` contents).
 4. **Skill doc updates**:
-   - `skills/dev-designer/SKILL.md` & `skills/dev-designer/references/verification-rows.md`: document Hub Mode `task_01` `.agents/contract_sync.json` ack ownership (`#2099`), Tier C classname provenance (`#0052`, `#2399`), device-bound Tier C2 `Needs:` rules (`#2149`), atomic `MEASURE` batch + `(derived)` evidence + measurement-only rules (`#2115`, `#2401`), file-scoped `dart analyze` (`#2350`), single-line errata headings (`#2203`), and `(amend)` vs same-epic `(new)` test rules (`#2471`).
+   - `skills/dev-designer/SKILL.md`, `skills/dev-designer/references/task-template-examples.md` (`L87-L96`), & `skills/dev-designer/references/verification-rows.md`: update Hub Mode `task_01` template to own `.agents/contract_sync.json` ack and verification (`#2099`), and document Tier C classname provenance (`#0052`, `#2399`), device-bound Tier C2 `Needs:` rules (`#2149`), atomic `MEASURE` batch + `(derived)` evidence + measurement-only rules (`#2115`, `#2401`), file-scoped `dart analyze` (`#2350`), single-line errata headings (`#2203`), and `(amend)` vs same-epic `(new)` test rules (`#2471`).
    - `skills/dev-implementation/SKILL.md` & `skills/dev-implementation/references/worker-execution-rules.md`: document Phase 0 open-observation replay (`#2196`), unique scenario ID tagging (`#2199`), mid-Stage-3 amendment & resume procedure (`#2191`, `#2362`, `#2374`), parallel-slot rerun-and-classify rule (`#2111`), and runtime construction of fake key values in tests (`#2373`).
 
 ## Files
@@ -40,6 +41,7 @@ Allowed files:
 - `skills/dev-implementation/resources/scripts/replay_task_text.py`
 - `skills/dev-implementation/resources/scripts/check_epic_readiness.py`
 - `skills/dev-designer/SKILL.md`
+- `skills/dev-designer/references/task-template-examples.md`
 - `skills/dev-designer/references/verification-rows.md`
 - `skills/dev-implementation/SKILL.md`
 - `skills/dev-implementation/references/worker-execution-rules.md`
@@ -61,6 +63,7 @@ Read-only context:
   - `skills/dev-implementation/resources/scripts/replay_task_text.py` (`474` lines): `_task_skip_reason` (`L280-L291`), `replay_task` (`L294-L359`), `replay_epic_in_worktree` (`L361-L445`), `main` (`L448-L474`), plus new `EXIT_SKIPPED`, new `parse_run_directives`, and new `_write_replay_proof`.
   - `skills/dev-implementation/resources/scripts/check_epic_readiness.py` (`1662` lines): `check_baseline` (`L1232-L1330`), `main` (`L1559-L1620`).
   - `skills/dev-designer/SKILL.md` (`105` lines): Step 1, Checkpoint, Step 2, Step 3.
+  - `skills/dev-designer/references/task-template-examples.md` (`200+` lines): `Case A — Hub Mode` (`L87-L96`).
   - `skills/dev-designer/references/verification-rows.md` (`221` lines): `How to Read the Examples`, `Tier C1 vs. Tier C2 Standard Across All 6 Stacks`, `Rust`, `Flutter`.
   - `skills/dev-implementation/SKILL.md` (`200+` lines): Phase 0 (`L1-L80`), Phase 2 (`L81-L160`).
   - `skills/dev-implementation/references/worker-execution-rules.md` (`200+` lines): Verification & Rerun Rules (`L1-L120`).
@@ -87,10 +90,10 @@ Given a temporary git repository with a command-driven task containing zero lite
 When "replay_task_text.py --run-rows" runs directly and then "check_epic_readiness.py --replay" runs on the same epic
 Then standalone "replay_task_text.py --run-rows" prints "SKIPPED:" and exits 3, while "check_epic_readiness.py --replay" emits "R8 SKIP" and exits 0
 
-Scenario: [TPDR-AR-05] [Tier C - Integration] Replay engine rejects a Run: directive that modifies files outside Allowed files or leaves a temporary worktree leaked
-Given a temporary git repository where a task's "Run:" directive exits non-zero inside "replay_epic_in_worktree"
-When "replay_epic_in_worktree" finishes after the failure
-Then it returns a non-zero exit code with the failing "Run:" diagnostic and removes the temporary detached git worktree cleanly
+Scenario: [TPDR-AR-05] [Tier C - Integration] Replay engine rejects an exit-0 Run: directive writing outside Allowed files and cleans up temporary worktrees on non-zero failures
+Given a temporary git repository with (a) a task whose exit-0 "Run:" directive creates an undeclared file outside Allowed files (including inside "--replay-worktree"), and (b) a task whose "Run:" directive exits non-zero inside "replay_epic_in_worktree"
+When "replay_task" and "replay_epic_in_worktree" execute on (a) and (b)
+Then (a) fails closed reporting the out-of-scope write, and (b) returns a non-zero exit code while removing the temporary detached git worktree cleanly
 
 Scenario: [TPDR-FR-05] [Tier C - Integration] Unbootstrapped replay failure recovers cleanly when re-run with --replay-worktree on a bootstrapped checkout
 Given a temporary git repository where bare "replay_epic_in_worktree" reports "R8 SKIP (environment)" due to a missing local binary
@@ -121,8 +124,8 @@ Then every task row executes and passes, updating "replay_proof.json" with the c
 - **Source (`skills/dev-implementation/resources/scripts/replay_task_text.py:280-474`, `LCD-1`)**:
   - Define `EXIT_SKIPPED = 3`.
   - Add `parse_run_directives(task_text: str) -> list[str]` matching `Run:` or `Run after edits:` immediately followed by a fenced `bash`/`sh`/`shell` code block.
-  - Add `_write_replay_proof(root: Path, epic_dir: str, replayed: list[str], skipped: list[str]) -> Path` writing `.devtool/epic/<epic_dir>/replay_proof.json` with `base_commit`, `replayed_tasks`, `skipped_tasks`, and `allowed_files`.
-  - In `replay_epic_in_worktree`, accept `replay_worktree: Path | None = None`; only remove the worktree in `finally:` when `replay_worktree is None`.
+  - Add `_write_replay_proof(root: Path, epic_dir: str, replayed: list[str], skipped: list[str], *, base_commit: str) -> Path` writing `.devtool/epic/<epic_dir>/replay_proof.json` with `schema_version`, `base_commit`, `replayed_tasks`, `skipped_tasks`, `allowed_files`, `allowed_files_sha`, and `task_contracts_sha`.
+  - In `replay_epic_in_worktree`, accept `replay_worktree: Path | None = None`; validate HEAD equivalence against `root` when supplied, only remove the worktree in `finally:` when `replay_worktree is None`, and enforce Allowed/protected-path diff checks around every `Run:` directive.
 
 ## Definition of Done
 
