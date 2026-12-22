@@ -1583,6 +1583,13 @@ def is_unrecognized_model_output(text: str) -> bool:
     return any(marker in lowered for marker in _UNRECOGNIZED_MODEL_MARKERS)
 
 
+AGY_READ_ONLY_PLAN_SETTINGS_JSON = (
+    '{"permissions":{"allow":['
+    '"command(*)","read_file(*)","list_dir(*)","grep_search(*)","find_by_name(*)"'
+    "]}}"
+)
+
+
 def build_dispatch_argv(
     binding: PersonaBinding,
     mode: str,
@@ -1612,6 +1619,8 @@ def build_dispatch_argv(
                 "--model",
                 model_id,
                 *agy_eff,
+                "--settings",
+                AGY_READ_ONLY_PLAN_SETTINGS_JSON,
             ]
         return ["agy", "--model", model_id, *agy_eff, "--mode", "auto"]
     if cli == "claude":

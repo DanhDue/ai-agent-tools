@@ -312,6 +312,10 @@ def test_validate_model_entry_rejects_invalid_none_combinations(
                 "plan",
                 "--model",
                 "gemini-pro-orchestrator-g1-pro",
+                "--settings",
+                _load_module(
+                    "persona_config", PERSONA_CONFIG_SCRIPT
+                ).AGY_READ_ONLY_PLAN_SETTINGS_JSON,
             ],
         ),
         (
@@ -339,6 +343,10 @@ def test_validate_model_entry_rejects_invalid_none_combinations(
                 "plan",
                 "--model",
                 "gemini-pro-orchestrator-neon",
+                "--settings",
+                _load_module(
+                    "persona_config", PERSONA_CONFIG_SCRIPT
+                ).AGY_READ_ONLY_PLAN_SETTINGS_JSON,
             ],
         ),
         (
@@ -353,6 +361,10 @@ def test_validate_model_entry_rejects_invalid_none_combinations(
                 "plan",
                 "--model",
                 "gemini-4-neon-high",
+                "--settings",
+                _load_module(
+                    "persona_config", PERSONA_CONFIG_SCRIPT
+                ).AGY_READ_ONLY_PLAN_SETTINGS_JSON,
             ],
         ),
         (

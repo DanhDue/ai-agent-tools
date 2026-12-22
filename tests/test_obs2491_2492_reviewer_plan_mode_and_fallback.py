@@ -59,6 +59,24 @@ def test_obs2491_agy_plan_mode_prohibition_and_jetski_diagnostic(
     assert eval_res["permission_denied_plan_mode"] is True
     assert "permission_denied_plan_mode" in eval_res["retry_note"]
 
+    import persona_config as pc
+
+    ro_binding = pc.PersonaBinding(
+        persona="ai_architect_reviewer",
+        alias="neon",
+        cli="agy",
+        model_id="gemini-4-neon-xhigh",
+        effort="xhigh",
+        quota_pool="gemini5h",
+        fallback_alias="claude-opus",
+        sources={},
+    )
+    ro_argv = pc.build_dispatch_argv(ro_binding, mode="read-only")
+    assert "--settings" in ro_argv
+    assert pc.AGY_READ_ONLY_PLAN_SETTINGS_JSON in ro_argv
+    wr_argv = pc.build_dispatch_argv(ro_binding, mode="write")
+    assert "--settings" not in wr_argv
+
 
 def test_obs2492_load_bearing_epic_warns_and_falls_back_to_same_family_by_default(
     tmp_path: Path,
