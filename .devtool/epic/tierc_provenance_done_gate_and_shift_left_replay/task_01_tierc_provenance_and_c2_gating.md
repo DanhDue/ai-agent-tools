@@ -1,13 +1,13 @@
 ---
 id: "task_01_tierc_provenance_and_c2_gating"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "tierc_provenance_done_gate_and_shift_left_replay"
 dueDate: null
 created: "2026-12-22T08:10:00+07:00"
-modified: null
-completedAt: null
+modified: "2026-12-22T11:47:40Z"
+completedAt: "2026-12-22T11:47:40Z"
 labels: ["feature", "security", "contract"]
 order: "a01"
 review_tier: "full"
@@ -131,11 +131,11 @@ Then (a) and (b) both exit 1 naming the invalid integration provenance classname
 
 ## Definition of Done
 
-- [ ] `result_reports.is_valid_integration_provenance` enforced statically in `check_task_contract.py --design` for Python, Dart, and Rust nextest stems plus multi-crate `-p` warnings (V2, V3, V5)
-- [ ] `check_bdd_traceability.py` rejects duplicate scenario IDs across multiple test cases (V2, V5)
-- [ ] `manage_worker_pool.py` accepts result-proven `[Tier A - Unit]` scenarios and blocks fake credentials via pre-merge slot security scan (V2, V5)
-- [ ] `_stack_lifecycle_registry.py` enforces recognized device/runtime `Needs:` tokens across `RED`, `GREEN`, `REGRESSION`, and `TIER-C` rows (V2, V3, V5)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
+- [x] `result_reports.is_valid_integration_provenance` enforced statically in `check_task_contract.py --design` for Python, Dart, and Rust nextest stems plus multi-crate `-p` warnings (V2, V3, V5) — exit 0, 10 passed (V2/V5), 43 passed (V3)
+- [x] `check_bdd_traceability.py` rejects duplicate scenario IDs across multiple test cases (V2, V5) — exit 0, 10 passed
+- [x] `manage_worker_pool.py` accepts result-proven `[Tier A - Unit]` scenarios and blocks fake credentials via pre-merge slot security scan (V2, V5) — exit 0, 10 passed
+- [x] `_stack_lifecycle_registry.py` enforces recognized device/runtime `Needs:` tokens across `RED`, `GREEN`, `REGRESSION`, and `TIER-C` rows (V2, V3, V5) — exit 0, 10 passed (V2/V5), 43 passed (V3)
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — exit 0, 6 files clean
 
 ## Dependencies & Blockers
 

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import fnmatch
 import importlib
 import importlib.util
@@ -92,6 +93,7 @@ task_review_policy: Any = _load_task_review_policy()
 
 tc: Any = importlib.import_module("task_contract")
 cb: Any = importlib.import_module("check_bdd_traceability")
+rr: Any = importlib.import_module("result_reports")
 sts: Any = importlib.import_module("sync_task_status")
 ceo: Any = importlib.import_module("compute_execution_order")
 UsageError: type[Exception] = cb.UsageError
@@ -5327,6 +5329,441 @@ def check_red_row_without_production_file(
         )
 
 
+_REDIR_OPS = frozenset({">", ">>", "<", "1>", "2>", "&>", "1>>", "2>>", "&>>"})
+_REDIR_TOKEN_RE = re.compile(r"^(?:\d?&?>{1,2}|\d?<)")
+_DART_TEST_VALUE_FLAGS = frozenset(
+    {
+        "--file-reporter",
+        "--reporter",
+        "-r",
+        "--name",
+        "-n",
+        "--plain-name",
+        "--tags",
+        "-t",
+        "--exclude-tags",
+        "-x",
+        "--platform",
+        "-p",
+        "--concurrency",
+        "-j",
+        "--timeout",
+        "--dart-define",
+        "--dart-define-from-file",
+        "--flavor",
+        "--device-id",
+        "-d",
+        "--coverage-path",
+        "--test-randomize-ordering-seed",
+        "--shard-index",
+        "--total-shards",
+    }
+)
+_NEXTEST_FILTER_RE = re.compile(r"test\s*\(\s*=?([^)]+)\)")
+_CARGO_LIBTEST_VALUE_FLAGS = frozenset(
+    {
+        "--test-threads",
+        "--color",
+        "--format",
+        "--skip",
+        "--logfile",
+        "--shuffle-seed",
+        "-Z",
+    }
+)
+_CARGO_RUN_VALUE_FLAGS = _CARGO_NON_PATH_VALUE_FLAGS | frozenset(
+    {
+        "-P",
+        "-m",
+        "-C",
+        "-Z",
+        "--manifest-path",
+        "--config-file",
+        "--tool-config-file",
+        "--user-config-file",
+        "--target-dir",
+        "--color",
+        "--config",
+        "--message-format",
+        "--message-format-version",
+        "--test-threads",
+        "--build-jobs",
+        "--cargo-profile",
+        "--default-filter",
+        "--partition",
+        "--retries",
+        "--max-fail",
+        "--status-level",
+        "--final-status-level",
+        "--failure-output",
+        "--success-output",
+        "--run-ignored",
+        "--no-tests",
+        "--show-progress",
+        "--stress-count",
+        "--stress-duration",
+        "--archive-file",
+        "--archive-format",
+        "--extract-to",
+        "--workspace-remap",
+        "--target-dir-remap",
+        "--cargo-metadata",
+        "--binaries-metadata",
+        "--target-runner",
+        "--lockfile-path",
+        "--artifact-dir",
+    }
+)
+
+
+def _strip_shell_redirections(tokens: Sequence[str]) -> list[str]:
+    """Remove shell redirection operators and their target filenames from one subcommand."""
+    cleaned: list[str] = []
+    idx = 0
+    while idx < len(tokens):
+        tok = tokens[idx]
+        if tok in _REDIR_OPS:
+            idx += 2
+            continue
+        if _REDIR_TOKEN_RE.match(tok):
+            idx += 1
+            continue
+        cleaned.append(tok)
+        idx += 1
+    return cleaned
+
+
+def _tokenize_shell_subcommands(command: str) -> list[list[str]]:
+    """Split a shell command into subcommands with redirections stripped."""
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except ValueError:
+        tokens = command.split()
+    return [_strip_shell_redirections(sub) for sub in _split_subcommands(tokens)]
+
+
+def _unwrap_runner_tokens(sub: Sequence[str]) -> list[str]:
+    unwrapped = registry._strip_command_wrappers(sub)
+    while unwrapped and _ENV_ASSIGNMENT_RE.fullmatch(unwrapped[0]):
+        unwrapped = unwrapped[1:]
+    return unwrapped
+
+
+def _extract_tier_c_provenance_targets(command: str) -> list[tuple[str, str]]:
+    """Extract `(raw_target, stack)` pairs from a TIER-C command for provenance validation."""
+    targets: list[tuple[str, str]] = []
+    for sub in _tokenize_shell_subcommands(command):
+        if not sub:
+            continue
+        cargo_inv = _cargo_test_invocation(sub)
+        if cargo_inv is not None:
+            _, args = cargo_inv
+            packages = list(
+                dict.fromkeys(
+                    pkg.split("@", 1)[0]
+                    for pkg in _cargo_flag_values(args, "--package", "-p")
+                    if pkg.strip()
+                )
+            )
+            stems = list(
+                dict.fromkeys(
+                    stem for stem in _cargo_flag_values(args, "--test") if stem.strip()
+                )
+            )
+            for stem in stems:
+                if GLOB_CHARS.search(stem):
+                    continue
+                if packages:
+                    for pkg in packages:
+                        targets.append((f"{pkg}::{stem}", "rust"))
+                else:
+                    targets.append((stem, "rust"))
+            continue
+
+        unwrapped = _unwrap_runner_tokens(sub)
+        if not unwrapped:
+            continue
+        head = Path(unwrapped[0]).name.lower()
+
+        if head in ("flutter", "dart") and unwrapped[1:2] == ["test"]:
+            args = unwrapped[2:]
+            idx = 0
+            positional = False
+            while idx < len(args):
+                tok = args[idx]
+                if not positional:
+                    if tok == "--":
+                        positional = True
+                        idx += 1
+                        continue
+                    if tok in _DART_TEST_VALUE_FLAGS:
+                        idx += 2
+                        continue
+                    if _looks_like_cli_flag(tok):
+                        idx += 1
+                        continue
+                if tok.endswith(".dart") or "/" in tok:
+                    targets.append((tok, "flutter"))
+                idx += 1
+            continue
+
+        py_args: list[str] | None = None
+        if head == "pytest":
+            py_args = unwrapped[1:]
+        elif head in ("python", "python3") or head.startswith("python3."):
+            scan = _scan_interpreter_prefix(unwrapped, 0)
+            if scan.module_idx is not None and unwrapped[scan.module_idx] in (
+                "pytest",
+                "unittest",
+            ):
+                py_args = unwrapped[scan.module_idx + 1 :]
+                if unwrapped[scan.module_idx] == "unittest" and py_args[:1] == [
+                    "discover"
+                ]:
+                    py_args = py_args[1:]
+        if py_args is not None:
+            idx = 0
+            positional = False
+            while idx < len(py_args):
+                tok = py_args[idx]
+                if not positional:
+                    if tok == "--":
+                        positional = True
+                        idx += 1
+                        continue
+                    if tok in _RESULTS_NON_TARGET_VALUE_FLAGS:
+                        idx += 2
+                        continue
+                    if _looks_like_cli_flag(tok):
+                        idx += 1
+                        continue
+                file_part = tok.split("::", 1)[0].strip()
+                if file_part.endswith(".py") or "/" in file_part:
+                    targets.append((tok, "python"))
+                idx += 1
+
+    return list(dict.fromkeys(targets))
+
+
+def _extract_single_test_filters(command: str) -> list[str]:
+    """Extract explicit test-name filters from pytest, Dart/Flutter, or Cargo test commands."""
+    filters: list[str] = []
+    for sub in _tokenize_shell_subcommands(command):
+        if not sub:
+            continue
+        cargo_inv = _cargo_test_invocation(sub)
+        if cargo_inv is not None:
+            _, args = cargo_inv
+            for expr in _cargo_flag_values(args, "--filter-expr", "-E"):
+                for m in _NEXTEST_FILTER_RE.finditer(expr):
+                    val = m.group(1).strip().strip("\"'")
+                    if val:
+                        filters.append(val)
+            if "--" in args:
+                dash_idx = args.index("--")
+                pre_dash = args[:dash_idx]
+                post_dash = args[dash_idx + 1 :]
+            else:
+                pre_dash = args
+                post_dash = []
+            idx = 0
+            while idx < len(pre_dash):
+                tok = pre_dash[idx]
+                if tok in _CARGO_RUN_VALUE_FLAGS:
+                    idx += 2
+                    continue
+                if tok.startswith("-"):
+                    idx += 1
+                    continue
+                filters.append(tok)
+                idx += 1
+            idx = 0
+            positional_only = False
+            while idx < len(post_dash):
+                tok = post_dash[idx]
+                if not positional_only:
+                    if tok == "--":
+                        positional_only = True
+                        idx += 1
+                        continue
+                    if tok in _CARGO_LIBTEST_VALUE_FLAGS:
+                        idx += 2
+                        continue
+                    if tok.startswith("-"):
+                        idx += 1
+                        continue
+                filters.append(tok)
+                idx += 1
+            continue
+
+        unwrapped = _unwrap_runner_tokens(sub)
+        if not unwrapped:
+            continue
+        head = Path(unwrapped[0]).name.lower()
+
+        if head in ("flutter", "dart") and unwrapped[1:2] == ["test"]:
+            args = unwrapped[2:]
+            idx = 0
+            while idx < len(args):
+                tok = args[idx]
+                if tok in ("--name", "-n", "--plain-name") and idx + 1 < len(args):
+                    filters.append(args[idx + 1])
+                    idx += 2
+                    continue
+                if tok.startswith(("--name=", "--plain-name=")):
+                    filters.append(tok.split("=", 1)[1])
+                idx += 1
+            continue
+
+        py_args: list[str] | None = None
+        if head == "pytest":
+            py_args = unwrapped[1:]
+        elif head in ("python", "python3") or head.startswith("python3."):
+            scan = _scan_interpreter_prefix(unwrapped, 0)
+            if scan.module_idx is not None and unwrapped[scan.module_idx] == "pytest":
+                py_args = unwrapped[scan.module_idx + 1 :]
+        if py_args is not None:
+            idx = 0
+            while idx < len(py_args):
+                tok = py_args[idx]
+                if tok == "-k" and idx + 1 < len(py_args):
+                    filters.append(py_args[idx + 1])
+                    idx += 2
+                    continue
+                if tok.startswith("-k="):
+                    filters.append(tok.split("=", 1)[1])
+                elif tok.startswith("-k") and len(tok) > 2:
+                    filters.append(tok[2:])
+                elif "::" in tok and not tok.startswith("-"):
+                    filters.append(tok.split("::", 1)[1])
+                elif tok in _RESULTS_NON_TARGET_VALUE_FLAGS:
+                    idx += 2
+                    continue
+                idx += 1
+
+    return list(dict.fromkeys(f.strip() for f in filters if f.strip()))
+
+
+def _check_multi_crate_nextest_warning(
+    check: Checker, where: str, command: str
+) -> None:
+    """Warn when a multi-crate Rust command specifies fewer `--test` targets than `-p` crates (#0052)."""
+    for sub in _tokenize_shell_subcommands(command):
+        cargo_inv = _cargo_test_invocation(sub)
+        if cargo_inv is None:
+            continue
+        _, args = cargo_inv
+        packages = list(
+            dict.fromkeys(
+                pkg.split("@", 1)[0]
+                for pkg in _cargo_flag_values(args, "--package", "-p")
+                if pkg.strip()
+            )
+        )
+        stems = list(
+            dict.fromkeys(
+                stem for stem in _cargo_flag_values(args, "--test") if stem.strip()
+            )
+        )
+        if len(packages) > 1 and 0 < len(stems) < len(packages):
+            check.warnings.append(
+                f"{where}: multi-crate Rust command specifies {len(packages)} -p crates "
+                f"({', '.join(packages)}) with only {len(stems)} --test target(s) "
+                f"({', '.join(stems)}); specify one --test target per crate or omit --test "
+                f"so all crates are covered"
+            )
+
+
+def check_tier_c_provenance(
+    check: Checker,
+    stem: str,
+    text: str,
+    rows: Sequence[Any],
+    allowed_entries: Sequence[Any],
+    *,
+    hld_text: str = "",
+    scenario_tiers: Mapping[str, str] | None = None,
+) -> None:
+    """Validate TIER-C provenance via result_reports, multi-crate -p warnings, and #2235 filters."""
+    _ = hld_text
+    tier_c_rows = [row for row in rows if row.phase == "TIER-C"]
+    for row in tier_c_rows:
+        _check_multi_crate_nextest_warning(check, f"{stem}:{row.id}", row.command)
+
+    covers_ids = extract_covers_ids(text)
+    if not covers_ids:
+        return
+
+    if not any(row.expect.results for row in tier_c_rows):
+        already = f"{stem}:Verification: Covers line but no TIER-C row with results"
+        if already not in check.problems:
+            check.problem(
+                f"{stem}:Verification", "Covers line but no TIER-C row with results"
+            )
+
+    merged_tiers: dict[str, str] = dict(scenario_tiers or {})
+    for sid, tier in cb.parse_scenario_tiers(text).items():
+        if tier or sid not in merged_tiers:
+            merged_tiers[sid] = tier
+
+    tier_c_ids = [
+        cid
+        for cid in covers_ids
+        if re.search(r"\bTier\s*C\b", merged_tiers.get(cid, ""), re.IGNORECASE)
+    ]
+
+    routing_globs = registry.test_path_globs(check.root)
+    allows_test_change = any(
+        (entry.new or entry.amend)
+        and (
+            registry.is_test_path(entry.pattern, routing_globs)
+            or _holds_inline_tests(check, entry.pattern)
+        )
+        for entry in allowed_entries
+    )
+
+    for row in tier_c_rows:
+        targets = _extract_tier_c_provenance_targets(row.command)
+        derived_targets = [
+            (raw_target, rr.derive_expected_classname(raw_target, stack))
+            for raw_target, stack in targets
+        ]
+        derived_classnames = [classname for _, classname in derived_targets]
+        if tier_c_ids:
+            for raw_target, classname in derived_targets:
+                case = rr.Case("", classname, "passed")
+                failing = [
+                    cid
+                    for cid in tier_c_ids
+                    if not rr.is_valid_integration_provenance(case, cid)
+                ]
+                if failing:
+                    check.problem(
+                        f"{stem}:{row.id}",
+                        f"TIER-C target {raw_target!r} derives classname {classname!r} "
+                        f"which fails integration provenance check for Tier C scenario(s) "
+                        f"{', '.join(failing)}; include an integration token "
+                        f"(e.g. *_integration, tests/integration/)",
+                    )
+
+        if row.expect.results and not allows_test_change:
+            filters = _extract_single_test_filters(row.command)
+            if len(filters) == 1:
+                filter_name = filters[0]
+                context_blob = " ".join([filter_name, *derived_classnames])
+                if not any(
+                    rr.reference_pattern(cid).search(context_blob) for cid in covers_ids
+                ):
+                    check.problem(
+                        f"{stem}:{row.id}",
+                        f"TIER-C row filters on single existing test {filter_name!r} "
+                        f"lacking any Covers identifier ({', '.join(covers_ids)}) while "
+                        f"Allowed files permits no new or amended test",
+                    )
+
+
 def check_task(
     check: Checker,
     path: Path,
@@ -5339,6 +5776,7 @@ def check_task(
     ancestor_new_files: set[str] | None = None,
     allow_existing_done_new: bool = False,
     is_intermediate_task: bool = False,
+    scenario_tiers: Mapping[str, str] | None = None,
 ) -> None:
     stem = path.stem
     check_frontmatter_review_tier(check, stem, text)
@@ -5406,6 +5844,15 @@ def check_task(
             check_return_shape_callers(check, stem, text, allowed_patterns)
             if hld_text:
                 check_hld_r6_coverage(check, stem, rows, hld_text)
+            check_tier_c_provenance(
+                check,
+                stem,
+                text,
+                rows,
+                allowed_entries,
+                hld_text=hld_text,
+                scenario_tiers=scenario_tiers,
+            )
         if is_python_task(text, rows):
             check_python_tier_b(
                 check, stem, rows, text=text, allow_historical_prefix=allow_hist
@@ -5479,6 +5926,8 @@ def check_hld(
     text: str,
     tasks: dict[Path, str],
     created: set[str] | None = None,
+    *,
+    design: bool = False,
 ) -> None:
     name = hld_path.name
     if not tc.parse_protected_paths(text):
@@ -5506,6 +5955,10 @@ def check_hld(
         elif not check.ignored(report.strip()):
             check.problem(
                 name, f"Integration results path {report.strip()} is not ignored by git"
+            )
+        if design and arrow and command.strip():
+            _check_multi_crate_nextest_warning(
+                check, f"{name}:Integration results", command.strip()
             )
     environment = tc.verification_environment(text)
     if environment is None or not environment.strip():
@@ -5678,6 +6131,11 @@ def main(argv: list[str] | None = None) -> int:
                 if len(tasks) >= 2
                 else None
             )
+            bdd_doc = resolve_epic_doc(args.hld.parent, "bdd_scenarios")
+            bdd_tiers: dict[str, str] = {}
+            if bdd_doc is not None and bdd_doc.is_file():
+                with contextlib.suppress(UsageError, OSError):
+                    bdd_tiers = cb.scenario_tiers(bdd_doc)
             for path, text in tasks.items():
                 anc_new = {
                     pat
@@ -5697,8 +6155,9 @@ def main(argv: list[str] | None = None) -> int:
                     is_intermediate_task=(
                         final_task_path is not None and path != final_task_path
                     ),
+                    scenario_tiers=bdd_tiers,
                 )
-            check_hld(check, args.hld, hld_text, tasks, created)
+            check_hld(check, args.hld, hld_text, tasks, created, design=args.design)
             if args.design:
                 check_exclusive_ownership(check, tasks)
                 check_parallel_lockfile_collisions(check, tasks)

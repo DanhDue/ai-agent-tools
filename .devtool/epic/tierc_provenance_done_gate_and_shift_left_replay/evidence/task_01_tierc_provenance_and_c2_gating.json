@@ -1,0 +1,182 @@
+{
+  "schema": 1,
+  "task": "task_01_tierc_provenance_and_c2_gating",
+  "runs": {
+    "red": {
+      "head": "0e71ae74b5f514240827fbd391d767fd7f1a1115",
+      "tree": "839ca92ff33ea7236ad0fd457d29073eb1e06e73",
+      "patch_id": "7ca3cb14bcda71ba398faa13864d8ba2bc1437cd",
+      "started": "2026-12-22T11:19:25Z",
+      "finished": "2026-12-22T11:19:26Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_provenance_and_c2_integration.py::test_tpdr_hp_01_design_validates_tier_c_provenance_and_live_store",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T11:19:25Z",
+          "finished": "2026-12-22T11:19:25Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______ test_tpdr_hp_01_design_validates_tier_c_provenance_and_live_store _______",
+            "tests/test_tpdr_provenance_and_c2_integration.py:212: in test_tpdr_hp_01_design_validates_tier_c_provenance_and_live_store",
+            "    assert hasattr(rr, \"derive_expected_classname\")",
+            "E   AssertionError: assert False",
+            "E    +  where False = hasattr(rr, 'derive_expected_classname')",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_tpdr_provenance_and_c2_integration.py::test_tpdr_hp_01_design_validates_tier_c_provenance_and_live_store",
+            "1 failed in 0.08s"
+          ],
+          "output_sha256": "ac8da32c8eeede81a0ee0b2e01fed0078417089d82ba3a303658d58180482365",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true
+    },
+    "verify": {
+      "head": "0e71ae74b5f514240827fbd391d767fd7f1a1115",
+      "tree": "b6b8b4815772182b8d10f4eeb331148c3f547408",
+      "patch_id": "59d09c996f018470ba5569382800e019221f8651",
+      "started": "2026-12-22T11:43:49Z",
+      "finished": "2026-12-22T11:44:26Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_provenance_and_c2_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T11:43:49Z",
+          "finished": "2026-12-22T11:43:58Z",
+          "output_tail": [
+            "..........                                                               [100%]",
+            "10 passed in 8.72s"
+          ],
+          "output_sha256": "bdf2b4a37c79001da2a8a33884701ae1f3a4938e56ccd99a2fd2f9da68a1f304",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_plq_task_contract_polyglot.py tests/test_rpcph_design_gates_and_rust_grammar_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T11:43:58Z",
+          "finished": "2026-12-22T11:44:17Z",
+          "output_tail": [
+            "...........................................                              [100%]",
+            "43 passed in 18.83s"
+          ],
+          "output_sha256": "16d0bd74f64f4ef323ca506deb79da1e8b2419f2db6639ccb98788f1ed686286",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/result_reports.py skills/dev-implementation/resources/scripts/check_task_contract.py skills/dev-implementation/resources/scripts/check_bdd_traceability.py skills/dev-implementation/resources/scripts/manage_worker_pool.py skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py tests/test_tpdr_provenance_and_c2_integration.py && ruff format --check skills/dev-implementation/resources/scripts/result_reports.py skills/dev-implementation/resources/scripts/check_task_contract.py skills/dev-implementation/resources/scripts/check_bdd_traceability.py skills/dev-implementation/resources/scripts/manage_worker_pool.py skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py tests/test_tpdr_provenance_and_c2_integration.py && mypy skills/dev-implementation/resources/scripts/result_reports.py skills/dev-implementation/resources/scripts/check_task_contract.py skills/dev-implementation/resources/scripts/check_bdd_traceability.py skills/dev-implementation/resources/scripts/manage_worker_pool.py skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py tests/test_tpdr_provenance_and_c2_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T11:44:17Z",
+          "finished": "2026-12-22T11:44:17Z",
+          "output_tail": [
+            "All checks passed!",
+            "6 files already formatted",
+            "Success: no issues found in 6 source files"
+          ],
+          "output_sha256": "105a2424675ec4eea00f9aa0c8a61b35906226624b5dfa154ffa23cbbc5adc43",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/tpdr-task-01.xml tests/test_tpdr_provenance_and_c2_integration.py",
+          "expect": "exit 0; results build/test-results/tpdr-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T11:44:17Z",
+          "finished": "2026-12-22T11:44:25Z",
+          "output_tail": [
+            "..........                                                               [100%]",
+            "10 passed in 7.84s"
+          ],
+          "output_sha256": "0bce0149dc5c49e8c7e8891f7c1514a94df854f027e7fd5fb7f348a0fe62072b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/tpdr-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_tpdr_hp_01_design_validates_tier_c_provenance_and_live_store",
+                  "classname": "tests.test_tpdr_provenance_and_c2_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ec_01_multi_crate_nextest_warning_and_tier_a_finalize",
+                  "classname": "tests.test_tpdr_provenance_and_c2_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_st_01_tier_c2_device_needs_across_all_phases",
+                  "classname": "tests.test_tpdr_provenance_and_c2_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ar_01_finalize_slot_security_scan_blocks_fake_credential",
+                  "classname": "tests.test_tpdr_provenance_and_c2_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_fr_01_design_rejects_missing_integration_token_and_duplicate_id",
+                  "classname": "tests.test_tpdr_provenance_and_c2_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py",
+            "skills/dev-implementation/resources/scripts/check_bdd_traceability.py",
+            "skills/dev-implementation/resources/scripts/check_task_contract.py",
+            "skills/dev-implementation/resources/scripts/manage_worker_pool.py",
+            "skills/dev-implementation/resources/scripts/result_reports.py",
+            "tests/test_tpdr_provenance_and_c2_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

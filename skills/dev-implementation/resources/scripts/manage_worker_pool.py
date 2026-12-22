@@ -20,6 +20,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -41,6 +42,7 @@ from _stack_lifecycle_registry import (  # noqa: E402
     TIER1_TRIGGER_ORDER,
     PoolWorkspaceStrategy,
     TriageSurfaceRegistry,
+    _strip_command_wrappers,
 )
 import _worktree_storage as _ws  # noqa: E402
 
@@ -563,11 +565,7 @@ def _restore_counters_from_durable(
         ]
         restored = True
     dur_obs = durable.get("pass1_observations")
-    if (
-        not counters.get("pass1_observations")
-        and isinstance(dur_obs, list)
-        and dur_obs
-    ):
+    if not counters.get("pass1_observations") and isinstance(dur_obs, list) and dur_obs:
         counters["pass1_observations"] = [
             dict(o) if isinstance(o, Mapping) else o for o in dur_obs
         ]
@@ -1334,7 +1332,9 @@ def _slot_has_dirty_or_unmerged_work(
     """
     if not _is_own_worktree(slot_path):
         return _ws.ghost_reason(slot_path) is None
-    if not _slot_tree_is_clean(main_wt if main_wt is not None else slot_path, slot_path):
+    if not _slot_tree_is_clean(
+        main_wt if main_wt is not None else slot_path, slot_path
+    ):
         return True
     if _ref_exists(slot_path, target_ref) and _ref_exists(slot_path, "HEAD"):
         if not _is_ancestor(slot_path, "HEAD", target_ref):
@@ -2377,6 +2377,491 @@ def _resolve_slot_task_mirror(
     return None, task_id
 
 
+def _tier_a_proven_ids(
+    slot_epic_dir: Path,
+    task_stem: str,
+    task_id: str,
+    scenario_file: Path,
+    covers_ids: Sequence[str],
+) -> set[str]:
+    """Return `[Tier A - Unit]` scenario IDs already proven passing by TIER-C results in evidence JSON."""
+    try:
+        from check_bdd_traceability import scenario_tiers
+        from result_reports import Case, verdicts
+    except ImportError:
+        return set()
+
+    try:
+        tiers = scenario_tiers(scenario_file)
+    except Exception:
+        return set()
+
+    tier_a_ids = [
+        cid
+        for cid in covers_ids
+        if re.search(r"\bTier\s*A\b", tiers.get(cid, ""), re.IGNORECASE)
+    ]
+    if not tier_a_ids:
+        return set()
+
+    evidence_file: Path | None = None
+    for stem in dict.fromkeys((task_stem, task_id)):
+        cand = slot_epic_dir / "evidence" / f"{stem}.json"
+        if cand.is_file():
+            evidence_file = cand
+            break
+    if evidence_file is None:
+        return set()
+
+    try:
+        payload = json.loads(evidence_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    if not isinstance(payload, Mapping):
+        return set()
+    runs = payload.get("runs")
+    if not isinstance(runs, Mapping):
+        return set()
+    verify = runs.get("verify")
+    if not isinstance(verify, Mapping):
+        return set()
+    rows = verify.get("rows")
+    if not isinstance(rows, list):
+        return set()
+
+    cases: list[Any] = []
+    for row in rows:
+        if not isinstance(row, Mapping):
+            continue
+        if row.get("phase") != "TIER-C" or row.get("outcome") != "PASS":
+            continue
+        results = row.get("results")
+        if not isinstance(results, Mapping) or results.get("fresh") is False:
+            continue
+        digest_obj = results.get("digest")
+        if not isinstance(digest_obj, Mapping):
+            continue
+        raw_cases = digest_obj.get("cases")
+        if not isinstance(raw_cases, list):
+            continue
+        for item in raw_cases:
+            if isinstance(item, Mapping):
+                cases.append(
+                    Case(
+                        str(item.get("name", "")),
+                        str(item.get("classname", "")),
+                        str(item.get("status", "")),
+                    )
+                )
+    if not cases:
+        return set()
+
+    judged = verdicts(tier_a_ids, cases, scenario_metadata=tiers)
+    return {cid for cid, (passed, _) in judged.items() if passed}
+
+
+def _collect_slot_changed_files(slot_path: Path, repo_root: Path) -> list[str]:
+    """Collect existing non-`.devtool/` files changed in the slot working tree or slot branch."""
+    changed: set[str] = set()
+    for git_args in (
+        ["diff", "--name-only", "HEAD"],
+        ["diff", "--cached", "--name-only"],
+        ["ls-files", "--others", "--exclude-standard"],
+    ):
+        proc = subprocess.run(
+            ["git", "-C", str(slot_path), *git_args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode == 0:
+            for line in proc.stdout.splitlines():
+                rel = line.strip()
+                if rel:
+                    changed.add(rel)
+
+    if slot_path.resolve() != repo_root.resolve():
+        base_proc = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        base_sha = base_proc.stdout.strip() if base_proc.returncode == 0 else ""
+        if base_sha:
+            mb_proc = subprocess.run(
+                ["git", "-C", str(slot_path), "merge-base", "HEAD", base_sha],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            mb_sha = mb_proc.stdout.strip() if mb_proc.returncode == 0 else ""
+            if mb_sha:
+                branch_diff = subprocess.run(
+                    [
+                        "git",
+                        "-C",
+                        str(slot_path),
+                        "diff",
+                        "--name-only",
+                        f"{mb_sha}..HEAD",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if branch_diff.returncode == 0:
+                    for line in branch_diff.stdout.splitlines():
+                        rel = line.strip()
+                        if rel:
+                            changed.add(rel)
+
+    return sorted(
+        rel
+        for rel in changed
+        if not rel.startswith(".devtool/") and (slot_path / rel).is_file()
+    )
+
+
+def _stage_files_for_security_scan(
+    slot_path: Path, changed_files: Sequence[str], staging_dir: Path
+) -> None:
+    """Copy slot changed files into an isolated directory for non-history secret scanners."""
+    for rel in changed_files:
+        src = slot_path / rel
+        dst = staging_dir / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+
+
+def _unwrap_security_command(cmd: Sequence[str]) -> tuple[list[str], list[str]]:
+    """Split leading launcher/wrapper tokens from the underlying executable and its args."""
+    orig = list(cmd)
+    cur = list(cmd)
+    while cur:
+        candidate = _strip_command_wrappers(cur)
+        if candidate and candidate != cur:
+            cur = candidate
+            continue
+        base = Path(cur[0]).name.lower()
+        next_cur: list[str] | None = None
+        if base == "timeout":
+            idx = 1
+            while idx < len(cur) and cur[idx].startswith("-"):
+                if cur[idx] in ("-k", "--kill-after", "-s", "--signal") and (
+                    idx + 1 < len(cur)
+                ):
+                    idx += 2
+                else:
+                    idx += 1
+            if idx < len(cur):
+                idx += 1  # duration
+            if idx < len(cur):
+                next_cur = cur[idx:]
+        elif base == "nice":
+            idx = 1
+            while idx < len(cur) and cur[idx].startswith("-"):
+                if cur[idx] in ("-n", "--adjustment") and idx + 1 < len(cur):
+                    idx += 2
+                else:
+                    idx += 1
+            if idx < len(cur):
+                next_cur = cur[idx:]
+        elif base in ("nohup", "command", "exec"):
+            idx = 1
+            while idx < len(cur) and cur[idx].startswith("-"):
+                tok = cur[idx]
+                if tok == "--":
+                    idx += 1
+                    break
+                if base == "exec" and tok == "-a" and idx + 1 < len(cur):
+                    idx += 2
+                else:
+                    idx += 1
+            if idx < len(cur):
+                next_cur = cur[idx:]
+        elif base == "stdbuf":
+            idx = 1
+            while idx < len(cur) and cur[idx].startswith("-"):
+                if cur[idx] in (
+                    "-i",
+                    "-o",
+                    "-e",
+                    "--input",
+                    "--output",
+                    "--error",
+                ) and idx + 1 < len(cur):
+                    idx += 2
+                else:
+                    idx += 1
+            if idx < len(cur):
+                next_cur = cur[idx:]
+        elif base == "asdf" and len(cur) >= 3 and cur[1] == "exec":
+            next_cur = cur[2:]
+        elif base == "direnv" and len(cur) >= 4 and cur[1] == "exec":
+            next_cur = cur[3:]
+        elif base == "pipx" and len(cur) >= 3 and cur[1] == "run":
+            idx = 2
+            while idx < len(cur) and cur[idx].startswith("-"):
+                if cur[idx] in (
+                    "--spec",
+                    "--python",
+                    "--index-url",
+                    "--pip-args",
+                ) and idx + 1 < len(cur):
+                    idx += 2
+                else:
+                    idx += 1
+            if idx < len(cur):
+                next_cur = cur[idx:]
+        if next_cur and next_cur != cur:
+            cur = next_cur
+            continue
+        break
+    prefix_len = len(orig) - len(cur)
+    if prefix_len >= 0 and orig[prefix_len:] == cur:
+        return orig[:prefix_len], cur
+    return [], orig
+
+
+def _exec_security_cmd(
+    cmd: Sequence[str],
+    *,
+    cwd: Path,
+    env: Mapping[str, str],
+    manifest_name: str,
+) -> tuple[subprocess.CompletedProcess[str] | None, str | None]:
+    """Execute one security capability command, returning MECHANICAL_GATE_FAILED on OSError."""
+    try:
+        return (
+            subprocess.run(
+                list(cmd),
+                cwd=cwd,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            ),
+            None,
+        )
+    except OSError as exc:
+        binary = cmd[0] if cmd else "<empty>"
+        return (
+            None,
+            f"MECHANICAL_GATE_FAILED: security gate ({manifest_name}) could not execute "
+            f"{binary!r}: {exc}",
+        )
+
+
+def _run_slot_security_gate(slot_path: Path, repo_root: Path) -> str | None:
+    """Run manifest-declared `security` capabilities against slot changed files (non-history scan)."""
+    quality_dir = slot_path / ".agents" / "quality"
+    if not quality_dir.is_dir():
+        quality_dir = repo_root / ".agents" / "quality"
+    if not quality_dir.is_dir():
+        return None
+
+    security_specs: list[tuple[str, list[str]]] = []
+    for manifest_path in sorted(quality_dir.glob("*-quality.json")):
+        if not manifest_path.is_file():
+            continue
+        try:
+            data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, Mapping):
+            continue
+        caps = data.get("capabilities")
+        if not isinstance(caps, Mapping) or "security" not in caps:
+            continue
+        raw_cap = caps.get("security")
+        cmd: list[str] = []
+        if isinstance(raw_cap, list) and all(isinstance(x, str) for x in raw_cap):
+            cmd = list(raw_cap)
+        elif isinstance(raw_cap, Mapping):
+            raw_cmd = raw_cap.get("command")
+            if isinstance(raw_cmd, list) and all(isinstance(x, str) for x in raw_cmd):
+                cmd = list(raw_cmd)
+            elif isinstance(raw_cmd, str) and raw_cmd.strip():
+                cmd = shlex.split(raw_cmd)
+        elif isinstance(raw_cap, str) and raw_cap.strip():
+            cmd = shlex.split(raw_cap)
+        if cmd:
+            security_specs.append((manifest_path.name, cmd))
+
+    if not security_specs:
+        return None
+
+    changed_files = _collect_slot_changed_files(slot_path, repo_root)
+    if not changed_files:
+        return None
+
+    env = dict(os.environ)
+    env["D3NEXUS_CHANGED_FILES"] = "\n".join(changed_files)
+    seen_cmds: set[tuple[str, ...]] = set()
+
+    skills_dir = str(REPO_ROOT / "skills")
+    for manifest_name, raw_cmd in security_specs:
+        base_cmd = [
+            arg.replace("{skills_dir}", skills_dir).replace("{base_ref}", "HEAD")
+            for arg in raw_cmd
+        ]
+        cmd_key = tuple(base_cmd)
+        if cmd_key in seen_cmds:
+            continue
+        seen_cmds.add(cmd_key)
+
+        prefix, unwrapped = _unwrap_security_command(base_cmd)
+        prog_name = Path(unwrapped[0]).name.lower().removesuffix(".exe")
+        has_files_placeholder = any(
+            arg in ("{files}", "{changed_files}") for arg in base_cmd
+        )
+
+        if has_files_placeholder:
+            expanded: list[str] = []
+            for arg in base_cmd:
+                if arg in ("{files}", "{changed_files}"):
+                    expanded.extend(changed_files)
+                else:
+                    expanded.append(arg)
+            res, exec_err = _exec_security_cmd(
+                expanded, cwd=slot_path, env=env, manifest_name=manifest_name
+            )
+            if exec_err is not None:
+                return exec_err
+        elif prog_name == "gitleaks":
+            with tempfile.TemporaryDirectory(prefix="d3nexus-sec-") as tmp_dir_str:
+                tmp_dir = Path(tmp_dir_str)
+                _stage_files_for_security_scan(slot_path, changed_files, tmp_dir)
+                kept_flags: list[str] = []
+                idx = 1
+                if idx < len(unwrapped) and unwrapped[idx] in (
+                    "detect",
+                    "protect",
+                    "git",
+                    "dir",
+                ):
+                    idx += 1
+                while idx < len(unwrapped):
+                    tok = unwrapped[idx]
+                    if tok in ("--source", "-s", "--log-opts"):
+                        idx += 2
+                        continue
+                    if tok.startswith(("--source=", "-s=", "--log-opts=")) or tok in (
+                        "--no-git",
+                        "--staged",
+                        "--pre-commit",
+                        ".",
+                    ):
+                        idx += 1
+                        continue
+                    if tok in ("--config", "-c") and idx + 1 < len(unwrapped):
+                        cfg = Path(unwrapped[idx + 1])
+                        kept_flags.extend(
+                            [tok, str(cfg if cfg.is_absolute() else (slot_path / cfg))]
+                        )
+                        idx += 2
+                        continue
+                    if tok.startswith(("--config=", "-c=")):
+                        flag_name, raw_cfg = tok.split("=", 1)
+                        cfg = Path(raw_cfg)
+                        kept_flags.append(
+                            f"{flag_name}={cfg if cfg.is_absolute() else (slot_path / cfg)}"
+                        )
+                        idx += 1
+                        continue
+                    kept_flags.append(tok)
+                    idx += 1
+                res, exec_err = _exec_security_cmd(
+                    [
+                        *prefix,
+                        unwrapped[0],
+                        "detect",
+                        "--no-git",
+                        "--source",
+                        str(tmp_dir),
+                        *kept_flags,
+                    ],
+                    cwd=slot_path,
+                    env=env,
+                    manifest_name=manifest_name,
+                )
+                if exec_err is not None:
+                    return exec_err
+        elif prog_name == "trufflehog":
+            with tempfile.TemporaryDirectory(prefix="d3nexus-sec-") as tmp_dir_str:
+                tmp_dir = Path(tmp_dir_str)
+                _stage_files_for_security_scan(slot_path, changed_files, tmp_dir)
+                extra: list[str] = []
+                idx = 1
+                if idx < len(unwrapped) and unwrapped[idx] in ("git", "filesystem"):
+                    idx += 1
+                while idx < len(unwrapped):
+                    tok = unwrapped[idx]
+                    if tok in ("--since-commit", "--branch", "--max-depth"):
+                        idx += 2
+                        continue
+                    if tok.startswith(
+                        (
+                            "--since-commit=",
+                            "--branch=",
+                            "--max-depth=",
+                            "file://",
+                        )
+                    ) or tok in ("--bare", "."):
+                        idx += 1
+                        continue
+                    extra.append(tok)
+                    idx += 1
+                res, exec_err = _exec_security_cmd(
+                    [*prefix, unwrapped[0], "filesystem", str(tmp_dir), *extra],
+                    cwd=slot_path,
+                    env=env,
+                    manifest_name=manifest_name,
+                )
+                if exec_err is not None:
+                    return exec_err
+        else:
+            if (
+                prog_name in ("bash", "sh", "zsh")
+                and len(unwrapped) == 3
+                and unwrapped[1] == "-c"
+            ):
+                run_cmd = [*base_cmd, "--", *changed_files]
+            else:
+                run_cmd = [*base_cmd, *changed_files]
+            res, exec_err = _exec_security_cmd(
+                run_cmd, cwd=slot_path, env=env, manifest_name=manifest_name
+            )
+            if exec_err is not None:
+                return exec_err
+            if (
+                res is not None
+                and res.returncode == 2
+                and "unrecognized arguments" in (res.stderr or "")
+                and run_cmd != base_cmd
+            ):
+                res, exec_err = _exec_security_cmd(
+                    base_cmd, cwd=slot_path, env=env, manifest_name=manifest_name
+                )
+                if exec_err is not None:
+                    return exec_err
+
+        assert res is not None
+        if res.returncode != 0:
+            detail = (
+                (res.stdout or "").strip()
+                or (res.stderr or "").strip()
+                or f"exit {res.returncode}"
+            )
+            return (
+                f"MECHANICAL_GATE_FAILED: security gate ({manifest_name}) failed "
+                f"(exit {res.returncode}): {detail}"
+            )
+
+    return None
+
+
 def _run_finalize_mechanical_gates(
     slot_path: Path,
     repo_root: Path,
@@ -2384,9 +2869,11 @@ def _run_finalize_mechanical_gates(
     epic_slug: str,
     task_id: str,
 ) -> str | None:
-    """Verify run_task_checks.py status and check_bdd_traceability.py inside slot_path."""
+    """Verify run_task_checks.py status, check_bdd_traceability.py, and slot security gate."""
     slot_epic_dir = slot_path / ".devtool" / "epic" / epic_dir
-    task_mirror, _ = _resolve_slot_task_mirror(slot_path, epic_dir, task_id)
+    task_mirror, resolved_task_id = _resolve_slot_task_mirror(
+        slot_path, epic_dir, task_id
+    )
     if task_mirror is None or not task_mirror.is_file():
         return f"MECHANICAL_GATE_FAILED: task file not found for {task_id}"
 
@@ -2414,9 +2901,18 @@ def _run_finalize_mechanical_gates(
             m = _COVERS_LINE_RE.match(line)
             if m:
                 covers_ids.extend(_ID_TOKEN_RE.findall(m.group(1)))
+        covers_ids = list(dict.fromkeys(covers_ids))
 
         scenario_file = _find_epic_doc(slot_epic_dir, ["bdd_scenarios"])
         if covers_ids and scenario_file is not None:
+            proven_tier_a = _tier_a_proven_ids(
+                slot_epic_dir,
+                task_mirror.stem,
+                resolved_task_id,
+                scenario_file,
+                covers_ids,
+            )
+            remaining_ids = [cid for cid in covers_ids if cid not in proven_tier_a]
             hld_file = _find_epic_doc(slot_epic_dir, [epic_dir, epic_slug])
             roots: list[str] = []
             if hld_file is not None:
@@ -2433,7 +2929,7 @@ def _run_finalize_mechanical_gates(
             if not roots and (slot_path / "tests").is_dir():
                 roots = ["tests"]
             existing_roots = [r for r in roots if (slot_path / r).is_dir()]
-            if existing_roots:
+            if remaining_ids and existing_roots:
                 cbt_res = subprocess.run(
                     [
                         sys.executable,
@@ -2445,7 +2941,7 @@ def _run_finalize_mechanical_gates(
                         "--roots",
                         *existing_roots,
                         "--ids",
-                        *covers_ids,
+                        *remaining_ids,
                     ],
                     cwd=slot_path,
                     capture_output=True,
@@ -2457,6 +2953,10 @@ def _run_finalize_mechanical_gates(
                         cbt_res.stdout or cbt_res.stderr or f"exit {cbt_res.returncode}"
                     ).strip()
                     return f"MECHANICAL_GATE_FAILED: check_bdd_traceability.py failed ({detail})"
+
+    sec_error = _run_slot_security_gate(slot_path, repo_root)
+    if sec_error is not None:
+        return sec_error
     return None
 
 
@@ -3383,9 +3883,7 @@ def extract_review_observations(
         raw_obs = row.get("observations")
         if isinstance(raw_obs, list):
             default_pass = (
-                2
-                if mode == "pass2-complete" or "pass2" in event.lower()
-                else 1
+                2 if mode == "pass2-complete" or "pass2" in event.lower() else 1
             )
             for idx, item in enumerate(raw_obs):
                 norm = _normalize_observation_item(
@@ -3571,7 +4069,9 @@ def sweep_observations(
                 "disposition": str(rec["disposition"]).strip().upper()
                 if valid and rec is not None
                 else None,
-                "rationale": rec.get("rationale") if valid and rec is not None else None,
+                "rationale": rec.get("rationale")
+                if valid and rec is not None
+                else None,
                 "ref": rec.get("ref") if valid and rec is not None else None,
             }
         )

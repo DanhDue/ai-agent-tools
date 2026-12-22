@@ -259,6 +259,34 @@ SCENARIO_RUNNER_CONSTRAINTS: dict[str, list[re.Pattern]] = {
 }
 
 
+def derive_expected_classname(target: str, stack: str) -> str:
+    """Derive the expected JUnit/runner classname from a test path or Rust binary stem."""
+    clean = target.strip().replace("\\", "/")
+    while clean.startswith("./"):
+        clean = clean[2:]
+    norm_stack = stack.strip().lower()
+    if norm_stack in ("python", "py", "pytest"):
+        file_part = clean.split("::", 1)[0].rstrip("/")
+        if file_part.endswith(".py"):
+            file_part = file_part[:-3]
+        return file_part.replace("/", ".")
+    if norm_stack in ("rust", "cargo", "nextest"):
+        if "::" in clean:
+            crate, _, stem = clean.partition("::")
+            stem_clean = stem.strip().removesuffix(".rs").rstrip("/")
+            crate_clean = crate.strip()
+            return f"{crate_clean}::{stem_clean}" if crate_clean else stem_clean
+        no_ext = clean.rstrip("/").removesuffix(".rs")
+        if "/" in no_ext:
+            parts = [part for part in no_ext.split("/") if part]
+            if len(parts) >= 2 and parts[-1] == "main":
+                return parts[-2]
+            if parts:
+                return parts[-1]
+        return no_ext
+    return clean.rstrip("/")
+
+
 def is_valid_integration_provenance(case: Case, scenario_id: str = "") -> bool:
     """Verify positive platform- and scenario-appropriate execution provenance for Tier C scenarios."""
     classname = (case.classname or "").strip()

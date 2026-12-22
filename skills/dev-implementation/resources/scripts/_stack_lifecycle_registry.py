@@ -2550,6 +2550,19 @@ def is_test_path(rel_path: str, routing_globs: Sequence[str] = ()) -> bool:
     )
 
 
+RECOGNIZED_DEVICE_NEEDS_TOKENS: frozenset[str] = frozenset(
+    {
+        "FLUTTER_DEVICE",
+        "ANDROID_DEVICE",
+        "ANDROID_EMULATOR",
+        "IOS_SIMULATOR",
+        "PLAYWRIGHT_BROWSER",
+        "DOCKER_LIVE",
+        "RUST_LIVE_ENV",
+    }
+)
+
+
 class TierCTaxonomy:
     """Enforces explicit Tier C2 Needs gating, heuristic warnings, and HLD root validation."""
 
@@ -2570,7 +2583,7 @@ class TierCTaxonomy:
         rows: Sequence[Any],
         active_stacks: Sequence[StackDescriptor] | None = None,
     ) -> tuple[list[tuple[str, str]], list[str]]:
-        """Validate TIER-C rows; return (hard_problems, non_blocking_warnings)."""
+        """Validate device-bound Tier C2 rows across RED/GREEN/REGRESSION/TIER-C phases."""
         problems: list[tuple[str, str]] = []
         warnings: list[str] = []
 
@@ -2586,15 +2599,14 @@ class TierCTaxonomy:
                 seen_ids.add(sid)
 
         for row in rows:
-            if getattr(row, "phase", "") != "TIER-C":
+            phase = str(getattr(row, "phase", ""))
+            if phase not in ("RED", "GREEN", "REGRESSION", "TIER-C"):
                 continue
-            row_id = str(getattr(row, "id", "TIER-C"))
+            row_id = str(getattr(row, "id", phase or "TIER-C"))
             command = str(getattr(row, "command", ""))
             needs = tuple(getattr(row, "needs", ()) or ())
-            if needs:
-                continue
 
-            if EXPLICIT_TIER_C2_RE.search(command):
+            if EXPLICIT_TIER_C2_RE.search(command) and not needs:
                 problems.append(
                     (
                         f"{stem}:Verification:{row_id}",
@@ -2610,12 +2622,37 @@ class TierCTaxonomy:
                 if any(
                     pat.search(command) for pat in c_policy.tier_c2_command_patterns
                 ):
-                    hint = c_policy.default_needs_hint or "LIVE_ENV"
-                    warnings.append(
-                        f"{stem}:Verification:{row_id}: TIER-C command looks like a heavy "
-                        f"{stack.stack_id} Tier C2 runtime without Needs; consider gating with "
-                        f"Needs: {hint} and `# tier: C2`"
+                    has_recognized_need = any(
+                        tok in RECOGNIZED_DEVICE_NEEDS_TOKENS
+                        or (
+                            bool(c_policy.default_needs_hint)
+                            and tok == c_policy.default_needs_hint
+                        )
+                        for tok in needs
                     )
+                    if has_recognized_need:
+                        break
+                    hint = c_policy.default_needs_hint or "LIVE_ENV"
+                    needs_note = (
+                        f"unrecognized non-device Needs ({', '.join(needs)})"
+                        if needs
+                        else "no recognized device/runtime Needs"
+                    )
+                    if phase == "RED":
+                        problems.append(
+                            (
+                                f"{stem}:Verification:{row_id}",
+                                f"RED row {row_id} runs a device-bound {stack.stack_id} Tier C2 "
+                                f"command with {needs_note}; gate with a recognized device/runtime "
+                                f"Needs token (e.g., {hint}) or use a host-runnable RED test",
+                            )
+                        )
+                    else:
+                        warnings.append(
+                            f"{stem}:Verification:{row_id}: {phase} command looks like a heavy "
+                            f"{stack.stack_id} Tier C2 runtime with {needs_note}; consider gating "
+                            f"with Needs: {hint} and `# tier: C2`"
+                        )
                     break
 
         return problems, warnings

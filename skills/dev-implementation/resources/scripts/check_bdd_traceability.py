@@ -8,6 +8,7 @@ Usage:
 
 Exit codes: 0 all covered; 1 traceability failure; 2 usage error.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -23,15 +24,31 @@ if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 from _epic_docs import resolve_epic_doc
-from result_reports import ReportError, load_reports, reference_pattern, verdicts
+from result_reports import (
+    ReportError,
+    belongs,
+    is_tier_c_scenario,
+    is_valid_integration_provenance,
+    load_reports,
+    reference_pattern,
+    verdicts,
+)
 
 ID_SHAPE = re.compile(r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-[0-9]+")
 SCENARIO_KEYWORDS = (
-    "Scenario Outline", "Scenario Template", "Scenario", "Example",
-    "Khung tình huống", "Khung kịch bản", "Tình huống", "Kịch bản",
+    "Scenario Outline",
+    "Scenario Template",
+    "Scenario",
+    "Example",
+    "Khung tình huống",
+    "Khung kịch bản",
+    "Tình huống",
+    "Kịch bản",
 )
 SCENARIO_LINE = re.compile(
-    r"^\s*(?:" + "|".join(re.escape(keyword) for keyword in SCENARIO_KEYWORDS) + r")\s*:\s*(.*)$"
+    r"^\s*(?:"
+    + "|".join(re.escape(keyword) for keyword in SCENARIO_KEYWORDS)
+    + r")\s*:\s*(.*)$"
 )
 LEADING_TAG = re.compile(r"^\[([^\]]*)\]")
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})\s*(\S*)")
@@ -60,7 +77,10 @@ def scenario_ids(path: Path) -> tuple[list[str], list[str]]:
     for number, line in enumerate(read_text(path).splitlines(), start=1):
         fence = FENCE.match(line)
         if fence and fence_marker is None:
-            fence_marker, in_gherkin = fence.group(1), fence.group(2).lower() == "gherkin"
+            fence_marker, in_gherkin = (
+                fence.group(1),
+                fence.group(2).lower() == "gherkin",
+            )
             continue
         if (
             fence
@@ -86,7 +106,49 @@ def scenario_ids(path: Path) -> tuple[list[str], list[str]]:
     return ids, problems
 
 
-def load_scenarios(path: Path, *, strict_bilingual: bool = False) -> tuple[list[str], list[str]]:
+def parse_scenario_tiers(text: str) -> dict[str, str]:
+    """Map scenario ID to its optional second bracket tag inside gherkin fences."""
+    tiers: dict[str, str] = {}
+    fence_marker: str | None = None
+    in_gherkin = False
+    for line in text.splitlines():
+        fence = FENCE.match(line)
+        if fence and fence_marker is None:
+            fence_marker, in_gherkin = (
+                fence.group(1),
+                fence.group(2).lower() == "gherkin",
+            )
+            continue
+        if (
+            fence
+            and fence_marker is not None
+            and fence.group(1)[0] == fence_marker[0]
+            and len(fence.group(1)) >= len(fence_marker)
+            and not fence.group(2)
+        ):
+            fence_marker, in_gherkin = None, False
+            continue
+        match = SCENARIO_LINE.match(line) if in_gherkin else None
+        if not match:
+            continue
+        rest = match.group(1).strip()
+        tag = LEADING_TAG.match(rest)
+        if not tag or not ID_SHAPE.fullmatch(tag.group(1)):
+            continue
+        after = rest[tag.end() :].strip()
+        tier_tag = LEADING_TAG.match(after)
+        tiers[tag.group(1)] = tier_tag.group(1).strip() if tier_tag else ""
+    return tiers
+
+
+def scenario_tiers(path: Path) -> dict[str, str]:
+    """Read scenario tier metadata from a scenario document."""
+    return parse_scenario_tiers(read_text(path))
+
+
+def load_scenarios(
+    path: Path, *, strict_bilingual: bool = False
+) -> tuple[list[str], list[str]]:
     """Validate the English scenario document; ``strict_bilingual`` is a deprecated no-op."""
     _ = strict_bilingual
     if not path.is_file():
@@ -133,7 +195,9 @@ def covers_of(path: Path) -> list[str]:
     return extract_covers_ids(read_text(path))
 
 
-def check_plan(ids: list[str], task_paths: list[Path]) -> tuple[dict[str, list[str]], list[str]]:
+def check_plan(
+    ids: list[str], task_paths: list[Path]
+) -> tuple[dict[str, list[str]], list[str]]:
     coverage: dict[str, list[str]] = {identifier: [] for identifier in ids}
     problems: list[str] = []
     for path in task_paths:
@@ -146,44 +210,76 @@ def check_plan(ids: list[str], task_paths: list[Path]) -> tuple[dict[str, list[s
                 coverage[identifier].append(path.name)
     for identifier, owners in coverage.items():
         if len(owners) > 1:
-            problems.append(f"{identifier} is on the Covers lines of {', '.join(owners[:-1])} and {owners[-1]}")
+            problems.append(
+                f"{identifier} is on the Covers lines of {', '.join(owners[:-1])} and {owners[-1]}"
+            )
     return coverage, problems
 
 
 def stale_pattern(ids: list[str]) -> re.Pattern[str]:
     """Uppercase hyphenated tokens shaped like this document's identifiers: same prefix, same segment count."""
-    shapes = sorted({(identifier.split("-")[0], identifier.count("-")) for identifier in ids})
-    alternatives = "|".join(re.escape(prefix) + "(?:-[A-Z0-9]+)" * (hyphens - 1) + "-[0-9]+"
-                            for prefix, hyphens in shapes)
+    shapes = sorted(
+        {(identifier.split("-")[0], identifier.count("-")) for identifier in ids}
+    )
+    alternatives = "|".join(
+        re.escape(prefix) + "(?:-[A-Z0-9]+)" * (hyphens - 1) + "-[0-9]+"
+        for prefix, hyphens in shapes
+    )
     return re.compile(r"(?<![A-Za-z0-9-])(?:" + alternatives + r")(?![A-Za-z0-9-])")
 
 
 def listed_files(root: Path) -> list[Path] | None:
     """Files git lists under root — tracked, plus untracked but not ignored — or None outside git."""
     try:
-        listed = subprocess.run(["git", "-C", str(root), "ls-files", "--cached", "--others",
-                                 "--exclude-standard", "-z"], capture_output=True, check=True)
+        listed = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(root),
+                "ls-files",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+                "-z",
+            ],
+            capture_output=True,
+            check=True,
+        )
     except (OSError, subprocess.CalledProcessError):
         return None
-    return [root / name for name in listed.stdout.decode("utf-8", "surrogateescape").split("\0") if name]
+    return [
+        root / name
+        for name in listed.stdout.decode("utf-8", "surrogateescape").split("\0")
+        if name
+    ]
 
 
 def integration_files(roots: list[Path]) -> tuple[list[Path], list[str]]:
     existing = [root for root in roots if root.is_dir()]
-    warnings = [f"warning: integration test root not found, skipped: {root}"
-                for root in roots if not root.is_dir()]
+    warnings = [
+        f"warning: integration test root not found, skipped: {root}"
+        for root in roots
+        if not root.is_dir()
+    ]
     if not existing:
-        raise UsageError("none of the integration test roots exists: " + ", ".join(map(str, roots)))
+        raise UsageError(
+            "none of the integration test roots exists: " + ", ".join(map(str, roots))
+        )
     files: list[Path] = []
     for root in existing:
         listed = listed_files(root)
         candidates = sorted(listed) if listed is not None else sorted(root.rglob("*"))
-        files.extend(path for path in candidates if path.is_file() and path.suffix.lower() != ".md")
+        files.extend(
+            path
+            for path in candidates
+            if path.is_file() and path.suffix.lower() != ".md"
+        )
     return files, warnings
 
 
-def check_tests(ids: list[str], selected: list[str], roots: list[Path],
-                check_stale: bool) -> tuple[dict[str, list[str]], list[str], list[str]]:
+def check_tests(
+    ids: list[str], selected: list[str], roots: list[Path], check_stale: bool
+) -> tuple[dict[str, list[str]], list[str], list[str]]:
     patterns = {identifier: reference_pattern(identifier) for identifier in selected}
     coverage: dict[str, list[str]] = {identifier: [] for identifier in selected}
     stale = stale_pattern(ids)
@@ -200,20 +296,33 @@ def check_tests(ids: list[str], selected: list[str], roots: list[Path],
                 if pattern.search(line):
                     coverage[identifier].append(f"{path}:{number}")
             if check_stale:
-                problems.extend(f"{path}:{number}: stale reference {token}"
-                                for token in stale.findall(line) if token not in known)
+                problems.extend(
+                    f"{path}:{number}: stale reference {token}"
+                    for token in stale.findall(line)
+                    if token not in known
+                )
     return coverage, problems, warnings
 
 
 def split_values(values: list[str] | None) -> list[str]:
     """Accept space- or comma-separated values, as copied from an HLD or Covers: line."""
-    return [item for value in values or [] for part in value.split(",") for item in part.split() if item]
+    return [
+        item
+        for value in values or []
+        for part in value.split(",")
+        for item in part.split()
+        if item
+    ]
 
 
-def report(coverage: dict[str, list[str]], problems: list[str], warnings: list[str]) -> int:
+def report(
+    coverage: dict[str, list[str]], problems: list[str], warnings: list[str]
+) -> int:
     width = max((len(identifier) for identifier in coverage), default=0)
     for identifier, places in coverage.items():
-        print(f"{identifier.ljust(width)}    {', '.join(places) if places else '(none)'}")
+        print(
+            f"{identifier.ljust(width)}    {', '.join(places) if places else '(none)'}"
+        )
     for warning in warnings:
         print(warning, file=sys.stderr)
     for problem in problems:
@@ -224,16 +333,52 @@ def report(coverage: dict[str, list[str]], problems: list[str], warnings: list[s
     return 1 if failed else 0
 
 
-def report_results(ids: list[str], selected: list[str], roots: list[Path], results: list[str],
-                   check_stale: bool, unknown: list[str]) -> int:
-    """Coverage proven by test results: each selected identifier needs a passed case."""
+def report_results(
+    ids: list[str],
+    selected: list[str],
+    roots: list[Path],
+    results: list[str],
+    check_stale: bool,
+    unknown: list[str],
+    *,
+    scenario_metadata: dict[str, str] | None = None,
+) -> int:
+    """Coverage proven by test results: each selected identifier needs a unique passed case."""
     cases = load_reports(results, Path.cwd())
     _, problems, warnings = check_tests(ids, [], roots, check_stale)
     if check_stale:
         stale, known = stale_pattern(ids), set(ids)
-        problems.extend(f"{case.name}: stale reference {token}" for case in cases
-                        for token in stale.findall(f"{case.name} {case.classname}") if token not in known)
-    judged = verdicts(selected, cases)
+        problems.extend(
+            f"{case.name}: stale reference {token}"
+            for case in cases
+            for token in stale.findall(f"{case.name} {case.classname}")
+            if token not in known
+        )
+    for identifier in selected:
+        own = [case for case in cases if belongs(case, identifier)]
+        distinct_cases = list(dict.fromkeys((c.classname, c.name) for c in own))
+        if len(distinct_cases) > 1:
+            labels = ", ".join(
+                f"{cls}::{name}" if cls else name for cls, name in distinct_cases
+            )
+            problems.append(
+                f"{identifier}: duplicate scenario ID tagged on {len(distinct_cases)} distinct test cases ({labels})"
+            )
+        if is_tier_c_scenario(identifier, scenario_metadata):
+            invalid = [
+                c
+                for c in own
+                if c.status == "passed"
+                and not is_valid_integration_provenance(c, identifier)
+            ]
+            if invalid:
+                bad_cls = ", ".join(
+                    dict.fromkeys(c.classname or "(empty)" for c in invalid)
+                )
+                problems.append(
+                    f"{identifier}: Tier C scenario hit lacks integration provenance ({bad_cls})"
+                )
+    judged = verdicts(selected, cases, scenario_metadata=scenario_metadata)
     width = max((len(identifier) for identifier in judged), default=0)
     for identifier, (passed, detail) in judged.items():
         print(f"{identifier.ljust(width)}    {'PASS' if passed else 'FAIL'} {detail}")
@@ -251,7 +396,9 @@ def report_results(ids: list[str], selected: list[str], roots: list[Path], resul
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     modes = parser.add_subparsers(dest="mode", required=True)
-    plan = modes.add_parser("plan", help="every scenario is assigned to exactly one task")
+    plan = modes.add_parser(
+        "plan", help="every scenario is assigned to exactly one task"
+    )
     plan.add_argument("--scenarios", required=True, type=Path)
     plan.add_argument("--tasks", required=True, nargs="+", type=Path)
     plan.add_argument(
@@ -259,7 +406,9 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="deprecated no-op (ignored)",
     )
-    tests = modes.add_parser("tests", help="every scenario has at least one integration test")
+    tests = modes.add_parser(
+        "tests", help="every scenario has at least one integration test"
+    )
     tests.add_argument("--scenarios", required=True, type=Path)
     tests.add_argument("--roots", required=True, nargs="+")
     tests.add_argument("--ids", nargs="+")
@@ -292,14 +441,29 @@ def main(argv: list[str] | None = None) -> int:
         else:
             roots = [Path(value) for value in split_values(args.roots)]
             selected = split_values(args.ids) or ids
-            unknown = [f"--ids names unknown identifier {identifier}"
-                       for identifier in selected if identifier not in ids]
-            known_selected = [identifier for identifier in selected if identifier in ids]
+            unknown = [
+                f"--ids names unknown identifier {identifier}"
+                for identifier in selected
+                if identifier not in ids
+            ]
+            known_selected = [
+                identifier for identifier in selected if identifier in ids
+            ]
             if args.results:
-                rc = report_results(ids, known_selected, roots, split_values(args.results),
-                                    not args.ids, unknown)
+                tiers = scenario_tiers(scenarios_path)
+                rc = report_results(
+                    ids,
+                    known_selected,
+                    roots,
+                    split_values(args.results),
+                    not args.ids,
+                    unknown,
+                    scenario_metadata=tiers,
+                )
             else:
-                coverage, problems, warnings = check_tests(ids, known_selected, roots, not args.ids)
+                coverage, problems, warnings = check_tests(
+                    ids, known_selected, roots, not args.ids
+                )
                 rc = report(coverage, unknown + problems, warnings)
         with contextlib.suppress(Exception):
             scen_path = Path(args.scenarios).resolve()
@@ -311,6 +475,7 @@ def main(argv: list[str] | None = None) -> int:
                     if str(kit_scripts) not in sys.path:
                         sys.path.insert(0, str(kit_scripts))
                     import _state_envelope
+
                     verdict = "PASS" if rc == 0 else "FAIL"
                     _state_envelope.update_epic_heartbeat(
                         repo_root,
