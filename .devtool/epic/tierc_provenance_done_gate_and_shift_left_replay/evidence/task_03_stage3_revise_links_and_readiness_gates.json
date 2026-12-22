@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "task": "task_03_stage3_revise_links_and_readiness_gates",
+  "runs": {
+    "red": {
+      "head": "17ee99c8f4a3368966899e381c74c045fa64f275",
+      "tree": "20679574da219098df6d2ac12b2b67f4945e51ab",
+      "patch_id": "0da42b0b21681f1f19033b4729750ac15c00fb04",
+      "started": "2026-12-22T13:20:54Z",
+      "finished": "2026-12-22T13:20:57Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_revise_links_and_readiness_integration.py::test_tpdr_hp_03_revise_preserves_stage3_check_only_and_links",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T13:20:54Z",
+          "finished": "2026-12-22T13:20:56Z",
+          "output_tail": [
+            "    assert pkg.returncode == 0, pkg.stdout + pkg.stderr",
+            "E   AssertionError: Epic: demo_epic (demo_epic), 2 tasks",
+            "E     R1 FAIL check_task_contract.py --design: Result: 1 problems — FAIL",
+            "E     R2 PASS",
+            "E     R3 PASS",
+            "E     R4 PASS",
+            "E     R5 PASS",
+            "E     R6 PASS",
+            "E     R7 PASS",
+            "E     R8 SKIP",
+            "E     R9 PASS",
+            "E     R10 PASS",
+            "E     R10 NOTE charter: absent",
+            "E     DESIGN_RISKS: kind=feature design_model=gemini-4-carbon-medium lcd=3 oracle=n/a unpinned=n/a",
+            "E     LCD-1: Decision one [none]",
+            "E     LCD-2: Decision two [none]",
+            "E     LCD-3: Decision three [none]",
+            "E     Result: 1 FAIL, 0 WARN — FAIL",
+            "E     error: Epic readiness check failed; cannot package epic.",
+            "E     ",
+            "E   assert 1 == 0",
+            "E    +  where 1 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '-B', '/Users/danhdueexoictif/AllProjects/ai-ag...D-3: Decision three [none]\\nResult: 1 FAIL, 0 WARN — FAIL\\nerror: Epic readiness check failed; cannot package epic.\\n').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_tpdr_revise_links_and_readiness_integration.py::test_tpdr_hp_03_revise_preserves_stage3_check_only_and_links",
+            "1 failed in 1.71s"
+          ],
+          "output_sha256": "c754ec905cb28eb7af535531c0aad3b09f34f2c575a10463ff34d665c8ac844e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "17ee99c8f4a3368966899e381c74c045fa64f275",
+      "tree": "f49d2dbe5d78cbae0bd7a69bff77a3917dd30977",
+      "patch_id": "86a6e0797b72b88c9998ea27b9001cfc961d789b",
+      "started": "2026-12-22T13:48:06Z",
+      "finished": "2026-12-22T13:49:51Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_revise_links_and_readiness_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T13:48:06Z",
+          "finished": "2026-12-22T13:48:37Z",
+          "output_tail": [
+            ".............                                                            [100%]",
+            "13 passed in 30.99s"
+          ],
+          "output_sha256": "15dbd36a76ee35e134770408c52f889e0d4304d83f378b695c90eb6fd973929e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ohk_revise_and_replay.py tests/test_rpcph_packaging_gate1_and_dispatch_env_integration.py tests/test_rpcph_readiness_traceability_and_baseline_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T13:48:37Z",
+          "finished": "2026-12-22T13:49:16Z",
+          "output_tail": [
+            "............................................                             [100%]",
+            "44 passed in 38.90s"
+          ],
+          "output_sha256": "162806dd2f8746c548dd0794a7b8bd960a3e38ea3409dcad86c248560041a1e0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/package_epic.py skills/dev-implementation/resources/scripts/sync_task_status.py skills/dev-implementation/resources/scripts/check_task_contract.py skills/dev-implementation/resources/scripts/check_epic_readiness.py tests/test_tpdr_revise_links_and_readiness_integration.py && ruff format --check skills/dev-implementation/resources/scripts/package_epic.py skills/dev-implementation/resources/scripts/sync_task_status.py skills/dev-implementation/resources/scripts/check_task_contract.py skills/dev-implementation/resources/scripts/check_epic_readiness.py tests/test_tpdr_revise_links_and_readiness_integration.py && mypy skills/dev-implementation/resources/scripts/package_epic.py skills/dev-implementation/resources/scripts/sync_task_status.py skills/dev-implementation/resources/scripts/check_task_contract.py skills/dev-implementation/resources/scripts/check_epic_readiness.py tests/test_tpdr_revise_links_and_readiness_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T13:49:16Z",
+          "finished": "2026-12-22T13:49:16Z",
+          "output_tail": [
+            "All checks passed!",
+            "5 files already formatted",
+            "Success: no issues found in 5 source files"
+          ],
+          "output_sha256": "3af39c8f5d7f85e26cdaf25b5850a33d03666adb69b1c108a6e59ac629768822",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/tpdr-task-03.xml tests/test_tpdr_revise_links_and_readiness_integration.py",
+          "expect": "exit 0; results build/test-results/tpdr-task-03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-22T13:49:16Z",
+          "finished": "2026-12-22T13:49:50Z",
+          "output_tail": [
+            ".............                                                            [100%]",
+            "13 passed in 33.09s"
+          ],
+          "output_sha256": "9dd79ee0a09fcd5f6ed51442ccbc405c9e5ff37d80af269ce22e1d00d1330286",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/tpdr-task-03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_tpdr_hp_03_revise_preserves_stage3_check_only_and_links",
+                  "classname": "tests.test_tpdr_revise_links_and_readiness_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ec_03_done_anchor_exemption_and_dart_analyze_dir_warning",
+                  "classname": "tests.test_tpdr_revise_links_and_readiness_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_st_03_mid_stage3_amendment_and_unconditional_r1_contract_map_pr_impact",
+                  "classname": "tests.test_tpdr_revise_links_and_readiness_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_ar_03_check_only_rejects_wrapped_errata_headings_without_mutating_handoff",
+                  "classname": "tests.test_tpdr_revise_links_and_readiness_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_tpdr_fr_03_mirror_link_rewriter_recovers_from_unmatched_backticks_and_r2_passes",
+                  "classname": "tests.test_tpdr_revise_links_and_readiness_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/check_epic_readiness.py",
+            "skills/dev-implementation/resources/scripts/check_task_contract.py",
+            "skills/dev-implementation/resources/scripts/package_epic.py",
+            "skills/dev-implementation/resources/scripts/sync_task_status.py",
+            "tests/test_tpdr_revise_links_and_readiness_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-22T13:20:57Z",
+      "red_seq": 1,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V2",
+        "V4",
+        "V5"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=1: rerun passed after prior failure (V2, V4, V5); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}

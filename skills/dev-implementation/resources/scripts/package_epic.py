@@ -12,6 +12,7 @@ re-anchoring history under ## Revisions.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -19,6 +20,7 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 KIT_SCRIPTS_DIR = REPO_ROOT / "scripts"
@@ -49,7 +51,13 @@ SYNC_STATUS_SCRIPT = (
 )
 
 sys.path.insert(0, str(Path(__file__).parent))
-from _epic_docs import iter_task_files, resolve_design_specs, resolve_epic_doc
+from _epic_docs import (
+    is_task_markdown,
+    iter_task_files,
+    resolve_design_specs,
+    resolve_epic_doc,
+)
+import task_contract as tc
 
 try:
     from sync_task_status import find_epic_slug, render_epic_tasks
@@ -235,6 +243,17 @@ def _is_stage3_active(root: Path, epic_path: Path, epic_slug: str) -> bool:
                 md_txt,
             ):
                 return True
+    try:
+        hb = _state_envelope.read_epic_heartbeat(root, epic_slug)
+    except Exception:
+        hb = {}
+    if isinstance(hb, dict):
+        stage_val = str(hb.get("stage") or "").strip()
+        slots_val = hb.get("slots")
+        if stage_val.startswith("Stage 3") or (
+            isinstance(slots_val, dict) and bool(slots_val)
+        ):
+            return True
     return False
 
 
@@ -572,6 +591,322 @@ def _assert_epic_unstarted_for_reground(
                 )
 
 
+_GLOB_CHARS_RE = re.compile(r"[*?\[\]]")
+_INLINE_CODE_RE = re.compile(r"`[^`]*`")
+_ERRATA_FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
+
+
+def _validate_errata_headings(hld_text: str, *, hld_name: str = "HLD") -> list[str]:
+    """Validate that Spec Errata bold headings stay on a single line and match canonical syntax."""
+    sec_text = tc.section(hld_text, "Spec Errata") or tc.section(
+        hld_text, "Đính chính Đặc tả (Spec Errata)"
+    )
+    if not sec_text:
+        return []
+
+    sec_offset = hld_text.find(sec_text)
+    base_line = hld_text[:sec_offset].count("\n") + 1 if sec_offset >= 0 else 1
+
+    errors: list[str] = []
+    fence: str | None = None
+    for rel_idx, raw_line in enumerate(sec_text.splitlines()):
+        lineno = base_line + rel_idx
+        m_fence = _ERRATA_FENCE_RE.match(raw_line)
+        if m_fence:
+            marker = m_fence.group(1)
+            if fence is None:
+                fence = marker
+            elif marker[0] == fence[0] and len(marker) >= len(fence):
+                fence = None
+            continue
+        if fence is not None:
+            continue
+
+        stripped = raw_line.strip()
+        if not stripped or stripped.lower() in ("none", "none.", "- none", "- none."):
+            continue
+
+        cleaned = _INLINE_CODE_RE.sub("", stripped)
+        bold_count = cleaned.count("**")
+        if bold_count % 2 != 0:
+            errors.append(
+                f"Malformed Spec Errata bold heading in {hld_name} (line {lineno}): "
+                f"multi-line wrapped bold heading ('{stripped}'); keep Spec Errata "
+                "bold headings on a single line matching '- **[SE-NN] <Section>**: <description>'"
+            )
+            continue
+
+        if stripped.startswith("- ") and not tc.SPEC_ERRATA_ITEM_RE.match(stripped):
+            errors.append(
+                f"Malformed Spec Errata heading in {hld_name} (line {lineno}): "
+                "Spec Errata bullet must match single-line '- **[SE-NN] <Section>**: <description>'"
+            )
+    return errors
+
+
+def _git_tree_blobs(root: Path, rev: str) -> tuple[str, dict[str, str]]:
+    """Resolve `rev` to a commit SHA and return `{posix_path: blob_oid}` from git ls-tree."""
+    if not _git_has_commits(root):
+        blobs: dict[str, str] = {}
+        for path in sorted(root.rglob("*")):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(root).as_posix()
+            if rel == ".git" or rel.startswith(".git/"):
+                continue
+            blobs[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
+        return rev, blobs
+
+    rev_proc = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--verify", f"{rev}^{{commit}}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    resolved_rev = rev_proc.stdout.strip() if rev_proc.returncode == 0 else rev
+    tree_proc = subprocess.run(
+        ["git", "-C", str(root), "ls-tree", "-r", "-z", resolved_rev],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if tree_proc.returncode != 0:
+        return resolved_rev, {}
+
+    blobs = {}
+    for entry in tree_proc.stdout.split("\0"):
+        if not entry or "\t" not in entry:
+            continue
+        meta, rel_path = entry.split("\t", 1)
+        parts = meta.split()
+        if len(parts) >= 3:
+            blobs[rel_path] = parts[2]
+    return resolved_rev, blobs
+
+
+def _git_head_sha(root: Path) -> str | None:
+    """Return the resolved HEAD commit SHA for `root`, or None if there are no commits."""
+    if not _git_has_commits(root):
+        return None
+    proc = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--verify", "--quiet", "HEAD^{commit}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip() or None
+
+
+def _read_blob_bytes_at_rev(
+    root: Path,
+    rel_path: str,
+    *,
+    resolved_rev: str,
+    head_sha: str | None,
+    tree_blobs: dict[str, str],
+) -> bytes:
+    """Read file bytes from working tree when `resolved_rev` is HEAD, else strictly from git show."""
+    if head_sha is not None and resolved_rev != head_sha:
+        if rel_path not in tree_blobs:
+            return b""
+        proc = subprocess.run(
+            ["git", "-C", str(root), "show", f"{resolved_rev}:{rel_path}"],
+            capture_output=True,
+            check=False,
+        )
+        return proc.stdout if proc.returncode == 0 else b""
+    disk_path = root / rel_path
+    if disk_path.is_file():
+        return disk_path.read_bytes()
+    return b""
+
+
+def compute_replay_proof_digests(
+    root: Path, epic_dir: str, rev: str = "HEAD"
+) -> dict[str, Any]:
+    """Compute canonical SHA-256 digests of Allowed file blobs at `rev` and epic task contracts."""
+    epic_path = root / ".devtool" / "epic" / epic_dir
+    if not epic_path.is_dir():
+        raise FileNotFoundError(f"Epic directory not found: {epic_path}")
+
+    resolved_rev, tree_blobs = _git_tree_blobs(root, rev)
+    head_sha = _git_head_sha(root)
+    is_head = head_sha is None or resolved_rev == head_sha
+
+    if is_head:
+        task_rel_paths = [
+            tf.relative_to(root).as_posix() for tf in iter_task_files(epic_path)
+        ]
+    else:
+        epic_prefix = f"{epic_path.relative_to(root).as_posix()}/"
+        task_rel_paths = sorted(
+            p
+            for p in tree_blobs
+            if p.startswith(epic_prefix)
+            and "/" not in p[len(epic_prefix) :]
+            and is_task_markdown(p)
+        )
+
+    task_hasher = hashlib.sha256()
+    unique_patterns: set[str] = set()
+    for rel in task_rel_paths:
+        raw_bytes = _read_blob_bytes_at_rev(
+            root,
+            rel,
+            resolved_rev=resolved_rev,
+            head_sha=head_sha,
+            tree_blobs=tree_blobs,
+        )
+        task_hasher.update(f"{rel}\0".encode())
+        task_hasher.update(raw_bytes)
+        task_hasher.update(b"\0")
+
+        task_text = raw_bytes.decode("utf-8", errors="replace")
+        for entry in tc.parse_allowed_files(task_text):
+            pat = entry.pattern.strip().replace("\\", "/").removeprefix("./")
+            if pat:
+                unique_patterns.add(pat)
+
+    allowed_map: dict[str, str] = {}
+    for pat in sorted(unique_patterns):
+        if _GLOB_CHARS_RE.search(pat):
+            matches = sorted(p for p in tree_blobs if tc.path_matches(pat, p))
+            if matches:
+                for matched_path in matches:
+                    allowed_map[matched_path] = tree_blobs[matched_path]
+            else:
+                allowed_map[f"GLOB:{pat}"] = "MISSING"
+        else:
+            allowed_map[pat] = tree_blobs.get(pat, "MISSING")
+
+    allowed_hasher = hashlib.sha256()
+    for key in sorted(allowed_map):
+        allowed_hasher.update(f"{key}\0{allowed_map[key]}\n".encode())
+
+    return {
+        "rev": resolved_rev,
+        "allowed_files_sha": allowed_hasher.hexdigest(),
+        "task_contracts_sha": task_hasher.hexdigest(),
+        "allowed_files": dict(sorted(allowed_map.items())),
+        "task_files": [Path(rel).name for rel in task_rel_paths],
+    }
+
+
+def _check_replay_proof_staleness(
+    root: Path, epic_dir: str, *, strict: bool = False
+) -> list[str]:
+    """Compare `.devtool/epic/<epic_dir>/replay_proof.json` digests against current HEAD."""
+    proof_path = root / ".devtool" / "epic" / epic_dir / "replay_proof.json"
+    if not proof_path.is_file():
+        if strict:
+            raise RuntimeError(
+                f"replay_proof.json not found for epic '{epic_dir}'; "
+                f"run 'check_epic_readiness.py {epic_dir} --replay' before --strict-replay-proof"
+            )
+        return []
+
+    try:
+        proof = json.loads(proof_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as err:
+        msg = (
+            f"replay_proof.json for epic '{epic_dir}' is unreadable or malformed ({err}); "
+            f"re-run 'check_epic_readiness.py {epic_dir} --replay'"
+        )
+        if strict:
+            raise RuntimeError(msg) from err
+        sys.stderr.write(f"warning: {msg}\n")
+        return [msg]
+
+    if not isinstance(proof, dict):
+        msg = (
+            f"replay_proof.json for epic '{epic_dir}' must be a JSON object; "
+            f"re-run 'check_epic_readiness.py {epic_dir} --replay'"
+        )
+        if strict:
+            raise RuntimeError(msg)
+        sys.stderr.write(f"warning: {msg}\n")
+        return [msg]
+
+    current = compute_replay_proof_digests(root, epic_dir, rev="HEAD")
+    head_short = str(current["rev"])[:8] if current["rev"] else "HEAD"
+    base_commit = str(proof.get("base_commit") or "").strip()
+    base_digests: dict[str, Any] | None = None
+    if base_commit and _git_has_commits(root) and _git_branch_exists(root, base_commit):
+        base_digests = compute_replay_proof_digests(root, epic_dir, rev=base_commit)
+
+    issues: list[str] = []
+
+    rec_allowed = proof.get("allowed_files_sha")
+    allowed_stale = False
+    if isinstance(rec_allowed, str) and rec_allowed.strip():
+        allowed_stale = rec_allowed.strip() != current["allowed_files_sha"]
+    elif base_digests is not None:
+        allowed_stale = (
+            base_digests["allowed_files_sha"] != current["allowed_files_sha"]
+        )
+    elif strict:
+        allowed_stale = True
+
+    if allowed_stale:
+        prev_map: dict[str, str] = {}
+        raw_prev = proof.get("allowed_files")
+        if isinstance(raw_prev, dict):
+            prev_map = {str(k): str(v) for k, v in raw_prev.items()}
+        elif base_digests is not None:
+            prev_map = {
+                str(k): str(v) for k, v in base_digests["allowed_files"].items()
+            }
+        curr_map: dict[str, str] = current["allowed_files"]
+        changed = sorted(
+            k.removeprefix("GLOB:")
+            for k in (set(prev_map) | set(curr_map))
+            if prev_map.get(k) != curr_map.get(k)
+        )
+        detail = f" (modified Allowed files: {', '.join(changed)})" if changed else ""
+        issues.append(
+            f"replay_proof.json is stale at {head_short}: allowed_files_sha mismatch{detail}; "
+            f"run 'check_epic_readiness.py {epic_dir} --replay' for a fresh replay on {head_short}"
+        )
+
+    rec_tasks = proof.get("task_contracts_sha")
+    tasks_stale = False
+    if isinstance(rec_tasks, str) and rec_tasks.strip():
+        tasks_stale = rec_tasks.strip() != current["task_contracts_sha"]
+    elif base_digests is not None:
+        tasks_stale = (
+            base_digests["task_contracts_sha"] != current["task_contracts_sha"]
+        )
+    elif strict:
+        tasks_stale = True
+
+    if tasks_stale:
+        issues.append(
+            f"replay_proof.json is stale at {head_short}: task_contracts_sha mismatch; "
+            f"run 'check_epic_readiness.py {epic_dir} --replay' for a fresh replay on {head_short}"
+        )
+
+    raw_skipped_env = proof.get("skipped_env_tasks")
+    skipped_env = (
+        [str(t) for t in raw_skipped_env if str(t).strip()]
+        if isinstance(raw_skipped_env, list)
+        else []
+    )
+    if skipped_env:
+        issues.append(
+            f"replay_proof.json has non-empty skipped_env_tasks ({', '.join(skipped_env)}); "
+            f"re-run 'check_epic_readiness.py {epic_dir} --replay --replay-worktree <path>'"
+        )
+
+    if issues:
+        if strict:
+            raise RuntimeError("; ".join(issues))
+        for msg in issues:
+            sys.stderr.write(f"warning: {msg}\n")
+    return issues
+
+
 def package_epic(
     root: Path,
     epic_dir: str,
@@ -582,6 +917,8 @@ def package_epic(
     base_branch: str | None = None,
     open_notes: list[str] | None = None,
     force: bool = False,
+    check_only: bool = False,
+    strict_replay_proof: bool = False,
 ) -> Path:
     epic_path = root / ".devtool" / "epic" / epic_dir
     if not epic_path.is_dir():
@@ -589,21 +926,24 @@ def package_epic(
 
     is_update = revise or reground
     handoff_file = epic_path / "handoff.md"
-    if is_update and not handoff_file.is_file():
-        flag_name = "--reground" if reground else "--revise"
-        raise ValueError(f"handoff.md does not exist; run without {flag_name} first")
-    if not is_update and handoff_file.is_file() and not force:
-        raise ValueError(
-            f"handoff.md already exists for epic '{epic_dir}'. "
-            'Use --revise --reason "<text>" to update an existing handoff record, '
-            "--reground to re-anchor an unstarted epic, or --force to overwrite."
-        )
+    if not check_only:
+        if is_update and not handoff_file.is_file():
+            flag_name = "--reground" if reground else "--revise"
+            raise ValueError(
+                f"handoff.md does not exist; run without {flag_name} first"
+            )
+        if not is_update and handoff_file.is_file() and not force:
+            raise ValueError(
+                f"handoff.md already exists for epic '{epic_dir}'. "
+                'Use --revise --reason "<text>" to update an existing handoff record, '
+                "--reground to re-anchor an unstarted epic, or --force to overwrite."
+            )
 
     epic_slug_hint = (
         find_epic_slug(root, epic_dir) if find_epic_slug is not None else None
     ) or epic_dir.replace("_", "-")
 
-    if reground:
+    if reground and not check_only:
         _assert_epic_unstarted_for_reground(root, epic_path, epic_slug_hint)
         if render_epic_tasks is not None:
             render_epic_tasks(root, epic_dir)
@@ -623,8 +963,19 @@ def package_epic(
     # Validate base branch upfront so invalid --base-branch fails fast before readiness/writes
     resolved_base = resolve_base_branch(root, epic_dir, base_branch)
 
+    # Validate HLD Spec Errata single-line bold headings before readiness or any writes
+    hld_doc_pre = resolve_epic_doc(epic_path, epic_dir)
+    if hld_doc_pre is not None and hld_doc_pre.is_file():
+        errata_errors = _validate_errata_headings(
+            hld_doc_pre.read_text(encoding="utf-8"), hld_name=hld_doc_pre.name
+        )
+        if errata_errors:
+            raise ValueError("; ".join(errata_errors))
+
     stage3_post_design = (
-        revise and not reground and _is_stage3_active(root, epic_path, epic_slug_hint)
+        (revise or check_only)
+        and not reground
+        and _is_stage3_active(root, epic_path, epic_slug_hint)
     )
 
     # 1. Run check_epic_readiness.py
@@ -647,6 +998,12 @@ def package_epic(
         if readiness_proc.stderr:
             sys.stderr.write(readiness_proc.stderr)
         raise RuntimeError("Epic readiness check failed; cannot package epic.")
+
+    # 1b. Check replay_proof.json staleness (warn by default; fail under --strict-replay-proof)
+    _check_replay_proof_staleness(root, epic_dir, strict=strict_replay_proof)
+
+    if check_only:
+        return handoff_file
 
     # 2. Resolve design commit SHA
     res_sha = subprocess.run(
@@ -793,14 +1150,22 @@ def package_epic(
     _state_envelope.clear_pending_decision(root, epic_slug)
     try:
         mode_tag = "reground" if reground else ("revise" if revise else "initial")
-        _state_envelope.update_epic_heartbeat(
-            root,
-            epic_slug,
-            stage="Stage 2: Packaged & Ready",
-            sub_step="packaged",
-            sub_step_detail=f"Packaged handoff.md ({task_count} tasks)",
-            last_event=f"package_epic {epic_slug} ({mode_tag}) -> handoff.md",
-        )
+        if stage3_post_design:
+            _state_envelope.update_epic_heartbeat(
+                root,
+                epic_slug,
+                sub_step_detail=f"Revised handoff.md ({task_count} tasks)",
+                last_event=f"package_epic {epic_slug} ({mode_tag}) -> handoff.md",
+            )
+        else:
+            _state_envelope.update_epic_heartbeat(
+                root,
+                epic_slug,
+                stage="Stage 2: Packaged & Ready",
+                sub_step="packaged",
+                sub_step_detail=f"Packaged handoff.md ({task_count} tasks)",
+                last_event=f"package_epic {epic_slug} ({mode_tag}) -> handoff.md",
+            )
     except Exception as err:
         sys.stderr.write(f"warning: failed to update epic heartbeat: {err}\n")
     return handoff_file
@@ -833,29 +1198,45 @@ def main() -> None:
         action="store_true",
         help="Overwrite existing handoff.md without --revise",
     )
+    parser.add_argument(
+        "--check-only",
+        action="store_true",
+        help="Validate readiness, Spec Errata headings, and replay_proof.json without mutating files or heartbeat",
+    )
+    parser.add_argument(
+        "--strict-replay-proof",
+        action="store_true",
+        help="Fail packaging when replay_proof.json is missing, stale, or has non-empty skipped_env_tasks",
+    )
 
     args = parser.parse_args()
 
-    if args.revise and not args.reground and not args.reason.strip():
+    if (
+        args.revise
+        and not args.reground
+        and not args.check_only
+        and not args.reason.strip()
+    ):
         sys.stderr.write("error: --reason is required when --revise is set\n")
         sys.exit(2)
 
     is_update = args.revise or args.reground
     root = resolve_root()
     handoff_file = root / ".devtool" / "epic" / args.epic_dir / "handoff.md"
-    if is_update and not handoff_file.is_file():
-        flag_name = "--reground" if args.reground else "--revise"
-        sys.stderr.write(
-            f"error: handoff.md does not exist; run without {flag_name} first\n"
-        )
-        sys.exit(2)
-    if not is_update and handoff_file.is_file() and not args.force:
-        sys.stderr.write(
-            f"error: handoff.md already exists for epic '{args.epic_dir}'. "
-            'Use --revise --reason "<text>" to update, --reground to re-anchor an unstarted epic, '
-            "or --force to overwrite.\n"
-        )
-        sys.exit(1)
+    if not args.check_only:
+        if is_update and not handoff_file.is_file():
+            flag_name = "--reground" if args.reground else "--revise"
+            sys.stderr.write(
+                f"error: handoff.md does not exist; run without {flag_name} first\n"
+            )
+            sys.exit(2)
+        if not is_update and handoff_file.is_file() and not args.force:
+            sys.stderr.write(
+                f"error: handoff.md already exists for epic '{args.epic_dir}'. "
+                'Use --revise --reason "<text>" to update, --reground to re-anchor an unstarted epic, '
+                "or --force to overwrite.\n"
+            )
+            sys.exit(1)
 
     try:
         out = package_epic(
@@ -867,13 +1248,18 @@ def main() -> None:
             base_branch=args.base_branch,
             open_notes=args.open_note,
             force=args.force,
+            check_only=args.check_only,
+            strict_replay_proof=args.strict_replay_proof,
         )
-        action = (
-            "Regrounded"
-            if args.reground
-            else ("Revised" if args.revise else "Packaged")
-        )
-        print(f"{action} epic '{args.epic_dir}' -> {out}")
+        if args.check_only:
+            print(f"Check-only passed for epic '{args.epic_dir}'")
+        else:
+            action = (
+                "Regrounded"
+                if args.reground
+                else ("Revised" if args.revise else "Packaged")
+            )
+            print(f"{action} epic '{args.epic_dir}' -> {out}")
     except (RuntimeError, FileNotFoundError, ValueError) as err:
         sys.stderr.write(f"error: {err}\n")
         sys.exit(1)

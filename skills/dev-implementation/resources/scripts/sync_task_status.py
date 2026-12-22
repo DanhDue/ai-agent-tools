@@ -138,18 +138,28 @@ def transform_outside_code(text: str, fn: Callable[[str], str]) -> str:
     return "".join(out)
 
 
+_PARAGRAPH_SPLIT_RE = re.compile(r"(\r?\n(?:[ \t]*\r?\n)+)")
+_INLINE_CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)([\s\S]*?)(?<!`)\1(?!`)")
+
+
 def _transform_outside_inline_spans(chunk: str, fn: Callable[[str], str]) -> str:
-    result: list[str] = []
-    last_end = 0
-    for m in re.finditer(r"(`+)([\s\S]*?)\1", chunk):
-        start, end = m.span()
-        if start > last_end:
-            result.append(fn(chunk[last_end:start]))
-        result.append(m.group(0))
-        last_end = end
-    if last_end < len(chunk):
-        result.append(fn(chunk[last_end:]))
-    return "".join(result)
+    """Apply fn outside inline backtick spans, scoped strictly to single paragraphs."""
+    parts = _PARAGRAPH_SPLIT_RE.split(chunk)
+    out: list[str] = []
+    for idx, segment in enumerate(parts):
+        if idx % 2 == 1:
+            out.append(segment)
+            continue
+        last_end = 0
+        for m in _INLINE_CODE_SPAN_RE.finditer(segment):
+            start, end = m.span()
+            if start > last_end:
+                out.append(fn(segment[last_end:start]))
+            out.append(m.group(0))
+            last_end = end
+        if last_end < len(segment):
+            out.append(fn(segment[last_end:]))
+    return "".join(out)
 
 
 def now_iso() -> str:

@@ -1,13 +1,13 @@
 ---
 id: "task_03_stage3_revise_links_and_readiness_gates"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "tierc_provenance_done_gate_and_shift_left_replay"
 dueDate: null
 created: "2026-12-22T08:10:00+07:00"
-modified: null
-completedAt: null
+modified: "2026-12-22T13:52:57Z"
+completedAt: "2026-12-22T13:52:57Z"
 labels: ["feature", "contract"]
 order: "a03"
 review_tier: "full"
@@ -128,11 +128,11 @@ Then R2 passes with 0 findings and the mirror file matches the canonical task te
 
 ## Definition of Done
 
-- [ ] `package_epic.py` preserves Stage 3 heartbeat on `--revise`, supports `--check-only`, validates single-line errata headings, and checks `replay_proof.json` staleness (V2, V3, V5)
-- [ ] `sync_task_status.py` protects paragraph-scoped inline code spans during mirror link rewriting and passes R2 parity (V2, V5)
-- [ ] `check_task_contract.py` exempts `done` tasks from `check_surgical_anchors`, flags unwritten `MEASURE` inputs, and warns on whole-package `dart analyze` dirs with gitignored codegen (V2, V5)
-- [ ] Unconditional R1 `check_epic_readiness.py` and `package_epic.py` enforce `contract_map.json` and `pr_impact` lockstep coverage without `--baseline` (V2, V3, V5)
-- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
+- [x] `package_epic.py` preserves Stage 3 heartbeat on `--revise`, supports `--check-only`, validates single-line errata headings, and checks `replay_proof.json` staleness (V2, V3, V5) — exit 0, 13 passed (V2/V5), 44 passed (V3)
+- [x] `sync_task_status.py` protects paragraph-scoped inline code spans during mirror link rewriting and passes R2 parity (V2, V5) — exit 0, 13 passed (V2/V5)
+- [x] `check_task_contract.py` exempts `done` tasks from `check_surgical_anchors`, flags unwritten `MEASURE` inputs, and warns on whole-package `dart analyze` dirs with gitignored codegen (V2, V5) — exit 0, 13 passed (V2/V5)
+- [x] Unconditional R1 `check_epic_readiness.py` and `package_epic.py` enforce `contract_map.json` and `pr_impact` lockstep coverage without `--baseline` (V2, V3, V5) — exit 0, 13 passed (V2/V5), 44 passed (V3)
+- [x] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4) — exit 0, 5 source files clean
 
 ## Dependencies & Blockers
 

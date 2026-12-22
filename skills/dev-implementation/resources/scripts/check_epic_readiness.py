@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import importlib.util
+import io
 import os
 import re
 import shlex
@@ -18,6 +19,7 @@ import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 # Sibling modules
 SCRIPTS_DIR = Path(__file__).resolve().parent
@@ -25,9 +27,11 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 from _epic_docs import iter_task_files, resolve_design_specs, resolve_epic_doc
+import _stack_lifecycle_registry as registry
 import check_bdd_traceability as cb
 import check_task_contract as ctc
 import design_risks
+import resolve_task_quality_plan as rtqp
 import run_task_checks as rtc
 import sync_task_status as sts
 import task_contract as tc
@@ -173,29 +177,29 @@ def check_preflight(ctx: Context) -> list[Finding]:
                     )
                 )
 
-    # 2. check_bdd_traceability.py plan
+    # 2. check_bdd_traceability.py plan (in-process so read-only checks never mutate epic heartbeat)
     bdd_path = resolve_epic_doc(epic_path, "bdd_scenarios") or (
         epic_path / "bdd_scenarios.md"
     )
-    cmd2 = [
-        sys.executable,
-        str(SCRIPTS_DIR / "check_bdd_traceability.py"),
-        "plan",
-        "--scenarios",
-        str(bdd_path),
-        "--tasks",
-        *task_paths_str,
-    ]
-    res2 = subprocess.run(
-        cmd2,
-        check=False,
-        cwd=ctx.root,
-        capture_output=True,
-        text=True,
-        env=rtc.kit_env(),
-    )
-    if res2.returncode != 0:
-        last_line = get_last_non_empty_line(res2.stdout, res2.stderr)
+    bdd_buf = io.StringIO()
+    bdd_rc = 0
+    try:
+        with contextlib.redirect_stdout(bdd_buf):
+            scen_ids, scen_problems = cb.load_scenarios(bdd_path)
+            if scen_problems:
+                print("\n".join(scen_problems))
+                print("Result: scenario document invalid — FAIL")
+                bdd_rc = 1
+            else:
+                coverage, plan_problems = cb.check_plan(
+                    scen_ids, list(ctx.tasks.keys())
+                )
+                bdd_rc = cb.report(coverage, plan_problems, [])
+    except (cb.UsageError, cb.ReportError) as err:
+        bdd_buf.write(f"error: {err}\n")
+        bdd_rc = 2
+    if bdd_rc != 0:
+        last_line = get_last_non_empty_line(bdd_buf.getvalue())
         findings.append(
             Finding("R1", "FAIL", f"check_bdd_traceability.py plan: {last_line}")
         )
@@ -309,6 +313,151 @@ def check_preflight(ctx: Context) -> list[Finding]:
             last_line = get_document_failure(res_tasks.stdout, res_tasks.stderr)
             findings.append(Finding("R1", "FAIL", f"check_document.py: {last_line}"))
 
+    # 5. Unconditional R1 contract_map.json & pr_impact lockstep readiness gates
+    findings.extend(_check_contract_map_coverage(ctx))
+    findings.extend(_check_pr_impact_lockstep(ctx))
+
+    return findings
+
+
+_CONTRACT_MAP_EXEMPT_RE = re.compile(
+    r"(?:contract[-_ ]?map(?:\.json)?|contract[-_ ]?sync(?:\.json)?)"
+    r".{0,80}\b(?:exempt(?:ion|ed)?|waiv(?:ed|er))\b"
+    r"|\b(?:exempt(?:ion|ed)?|waiv(?:ed|er))\b"
+    r".{0,80}(?:contract[-_ ]?map(?:\.json)?|contract[-_ ]?sync(?:\.json)?)",
+    re.IGNORECASE,
+)
+_NO_EXEMPT_RE = re.compile(
+    r"\bno\s+(?:contract[-_ ]?map\s+)?(?:exempt(?:ion)?|waiv(?:er)?)\b",
+    re.IGNORECASE,
+)
+
+
+def _collect_epic_allowed_files(ctx: Context) -> list[str]:
+    """Collect deduplicated, sorted planned Allowed files across all tasks in `ctx`."""
+    planned: set[str] = set()
+    for task_text in ctx.tasks.values():
+        for entry in tc.parse_allowed_files(task_text):
+            norm = entry.pattern.strip().replace("\\", "/").removeprefix("./")
+            if norm:
+                planned.add(norm)
+    return sorted(planned)
+
+
+def _hld_declares_contract_map_exemption(hld_text: str, domain: str) -> bool:
+    """Return True when the HLD explicitly declares a contract_map exemption or waiver."""
+    for _lineno, line in tc.iter_unfenced_lines(hld_text):
+        stripped = line.strip()
+        if not stripped or _NO_EXEMPT_RE.search(stripped):
+            continue
+        if not _CONTRACT_MAP_EXEMPT_RE.search(stripped):
+            continue
+        after_colon = stripped.split(":", 1)[1].strip() if ":" in stripped else stripped
+        if after_colon.lower().rstrip(".") in ("", "none", "n/a", "-"):
+            continue
+        return True
+    return False
+
+
+def _check_contract_map_coverage(ctx: Context) -> list[Finding]:
+    """Unconditional R1 gate: require ack carrier or HLD exemption when Allowed files hit contract_map.json."""
+    cm_path = ctx.root / ".agents" / "contract_map.json"
+    if not cm_path.is_file():
+        return []
+    planned_files = _collect_epic_allowed_files(ctx)
+    if not planned_files:
+        return []
+    try:
+        hits = rtqp._resolve_contract_map_hits(ctx.root, planned_files)
+    except rtqp.QualityPlanError as err:
+        return [Finding("R1", "FAIL", f"contract_map.json: {err}")]
+
+    findings: list[Finding] = []
+    for hit in hits:
+        carrier_owned = hit.ack_owned or any(
+            rtqp._path_matches_pattern(fp, carrier)
+            for fp in planned_files
+            for carrier in (".agents/contract_sync.json", ".agents/contract_map.json")
+        )
+        if carrier_owned or _hld_declares_contract_map_exemption(
+            ctx.hld_text, hit.domain
+        ):
+            continue
+        findings.append(
+            Finding(
+                "R1",
+                "FAIL",
+                f"contract_map.json domain '{hit.domain}' matched by "
+                f"{', '.join(hit.matched_files)} requires '{hit.ack_carrier}' or "
+                "'.agents/contract_map.json' in task Allowed files "
+                "(or an explicit contract_map exemption in HLD)",
+            )
+        )
+    return findings
+
+
+def _extract_non_goals_text(hld_text: str) -> str:
+    """Return the HLD Non-Goals section text (level 2 or level 3 heading)."""
+    sec = tc.section(hld_text, "Non-Goals")
+    if sec:
+        return sec
+    m = re.search(
+        r"^###\s+Non-Goals\s*\n(.*?)(?=^#{2,3}\s+|\Z)",
+        hld_text,
+        re.MULTILINE | re.DOTALL,
+    )
+    return m.group(1) if m else ""
+
+
+def _check_pr_impact_lockstep(ctx: Context) -> list[Finding]:
+    """Unconditional R1 gate: reject pr_impact lockstep triggers lacking planned counterpart files."""
+    planned_files = _collect_epic_allowed_files(ctx)
+    if not planned_files:
+        return []
+
+    findings: list[Finding] = []
+    quality_dir = ctx.root / ".agents" / "quality"
+    raw_manifests: dict[str, dict[str, Any]] = {}
+    if quality_dir.is_dir():
+        for mpath in sorted(quality_dir.glob("*-quality.json")):
+            data, err = registry._read_json_dict(mpath)
+            if err is not None or data is None:
+                findings.append(
+                    Finding(
+                        "R1",
+                        "FAIL",
+                        f"pr_impact: malformed {mpath.name}: {err}",
+                    )
+                )
+                continue
+            sid = mpath.name.removesuffix("-quality.json")
+            raw_manifests[sid] = data
+
+    try:
+        hits = rtqp._resolve_pr_impact_hits(ctx.root, planned_files, raw_manifests)
+    except rtqp.QualityPlanError as err:
+        findings.append(Finding("R1", "FAIL", f"pr_impact: {err}"))
+        return findings
+
+    non_goals = _extract_non_goals_text(ctx.hld_text)
+    for hit in hits:
+        in_non_goals = False
+        if non_goals:
+            for cp in hit.missing_counterparts:
+                literal_prefix = re.split(r"[*?\[\]]", cp, maxsplit=1)[0].rstrip("/")
+                if cp in non_goals or (literal_prefix and literal_prefix in non_goals):
+                    in_non_goals = True
+                    break
+        ng_note = " (counterpart listed in HLD Non-Goals)" if in_non_goals else ""
+        findings.append(
+            Finding(
+                "R1",
+                "FAIL",
+                f"pr_impact lockstep rule '{hit.rule_id}' ({hit.source}) triggered by "
+                f"{', '.join(hit.matched_files)} has no planned Allowed file matching "
+                f"counterpart(s) {', '.join(hit.missing_counterparts)}{ng_note}",
+            )
+        )
     return findings
 
 

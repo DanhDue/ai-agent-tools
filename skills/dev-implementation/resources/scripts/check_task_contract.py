@@ -5764,6 +5764,460 @@ def check_tier_c_provenance(
                     )
 
 
+_OUT_REDIR_OPS = frozenset({">", ">>", ">|", "1>", "1>>", "2>", "2>>", "&>", "&>>"})
+_OUT_REDIR_PREFIX_RE = re.compile(r"^(?:[12&]?>>?|1>\|)(.+)$")
+_IN_REDIR_PREFIX_RE = re.compile(r"^<(.+)$")
+_EVIDENCE_OUT_FLAGS = frozenset(
+    {
+        "-o",
+        "--out",
+        "--output",
+        "--out-file",
+        "--output-file",
+        "--write",
+        "--dest",
+        "--save",
+        "--report",
+        "--report-file",
+        "--json-out",
+        "--results",
+        "--result",
+        "--to",
+        "--target",
+        "--junitxml",
+        "--csv",
+        "--log",
+        "--log-file",
+    }
+)
+_EVIDENCE_IN_FLAGS = frozenset(
+    {
+        "-i",
+        "--in",
+        "--input",
+        "--input-file",
+        "--in-file",
+        "--src",
+        "--source",
+        "--from",
+        "--read",
+        "--file",
+        "-f",
+        "--data",
+        "--baseline",
+        "--metrics",
+    }
+)
+_READ_ONLY_CMDS = frozenset(
+    {
+        "cat",
+        "head",
+        "tail",
+        "grep",
+        "egrep",
+        "fgrep",
+        "rg",
+        "awk",
+        "sed",
+        "jq",
+        "yq",
+        "wc",
+        "sort",
+        "uniq",
+        "cut",
+        "diff",
+        "cmp",
+        "test",
+        "[",
+        "stat",
+        "sha256sum",
+        "shasum",
+        "md5sum",
+        "ls",
+        "file",
+        "less",
+        "more",
+    }
+)
+_INLINE_WRITE_RE = re.compile(
+    r"(?:\bwrite_text\b|\bwrite_bytes\b|\bwriteFile(?:Sync)?\b|\bjson\.dump\b|"
+    r"""\bopen\s*\([^)]*['"][wa][+bt]*['"]|\bmode\s*=\s*['"][wa]|\bshutil\.copy|\bos\.replace|\btee\s|>{1,2}\s*)"""
+)
+_INLINE_READ_RE = re.compile(
+    r"(?:\bread_text\b|\bread_bytes\b|\breadFile(?:Sync)?\b|\bjson\.load\b|"
+    r"""\bopen\s*\([^)]*\)|\bcat\s|\bjq\s)"""
+)
+_STATIC_ANALYZER_VALUE_FLAGS = _PY_CAP_VALUE_FLAGS | frozenset(
+    {
+        "--format",
+        "--packages",
+        "--target",
+        "--sdk",
+        "--dart-sdk",
+    }
+)
+_MAX_TIER_B_DIR_SCAN_FILES = 5000
+
+
+def _split_raw_subcommands(command: str) -> list[list[str]]:
+    """Split a shell command into subcommand token lists while preserving redirections."""
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        tokens = list(lexer)
+    except ValueError:
+        tokens = command.split()
+    return _split_subcommands(tokens)
+
+
+def _norm_ev_token(tok: str) -> str:
+    return tok.strip().strip("'\"").replace("\\", "/").removeprefix("./")
+
+
+def _classify_evidence_io(
+    sub_tokens: Sequence[str],
+    ev_path: str,
+    evidence_map: Mapping[str, Any],
+) -> tuple[bool, bool]:
+    """Return `(reads, writes)` describing how `sub_tokens` interacts with `ev_path`."""
+    if not sub_tokens:
+        return (False, False)
+    joined = " ".join(sub_tokens)
+    if ev_path not in joined:
+        return (False, False)
+
+    reads = False
+    writes = False
+    has_other_output = False
+    explicit_ev_hit = False
+
+    unwrapped = _unwrap_runner_tokens(_strip_shell_redirections(sub_tokens))
+    cmd_head = Path(unwrapped[0]).name.lower() if unwrapped else ""
+
+    idx = 0
+    while idx < len(sub_tokens):
+        tok = sub_tokens[idx]
+        if tok in _OUT_REDIR_OPS and idx + 1 < len(sub_tokens):
+            target = _norm_ev_token(sub_tokens[idx + 1])
+            if target == ev_path:
+                writes = True
+                explicit_ev_hit = True
+            else:
+                has_other_output = True
+            idx += 2
+            continue
+        m_out = _OUT_REDIR_PREFIX_RE.match(tok)
+        if m_out:
+            target = _norm_ev_token(m_out.group(1))
+            if target == ev_path:
+                writes = True
+                explicit_ev_hit = True
+            else:
+                has_other_output = True
+            idx += 1
+            continue
+        if tok == "<" and idx + 1 < len(sub_tokens):
+            if _norm_ev_token(sub_tokens[idx + 1]) == ev_path:
+                reads = True
+                explicit_ev_hit = True
+            idx += 2
+            continue
+        m_in = _IN_REDIR_PREFIX_RE.match(tok)
+        if m_in:
+            if _norm_ev_token(m_in.group(1)) == ev_path:
+                reads = True
+                explicit_ev_hit = True
+            idx += 1
+            continue
+        if tok in _EVIDENCE_OUT_FLAGS and idx + 1 < len(sub_tokens):
+            target = _norm_ev_token(sub_tokens[idx + 1])
+            if target == ev_path:
+                writes = True
+                explicit_ev_hit = True
+            else:
+                has_other_output = True
+            idx += 2
+            continue
+        if tok in _EVIDENCE_IN_FLAGS and idx + 1 < len(sub_tokens):
+            if _norm_ev_token(sub_tokens[idx + 1]) == ev_path:
+                reads = True
+                explicit_ev_hit = True
+            idx += 2
+            continue
+        if "=" in tok and tok.startswith("-"):
+            flag_part, val_part = tok.split("=", 1)
+            norm_val = _norm_ev_token(val_part)
+            flag_lower = flag_part.lower()
+            is_out_flag = flag_lower in _EVIDENCE_OUT_FLAGS or any(
+                w in flag_lower for w in ("out", "write", "save", "dest", "report")
+            )
+            is_in_flag = flag_lower in _EVIDENCE_IN_FLAGS or any(
+                w in flag_lower for w in ("in", "src", "source", "read", "from")
+            )
+            if norm_val == ev_path:
+                if is_out_flag and not is_in_flag:
+                    writes = True
+                    explicit_ev_hit = True
+                elif is_in_flag:
+                    reads = True
+                    explicit_ev_hit = True
+            elif is_out_flag:
+                has_other_output = True
+            idx += 1
+            continue
+        idx += 1
+
+    # Inline interpreter snippets (`python -c "..."`, `bash -c "..."`, `node -e "..."`)
+    for i, tok in enumerate(sub_tokens[:-1]):
+        if tok in ("-c", "-e") and ev_path in sub_tokens[i + 1]:
+            snippet = sub_tokens[i + 1]
+            has_w = bool(_INLINE_WRITE_RE.search(snippet))
+            has_r = bool(_INLINE_READ_RE.search(snippet))
+            if has_w:
+                writes = True
+                explicit_ev_hit = True
+            if has_r and not has_w:
+                reads = True
+                explicit_ev_hit = True
+
+    if explicit_ev_hit:
+        return (reads, writes)
+
+    # Positional argument fallback (not bound by redirection, flag, or inline snippet)
+    pos_args = [_norm_ev_token(t) for t in unwrapped[1:] if t and not t.startswith("-")]
+    if ev_path not in pos_args:
+        return (reads, writes)
+
+    if cmd_head in ("tee", "touch"):
+        return (False, True)
+    if cmd_head in ("cp", "mv", "install"):
+        return (ev_path != pos_args[-1], ev_path == pos_args[-1])
+    if cmd_head in _READ_ONLY_CMDS or (
+        cmd_head.startswith("python") and "-m" in unwrapped and "json.tool" in unwrapped
+    ):
+        return (True, False)
+
+    ev_positions = [p for p in pos_args if p in evidence_map]
+    if has_other_output or (len(ev_positions) > 1 and ev_path != ev_positions[-1]):
+        return (True, False)
+    if not evidence_map[ev_path].new:
+        return (True, False)
+    return (False, True)
+
+
+def check_measure_evidence_ordering(
+    check: Checker,
+    stem: str,
+    text: str,
+    rows: Sequence[Any],
+) -> None:
+    """Flag any MEASURE row reading an Evidence file not written earlier and not tracked at HEAD."""
+    evidence_entries = tc.parse_evidence_files(text)
+    if not evidence_entries:
+        return
+    evidence_map = {
+        _normalize_rel_claim(entry.pattern): entry for entry in evidence_entries
+    }
+    written: set[str] = set()
+
+    for row in rows:
+        for sub_tokens in _split_raw_subcommands(row.command):
+            sub_written: list[str] = []
+            for ev_path in evidence_map:
+                reads, writes = _classify_evidence_io(sub_tokens, ev_path, evidence_map)
+                if (
+                    row.phase == "MEASURE"
+                    and reads
+                    and ev_path not in written
+                    and not check.is_tracked(ev_path)
+                ):
+                    check.problem(
+                        f"{stem}:{row.id}",
+                        f"MEASURE row reads Evidence file '{ev_path}' which is not written "
+                        "by an earlier row and is not tracked at HEAD",
+                    )
+                if writes:
+                    sub_written.append(ev_path)
+            written.update(sub_written)
+
+
+def _extract_wrapper_dir_from_tokens(sub: Sequence[str]) -> str | None:
+    """Extract `--directory` / `--project` / `-C` wrapper directory if present."""
+    for idx, tok in enumerate(sub):
+        if tok in ("--directory", "--project", "-C") and idx + 1 < len(sub):
+            return sub[idx + 1]
+        for pref in ("--directory=", "--project="):
+            if tok.startswith(pref):
+                return tok[len(pref) :]
+    return None
+
+
+def _extract_static_analyzer_targets(
+    sub: Sequence[str],
+) -> tuple[str, list[str]] | None:
+    """Return `(tool_label, positional_targets)` when `sub` runs dart/flutter analyze, ruff, or mypy."""
+    unwrapped = _unwrap_runner_tokens(sub)
+    if not unwrapped:
+        return None
+    head = Path(unwrapped[0]).name.lower()
+    if (
+        _PY_INTERPRETER_RE.fullmatch(head)
+        and len(unwrapped) >= 3
+        and unwrapped[1] == "-m"
+    ):
+        unwrapped = unwrapped[2:]
+        head = Path(unwrapped[0]).name.lower()
+
+    tool_label = ""
+    tail: list[str] = []
+    if head in ("dart", "flutter") and unwrapped[1:2] == ["analyze"]:
+        tool_label = f"{head} analyze"
+        tail = unwrapped[2:]
+    elif head == "ruff" and unwrapped[1:2] in (["check"], ["format"]):
+        tool_label = f"ruff {unwrapped[1]}"
+        tail = unwrapped[2:]
+    elif head == "mypy":
+        tool_label = "mypy"
+        tail = unwrapped[1:]
+    else:
+        return None
+
+    targets: list[str] = []
+    idx = 0
+    in_pos = False
+    while idx < len(tail):
+        tok = tail[idx]
+        if in_pos:
+            targets.append(tok)
+            idx += 1
+            continue
+        if tok == "--":
+            in_pos = True
+            idx += 1
+            continue
+        if tok in _STATIC_ANALYZER_VALUE_FLAGS:
+            idx += 2
+            continue
+        if tok.startswith("-"):
+            idx += 1
+            continue
+        targets.append(tok)
+        idx += 1
+    return (tool_label, targets)
+
+
+def check_tier_b_dir_scope_warning(
+    check: Checker,
+    stem: str,
+    allowed_entries: Sequence[Any],
+    rows: Sequence[Any],
+) -> None:
+    """Warn when a TIER-B analyzer targets a directory with gitignored generated files outside Allowed files."""
+    if not check.in_git_repo or not allowed_entries:
+        return
+    allowed_patterns = [
+        _normalize_rel_claim(entry.pattern)
+        for entry in allowed_entries
+        if _normalize_rel_claim(entry.pattern)
+    ]
+    if not allowed_patterns:
+        return
+
+    seen_warnings: set[tuple[str, str, str]] = set()
+    for row in rows:
+        if row.phase != "TIER-B":
+            continue
+        for sub in _tokenize_shell_subcommands(row.command):
+            parsed = _extract_static_analyzer_targets(sub)
+            if parsed is None:
+                continue
+            tool_label, targets = parsed
+            wrapper_dir = _extract_wrapper_dir_from_tokens(sub)
+            for raw_target in targets:
+                norm_target = _resolve_target_with_wrapper_dir(raw_target, wrapper_dir)
+                norm_target = norm_target.removeprefix("./").rstrip("/")
+                if not norm_target:
+                    norm_target = "."
+                target_dir = (
+                    check.root if norm_target == "." else (check.root / norm_target)
+                )
+                if not target_dir.is_dir():
+                    continue
+                # Skip when task explicitly claims the entire directory.
+                if any(
+                    pat in (norm_target, f"{norm_target}/", f"{norm_target}/**")
+                    for pat in allowed_patterns
+                ):
+                    continue
+                allowed_in_dir = [
+                    pat
+                    for pat in allowed_patterns
+                    if norm_target == "."
+                    or pat == norm_target
+                    or pat.startswith(f"{norm_target}/")
+                ]
+                if not allowed_in_dir:
+                    continue
+
+                rel_files: list[str] = []
+                for dirpath, dirnames, filenames in os.walk(target_dir):
+                    dirnames[:] = [d for d in dirnames if d != ".git"]
+                    for fname in filenames:
+                        rel_p = (
+                            (Path(dirpath) / fname).relative_to(check.root).as_posix()
+                        )
+                        rel_files.append(rel_p)
+                        if len(rel_files) >= _MAX_TIER_B_DIR_SCAN_FILES:
+                            break
+                    if len(rel_files) >= _MAX_TIER_B_DIR_SCAN_FILES:
+                        break
+                if not rel_files:
+                    continue
+
+                ign_proc = subprocess.run(
+                    ["git", "check-ignore", "--stdin"],
+                    input="\n".join(rel_files) + "\n",
+                    cwd=check.root,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if ign_proc.returncode != 0 or not ign_proc.stdout.strip():
+                    continue
+
+                ignored_outside = sorted(
+                    {
+                        line.strip()
+                        for line in ign_proc.stdout.splitlines()
+                        if line.strip()
+                        and not any(
+                            pat == line.strip() or _glob_matches(pat, line.strip())
+                            for pat in allowed_in_dir
+                        )
+                    }
+                )
+                if not ignored_outside:
+                    continue
+
+                dedup_key = (row.id, tool_label, norm_target)
+                if dedup_key in seen_warnings:
+                    continue
+                seen_warnings.add(dedup_key)
+                sample = ", ".join(ignored_outside[:3])
+                more = (
+                    f" (+{len(ignored_outside) - 3} more)"
+                    if len(ignored_outside) > 3
+                    else ""
+                )
+                scoped_args = " ".join(allowed_in_dir[:4])
+                check.warnings.append(
+                    f"warning: {stem}:{row.id}: TIER-B `{tool_label}` targets directory "
+                    f"'{norm_target}' covering a subset of Allowed files while holding "
+                    f"gitignored generated file(s) ({sample}{more}); recommend file-scoped "
+                    f"`{tool_label}` arguments (`{tool_label} {scoped_args}`)"
+                )
+
+
 def check_task(
     check: Checker,
     path: Path,
@@ -5889,6 +6343,8 @@ def check_task(
                 is_intermediate_task=is_intermediate_task,
             )
             check_full_verify_sh_rows(check, stem, rows)
+            check_measure_evidence_ordering(check, stem, text, rows)
+            check_tier_b_dir_scope_warning(check, stem, allowed_entries, rows)
         check_allowed(
             check,
             stem,
@@ -5900,7 +6356,7 @@ def check_task(
             task_status=task_status,
             created=created,
         )
-        if design:
+        if design and task_status != "done":
             check_surgical_anchors(check, stem, text)
         check_evidence(
             check,
@@ -6123,7 +6579,7 @@ def main(argv: list[str] | None = None) -> int:
                 entry.pattern
                 for text in all_epic_tasks.values()
                 for entry in tc.parse_evidence_files(text)
-                if entry.new
+                if entry.new or entry.derived
             }
             check_duplicate_new_claims(check, tasks)
             final_task_path = (
