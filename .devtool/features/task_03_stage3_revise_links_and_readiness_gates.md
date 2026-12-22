@@ -24,7 +24,7 @@ Resolve seven mid-Stage-3 revision, link-rewriting, analyzer-scope, and readines
 1. **`package_epic.py` Stage 3 heartbeat preservation, `--check-only`, errata heading guard, & `replay_proof.json` staleness (`#2191`, `#2203`, `#2137`)**:
    - Add `--check-only` CLI flag to `package_epic.py` (`L809-L840`): run full readiness (`check_epic_readiness.py`), HLD Spec Errata single-line bold-heading validation, and `replay_proof.json` staleness check without modifying `handoff.md`, HLD status, or heartbeat.
    - When `stage3_post_design` is `True` during `--revise` (`L797-L804`), call `_state_envelope.update_epic_heartbeat(...)` **omitting** `stage` and `slots`/`slot_updates` (`stage=None`) so `_state_envelope`'s single atomic transaction preserves the live Stage 3 `stage` and active worker slot leases without any read-then-write race (`#2191`).
-   - If `.devtool/epic/<epic_dir>/replay_proof.json` exists, validate the shared schema (`base_commit`, `allowed_files`, `allowed_files_sha`, `task_contracts_sha`): warn (or fail under `--strict-replay-proof`) when `base_commit` is not ancestor-equal of `HEAD` for any Allowed file OR when `task_contracts_sha` differs from current `task_*.md` contents (`#2137`).
+   - Expose a shared `compute_replay_proof_digests(root: Path, epic_dir: str, rev: str = "HEAD") -> dict[str, Any]` helper in `package_epic.py` (using `_epic_docs.iter_task_files()` to exclude `*.vi.md`, hashing sorted expanded Allowed file blobs at `rev` with explicit `MISSING` sentinels for `(new)`/unmatched globs into `allowed_files_sha`, and hashing canonical task contents into `task_contracts_sha`). If `.devtool/epic/<epic_dir>/replay_proof.json` exists, compare both `allowed_files_sha` and `task_contracts_sha` (and fail `--strict-replay-proof` when `skipped_env_tasks` is non-empty); emit a clear warning (or fail under `--strict-replay-proof`) on mismatch (`#2137`).
 2. **Paragraph-scoped backtick link rewriting in `sync_task_status.py` (`#2374`)**:
    - In `skills/dev-implementation/resources/scripts/sync_task_status.py` (`_transform_outside_inline_spans`, `L141-L152`), split `chunk` by blank-line paragraph boundaries (`\n\n`) before matching inline code spans so an unmatched backtick in one paragraph can never pair across paragraphs and expose inline code like `routers[action](call)` to `rewrite_mirror_links`.
 3. **`done` task exemption from `check_surgical_anchors`, `MEASURE` unwritten-input check, & whole-package `dart analyze` warning in `check_task_contract.py` (`#2374`, `#2115`, `#2350`)**:
@@ -60,10 +60,10 @@ Read-only context:
 ## Impact Analysis & Blast Radius
 
 - **Target Files & Symbols**:
-  - `skills/dev-implementation/resources/scripts/package_epic.py` (`883` lines): `package_epic` (`L575-L806`), `main` (`L809-L883`), plus new `_check_replay_proof_staleness` and new `_validate_errata_headings`.
+  - `skills/dev-implementation/resources/scripts/package_epic.py` (`883` lines): `package_epic` (`L575-L806`), `main` (`L809-L883`), plus new `compute_replay_proof_digests`, new `_check_replay_proof_staleness`, and new `_validate_errata_headings`.
   - `skills/dev-implementation/resources/scripts/sync_task_status.py` (`2761` lines): `transform_outside_code` (`L102-L138`), `_transform_outside_inline_spans` (`L141-L152`), `rewrite_mirror_links` (`L1498-L1525`).
   - `skills/dev-implementation/resources/scripts/check_task_contract.py` (`5767` lines): `check_surgical_anchors` (`L3276-L3310`), `check_task` (`L5330-L5478`), plus new `check_measure_evidence_ordering` and new `check_tier_b_dir_scope_warning`.
-  - `skills/dev-implementation/resources/scripts/check_epic_readiness.py` (`1662` lines): `check_baseline` (`L1232-L1330`), plus new `_check_contract_map_coverage` and new `_check_pr_impact_lockstep`.
+  - `skills/dev-implementation/resources/scripts/check_epic_readiness.py` (`1662` lines): `check_preflight` (`L139-L320`), plus new `_check_contract_map_coverage` and new `_check_pr_impact_lockstep`.
 - **Downstream Callers**: `tests/test_ohk_revise_and_replay.py`, `tests/test_rpcph_packaging_gate1_and_dispatch_env_integration.py`, `tests/test_rpcph_readiness_traceability_and_baseline_integration.py`.
 - **Cross-Platform Bridges**: none.
 
@@ -131,7 +131,7 @@ Then R2 passes with 0 findings and the mirror file matches the canonical task te
 - [ ] `package_epic.py` preserves Stage 3 heartbeat on `--revise`, supports `--check-only`, validates single-line errata headings, and checks `replay_proof.json` staleness (V2, V3, V5)
 - [ ] `sync_task_status.py` protects paragraph-scoped inline code spans during mirror link rewriting and passes R2 parity (V2, V5)
 - [ ] `check_task_contract.py` exempts `done` tasks from `check_surgical_anchors`, flags unwritten `MEASURE` inputs, and warns on whole-package `dart analyze` dirs with gitignored codegen (V2, V5)
-- [ ] `check_epic_readiness.py --baseline` enforces `contract_map.json` and `pr_impact` lockstep coverage (V2, V3, V5)
+- [ ] Unconditional R1 `check_epic_readiness.py` and `package_epic.py` enforce `contract_map.json` and `pr_impact` lockstep coverage without `--baseline` (V2, V3, V5)
 - [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
 
 ## Dependencies & Blockers

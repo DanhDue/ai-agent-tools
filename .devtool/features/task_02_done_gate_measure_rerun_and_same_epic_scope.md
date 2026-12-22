@@ -32,7 +32,7 @@ Resolve six execution-time done-gate, measurement, parallel-slot rerun, and scop
    - In `skills/dev-implementation/resources/scripts/task_contract.py` (`parse_evidence_files`, `L279-L315`), parse an optional `(derived)` marker on `Evidence files:` bullets (`derived: bool = False`).
    - In `evaluate_done_gate` Condition 8 (`L1566-L1579`) AND `skills/dev-implementation/resources/scripts/audit_epic.py` (`audit_evidence`, `L155-L167`): bind non-derived entries to `runs["measure"]["evidence_digests"]` and bind `(derived)` entries to `runs["verify"]["evidence_digests"]` (recorded by `run_task_checks.py verify`).
    - In `skills/dev-implementation/resources/scripts/run_task_checks.py` (`L887-L898`), during `measure --resume`, verify cached digests ONLY for non-derived `Evidence files:` entries (`not entry.derived`) so derived artefacts produced after `measure` never force re-measuring.
-   - In `evaluate_done_gate` Condition 4 (`L1522-L1534`) and `audit_epic.py` (`audit_evidence`, `L186`): accept `verify.get("patch_id") is None` when `needs_measure` is `True`, the `measure` run passed, and at least one declared `Evidence files:` artefact exists and is non-empty (`#2401`).
+   - In `evaluate_done_gate` Condition 4 (`L1522-L1534`), Condition 5 (`L1541`), and `audit_epic.py` (`audit_evidence`, `L186`): accept `verify.get("patch_id") is None` (and exempt `red["tree"] == verify["tree"]` when `red["finished"] <= verify["started"]`) when `needs_measure` is `True`, the `measure` run passed, and at least one declared `Evidence files:` artefact exists and is non-empty (`#2401`).
 3. **Persistent `rerun_after_failure` & shared-test-state diagnostics (`#2111`)**:
    - In `skills/dev-implementation/resources/scripts/run_task_checks.py` (`run`, `L866-L945`), preserve `rerun_after_failure: True` and cumulative `prior_failed_rows` across subsequent passing `verify` reruns (fail -> pass -> pass) for the same contract, resetting only when a fresh `red` run is recorded (`runs["red"]["finished"]` advances) or the evidence file is cleared. When `D3NEXUS_SLOT` is set, attach `"shared_state_diagnostic"` noting the active slot token.
 4. **Same-epic `(new)` test file exemption in `SCOPE` (`#2471`, `LCD-2`)**:
@@ -72,10 +72,10 @@ Read-only context:
 Covers: TPDR-HP-02, TPDR-EC-02, TPDR-ST-02, TPDR-AR-02, TPDR-FR-02
 
 ```gherkin
-Scenario: [TPDR-HP-02] [Tier C - Integration] Done gate accepts .devtool/-only ancestor commits between red.head and verify.head, (derived) Evidence files, and measurement-only tasks
-Given a temporary git repository with a task declaring a MEASURE row, a primary Evidence file ".devtool/epic/demo/evidence/raw.json", a derived Evidence file ".devtool/epic/demo/evidence/summary.md (derived)", and a ".devtool/"-only contract-amendment commit landed between the recorded RED head and verify head
-When "run_task_checks.py measure", "run_task_checks.py verify", "run_task_checks.py status", and "audit_epic.py" execute
-Then "evaluate_done_gate" returns 0 problems, Condition 4 accepts the measurement-only task with "patch_id is None", Condition 5 accepts the ".devtool/"-only ancestor commit, and Condition 8 binds "raw.json" to measure and "summary.md" to verify
+Scenario: [TPDR-HP-02] [Tier C - Integration] Done gate accepts .devtool/-only ancestor commits on code tasks and (derived) Evidence files on RED: n/a measurement-only tasks
+Given a temporary git repository with (a) a code-changing task recording RED, landing a ".devtool/"-only contract-amendment commit, editing code, and running verify, and (b) a "RED: n/a" measurement-only task declaring a MEASURE row, primary Evidence file ".devtool/epic/demo/evidence/raw.json", and derived Evidence file ".devtool/epic/demo/evidence/summary.md (derived)"
+When "run_task_checks.py" ("red", "measure", "verify", "status") and "audit_epic.py" execute on (a) and (b)
+Then "evaluate_done_gate" returns 0 problems for both: (a) passes Condition 5 across the ".devtool/"-only ancestor commit, and (b) passes Condition 4 with "patch_id is None", Condition 8 binding "raw.json" to measure and "summary.md" to verify, and "audit_epic.py" cleanly
 
 Scenario: [TPDR-EC-02] [Tier C - Integration] Same-epic (new) test file is exempted from SCOPE (amend) while pre-epic tracked tests remain locked
 Given a temporary git repository with a pre-epic tracked test "tests/test_legacy.py" and an epic where Task 01 created "tests/test_epic_shared.py" "(new)" and Task 02 lists "tests/test_epic_shared.py" in Allowed files without "(amend)"
@@ -121,7 +121,7 @@ Then (a) flags the unwritten MEASURE input and (b) fails Condition 8 naming the 
 - **Source (`skills/dev-implementation/resources/scripts/task_contract.py:279-315,1452-1600`)**:
   - Extend `AllowedEntry` (or `EvidenceEntry`) with `derived: bool = False`, matching `(derived)` in `parse_evidence_files`.
   - Add `_is_devtool_only_ancestor(root: Path, red_head: str, verify_head: str, max_commits: int = 20) -> bool` using `git merge-base --is-ancestor`, `git rev-list --parents --max-count=21` (rejecting any merge commit with `> 1` parent), and `git show --pretty=format: --name-only <sha>` per commit.
-  - Accept `verify.get("patch_id") is None` in Condition 4 when `needs_measure` is True, `runs["measure"].get("passed") is True`, and `parse_evidence_files(task_text)` is non-empty with all files existing and non-empty.
+  - Accept `verify.get("patch_id") is None` in Condition 4 (and exempt `red["tree"] == verify["tree"]` at `L1541` when `red["finished"] <= verify["started"]`) when `needs_measure` is True, `runs["measure"].get("passed") is True`, and `parse_evidence_files(task_text)` is non-empty with all files existing and non-empty.
 - **Source (`skills/dev-implementation/resources/scripts/run_task_checks.py:729-770,866-995`, `LCD-2`)**:
   - Add `_same_epic_new_test_patterns(layout: EpicLayout, current_task_stem: str) -> list[str]` reading exact `(new)` entries ONLY from `status: "done"` predecessor `.devtool/epic/<epic_dir>/task_*.md` files with committed `evidence/<pred_stem>.json` creation proof (excluding `current_task_stem` and any future/non-done task).
   - Record `evidence_digests` during `verify` for `(derived)` files, skip `(derived)` entries in `measure --resume` (`L887-L898`), and preserve `rerun_after_failure: True` + cumulative `prior_failed_rows` + `shared_state_diagnostic` across repeated passing `verify` reruns until `runs["red"]["finished"]` advances.

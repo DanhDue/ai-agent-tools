@@ -18,10 +18,10 @@ Given a temporary git repository with tasks covering "[Tier C - Integration]" sc
 When "check_task_contract.py --design" executes on the temporary repository
 Then the validator exits 0 with 0 problems after running "result_reports.is_valid_integration_provenance" on every derived classname, and the post-run ".devtool/state/" snapshot matches the pre-run snapshot byte-for-byte
 
-Scenario: [TPDR-HP-02] [Tier C - Integration] Done gate accepts .devtool/-only ancestor commits between red.head and verify.head, (derived) Evidence files, and measurement-only tasks
-Given a temporary git repository with a task declaring a MEASURE row, a primary Evidence file ".devtool/epic/demo/evidence/raw.json", a derived Evidence file ".devtool/epic/demo/evidence/summary.md (derived)", and a ".devtool/"-only contract-amendment commit landed between the recorded RED head and verify head
-When "run_task_checks.py measure", "run_task_checks.py verify", "run_task_checks.py status", and "audit_epic.py" execute
-Then "evaluate_done_gate" returns 0 problems, Condition 4 accepts the measurement-only task with "patch_id is None", Condition 5 accepts the ".devtool/"-only ancestor commit, and Condition 8 binds "raw.json" to measure and "summary.md" to verify
+Scenario: [TPDR-HP-02] [Tier C - Integration] Done gate accepts .devtool/-only ancestor commits on code tasks and (derived) Evidence files on RED: n/a measurement-only tasks
+Given a temporary git repository with (a) a code-changing task recording RED, landing a ".devtool/"-only contract-amendment commit, editing code, and running verify, and (b) a "RED: n/a" measurement-only task declaring a MEASURE row, primary Evidence file ".devtool/epic/demo/evidence/raw.json", and derived Evidence file ".devtool/epic/demo/evidence/summary.md (derived)"
+When "run_task_checks.py" ("red", "measure", "verify", "status") and "audit_epic.py" execute on (a) and (b)
+Then "evaluate_done_gate" returns 0 problems for both: (a) passes Condition 5 across the ".devtool/"-only ancestor commit, and (b) passes Condition 4 with "patch_id is None", Condition 8 binding "raw.json" to measure and "summary.md" to verify, and "audit_epic.py" cleanly
 
 Scenario: [TPDR-HP-03] [Tier C - Integration] package_epic --revise preserves Stage 3 heartbeat, --check-only validates without writes, and mirror links keep paragraph-scoped inline code intact
 Given a temporary git repository with an active Stage 3 epic heartbeat ("Stage 3: Executing Wave 1") and a completed task containing an unmatched backtick in paragraph 1 and inline code "`routers[action](call)`" in paragraph 2

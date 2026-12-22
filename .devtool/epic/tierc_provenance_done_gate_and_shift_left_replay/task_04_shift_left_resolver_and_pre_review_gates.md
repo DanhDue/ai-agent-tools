@@ -28,16 +28,24 @@ Resolve seven shift-left quality-resolver and Pre-Review Gate defects (`#2054`, 
    - Read `pr_impact` lockstep rules from `.agents/quality/*-quality.json` / `.agents/quality/standards_catalog.json` and emit matching co-change counterpart warnings (`#2153`).
    - Emit task-scoped `TIER-B` rows for manifest-declared repo-wide source audits (`pr_diff_audit`, `anti_stub`, `license`) when `Allowed files` touch scanned roots (`#2159`).
    - Emit a task-scoped `security` `TIER-B` row (scanning `Allowed files` without branch history) whenever the quality manifest declares a `security` capability (`#2373`).
-3. **Pre-Review Gate default fast static `epic`-only capabilities & unfiltered downstream test execution in `verify_polyglot_registry.py` (`#2274`, `#2470`, `LCD-3`)**:
-   - In `skills/quality_check/resources/scripts/verify_polyglot_registry.py`, add one shared helper `_effective_profile_capabilities(manifest_data, profile, *, include_fast_epic_static=True) -> list[str]` invoked uniformly by `_collect_planned_steps`, `plan_polyglot_execution`, `execute_provider`, `verify_polyglot_execution`, and web-provider execution.
-   - Default-enable fast static `epic`-only expansion for `profile == "pr"` (with `--no-fast-epic-static` opt-out so `lifecycle_runner.py`'s existing `--profile pr` call activates automatically): append any capability in `profiles["epic"]` (not in `profiles["pr"]` and not in `manifest_data.get("heavy_capabilities", [])`) that is listed in top-level manifest `"run_before_review": [...]` (schema-compatible with `validate_python_quality.py`, which requires capability values under `"capabilities"` to stay string arrays) OR in `FAST_STATIC_EPIC_CAPABILITIES` (`format`, `type_check`, `ui_audit`, `style_audit`, `divergence`, `license`, `anti_stub`, `boundaries`, `security`, `pr_diff_audit`, `contract_diff`).
-   - Add `discover_downstream_test_targets(repo_root: Path, changed_files: Sequence[str]) -> list[str]` and execute discovered unfiltered pytest targets as a synthetic `downstream_tests` Pre-Review step during `--profile pr --execute` when changed production files match test files not already covered by `pr`, aggregating its pass/fail verdict directly into the Pre-Review Gate result (`#2470`).
+3. **Pre-Review Gate default fast static `epic`-only capabilities, 6-stack schema support & unfiltered downstream test execution (`#2274`, `#2470`, `LCD-3`)**:
+   - Add optional top-level `"run_before_review"` (array of declared capability names, inserted after `"proof_keep_globs"` to preserve `tests/test_g4t_capability_cache.py:680`) to all six `skills/*-quality-check/resources/schemas/*-quality.schema.json` files and validate it in `skills/quality_check/resources/scripts/_provider_manifest_common.py::validate_additive_provider_fields` (`L541`, rejecting non-lists, booleans, or undeclared capability names).
+   - In `skills/quality_check/resources/scripts/verify_polyglot_registry.py`, add one shared helper `_effective_profile_capabilities(manifest_data, profile, *, include_fast_epic_static=True) -> list[str]` invoked uniformly by `_collect_planned_steps`, `plan_polyglot_execution`, `execute_provider`, `verify_polyglot_execution`, and `_execute_web_provider` (passing a shallow-copied manifest with `profiles[profile]` set to `_effective_profile_capabilities(...)` intersected with `capabilities` into `web_mod.run_capabilities`).
+   - Default-enable fast static `epic`-only expansion for `profile == "pr"` (opt-out via `--no-fast-epic-static` so `lifecycle_runner.py`'s existing `--profile pr` call activates automatically): append any capability in `profiles["epic"]` (not in `profiles["pr"]` and not in `manifest_data.get("heavy_capabilities", [])`) that is listed in top-level `"run_before_review"` OR in `FAST_STATIC_EPIC_CAPABILITIES` (`format`, `type_check`, `ui_audit`, `style_audit`, `divergence`, `license`, `anti_stub`, `boundaries`, `security`, `pr_diff_audit`, `contract_diff`).
+   - Add `discover_downstream_test_targets(repo_root: Path, changed_files: Sequence[str]) -> list[str]` and run discovered unfiltered pytest targets as a synthetic `downstream_tests` check inside the Python provider's `execute_provider` result during `--profile pr --execute` whenever `pr` lacks an unfiltered pytest run covering the target (treating `-k` or `::` as filtered), aggregating its pass/fail verdict directly into the Pre-Review Gate result (`#2470`).
 
 ## Files
 
 Allowed files:
 - `skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py`
 - `skills/quality_check/resources/scripts/verify_polyglot_registry.py`
+- `skills/quality_check/resources/scripts/_provider_manifest_common.py`
+- `skills/android-quality-check/resources/schemas/android-quality.schema.json`
+- `skills/flutter-quality-check/resources/schemas/flutter-quality.schema.json`
+- `skills/ios-quality-check/resources/schemas/ios-quality.schema.json`
+- `skills/python-quality-check/resources/schemas/python-quality.schema.json`
+- `skills/rust-quality-check/resources/schemas/rust-quality.schema.json`
+- `skills/web-quality-check/resources/schemas/web-quality.schema.json`
 - `tests/test_tpdr_resolver_and_prereview_integration.py` (new)
 
 Read-only context:
@@ -46,18 +54,26 @@ Read-only context:
 - `tests/test_slqr_quality_plan_resolver.py`
 - `tests/test_slqr_receipt_coverage_and_scaffolder.py`
 - `tests/test_v142_task_contract_and_dispatch.py`
+- `tests/test_g4t_capability_cache.py`
 
 ## Design Rationale & Applicable Skills
 
 - Apply `d3nexus:test-driven-development` and `d3nexus:python-quality-check`.
-- Keeping fast static `epic`-only capabilities strictly opt-in via `--include-fast-epic-static` or `"run_before_review": true` prevents slow builds/e2e suites from regressing `pr` profile latency (`LCD-3`).
+- Default-enabling fast static `epic`-only capabilities on `--profile pr` (with `--no-fast-epic-static` opt-out and `heavy_capabilities` exclusion) ensures Pre-Review catches static style/format/type/security defects without pulling slow builds/e2e suites (`LCD-3`).
 
 ## Impact Analysis & Blast Radius
 
 - **Target Files & Symbols**:
   - `skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py` (`1339` lines): `_rewrite_for_wrapper_dir` (`L619-L627`), `format_compact_plan` (`L1226-L1275`), `main` (`L1307-L1339`), plus new `_resolve_contract_map_hits`, new `_resolve_pr_impact_hits`, and new `_collect_audit_and_security_rows`.
-  - `skills/quality_check/resources/scripts/verify_polyglot_registry.py` (`3998` lines): `execute_provider` (`L2588-L2735`), `verify_polyglot_execution` (`L3302-L3490`), `main` (`L3753-L3960`), plus new `FAST_STATIC_EPIC_CAPABILITIES` and new `discover_downstream_test_targets`.
-- **Downstream Callers**: `tests/test_slqr_quality_plan_resolver.py`, `tests/test_slqr_receipt_coverage_and_scaffolder.py`, `tests/test_v142_task_contract_and_dispatch.py`.
+  - `skills/quality_check/resources/scripts/verify_polyglot_registry.py` (`3998` lines): `execute_provider` (`L2588-L2735`), `verify_polyglot_execution` (`L3302-L3490`), `main` (`L3753-L3960`), plus new `FAST_STATIC_EPIC_CAPABILITIES`, new `_effective_profile_capabilities`, and new `discover_downstream_test_targets`.
+  - `skills/quality_check/resources/scripts/_provider_manifest_common.py` (`600+` lines): `validate_additive_provider_fields` (`L541-L600`).
+  - `skills/android-quality-check/resources/schemas/android-quality.schema.json` (`354` lines): `proof_keep_globs` (`L171-L185`).
+  - `skills/flutter-quality-check/resources/schemas/flutter-quality.schema.json` (`354` lines): `proof_keep_globs` (`L171-L185`).
+  - `skills/ios-quality-check/resources/schemas/ios-quality.schema.json` (`349` lines): `proof_keep_globs` (`L171-L185`).
+  - `skills/python-quality-check/resources/schemas/python-quality.schema.json` (`388` lines): `proof_keep_globs` (`L180-L195`).
+  - `skills/rust-quality-check/resources/schemas/rust-quality.schema.json` (`394` lines): `proof_keep_globs` (`L171-L185`).
+  - `skills/web-quality-check/resources/schemas/web-quality.schema.json` (`389` lines): `proof_keep_globs` (`L171-L185`).
+- **Downstream Callers**: `tests/test_slqr_quality_plan_resolver.py`, `tests/test_slqr_receipt_coverage_and_scaffolder.py`, `tests/test_v142_task_contract_and_dispatch.py`, `tests/test_g4t_capability_cache.py`.
 - **Cross-Platform Bridges**: none.
 
 ### BDD SCENARIOS
@@ -97,8 +113,8 @@ Then the aggregated Pre-Review verdict is "FAIL" naming the failing fast static 
 |----|-------|---------|--------|-------|
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_resolver_and_prereview_integration.py::test_tpdr_hp_04_resolver_relpath_and_shift_left_guidance` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_resolver_and_prereview_integration.py` | exit 0; contains "passed" | — |
-| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_slqr_quality_plan_resolver.py tests/test_slqr_receipt_coverage_and_scaffolder.py tests/test_v142_task_contract_and_dispatch.py` | exit 0; contains "passed" | — |
-| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_tpdr_resolver_and_prereview_integration.py && ruff format --check skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_tpdr_resolver_and_prereview_integration.py && mypy skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_tpdr_resolver_and_prereview_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_slqr_quality_plan_resolver.py tests/test_slqr_receipt_coverage_and_scaffolder.py tests/test_v142_task_contract_and_dispatch.py tests/test_g4t_capability_cache.py` | exit 0; contains "passed" | — |
+| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/_provider_manifest_common.py tests/test_tpdr_resolver_and_prereview_integration.py && ruff format --check skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/_provider_manifest_common.py tests/test_tpdr_resolver_and_prereview_integration.py && mypy skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/_provider_manifest_common.py tests/test_tpdr_resolver_and_prereview_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
 | V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/tpdr-task-04.xml tests/test_tpdr_resolver_and_prereview_integration.py` | exit 0; results build/test-results/tpdr-task-04.xml | — |
 
 ## Stop and Report If
@@ -121,7 +137,7 @@ Then the aggregated Pre-Review verdict is "FAIL" naming the failing fast static 
 ## Definition of Done
 
 - [ ] `resolve_task_quality_plan.py` relativizes out-of-wrapper paths via `posixpath.relpath` and emits `contract_map`, `pr_impact`, source-audit, and `security` shift-left items (V2, V3, V5)
-- [ ] `verify_polyglot_registry.py` runs fast static `epic`-only capabilities under `--include-fast-epic-static` / `"run_before_review": true` and discovers unfiltered downstream test binaries (V2, V5)
+- [ ] `verify_polyglot_registry.py` runs fast static `epic`-only capabilities by default on `--profile pr` (opt-out via `--no-fast-epic-static`), validates top-level `"run_before_review"` across all 6 provider schemas, and executes unfiltered downstream test targets as a synthetic Pre-Review check (V2, V3, V5)
 - [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
 
 ## Dependencies & Blockers
