@@ -1,0 +1,132 @@
+---
+id: "task_04_shift_left_resolver_and_pre_review_gates"
+status: "todo"
+priority: "high"
+assignee: null
+epic: "tierc_provenance_done_gate_and_shift_left_replay"
+dueDate: null
+created: "2026-12-22T08:10:00+07:00"
+modified: null
+completedAt: null
+labels: ["feature", "security", "architecture"]
+order: "a04"
+review_tier: "full"
+---
+
+# Task 04: Shift-Left Quality Resolver (`relpath`, Audits, Security) & Pre-Review Fast Gates
+
+Epic: [tierc_provenance_done_gate_and_shift_left_replay](../epic/tierc_provenance_done_gate_and_shift_left_replay/tierc_provenance_done_gate_and_shift_left_replay.md)
+
+## Requirement Analysis
+
+Resolve seven shift-left quality-resolver and Pre-Review Gate defects (`#2054`, `#2117`, `#2153`, `#2159`, `#2373`, `#2274`, `#2470`; `LCD-3`):
+
+1. **Out-of-wrapper `posixpath.relpath` in `resolve_task_quality_plan.py` (`#2054`)**:
+   - In `skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py` (`_rewrite_for_wrapper_dir`, `L619-L627`), when `path` is outside `wrapper_dir`, return `posixpath.relpath(path, wrapper_dir.rstrip("/"))` instead of returning `path` unchanged, so commands like `uv --directory apps/align-worker ruff check ../../scripts/quality/foo.py` execute cleanly and round-trip symmetrically with `check_task_contract._resolve_target_with_wrapper_dir`.
+2. **Shift-left `contract_map.json`, `pr_impact`, repo-wide source audits, and `security` in `resolve_task_quality_plan.py` (`#2117`, `#2153`, `#2159`, `#2373`)**:
+   - Intersect planned `Allowed files` with `.agents/contract_map.json` domains and emit required contract ack/waiver guidance in the resolved plan (`#2117`).
+   - Read `pr_impact` lockstep rules from `.agents/quality/*-quality.json` / `.agents/quality/standards_catalog.json` and emit matching co-change counterpart warnings (`#2153`).
+   - Emit task-scoped `TIER-B` rows for manifest-declared repo-wide source audits (`pr_diff_audit`, `anti_stub`, `license`) when `Allowed files` touch scanned roots (`#2159`).
+   - Emit a task-scoped `security` `TIER-B` row (scanning `Allowed files` without branch history) whenever the quality manifest declares a `security` capability (`#2373`).
+3. **Pre-Review Gate fast static `epic`-only capabilities & changed-rule downstream test discovery in `verify_polyglot_registry.py` (`#2274`, `#2470`, `LCD-3`)**:
+   - In `skills/quality_check/resources/scripts/verify_polyglot_registry.py`, add `--include-fast-epic-static` to `main()` and `verify_polyglot_execution()` / `execute_provider()`. When `requested_profile == "pr"` and `--include-fast-epic-static` is enabled, append any capability declared in `profiles["epic"]` (and not already in `profiles["pr"]`) that either sets `"run_before_review": true` in the manifest or belongs to `FAST_STATIC_EPIC_CAPABILITIES` (`ui_audit`, `style_audit`, `divergence`, `license`, `anti_stub`, `boundaries`, `security`, `pr_diff_audit`, `contract_diff`).
+   - Add `discover_downstream_test_targets(repo_root: Path, changed_files: Sequence[str]) -> list[str]` in `verify_polyglot_registry.py` to locate unfiltered test files/binaries referencing changed production module stems (e.g. `src/auth/cancel.py` -> `tests/test_cancel_rbac.py`) so Pre-Review Gate runs the full test binary rather than a narrow `-k` filter (`#2470`).
+
+## Files
+
+Allowed files:
+- `skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py`
+- `skills/quality_check/resources/scripts/verify_polyglot_registry.py`
+- `tests/test_tpdr_resolver_and_prereview_integration.py` (new)
+
+Read-only context:
+- `.devtool/epic/tierc_provenance_done_gate_and_shift_left_replay/tierc_provenance_done_gate_and_shift_left_replay.md`
+- `.devtool/epic/tierc_provenance_done_gate_and_shift_left_replay/bdd_scenarios.md`
+- `tests/test_slqr_quality_plan_resolver.py`
+- `tests/test_slqr_receipt_coverage_and_scaffolder.py`
+- `tests/test_v142_task_contract_and_dispatch.py`
+
+## Design Rationale & Applicable Skills
+
+- Apply `d3nexus:test-driven-development` and `d3nexus:python-quality-check`.
+- Keeping fast static `epic`-only capabilities strictly opt-in via `--include-fast-epic-static` or `"run_before_review": true` prevents slow builds/e2e suites from regressing `pr` profile latency (`LCD-3`).
+
+## Impact Analysis & Blast Radius
+
+- **Target Files & Symbols**:
+  - `skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py` (`1339` lines): `_rewrite_for_wrapper_dir` (`L619-L627`), `format_compact_plan` (`L1226-L1275`), `main` (`L1307-L1339`), plus new `_resolve_contract_map_hits`, new `_resolve_pr_impact_hits`, and new `_collect_audit_and_security_rows`.
+  - `skills/quality_check/resources/scripts/verify_polyglot_registry.py` (`3998` lines): `execute_provider` (`L2588-L2735`), `verify_polyglot_execution` (`L3302-L3490`), `main` (`L3753-L3960`), plus new `FAST_STATIC_EPIC_CAPABILITIES` and new `discover_downstream_test_targets`.
+- **Downstream Callers**: `tests/test_slqr_quality_plan_resolver.py`, `tests/test_slqr_receipt_coverage_and_scaffolder.py`, `tests/test_v142_task_contract_and_dispatch.py`.
+- **Cross-Platform Bridges**: none.
+
+### BDD SCENARIOS
+
+Covers: TPDR-HP-04, TPDR-EC-04, TPDR-ST-04, TPDR-AR-04, TPDR-FR-04
+
+```gherkin
+Scenario: [TPDR-HP-04] [Tier C - Integration] resolve_task_quality_plan relativizes out-of-wrapper paths and emits contract_map, pr_impact, source-audit, and security shift-left guidance
+Given a temporary git repository with ".agents/quality/python-quality.json" using "uv --directory apps/worker", ".agents/contract_map.json", a "pr_impact" lockstep rule, "anti_stub", "license", and "security" capabilities, and a task touching "scripts/quality/tool.py"
+When "resolve_task_quality_plan.py" resolves the task's Allowed files
+Then out-of-wrapper paths are rewritten as "../../scripts/quality/tool.py" via "posixpath.relpath", and the resolved plan emits task-scoped "security", source-audit, "contract_map", and "pr_impact" entries
+
+Scenario: [TPDR-EC-04] [Tier C - Integration] Pre-Review Gate runs fast static epic-only capabilities and discovers unfiltered downstream test binaries for changed source files
+Given a temporary git repository with ".agents/quality/python-quality.json" declaring a fast static capability ("run_before_review": true) only in the "epic" profile and a changed source module "src/auth/cancel.py" covered by "tests/test_cancel_rbac.py"
+When "verify_polyglot_registry.py --profile pr --include-fast-epic-static" and the downstream test discovery helper execute
+Then the fast static "epic"-only capability executes during the "pr" Pre-Review run and the discovery helper returns "tests/test_cancel_rbac.py" unfiltered
+
+Scenario: [TPDR-ST-04] [Tier C - Integration] Readiness --baseline intersects Allowed files with contract_map.json and pr_impact lockstep triggers
+Given a temporary git repository with ".agents/contract_map.json" mapping "src/api/**" and a "pr_impact" lockstep rule pairing "apps/bindings-wasm/src/**" with "apps/web-app/src/wasm/**", and an epic touching both triggers without an ack/waiver carrier or counterpart path
+When "check_epic_readiness.py --baseline" runs
+Then readiness reports failures naming the unowned "contract_map.json" domain and the unmatched "pr_impact" lockstep counterpart
+
+Scenario: [TPDR-AR-04] [Tier C - Integration] Out-of-wrapper relpath never escapes repository root or corrupts in-wrapper targets
+Given a temporary git repository with wrapper "--directory apps/align-worker" and Allowed files mixing in-wrapper "apps/align-worker/src/core.py" and sibling "scripts/quality/check.py"
+When "resolve_task_quality_plan._rewrite_for_wrapper_dir" and "check_task_contract._resolve_target_with_wrapper_dir" round-trip both paths
+Then "apps/align-worker/src/core.py" rewrites to "src/core.py", "scripts/quality/check.py" rewrites to "../../scripts/quality/check.py", and both normalize back to their exact repo-relative paths
+
+Scenario: [TPDR-FR-04] [Tier C - Integration] Pre-Review Gate fails fast when a fast static epic-only capability fails so fixes land before Cross-Model Review
+Given a temporary git repository where a fast static "epic"-only capability marked "run_before_review": true exits 1
+When "verify_polyglot_registry.py --profile pr --include-fast-epic-static" executes
+Then the aggregated Pre-Review verdict is "FAIL" naming the failing fast static capability before external review starts
+```
+
+## Verification
+
+| ID | Phase | Command | Expect | Needs |
+|----|-------|---------|--------|-------|
+| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_resolver_and_prereview_integration.py::test_tpdr_hp_04_resolver_relpath_and_shift_left_guidance` | exit 1; contains "FAILED" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_resolver_and_prereview_integration.py` | exit 0; contains "passed" | — |
+| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_slqr_quality_plan_resolver.py tests/test_slqr_receipt_coverage_and_scaffolder.py tests/test_v142_task_contract_and_dispatch.py` | exit 0; contains "passed" | — |
+| V4 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_tpdr_resolver_and_prereview_integration.py && ruff format --check skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_tpdr_resolver_and_prereview_integration.py && mypy skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_tpdr_resolver_and_prereview_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V5 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/tpdr-task-04.xml tests/test_tpdr_resolver_and_prereview_integration.py` | exit 0; results build/test-results/tpdr-task-04.xml | — |
+
+## Stop and Report If
+
+- A command, path, symbol or anchor named in this task does not match the repository.
+- A Verification row fails for a reason other than its Expect.
+- The work needs a change to a file outside Allowed files, or to a protected path.
+- The work needs a change to this task's Verification table, Definition of Done criteria (ticking `- [x]` with result notes after verify is expected), Allowed files or Covers line.
+- A variable named in the Needs column is unset.
+
+## Decisions Already Made
+
+- **Source (`skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py:619-627`)**:
+  - Update `_rewrite_for_wrapper_dir(path, wrapper_dir)` to return `posixpath.relpath(path, wrapper_dir.rstrip("/"))` when `path` is not inside `wrapper_dir`.
+  - Add `_resolve_contract_map_hits`, `_resolve_pr_impact_hits`, and `_collect_audit_and_security_rows` and render them cleanly in `format_compact_plan`.
+- **Source (`skills/quality_check/resources/scripts/verify_polyglot_registry.py:2588-2735,3302-3490,3753-3960`, `LCD-3`)**:
+  - Add `FAST_STATIC_EPIC_CAPABILITIES = frozenset({"ui_audit", "style_audit", "divergence", "license", "anti_stub", "boundaries", "security", "pr_diff_audit", "contract_diff"})` and `--include-fast-epic-static`.
+  - Add `discover_downstream_test_targets(repo_root: Path, changed_files: Sequence[str]) -> list[str]` scanning repository test directories for references to changed module stems.
+
+## Definition of Done
+
+- [ ] `resolve_task_quality_plan.py` relativizes out-of-wrapper paths via `posixpath.relpath` and emits `contract_map`, `pr_impact`, source-audit, and `security` shift-left items (V2, V3, V5)
+- [ ] `verify_polyglot_registry.py` runs fast static `epic`-only capabilities under `--include-fast-epic-static` / `"run_before_review": true` and discovers unfiltered downstream test binaries (V2, V5)
+- [ ] `ruff check`, `ruff format --check`, and `mypy` pass across all Allowed files (V4)
+
+## Dependencies & Blockers
+
+- Blocked by: [Task 01](../epic/tierc_provenance_done_gate_and_shift_left_replay/task_01_tierc_provenance_and_c2_gating.md)
+
+## References & Rollback
+
+- Rollback: revert the Task 04 commit.

@@ -4,7 +4,7 @@
 - **Batch**: Batch 2A-2 (`C-B3-02` + `C-B3-03` + Replay `C-B3-07` + `#2470`, `#2471`)
 - **Date**: 2026-12-22
 - **PIC**: `lixitet`
-- **Status**: Draft (Awaiting Gate 1 Approval)
+- **Status**: Approved (Gate 1)
 - **Reserved `scripts/verify.sh` Section**: `"60"`
 - **Prerequisites**: `Batch 2A-1` (`readiness_packaging_and_contract_parser_hardening`, Section `"57"`, merged at `9b14612e`) and `Sub-Epic C1b` (`dispatch_supervision_pool_and_full_auto_safety`, Section `"54"`, merged at `e410deee`).
 
