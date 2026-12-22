@@ -76,6 +76,7 @@ def test_obs2491_agy_plan_mode_prohibition_and_jetski_diagnostic(
     assert pc.AGY_READ_ONLY_PLAN_SETTINGS_JSON in ro_argv
     wr_argv = pc.build_dispatch_argv(ro_binding, mode="write")
     assert "--settings" not in wr_argv
+    assert "--dangerously-skip-permissions" in wr_argv
 
 
 def test_obs2492_load_bearing_epic_warns_and_falls_back_to_same_family_by_default(

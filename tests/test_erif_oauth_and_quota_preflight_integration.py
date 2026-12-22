@@ -299,6 +299,8 @@ def test_erif_ar_01_persona_config_oauth_failure_patterns_and_c1b_boundary(
         "plan",
         "--model",
         "gemini-4-argon-high",
+        "--settings",
+        persona_config.AGY_READ_ONLY_PLAN_SETTINGS_JSON,
     ]
 
 

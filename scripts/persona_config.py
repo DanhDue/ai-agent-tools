@@ -1622,7 +1622,15 @@ def build_dispatch_argv(
                 "--settings",
                 AGY_READ_ONLY_PLAN_SETTINGS_JSON,
             ]
-        return ["agy", "--model", model_id, *agy_eff, "--mode", "auto"]
+        return [
+            "agy",
+            "--model",
+            model_id,
+            *agy_eff,
+            "--mode",
+            "auto",
+            "--dangerously-skip-permissions",
+        ]
     if cli == "claude":
         perm_flags = (
             ["--permission-mode", "plan"]

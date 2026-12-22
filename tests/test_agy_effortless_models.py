@@ -329,6 +329,7 @@ def test_validate_model_entry_rejects_invalid_none_combinations(
                 "gemini-pro-orchestrator-g1-pro",
                 "--mode",
                 "auto",
+                "--dangerously-skip-permissions",
             ],
         ),
         (
@@ -378,6 +379,7 @@ def test_validate_model_entry_rejects_invalid_none_combinations(
                 "gemini-4-neon-high",
                 "--mode",
                 "auto",
+                "--dangerously-skip-permissions",
             ],
         ),
         (

@@ -84,6 +84,7 @@ def test_fpg_hp_03_dispatch_argv_per_cli_and_mode(
         "gemini-4-hydrogen-xhigh",
         "--mode",
         "auto",
+        "--dangerously-skip-permissions",
     ]
 
     arch_argon = pc.resolve_persona(
@@ -96,6 +97,8 @@ def test_fpg_hp_03_dispatch_argv_per_cli_and_mode(
         "plan",
         "--model",
         "gemini-4-argon-high",
+        "--settings",
+        pc.AGY_READ_ONLY_PLAN_SETTINGS_JSON,
     ]
 
     claude_custom = pc.resolve_persona(
@@ -405,6 +408,10 @@ def test_fpg_fr_02_dispatch_failure_classification(
                 "plan",
                 "--model",
                 "gemini-4-argon-high",
+                "--settings",
+                _load_module(
+                    "persona_config", PERSONA_CONFIG_SCRIPT
+                ).AGY_READ_ONLY_PLAN_SETTINGS_JSON,
             ],
         ),
         (
@@ -419,6 +426,7 @@ def test_fpg_fr_02_dispatch_failure_classification(
                 "gemini-4-hydrogen-xhigh",
                 "--mode",
                 "auto",
+                "--dangerously-skip-permissions",
             ],
         ),
         (
