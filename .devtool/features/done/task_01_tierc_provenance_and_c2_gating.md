@@ -45,6 +45,7 @@ Allowed files:
 - `skills/dev-implementation/resources/scripts/check_bdd_traceability.py`
 - `skills/dev-implementation/resources/scripts/manage_worker_pool.py`
 - `skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py`
+- `tests/test_stack_lifecycle_registry.py` (amend) — Role 1.0 authorized: TPDR-ST-01 (#2149) checks C2 Needs across RED/GREEN/REGRESSION/TIER-C rows; switched non-C2 skip probe row to MEASURE
 - `tests/test_tpdr_provenance_and_c2_integration.py` (new)
 
 Read-only context:

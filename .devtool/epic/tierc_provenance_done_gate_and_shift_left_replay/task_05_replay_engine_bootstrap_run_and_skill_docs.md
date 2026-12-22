@@ -46,6 +46,7 @@ Allowed files:
 - `skills/dev-designer/references/verification-rows.md`
 - `skills/dev-implementation/SKILL.md`
 - `skills/dev-implementation/references/worker-execution-rules.md`
+- `tests/test_execution_infra_acceptance.py` (amend) — Role 1.0 authorized: allow generated .devtool/epic/demo_epic/replay_proof.json in EVI-AR-01 clean-tree assertion required by TPDR-HP-05/EC-06/ST-06
 - `tests/test_tpdr_replay_engine_integration.py` (new)
 
 Read-only context:
