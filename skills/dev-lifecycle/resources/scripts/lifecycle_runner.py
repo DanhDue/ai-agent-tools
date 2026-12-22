@@ -3488,7 +3488,11 @@ class LifecycleRunner:
             impl_summary = _extract_last_fenced_json(stdout)
             if impl_summary is not None:
                 impl_status = str(impl_summary.get("status") or "").strip().upper()
-                if impl_status and impl_status != "DONE":
+                if impl_status and impl_status not in {
+                    "DONE",
+                    "PASS",
+                    "READY_FOR_REVIEW",
+                }:
                     self.state.last_error = (
                         f"Task {task_slug} returned status '{impl_status}'"
                     )
