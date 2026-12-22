@@ -429,6 +429,7 @@ def test_mrtr_hp_02_auto_quota_prioritizes_cross_family_across_stage2_and_stage3
             "--base",
             "main",
             "--auto-quota",
+            "--strict-cross-family",
         ],
     )
     assert rc_p == 0, err_p
@@ -455,6 +456,7 @@ def test_mrtr_hp_02_auto_quota_prioritizes_cross_family_across_stage2_and_stage3
             "main",
             "--auto-quota",
             "--no-receipt-check",
+            "--strict-cross-family",
         ],
     )
     assert rc_c == 0, err_c
@@ -511,6 +513,7 @@ def test_mrtr_ec_02_non_load_bearing_falls_back_to_same_family_with_stderr_and_m
             "main",
             "--auto-quota",
             "--no-receipt-check",
+            "--strict-cross-family",
         ],
     )
     assert rc == 0, err
@@ -568,6 +571,7 @@ def test_mrtr_ar_02_load_bearing_fails_closed_exit_3_and_rejects_unknown_family_
             "--base",
             "main",
             "--auto-quota",
+            "--strict-cross-family",
         ],
     )
     assert rc_a == rer.EXIT_CANDIDATES_EXHAUSTED == 3, err_a
@@ -614,6 +618,7 @@ def test_mrtr_ar_02_load_bearing_fails_closed_exit_3_and_rejects_unknown_family_
             "main",
             "--auto-quota",
             "--no-receipt-check",
+            "--strict-cross-family",
         ],
     )
     assert rc_b == rer.EXIT_CANDIDATES_EXHAUSTED == 3, err_b

@@ -5716,7 +5716,7 @@ def _preflight_has_eligible_candidate(
             return True, [], False
 
     if auto_quota and not explicit_cli:
-        if is_load_bearing_epic(
+        if bool(getattr(args, "strict_cross_family", False)) and is_load_bearing_epic(
             root,
             active_epic,
             base_sha or str(getattr(args, "base", "") or ""),
@@ -6578,7 +6578,9 @@ def _run_with_candidate_exhaustion(
                 return rc
 
         if auto_quota and not explicit_cli:
-            if is_load_bearing_epic(
+            if bool(
+                getattr(args, "strict_cross_family", False)
+            ) and is_load_bearing_epic(
                 exec_cwd,
                 active_epic,
                 base_sha or str(getattr(args, "base", "") or ""),
@@ -6595,6 +6597,17 @@ def _run_with_candidate_exhaustion(
                 for item in ledger:
                     print(f"  - {item}", file=sys.stderr)
                 return EXIT_CANDIDATES_EXHAUSTED
+            if same_entries and is_load_bearing_epic(
+                exec_cwd,
+                active_epic,
+                base_sha or str(getattr(args, "base", "") or ""),
+                getattr(args, "doc", None),
+            ):
+                print(
+                    "warning: all cross-family review candidates exhausted on load-bearing epic; "
+                    "falling back to same-family provider (pass --strict-cross-family to fail closed)",
+                    file=sys.stderr,
+                )
             for provider, model_id, thinking_level, family in same_entries:
                 rc = _try_candidate_entry(
                     provider,
@@ -10522,6 +10535,11 @@ def main(argv: list[str] | None = None) -> int:
         "--new-revision",
         action="store_true",
         help="archive existing review rounds under '## Superseded Rounds' and start a fresh Round 1",
+    )
+    runner.add_argument(
+        "--strict-cross-family",
+        action="store_true",
+        help="fail closed with exit 3 on load-bearing epics when all cross-family candidates are exhausted (default: warn and fall back to any available same-family provider)",
     )
     checker = modes.add_parser(
         "check", help="list undecided blocking findings of the latest completed round"

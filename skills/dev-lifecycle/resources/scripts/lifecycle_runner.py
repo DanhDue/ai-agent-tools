@@ -3103,6 +3103,19 @@ class LifecycleRunner:
             if deviations
             else ""
         )
+        reviewer_cli = getattr(
+            self.config.resolve_binding("ai_architect_reviewer", self.root),
+            "cli",
+            "",
+        )
+        agy_plan_guard = (
+            "- Headless agy plan-mode rule (HARD PROHIBITION): NEVER invoke shell/command tools "
+            "(run_command, bash, git, python3, etc.) under `agy --sandbox --mode plan` — any shell "
+            "command is auto-denied by jetski with empty output. Inspect ONLY the attached REVIEW "
+            "DELTA, `.devtool/epic/*/evidence/<task_id>.json`, and files via read_file/grep.\n"
+            if reviewer_cli == "agy"
+            else ""
+        )
         common = (
             f"{header_prefix}"
             f"You are Role 2.1 AI Architect & Reviewer (`task-reviewer`, read-only).\n"
@@ -3112,17 +3125,13 @@ class LifecycleRunner:
             f"- English SSOT epic docs: {anchor_text}\n"
             f"{deviations_line}"
             f"- Boundaries: Read-only. Do NOT edit files, mark tasks done, or commit.\n"
+            f"{agy_plan_guard}"
         )
         if review_pass >= 2:
             sha_ref = (pass1_tree_sha or "").strip() or "<pass1_tree_sha>"
             blockers_json = json.dumps(
                 [dict(item) for item in (pass1_blockers or ())],
                 ensure_ascii=False,
-            )
-            reviewer_cli = getattr(
-                self.config.resolve_binding("ai_architect_reviewer", self.root),
-                "cli",
-                "",
             )
             if reviewer_cli != "agy":
                 scope = (
@@ -3290,18 +3299,30 @@ class LifecycleRunner:
             if findings_payload is not None
             else _tail_lines(rev_err or rev_out, 10)
         )
-        retry_note = (
-            f"Architect task-reviewer did not PASS for head_sha '{impl_head_sha}' "
-            f"(verdict={rev_verdict or 'UNPARSEABLE'}, done_gate={rev_done_gate or 'missing'}, "
-            f"task_id={rev_task_id or 'none'}, reviewer_sha={rev_sha or 'none'}, "
-            f"blockers={findings_text})."
+        combined_raw = f"{rev_out or ''}\n{rev_err or ''}"
+        permission_denied_plan_mode = (
+            rev_summary is None and "jetski: no output produced" in combined_raw
         )
+        if permission_denied_plan_mode:
+            retry_note = (
+                f"Architect task-reviewer hit permission_denied_plan_mode for head_sha "
+                f"'{impl_head_sha}' (agy --sandbox --mode plan auto-denied a tool call with "
+                f"empty stdout; details={_tail_lines(combined_raw, 4)})."
+            )
+        else:
+            retry_note = (
+                f"Architect task-reviewer did not PASS for head_sha '{impl_head_sha}' "
+                f"(verdict={rev_verdict or 'UNPARSEABLE'}, done_gate={rev_done_gate or 'missing'}, "
+                f"task_id={rev_task_id or 'none'}, reviewer_sha={rev_sha or 'none'}, "
+                f"blockers={findings_text})."
+            )
         return {
             "mechanical_ok": mechanical_ok,
             "verdict": rev_verdict,
             "blockers": blockers,
             "observations": observations,
             "coerced": coerced,
+            "permission_denied_plan_mode": permission_denied_plan_mode,
             "retry_note": retry_note,
         }
 

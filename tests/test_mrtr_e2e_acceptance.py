@@ -468,6 +468,7 @@ def test_mrtr_ec_07_two_round_merged_red_team_pipeline_preserves_gate4_sha_and_r
             "main",
             "--auto-quota",
             "--no-receipt-check",
+            "--strict-cross-family",
         ]
     )
     assert rc1 == 1
@@ -554,6 +555,7 @@ def test_mrtr_ec_07_two_round_merged_red_team_pipeline_preserves_gate4_sha_and_r
             "main",
             "--auto-quota",
             "--no-receipt-check",
+            "--strict-cross-family",
         ]
     )
     assert rc2 == 0
@@ -746,6 +748,7 @@ def test_mrtr_fr_04_combined_fault_guard_load_bearing_exit3_retired_critic_exit2
             "main",
             "--auto-quota",
             "--no-receipt-check",
+            "--strict-cross-family",
         ]
     )
     out_step1 = capsys.readouterr()
