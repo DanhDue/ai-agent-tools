@@ -45,12 +45,14 @@ The remote repository is public. The keychain password and 36 of the account add
 
 Six confirmed defects, each small enough to fix without an epic. Work on one branch off `main`, one failing test first for each fix, then `scripts/verify.sh`.
 
-- [ ] **2501**: `manage_worker_pool.py triage-fix <slug>` turns the hyphens of a positional slug into underscores and then looks for a slot path that does not exist (`skills/dev-implementation/resources/scripts/manage_worker_pool.py`, `_resolve_cli_epic`).
-- [ ] **2479**: `check_task_contract.py --tasks <card>` stops with "the following arguments are required: --hld", so a backlog card without an epic HLD cannot be checked.
-- [ ] **2457**: `skills/audit-account-block/resources/scripts/test_audit_account_block.py` is not in the `SUITES` list of `scripts/verify.sh`, and nothing compares the list with the test files on disk. The reverse case exists too: the list names `skills/web-quality-check/resources/scripts/test_validate_web_quality.py`, which is not on disk and is skipped without a message.
-- [ ] **2450**: `scripts/verify.sh` starts one worker per CPU when `VERIFY_SH_WORKERS` is unset, which makes timing tests fail on a busy host. The compact failure summary of `skills/quality_check/resources/scripts/verify_polyglot_registry.py` is a log tail of 25 lines, so it can show only the last failing suite.
-- [ ] **2490**: five skills tell the agent to use files under `.agents/skills/<skill>/`, a path that does not exist when the skill comes from the plugin: `check_secure_files`, `copy_secure_configurations`, `setup_variants`, `setup_keybindings` and `setup_local_keybindings`.
-- [ ] **2508**: `check_epic_readiness.py` relays a `check_task_contract.py --design` warning only when the line mentions `scripts/verify.sh`, so every other design warning is dropped.
+Done on 2026-12-23: branch `fix/small_fix_batch_2026_12`, merged into local `main` as `07cd2cad`, not pushed and not released. `scripts/verify.sh` passed 305 suites, the quality gate (profile `pr`) passed in a clean worktree, and a reviewer of another model family (agy, Gemini) found three defects that commit `0dd168a5` fixes; its second round found none. The six observations are closed. The `## Unreleased` section of `CHANGELOG.md` describes the fixes.
+
+- [x] **2501**: `manage_worker_pool.py triage-fix <slug>` turns the hyphens of a positional slug into underscores and then looks for a slot path that does not exist (`skills/dev-implementation/resources/scripts/manage_worker_pool.py`, `_resolve_cli_epic`). Fixed: `63fe3128`, `0dd168a5`.
+- [x] **2479**: `check_task_contract.py --tasks <card>` stops with "the following arguments are required: --hld", so a backlog card without an epic HLD cannot be checked. Fixed: `fa67f4a5`.
+- [x] **2457**: `skills/audit-account-block/resources/scripts/test_audit_account_block.py` is not in the `SUITES` list of `scripts/verify.sh`, and nothing compares the list with the test files on disk. The reverse case exists too: the list names `skills/web-quality-check/resources/scripts/test_validate_web_quality.py`, which is not on disk and is skipped without a message. Fixed: `2f2abbe4`, `da908f19`.
+- [x] **2450**: `scripts/verify.sh` starts one worker per CPU when `VERIFY_SH_WORKERS` is unset, which makes timing tests fail on a busy host. The compact failure summary of `skills/quality_check/resources/scripts/verify_polyglot_registry.py` is a log tail of 25 lines, so it can show only the last failing suite. Fixed: `c854f6f3`; the tail length of `verify_polyglot_registry.py` is unchanged, and `scripts/verify.sh --quiet` now ends a failed run with one line per failed suite.
+- [x] **2490**: five skills tell the agent to use files under `.agents/skills/<skill>/`, a path that does not exist when the skill comes from the plugin: `check_secure_files`, `copy_secure_configurations`, `setup_variants`, `setup_keybindings` and `setup_local_keybindings`. Fixed: `de0495dc`, `0dd168a5`.
+- [x] **2508**: `check_epic_readiness.py` relays a `check_task_contract.py --design` warning only when the line mentions `scripts/verify.sh`, so every other design warning is dropped. Fixed: `82a480b4`, `c329c855`, `0dd168a5`; the warning `executable <name> not found on PATH` is not relayed, because it describes the host.
 
 ## 4. Epics to Run Through the Development Lifecycle
 
@@ -62,7 +64,7 @@ The kit owner asked on 2026-12-23 for these three epics to be run through `d3nex
 
 ## 5. Backlog Cards
 
-The cards are in `.devtool/features/`, under the epic slug `dispatch_supervision_pool_and_full_auto_safety_followups`. None of them has a Verification table yet; `check_task_contract.py` cannot check them until 2479 is fixed. `task_01_slot_reset_outside_own_worktree.md` is in the same folder with status `done`; it is not open work.
+The cards are in `.devtool/features/`, under the epic slug `dispatch_supervision_pool_and_full_auto_safety_followups`. None of them has a Verification table yet. Since the fix of 2479, `check_task_contract.py --tasks <card>` checks a card without an HLD; each of the four open cards reports five problems. `task_01_slot_reset_outside_own_worktree.md` is in the same folder with status `done`; it is not open work.
 
 - [ ] `task_02_review_signal_handler_unbounded_wait` (low): the stop handler of `run_external_review.py` can wait without a limit on Python 3.15.
 - [ ] `task_03_recover_unfinished_work_in_preserved_slot` (medium): uncommitted work in a preserved slot cannot be continued. Planned for Epic B. **Owner decision:** the card's section "Decision Needed From Role 1.0" offers two options.
@@ -88,7 +90,7 @@ Two decisions about the release record:
 
 ## 7. Open Observations Not Assigned Yet
 
-The log holds 77 active observations. Sections 3 and 4 cover 25 of them, and section 2 cites one (2511). The other 51 are grouped below, by title; each group is a candidate for a later epic or for closing after a check against the code.
+The log held 77 active observations when this checklist was written. Sections 3 and 4 covered 25 of them, and section 2 cites one (2511). The other 51 are grouped below, by title; each group is a candidate for a later epic or for closing after a check against the code. After the six closes of section 3 and three new entries (2512, 2513, 2514), the log holds 74.
 
 | Theme | Observations | Count |
 | :--- | :--- | ---: |
@@ -103,11 +105,12 @@ The log holds 77 active observations. Sections 3 and 4 cover 25 of them, and sec
 - [ ] Check each observation of the "Browser and product tooling" group against the product repository it came from, and move it to that repository's backlog if the kit has nothing to change.
 - [ ] Check 2117 against Epic C before closing either: its open part (readiness never runs the epic quality profile on the base commit) overlaps 2504.
 - [ ] Pick the next epic from the two largest groups after Epics A, B and C have landed.
+- [ ] Assign 2512, 2513 and 2514, which were logged after the table was written. 2512: the downstream-tests step of the quality gate walks into git-ignored directories, so the gate fails in a checkout that holds `skill-observations/skill-updates/2026-11-18/`; run the gate in a clean worktree until it is fixed.
 
 ## 8. Standing Cautions
 
 - Never run `skill-observations/skill-updates/2026-11-18/apply_staged_updates.sh`. The batch holds whole skill directories from 2026-11-18 and would overwrite five weeks of later changes. `skill-observations/skill-updates/PENDING.md` still advertises it. Observation 2506 records the details.
 - Never choose an observation id by hand. Use `./bin/d3nexus obs-new --slug <slug>`.
 - Never run `ag_run` or a `<profile>-cli` alias from an agent shell. Use `zsh -ic`.
-- Run `scripts/verify.sh` with `VERIFY_SH_WORKERS=4` or lower on a busy host until 2450 is fixed.
+- `scripts/verify.sh` on local `main` picks its worker count from the host load (fix of 2450). A checkout older than `07cd2cad` still needs `VERIFY_SH_WORKERS=4` or lower on a busy host.
 - `git push` needs an explicit yes from the kit owner each time.
