@@ -902,9 +902,11 @@ SUITES = [
     ("61", "pytest", "tests/test_ocl_addressed_table_and_close_epic_integration.py", 20, False),
     ("61", "pytest", "tests/test_ocl_check_reports_integration.py", 20, False),
     ("61", "pytest", "tests/test_ocl_readiness_and_audit_integration.py", 20, False),
-    ("61", "pytest", "tests/test_ocl_review_fixes_integration.py", 20, False),
     ("61", "pytest", "tests/test_ocl_references_integration.py", 20, True),
     ("61", "pytest", "tests/test_ocl_e2e_acceptance_integration.py", 20, True),
+
+    # 62. Observation Closure Loop review-fix suite
+    ("62", "pytest", "tests/test_ocl_review_fixes.py", 20, False),
 ]
 
 active_suites = [
