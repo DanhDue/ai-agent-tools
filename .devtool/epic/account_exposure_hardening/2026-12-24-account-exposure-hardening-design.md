@@ -4,8 +4,8 @@
 - **PIC**: danhdue
 - **Epic name**: `account_exposure_hardening`
 - **Scope**: Take the keychain password, the live quota snapshot and the real account addresses out of the tracked files of this public repository, and add a check that keeps them out.
-- **Source**: Section 2 of [the kit open-work checklist](../../reports/2026-12-23-kit-open-work-checklist.md); observations 2511 and 2520.
-- **Status**: Draft (awaiting Gate 1)
+- **Source**: Section 2 of [the kit open-work checklist](../../../docs/reports/2026-12-23-kit-open-work-checklist.md); observations 2511 and 2520.
+- **Status**: Approved (Gate 1, 2026-12-24)
 
 ## Table of Contents
 
@@ -53,7 +53,7 @@ One change outside the repository is already made, at the request of Role 1.0 on
 
 ## Decisions for Role 1.0 at Gate 1
 
-Role 1.0 chose the recommended answer of all six decisions on 2026-12-24. The alternatives are kept as a record of what was not chosen.
+Role 1.0 chose the recommended answer of all six decisions on 2026-12-24 and approved Gate 1 the same day, with hardening notes that the design below includes: how the password file is opened and checked, the modes of the state folder and its files, a literal replacement of the data block, an absolute path in the skill, a replacement map that never enters the repository, and a wider name match in rule E2. The alternatives are kept as a record of what was not chosen.
 
 | # | Decision | Recommended | Alternative | Section affected |
 | :--- | :--- | :--- | :--- | :--- |
@@ -89,26 +89,26 @@ Approach B is chosen. The variable stays first so that a test or a one-off comma
 
 ### Unit 1: The Keychain Password Leaves the Repository
 
-- **One reader.** `read_keychain_pass()` returns the value of `AGY_KEYCHAIN_PASS` when it is non-empty. Otherwise it reads the first line of `$REAL_HOME/.d3nexus/keychain_pass`, without the trailing newline. A file that is not a regular file, or that group or others can read, is ignored with one warning on stderr. With no value the function returns an empty string.
+- **One reader.** `read_keychain_pass()` returns the value of `AGY_KEYCHAIN_PASS` when it is non-empty. Otherwise it reads the first line of `$REAL_HOME/.d3nexus/keychain_pass`, without the trailing newline; when `REAL_HOME` is unset the user's home folder is used. The file is opened without following a symbolic link. A file that is not a regular file, that the current user does not own, or that group or others can access, is ignored with one warning on stderr. With no value the function returns an empty string.
 - **One unlock helper.** `unlock_profile_keychain(path)` returns `False` without calling `security` when there is no password, and otherwise the result of `security unlock-keychain`.
 - **Call sites.** The three constants and the inline literal are removed. Each of the nine unlock calls goes through the helper. A secret read of a profile keychain (`find-generic-password` with `-w` or `-g`) runs only after the helper returned `True`; the audit script already works this way. A script under `skills/` adds the kit's `scripts/` folder to `sys.path`, as `scripts/remediate_profiles.py:24` does for the audit script folder.
 - **No password configured.** The profile is reported with the reason `keychain password not configured`. No dialog can appear, because no secret read is attempted on a keychain that was not unlocked.
 - **The reference document** shows the variable and the file path in its two command examples and no value.
-- **Rotation.** `d3nexus keychain-rotate` reads the current password with `read_keychain_pass()` and asks for the new one twice on the terminal. Without `--apply` it prints how many profile keychains it would change and stops. With `--apply` it runs `security set-keychain-password` on each `antigravity_homes/<profile>/Library/Keychains/<profile>.keychain-db` that is a regular file. A keychain that refuses the old password and unlocks with the new one counts as already rotated, so a second run finishes a first one that stopped. When every keychain is on the new password the command replaces `keychain_pass` atomically and exits `0`; otherwise it leaves the file, prints the counts and exits `1`. It prints counts only; `--verbose` adds the keychain file names. An agent does not run it with `--apply`: changing the password is Role 1.0's action.
+- **Rotation.** `d3nexus keychain-rotate` reads the current password with `read_keychain_pass()` and asks for the new one twice on the terminal. Without `--apply` it prints how many profile keychains it would change and stops. With `--apply` it runs `security set-keychain-password` on each `antigravity_homes/<profile>/Library/Keychains/<profile>.keychain-db` that is a regular file. A keychain that refuses the old password and unlocks with the new one counts as already rotated, so a second run finishes a first one that stopped. When every keychain is on the new password the command replaces `keychain_pass` atomically, through a temporary file that is created with mode `600` before the password is written, and exits `0`; otherwise it leaves the file, prints the counts and exits `1`. It prints counts only; `--verbose` adds the keychain file names. An agent does not run it with `--apply`: changing the password is Role 1.0's action.
 
 ### Unit 2: The Dashboard Data Leaves the Tracked Page
 
 - **Template.** The tracked page keeps its markup and scripts and gets an empty block, `const PROFILES_DATA = {};`. No code path writes to it.
-- **State.** `~/.d3nexus/quota_dashboard/profiles.json` is the cache and `~/.d3nexus/quota_dashboard/quota_dashboard.html` the rendered page. Both are written with mode `600` through a temporary file and an atomic rename, because the web server and a command-line refresh can write at the same time; the page is the template text with the data block replaced.
+- **State.** The folder `~/.d3nexus/quota_dashboard/` has mode `700`. `~/.d3nexus/quota_dashboard/profiles.json` is the cache and `~/.d3nexus/quota_dashboard/quota_dashboard.html` the rendered page. Both are written with mode `600` through a temporary file and an atomic rename, because the web server and a command-line refresh can write at the same time; the page is the template text with the data block replaced by a literal string replacement, so that no character of the data is read as a pattern.
 - **Loader and writers.** `load_cached_profiles()` reads `profiles.json`, and its modification-time check moves to that file. The two write paths write `profiles.json` and then the rendered page. The lists of copies under plugin install paths, and the candidate that names a profile home, are deleted.
 - **Web mode.** The handler serves the page it builds from the template and the cache at request time, so a new template shows without a refresh.
-- **Skill.** `skills/check-quota/SKILL.md` embeds the rendered page and tells the agent to render it first when it is missing.
+- **Skill.** `skills/check-quota/SKILL.md` embeds the rendered page by its absolute path, never with `~`, and tells the agent to render it first when it is missing.
 - **Clean tree.** The entry for the page in `scripts/_bookkeeping_paths.py` is removed.
 - **No import.** The data in an old page is a cache; it is rebuilt by the first refresh.
 
 ### Unit 3: Addresses at HEAD
 
-- **Replacement by value.** A script that is part of the task, not of the kit, replaces each real-shaped address in every tracked file by an invented one on `example.com`, the same one everywhere, from a map that stays untracked. Tests that pair a profile directory name with an address keep the pairing.
+- **Replacement by value.** A script that is part of the task, not of the kit, replaces each real-shaped address in every tracked file by an invented one on `example.com`, the same one everywhere, from a map that is kept under `/tmp` and deleted after the run. Tests that pair a profile directory name with an address keep the pairing.
 - **Scope.** Code, tests, skill documents, `docs/` and the epic records under `.devtool/epic/`. After Unit 2 the dashboard page holds none.
 - **Invented Gmail fixtures** also move to `example.com`, so that one rule can separate fixtures from accounts.
 - **The audit script.** The literal address becomes `host_email()`, which reads `AGY_HOST_EMAIL` and then the first line of `~/.d3nexus/host_email`. With no value the check `host_email_bleed` reports `not configured` in the audit output, and the remediation branch that compares against the address does not run.
@@ -119,7 +119,7 @@ Approach B is chosen. The variable stays first so that a test or a one-off comma
 `d3nexus check-exposure` reads every tracked text file and exits `1` on a finding of rule E1 or E2.
 
 - **E1, addresses.** Every token shaped like an e-mail address has a domain or an exact address listed in `scripts/exposure_allowlist.json`. The list starts with `example.com`, `example.org`, `example.net` and the exact technical addresses that the scan of `HEAD` shows to be public by nature.
-- **E2, password.** No line passes a literal to the `-p` option of `security unlock-keychain`, `create-keychain` or `set-keychain-password`, and no line assigns a non-empty literal to a name that matches `kc_pass` in any case.
+- **E2, password.** No line passes a literal to the `-p` option of `security unlock-keychain`, `create-keychain` or `set-keychain-password`, and no line assigns a non-empty literal to a name that ends with `kc_pass` or `keychain_pass` in any case.
 - **E3, profile names.** On a host that has profile homes, the check counts the tracked files that contain the name of a profile directory and prints one warning line. It never fails on E3 and prints nothing on a host without profile homes.
 - **Output.** A finding is `path:line rule`. The matched text is never printed. Findings in Vietnamese documents are printed as one count unless `--mirrors` is given.
 - **Wiring.** A new section of `scripts/verify.sh` runs the check, so `scripts/release.sh` runs it before a tag and a push.

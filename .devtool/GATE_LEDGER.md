@@ -229,3 +229,5 @@
 | 2026-12-23T11:28:28.442409+00:00 | observation_closure_loop | 3 | f77565b6 | Execution order auto-resolved: T1 -> T2 -> (T3, T4) -> T5 -> T6 |  | developer |
 | 2026-12-23T15:32:23.347345+00:00 | observation_closure_loop | 4 | a5b9de1e | Gate 4 PASS (a5b9de1e4b304fb1f7f9b88f1ac6e478c5b1465a) |  | developer |
 | 2026-12-23T17:16:50.691769+00:00 | observation_closure_loop | 5 | a5b9de1e | Gate 5 approved; Finish option 1: merge into main locally, no push |  | developer |
+| 2026-12-23T18:10:22.282430+00:00 | account_exposure_hardening | 1 | 99aedca3 | Spec approved; D1-D6 confirmed with Gate 1 hardening notes |  | developer |
+| 2026-12-23T19:09:23.577604+00:00 | account_exposure_hardening | 2 | 99aedca3 | Readiness PASS (R1-R10, contract 0 problems, BDD 30/30): 6 tasks in 5 waves 01 -> (02 \|\| 03) -> 04 -> 05 -> 06, 30 Tier C scenarios, errata SE-01..SE-08 |  | developer |
