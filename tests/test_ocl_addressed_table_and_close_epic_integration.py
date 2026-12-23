@@ -208,10 +208,10 @@ def test_ocl_hp_02_close_epic_closes_resolved_and_notes_partial(
     assert all(tok.startswith(str(tmp_path)) for tok in printed_paths), proc.stdout
 
 
-def test_ocl_hp_02_close_epic_defaults_base_to_current_branch_and_reads_legacy_hld(
+def test_close_epic_defaults_base_to_current_branch_and_reads_legacy_hld(
     tmp_path: Path,
 ) -> None:
-    """[OCL-HP-02] without --base the command reads the current branch, and the legacy .en.md HLD name is read when the plain name is absent."""
+    """Without --base the command reads the current branch, and the legacy .en.md HLD name is read when the plain name is absent."""
     ws = _workspace(tmp_path, {"2600-resolved-entry.md": _entry(2600)})
     ws.commit_hld(
         _hld("done (landed)", _table(("#2600", "resolved", ""))), name="demo.en.md"
@@ -326,10 +326,10 @@ def test_ocl_ar_02_close_epic_decides_from_the_base_branch_and_the_cli_routes_it
     )
 
 
-def test_ocl_ar_02_hld_status_reads_the_first_status_line_without_emphasis(
+def test_hld_status_reads_the_first_status_line_without_emphasis(
     tools: ModuleType,
 ) -> None:
-    """[OCL-AR-02] hld_status returns the first Meta Data Status value with emphasis marks removed, and an empty string without the line."""
+    """hld_status returns the first Meta Data Status value with emphasis marks removed, and an empty string without the line."""
     assert tools.hld_status(_hld("Done", None)) == "Done"
     assert tools.hld_status("- **Status**: **Done**\n") == "Done"
     assert tools.hld_status("- **Status**:   _`Done`_  \n") == "Done"
@@ -340,10 +340,10 @@ def test_ocl_ar_02_hld_status_reads_the_first_status_line_without_emphasis(
     assert tools.hld_status("") == ""
 
 
-def test_ocl_st_02_observation_state_names_active_archived_and_missing(
+def test_observation_state_names_active_archived_and_missing(
     tmp_path: Path, tools: ModuleType
 ) -> None:
-    """[OCL-ST-02] observation_state tells an active, an archived and an absent id apart and skips Vietnamese mirrors."""
+    """observation_state tells an active, an archived and an absent id apart and skips Vietnamese mirrors."""
     ws = _workspace(
         tmp_path,
         {"2600-active-entry.md": _entry(2600), "2602-mirror-only.vi.md": _entry(2602)},
@@ -358,10 +358,10 @@ def test_ocl_st_02_observation_state_names_active_archived_and_missing(
     assert tools.observation_state(tmp_path / "no-log", 2600) == "missing"
 
 
-def test_ocl_ar_02_pinned_log_dir_follows_the_resolver_and_needs_a_directory(
+def test_pinned_log_dir_follows_the_resolver_and_needs_a_directory(
     tmp_path: Path, tools: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """[OCL-AR-02] pinned_log_dir returns the directory the resolver names when it exists, else None."""
+    """pinned_log_dir returns the directory the resolver names when it exists, else None."""
     monkeypatch.delenv("D3NEXUS_OBS_LOG", raising=False)
     monkeypatch.setenv("D3NEXUS_OBS_DIR", str(tmp_path / "obs"))
     assert tools.pinned_log_dir() is None
@@ -392,13 +392,13 @@ def test_ocl_ar_02_pinned_log_dir_follows_the_resolver_and_needs_a_directory(
         ),
     ],
 )
-def test_ocl_hp_02_parser_returns_the_declared_ids(
+def test_parser_returns_the_declared_ids(
     tools: ModuleType,
     body: str,
     resolved: tuple[int, ...],
     partial: tuple[tuple[int, str], ...],
 ) -> None:
-    """[OCL-HP-02] parse_observations_addressed returns the declared ids for a table and for None."""
+    """parse_observations_addressed returns the declared ids for a table and for None."""
     result = tools.parse_observations_addressed(_hld("Done", body))
 
     assert result.declared is True
@@ -407,10 +407,10 @@ def test_ocl_hp_02_parser_returns_the_declared_ids(
     assert result.partial == partial
 
 
-def test_ocl_ec_02_parser_finds_the_section_only_as_a_heading_outside_a_fence(
+def test_parser_finds_the_section_only_as_a_heading_outside_a_fence(
     tools: ModuleType,
 ) -> None:
-    """[OCL-EC-02] the section is the exact heading line outside a fenced code block, and a missing section is not declared."""
+    """The section is the exact heading line outside a fenced code block, and a missing section is not declared."""
     missing = tools.parse_observations_addressed(_hld("Done", None))
     fenced = tools.parse_observations_addressed(
         "# T\n\n```markdown\n## Observations Addressed\n\nNone.\n```\n\n## Next\n"
@@ -492,10 +492,10 @@ BAD_BODY = (
         ),
     ],
 )
-def test_ocl_fr_02_parser_reports_one_error_for_each_malformed_form(
+def test_parser_reports_one_error_for_each_malformed_form(
     tools: ModuleType, body: str, errors: tuple[str, ...]
 ) -> None:
-    """[OCL-FR-02] parse_observations_addressed records the contract's error for each malformed form and returns no ids."""
+    """parse_observations_addressed records the contract's error for each malformed form and returns no ids."""
     result = tools.parse_observations_addressed(_hld("Done", body))
 
     assert result.declared is True
@@ -641,10 +641,10 @@ def test_ocl_fr_02_close_epic_refuses_each_invalid_input_and_changes_nothing(
     assert ws.snapshot() == before
 
 
-def test_ocl_fr_02_close_epic_refuses_a_detached_head_without_a_base(
+def test_close_epic_refuses_a_detached_head_without_a_base(
     tmp_path: Path,
 ) -> None:
-    """[OCL-FR-02] obs-close-epic refuses a detached HEAD when no --base is given, and outside a git repository."""
+    """obs-close-epic refuses a detached HEAD when no --base is given, and outside a git repository."""
     ws = _workspace(tmp_path / "repo-root", _log_with_open_2600())
     ws.commit_hld(_hld("Done", _table(("2600", "resolved", ""))))
     ws.git("checkout", "-q", "--detach")

@@ -272,10 +272,10 @@ def test_ocl_st_04_an_archived_id_warns_until_the_hld_is_done(
     assert mentions(done) == []
 
 
-def test_ocl_st_04_the_final_report_shows_the_line_of_a_current_receipt(
+def test_the_final_report_shows_the_line_of_a_current_receipt(
     tmp_path: Path,
 ) -> None:
-    """[OCL-ST-04] [Tier C - Integration] The final report shows the audit line rebuilt from a current receipt."""
+    """The final report shows the audit line rebuilt from a current receipt."""
     repo = report_repo(tmp_path, "report")
     declared = {"state": "declared", "resolved": [2600], "partial": []}
     write_audit_receipt(repo, {"observations_addressed": declared})
@@ -314,10 +314,10 @@ def test_ocl_st_04_the_final_report_shows_the_line_of_a_current_receipt(
     ],
     ids=["declared", "none", "missing", "malformed"],
 )
-def test_ocl_st_04_the_final_report_repeats_each_audit_form(
+def test_the_final_report_repeats_each_audit_form(
     tmp_path: Path, value: Mapping[str, Any], line: str
 ) -> None:
-    """[OCL-ST-04] [Tier C - Integration] The final report repeats each of the four forms the audit prints."""
+    """The final report repeats each of the four forms the audit prints."""
     repo = report_repo(tmp_path, "report")
     write_audit_receipt(repo, {"observations_addressed": value})
 
@@ -355,10 +355,10 @@ def test_ocl_st_04_the_final_report_repeats_each_audit_form(
         "no-partial",
     ],
 )
-def test_ocl_st_04_the_final_report_says_unknown_for_a_value_it_cannot_trust(
+def test_the_final_report_says_unknown_for_a_value_it_cannot_trust(
     tmp_path: Path, fields: Mapping[str, Any]
 ) -> None:
-    """[OCL-ST-04] [Tier C - Integration] A receipt without a usable value gives the unknown form."""
+    """A receipt without a usable value gives the unknown form."""
     repo = report_repo(tmp_path, "report")
     write_audit_receipt(repo, fields)
 
@@ -368,10 +368,10 @@ def test_ocl_st_04_the_final_report_says_unknown_for_a_value_it_cannot_trust(
     assert report.count(AUDIT_PREFIX) == 1
 
 
-def test_ocl_st_04_the_final_report_says_unknown_without_a_current_receipt(
+def test_the_final_report_says_unknown_without_a_current_receipt(
     tmp_path: Path,
 ) -> None:
-    """[OCL-ST-04] [Tier C - Integration] A missing or stale receipt gives the unknown form."""
+    """A missing or stale receipt gives the unknown form."""
     repo = report_repo(tmp_path, "report")
     absent = make_runner(repo).render_final_executive_report()
     declared = {"state": "declared", "resolved": [2600], "partial": []}
@@ -438,10 +438,10 @@ def test_ocl_fr_04_readiness_fails_on_each_malformed_row_and_unknown_id(
     assert lines_of(done)[-1].endswith("— FAIL")
 
 
-def test_ocl_fr_04_the_audit_marks_a_malformed_table_without_changing_its_result(
+def test_the_audit_marks_a_malformed_table_without_changing_its_result(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """[OCL-FR-04] [Tier C - Integration] The audit prints malformed for a bad table and still passes."""
+    """The audit prints malformed for a bad table and still passes."""
     epic = completed_epic(
         tmp_path, monkeypatch, "audited", table(*FAILING_ROWS["unknown-outcome"])
     )
@@ -455,10 +455,10 @@ def test_ocl_fr_04_the_audit_marks_a_malformed_table_without_changing_its_result
     assert audit_receipt(epic)["observations_addressed"]["state"] == "malformed"
 
 
-def test_ocl_fr_04_unknown_ids_fail_in_resolved_then_partial_ascending_order(
+def test_unknown_ids_fail_in_resolved_then_partial_ascending_order(
     tmp_path: Path,
 ) -> None:
-    """[OCL-FR-04] [Tier C - Integration] Each unknown id is one failure, resolved ids first and both in ascending order."""
+    """Each unknown id is one failure, resolved ids first and both in ascending order."""
     write_log(tmp_path, active=(2700,))
     rows = (
         ("2902", "partial", PARTIAL_TEXT),

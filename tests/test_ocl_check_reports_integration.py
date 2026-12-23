@@ -227,10 +227,10 @@ def test_ocl_ec_03_obs_check_gives_no_warning_for_cases_that_are_not_a_missed_cl
     assert landed == [_landed_line("lowercase", 2603)]
 
 
-def test_ocl_ec_03_landed_epic_warnings_read_the_legacy_name_and_skip_what_has_no_hld(
+def test_landed_epic_warnings_read_the_legacy_name_and_skip_what_has_no_hld(
     tmp_path: Path, tools: ModuleType
 ) -> None:
-    """[OCL-EC-03] the legacy .en.md name is read, a folder without an HLD is skipped, and no repository gives no warning."""
+    """The legacy .en.md name is read, a folder without an HLD is skipped, and no repository gives no warning."""
     ws = _workspace(tmp_path)
     ws.add_entry(2600)
     ws.add_entry(2601)
@@ -275,10 +275,10 @@ def test_ocl_st_03_obs_check_reports_batch_age_and_names_only_the_skill_changed_
     assert OK_LINE.format(count=1) in lines
 
 
-def test_ocl_st_03_staged_batch_warnings_count_days_from_the_given_day_in_sorted_order(
+def test_staged_batch_warnings_count_days_from_the_given_day_in_sorted_order(
     tmp_path: Path, tools: ModuleType
 ) -> None:
-    """[OCL-ST-03] the age of each batch is counted from `today`, and batches come in sorted order."""
+    """The age of each batch is counted from `today`, and batches come in sorted order."""
     log_dir = tmp_path / "obs" / "observation-log"
     log_dir.mkdir(parents=True)
     for batch in ("2026-12-01", BATCH):
@@ -366,10 +366,10 @@ def test_ocl_fr_03_obs_check_survives_malformed_table_log_outside_git_and_non_ba
     ]
 
 
-def test_ocl_fr_03_staged_folder_with_an_impossible_date_is_not_a_batch(
+def test_staged_folder_with_an_impossible_date_is_not_a_batch(
     tmp_path: Path,
 ) -> None:
-    """[OCL-FR-03] a folder named like a date that is not on the calendar is ignored."""
+    """A folder named like a date that is not on the calendar is ignored."""
     ws = _workspace(tmp_path)
     ws.stage_batch("2026-13-45", "alpha")
     ws.stage_batch(BATCH, "alpha")
