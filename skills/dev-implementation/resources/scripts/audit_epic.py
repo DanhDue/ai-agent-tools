@@ -5,9 +5,10 @@ Usage:
   audit_epic.py --epic-dir <epic_dir> --base <base_ref> [--require-proof] [--critic-not-due | --review-not-due]
 
 The report is printed; the verdict is also written to build/quality/epic_audit.json. The last two lines are
-HUMAN_READ_REQUIRED: and EPIC_AUDIT:. The Red-Team Review section and its reason codes inform Gate 5 and never
-change the result or the exit code; --critic-not-due / --review-not-due is for the Pre-Review Gate and the fact
-gathering of review rounds, before the code stops changing.
+HUMAN_READ_REQUIRED: and EPIC_AUDIT:. The OBSERVATIONS_ADDRESSED: line, printed directly before Result:, reports the
+HLD's Observations Addressed table and never changes the result. The Red-Team Review section and its reason codes
+inform Gate 5 and never change the result or the exit code; --critic-not-due / --review-not-due is for the
+Pre-Review Gate and the fact gathering of review rounds, before the code stops changing.
 Exit codes: 0 nothing fails; 1 missing evidence, a row that is not PASS, an unauthorised protected change outside
 .devtool/, an unauthorised change to a pre-existing test or, in enforce mode, a failed negative proof
 (--require-proof); 2 usage error (unknown base, no epic).
@@ -25,7 +26,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,7 @@ from _epic_docs import is_task_markdown, resolve_epic_doc_at
 tc: Any = importlib.import_module("task_contract")
 cb: Any = importlib.import_module("check_bdd_traceability")
 rtc: Any = importlib.import_module("run_task_checks")
+design_risks: Any = importlib.import_module("design_risks")
 
 COVERS_LINE: Any = cb.COVERS_LINE
 scenario_ids: Any = cb.scenario_ids
@@ -929,6 +931,29 @@ def audit_task_review_observations(
     return items, codes
 
 
+def observations_addressed_summary(hld_text: str) -> tuple[str, dict[str, Any]]:
+    """The `OBSERVATIONS_ADDRESSED:` line for an HLD and the value the audit receipt stores."""
+    addressed = design_risks.observation_log_module().parse_observations_addressed(
+        hld_text
+    )
+    resolved = sorted(addressed.resolved)
+    partial = sorted(obs_id for obs_id, _ in addressed.partial)
+    if not addressed.declared:
+        state, text = "missing", "section missing"
+    elif addressed.errors:
+        state, text = "malformed", "malformed"
+    elif not resolved and not partial:
+        state, text = "none", "none declared"
+    else:
+        state = "declared"
+        text = (
+            f"resolved={','.join(map(str, resolved)) or 'none'} "
+            f"partial={','.join(map(str, partial)) or 'none'}"
+        )
+    value = {"state": state, "resolved": resolved, "partial": partial}
+    return f"OBSERVATIONS_ADDRESSED: {text}", value
+
+
 def write_audit_receipt(
     root: Path,
     epic_dir: str,
@@ -936,6 +961,7 @@ def write_audit_receipt(
     reasons: list[str],
     require_proof: bool,
     *,
+    observations_addressed: Mapping[str, Any],
     load_bearing: Sequence[str] = (),
 ) -> None:
     receipt = {
@@ -948,6 +974,7 @@ def write_audit_receipt(
         "reasons": reasons,
         "require_proof": require_proof,
         "load_bearing": list(load_bearing),
+        "observations_addressed": dict(observations_addressed),
     }
     target = root / AUDIT_RECEIPT
     try:
@@ -1017,16 +1044,28 @@ def main(argv: list[str] | None = None) -> int:
         reasons = [*reasons, *review_codes]
     if obs_codes:
         reasons = [*reasons, *obs_codes]
+    epic_path = f".devtool/epic/{args.epic_dir}"
+    hld_path = resolve_epic_doc_at(root, "HEAD", epic_path, Path(epic_path).name)
+    addressed_line, addressed = observations_addressed_summary(
+        (show(root, "HEAD", hld_path) if hld_path else None) or ""
+    )
     for name, items in sections:
         print(f"### {name}")
         print("\n".join(f"- {item}" for item in items) if items else "None")
         print()
+    print(addressed_line)
     print(f"Result: {'FAIL' if failed else 'PASS'}")
     human = "yes" if reasons else "no"
     print(f"HUMAN_READ_REQUIRED: {human} reasons={','.join(reasons) or 'none'}")
     print(f"EPIC_AUDIT: result={'FAIL' if failed else 'PASS'} human_read={human}")
     write_audit_receipt(
-        root, args.epic_dir, failed, reasons, args.require_proof, load_bearing=lb_paths
+        root,
+        args.epic_dir,
+        failed,
+        reasons,
+        args.require_proof,
+        observations_addressed=addressed,
+        load_bearing=lb_paths,
     )
     with contextlib.suppress(Exception):
         if (root / ".devtool" / "state").is_dir():

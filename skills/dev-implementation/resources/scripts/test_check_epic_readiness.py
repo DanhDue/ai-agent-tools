@@ -143,6 +143,7 @@ Nội dung tổng quan thiết kế đã được phê duyệt.
 - [Least-Confident Decisions](#least-confident-decisions)
 - [Integration Test Plan](#integration-test-plan)
 - [Verification Environment](#verification-environment)
+- [Observations Addressed](#observations-addressed)
 - [Kanban Tasks Breakdown](#kanban-tasks-breakdown)
 
 ## Meta Data
@@ -183,6 +184,10 @@ Integration results: python3 tool.py int -> build/test-results/int.xml
 ## Verification Environment
 
 Tests run in temporary directories.
+
+## Observations Addressed
+
+None.
 
 ## Kanban Tasks Breakdown
 
