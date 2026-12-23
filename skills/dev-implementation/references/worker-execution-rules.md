@@ -79,7 +79,7 @@ When a `BLOCKED` task exposes a shared upstream assumption (contract, config, fi
 1. Update open task contracts and single-line `[SE-NN]` HLD errata.
 2. Mirror task changes via `sync_task_status.py render <epic_dir>`.
 3. Validate without writes via `package_epic.py <epic_dir> --check-only`.
-4. Re-anchor via `package_epic.py <epic_dir> --revise --reason "<summary>"` (preserves active Stage 3 heartbeat stage/slots and exempts `done` tasks from `check_surgical_anchors`), then commit the `.devtool/`-only amendment.
+4. Re-anchor via `package_epic.py <epic_dir> --revise --reason "<summary>"` (preserves active Stage 3 heartbeat stage/slots and exempts `done` tasks from `check_surgical_anchors`), then commit the `.devtool/`-only amendment (including `.devtool/epic/<epic_dir>/replay_proof.json` whenever `check_epic_readiness.py --replay` generated or refreshed it, since `package_epic.py` verifies its SHA digests without staging files).
 5. Tasks that already recorded `RED` before a `.devtool/`-only amendment commit pass Condition 5 without re-running `RED` when `<= 20` linear `.devtool/`-only commits separate `red.head` from `verify.head` and the `RED` row command/expectation is unchanged.
 
 ## Headless PTY Pager Guard

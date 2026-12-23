@@ -1637,6 +1637,7 @@ def test_slot_security_gate_missing_binary_and_skills_dir_placeholder(
                         "{skills_dir}/custom-sec/scan.py",
                         "--base",
                         "{base_ref}",
+                        "{changed_files}",
                     ],
                 },
                 "profiles": {"pr": ["security"]},
@@ -1783,4 +1784,210 @@ def test_slot_security_gate_unwraps_wrappers_for_gitleaks_and_trufflehog(
     assert "TRUFFLEHOG_FOUND" in err_th
 
     _write(repo, "src/app.py", "TOKEN = 'clean'\n")
+    assert mwp._run_slot_security_gate(repo, repo) is None
+
+
+def test_check_bdd_traceability_allows_parametrized_cases_across_stacks(
+    tmp_path: Path,
+) -> None:
+    """Parametrized cases across pytest [...], Dart [...]/(variant: ...), and Rust ::case_N/::_N are not flagged as duplicates."""
+    env = _isolated_env(tmp_path)
+    repo = tmp_path / "param_bdd_repo"
+    _init_repo(repo, env)
+    _write(
+        repo, "tests/test_param_integration.py", "def test_stub() -> None:\n    pass\n"
+    )
+    bdd_path = _write(
+        repo,
+        ".devtool/epic/demo/bdd_scenarios.md",
+        _bdd_doc(
+            [
+                ("PAR-01", "Tier C - Integration", "Pytest parametrized scenario"),
+                ("PAR-02", "Tier C - Integration", "Dart parametrized scenario"),
+                ("PAR-03", "Tier C - Integration", "Rust parametrized scenario"),
+            ]
+        ),
+    )
+
+    pytest_xml = _write(
+        repo,
+        "build/pytest_param.xml",
+        (
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<testsuite name="pytest" tests="3">\n'
+            '  <testcase classname="tests.test_param_integration" name="test_par_01[a]"/>\n'
+            '  <testcase classname="tests.test_param_integration" name="test_par_01[b]"/>\n'
+            '  <testcase classname="tests.test_param_integration" name="test_par_01[nested[0]]"/>\n'
+            "</testsuite>\n"
+        ),
+    )
+    dart_json = _write(
+        repo,
+        "build/dart_param.json",
+        "\n".join(
+            [
+                '{"type":"testStart","test":{"id":1,"name":"PAR-02 renders [case1]","root_url":"file:///test/integration/app_integration_test.dart"}}',
+                '{"type":"testDone","testID":1,"result":"success","skipped":false,"hidden":false}',
+                '{"type":"testStart","test":{"id":2,"name":"PAR-02 renders [case2]","root_url":"file:///test/integration/app_integration_test.dart"}}',
+                '{"type":"testDone","testID":2,"result":"success","skipped":false,"hidden":false}',
+                '{"type":"testStart","test":{"id":3,"name":"PAR-02 renders (variant: TargetPlatform.android)","root_url":"file:///test/integration/app_integration_test.dart"}}',
+                '{"type":"testDone","testID":3,"result":"success","skipped":false,"hidden":false}',
+                '{"type":"testStart","test":{"id":4,"name":"PAR-02 renders (variant: TargetPlatform.iOS)","root_url":"file:///test/integration/app_integration_test.dart"}}',
+                '{"type":"testDone","testID":4,"result":"success","skipped":false,"hidden":false}',
+            ]
+        )
+        + "\n",
+    )
+    rust_xml = _write(
+        repo,
+        "build/rust_param.xml",
+        (
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<testsuite name="nextest" tests="4">\n'
+            '  <testcase classname="crate_a::flow_integration" name="test_par_03::case_1"/>\n'
+            '  <testcase classname="crate_a::flow_integration" name="test_par_03::case_2_edge"/>\n'
+            '  <testcase classname="crate_a::flow_integration" name="test_par_03::_0"/>\n'
+            '  <testcase classname="crate_a::flow_integration" name="test_par_03::_1"/>\n'
+            "</testsuite>\n"
+        ),
+    )
+
+    res_ok = _run_py(
+        CHECK_BDD_TRACEABILITY,
+        repo,
+        env,
+        "tests",
+        "--scenarios",
+        str(bdd_path.relative_to(repo)),
+        "--roots",
+        "tests",
+        "--results",
+        str(pytest_xml.relative_to(repo)),
+        str(dart_json.relative_to(repo)),
+        str(rust_xml.relative_to(repo)),
+    )
+    assert res_ok.returncode == 0, res_ok.stdout + res_ok.stderr
+    assert "3/3 covered — PASS" in res_ok.stdout
+
+    # Distinct base test names with identical parametrization suffixes still fail as duplicates.
+    dup_param_xml = _write(
+        repo,
+        "build/dup_param.xml",
+        (
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<testsuite name="pytest" tests="2">\n'
+            '  <testcase classname="tests.test_param_integration" name="test_par_01_alpha[a]"/>\n'
+            '  <testcase classname="tests.test_param_integration" name="test_par_01_beta[a]"/>\n'
+            "</testsuite>\n"
+        ),
+    )
+    res_dup = _run_py(
+        CHECK_BDD_TRACEABILITY,
+        repo,
+        env,
+        "tests",
+        "--scenarios",
+        str(bdd_path.relative_to(repo)),
+        "--roots",
+        "tests",
+        "--ids",
+        "PAR-01",
+        "--results",
+        str(dup_param_xml.relative_to(repo)),
+    )
+    assert res_dup.returncode == 1, res_dup.stdout + res_dup.stderr
+    assert "duplicate" in res_dup.stdout.lower()
+
+
+def test_slot_security_gate_only_appends_files_for_placeholders_or_recognized_scanners(
+    tmp_path: Path,
+) -> None:
+    """Arbitrary security CLIs run unmodified (no stray positional args); {files} and recognized scanners receive changed files."""
+    env = _isolated_env(tmp_path)
+    repo = tmp_path / "sec_arg_policy_repo"
+    _init_repo(repo, env)
+    _write(repo, "src/app.py", "VALUE = 1\n")
+    _commit(repo, env, "init")
+    _write(repo, "src/app.py", "VALUE = 2\n")
+
+    bin_dir = tmp_path / "sec_bins"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1. Clap-style CLI that exits 2 with "unexpected argument" if any positional file arg is appended.
+    clap_cli = bin_dir / "cargo-audit-mock"
+    clap_cli.write_text(
+        f"#!{sys.executable}\n"
+        "import os, sys\n"
+        "if sys.argv[1:] != ['audit']:\n"
+        "    sys.stderr.write(f\"error: unexpected argument '{sys.argv[1:]}' found\\n\")\n"
+        "    sys.exit(2)\n"
+        "assert 'src/app.py' in os.environ.get('D3NEXUS_CHANGED_FILES', '').splitlines()\n",
+        encoding="utf-8",
+    )
+    os.chmod(clap_cli, 0o755)
+    _write(
+        repo,
+        ".agents/quality/rust-quality.json",
+        json.dumps(
+            {
+                "schema_version": 1,
+                "capabilities": {"security": [str(clap_cli), "audit"]},
+                "profiles": {"pr": ["security"]},
+            }
+        )
+        + "\n",
+    )
+    assert mwp._run_slot_security_gate(repo, repo) is None
+
+    # 2. Explicit {files} placeholder expands changed files in place.
+    placeholder_cli = bin_dir / "check_files.py"
+    placeholder_cli.write_text(
+        "import sys\n"
+        "assert sys.argv[1] == '--strict', f'bad flag: {sys.argv[1:]}'\n"
+        "assert 'src/app.py' in sys.argv[2:], f'missing changed file: {sys.argv[1:]}'\n",
+        encoding="utf-8",
+    )
+    _write(
+        repo,
+        ".agents/quality/rust-quality.json",
+        json.dumps(
+            {
+                "schema_version": 1,
+                "capabilities": {
+                    "security": [
+                        sys.executable,
+                        str(placeholder_cli),
+                        "--strict",
+                        "{files}",
+                    ]
+                },
+                "profiles": {"pr": ["security"]},
+            }
+        )
+        + "\n",
+    )
+    assert mwp._run_slot_security_gate(repo, repo) is None
+
+    # 3. Recognized file-scoped scanner (ripsecrets) replaces trailing '.' with changed_files.
+    fake_ripsecrets = bin_dir / "ripsecrets"
+    fake_ripsecrets.write_text(
+        f"#!{sys.executable}\n"
+        "import sys\n"
+        "assert '.' not in sys.argv[1:], f'trailing dot not replaced: {sys.argv[1:]}'\n"
+        "assert 'src/app.py' in sys.argv[1:], f'expected changed file, got: {sys.argv[1:]}'\n",
+        encoding="utf-8",
+    )
+    os.chmod(fake_ripsecrets, 0o755)
+    _write(
+        repo,
+        ".agents/quality/rust-quality.json",
+        json.dumps(
+            {
+                "schema_version": 1,
+                "capabilities": {"security": [str(fake_ripsecrets), "."]},
+                "profiles": {"pr": ["security"]},
+            }
+        )
+        + "\n",
+    )
     assert mwp._run_slot_security_gate(repo, repo) is None

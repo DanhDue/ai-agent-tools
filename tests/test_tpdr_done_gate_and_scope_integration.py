@@ -1285,3 +1285,99 @@ def test_scope_requires_exact_allowed_entry_for_same_epic_new_test(
         "existing test modified without (amend): tests/test_epic_shared.py"
         in res.stdout
     )
+
+
+def test_condition_5_rejects_same_tree_when_code_changed_despite_measure_row(
+    tmp_path: Path,
+) -> None:
+    """Condition 5 rejects red.tree == verify.tree when verify.patch_id is not None, even if MEASURE passed."""
+    base = tmp_path / "cond5_measure_code"
+    base.mkdir()
+    fail_flag = tmp_path / "red_fail_flag"
+    fail_flag.write_text("fail\n", encoding="utf-8")
+    raw_ev = f"{EPIC}/evidence/raw.json"
+    stem = "task_01_measure_code"
+    rows = [
+        (
+            "V1",
+            "RED",
+            f"python3 -c \"import pathlib, sys; sys.exit(1 if pathlib.Path('{fail_flag}').exists() else 0)\"",
+            "exit 1",
+            "",
+        ),
+        ("V2", "MEASURE", f"python3 scripts/measure.py {raw_ev}", "exit 0", ""),
+        (
+            "V3",
+            "GREEN",
+            "python3 -m pytest -q tests/test_app_integration.py",
+            'exit 0; contains "passed"',
+            "",
+        ),
+        (
+            "V4",
+            "TIER-C",
+            "python3 -m pytest -q --junitxml=build/test-results/demo.xml tests/test_app_integration.py",
+            "exit 0; results build/test-results/demo.xml",
+            "",
+        ),
+    ]
+    task_text = _task_markdown(
+        stem,
+        allowed=("`src/app.py`",),
+        evidence_files=(f"`{raw_ev}` (new)",),
+        rows=rows,
+    )
+    repo = _make_py_repo(
+        base,
+        {
+            f"{EPIC}/demo.md": _hld_with_env("demo"),
+            f"{EPIC}/bdd_scenarios.md": support.SCENARIOS,
+            f"{EPIC}/{stem}.md": task_text,
+            f".devtool/features/{stem}.md": task_text,
+            "src/__init__.py": "",
+            "src/app.py": "def compute() -> int:\n    return 1\n",
+            "scripts/measure.py": (
+                "import json, sys\n"
+                "from pathlib import Path\n"
+                "p = Path(sys.argv[1])\n"
+                "p.parent.mkdir(parents=True, exist_ok=True)\n"
+                'p.write_text(json.dumps({"ok": True}) + "\\n", encoding="utf-8")\n'
+            ),
+            "tests/test_app_integration.py": (
+                "from src.app import compute\n\n\n"
+                "def test_demo_hp_01_app():\n"
+                '    """Demo integration check."""\n'
+                "    assert compute() == 2\n"
+            ),
+        },
+    )
+    mirror = repo / f"{EPIC}/{stem}.md"
+    features = repo / f".devtool/features/{stem}.md"
+
+    # Edit production code BEFORE recording RED so verify.patch_id is not None and red.tree == verify.tree.
+    support.write_files(repo, {"src/app.py": "def compute() -> int:\n    return 2\n"})
+    red_res = _run_script(tmp_path, "run_task_checks", "red", str(mirror), cwd=repo)
+    assert red_res.returncode == 0, red_res.stdout + red_res.stderr
+
+    fail_flag.unlink()
+    measure_res = _run_script(
+        tmp_path, "run_task_checks", "measure", str(mirror), cwd=repo
+    )
+    assert measure_res.returncode == 0, measure_res.stdout + measure_res.stderr
+    verify_res = _run_script(
+        tmp_path, "run_task_checks", "verify", str(mirror), cwd=repo
+    )
+    assert verify_res.returncode == 0, verify_res.stdout + verify_res.stderr
+    _tick_dod(mirror, features)
+
+    ev_data = json.loads(
+        (repo / f"{EPIC}/evidence/{stem}.json").read_text(encoding="utf-8")
+    )
+    assert ev_data["runs"]["verify"]["patch_id"] is not None
+    assert ev_data["runs"]["red"]["tree"] == ev_data["runs"]["verify"]["tree"]
+
+    problems = tc.evaluate_done_gate(mirror)
+    assert any(
+        "condition 5: the red run's tree equals the verify run's tree" in p
+        for p in problems
+    ), problems

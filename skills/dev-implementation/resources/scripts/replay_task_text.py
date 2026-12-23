@@ -3,6 +3,11 @@
 
 Applies structured fenced directives (Create, Replace in, Insert in, Run) from task markdown,
 verifies edit anchors statically, and replays epics inside isolated git worktrees.
+
+Epic replay (`check_epic_readiness.py --replay`) writes a SHA-bound
+`.devtool/epic/<epic_dir>/replay_proof.json` into the main checkout's epic directory; callers
+must commit `replay_proof.json` alongside `handoff.md` in the packaging/revision commit
+(`package_epic.py` checks its staleness without staging files itself).
 """
 
 from __future__ import annotations
@@ -1491,7 +1496,11 @@ def _write_replay_proof(
     *,
     base_commit: str,
 ) -> Path:
-    """Write SHA-bound `.devtool/epic/<epic_dir>/replay_proof.json` using package_epic digests."""
+    """Write SHA-bound `.devtool/epic/<epic_dir>/replay_proof.json` using package_epic digests.
+
+    Intentionally written into the main checkout's epic directory so it can be committed with
+    `handoff.md` in the packaging commit (package_epic validates it without staging files).
+    """
     digests = package_epic.compute_replay_proof_digests(root, epic_dir, rev=base_commit)
     proof_path = root / ".devtool" / "epic" / epic_dir / "replay_proof.json"
     payload = {

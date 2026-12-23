@@ -1634,12 +1634,13 @@ def evaluate_done_gate(task_file: Path) -> list[str]:
         and (layout.root / ev.pattern).stat().st_size > 0
         for ev in evidence_entries
     )
+    verify = runs["verify"]
     valid_measure_only = (
         needs_measure
         and runs.get("measure", {}).get("passed") is True
         and all_evidence_present
+        and verify.get("patch_id") is None
     )
-    verify = runs["verify"]
     if verify["tree"] != fingerprint(layout.root)[0]:
         problems.append(
             "condition 4: the verify run's tree differs from the current tree — "

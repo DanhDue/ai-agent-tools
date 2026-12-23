@@ -347,8 +347,20 @@ def _collect_epic_allowed_files(ctx: Context) -> list[str]:
     return sorted(planned)
 
 
+_ALL_DOMAINS_EXEMPT_RE = re.compile(r"\ball\s+domains\b", re.IGNORECASE)
+
+
 def _hld_declares_contract_map_exemption(hld_text: str, domain: str) -> bool:
-    """Return True when the HLD explicitly declares a contract_map exemption or waiver."""
+    """Return True when the HLD explicitly declares a contract_map exemption or waiver for `domain`."""
+    domain_clean = domain.strip()
+    domain_re = (
+        re.compile(
+            rf"(?<![A-Za-z0-9_-]){re.escape(domain_clean)}(?![A-Za-z0-9_-])",
+            re.IGNORECASE,
+        )
+        if domain_clean
+        else None
+    )
     for _lineno, line in tc.iter_unfenced_lines(hld_text):
         stripped = line.strip()
         if not stripped or _NO_EXEMPT_RE.search(stripped):
@@ -358,7 +370,10 @@ def _hld_declares_contract_map_exemption(hld_text: str, domain: str) -> bool:
         after_colon = stripped.split(":", 1)[1].strip() if ":" in stripped else stripped
         if after_colon.lower().rstrip(".") in ("", "none", "n/a", "-"):
             continue
-        return True
+        if _ALL_DOMAINS_EXEMPT_RE.search(stripped) or (
+            domain_re is not None and domain_re.search(stripped)
+        ):
+            return True
     return False
 
 

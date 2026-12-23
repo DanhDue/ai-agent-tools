@@ -336,12 +336,9 @@ def _without_unreaped_dead(
 
     One `ps` call bounded by `deadline`; when it fails or no budget is left, `pids` stays as is.
     """
-    remaining = deadline - time.monotonic()
+    remaining = max(0.0, deadline - time.monotonic())
     if remaining < 0.05:
-        if pids == frozenset({root_pid}):
-            remaining = 0.15
-        else:
-            return pids
+        return pids
     snap = collect_descendant_tree_snapshot(
         root_pid, seed_pids=pids, timeout_seconds=remaining, ps_runner=ps_runner
     )

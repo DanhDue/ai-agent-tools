@@ -2821,31 +2821,22 @@ def _run_slot_security_gate(slot_path: Path, repo_root: Path) -> str | None:
                 )
                 if exec_err is not None:
                     return exec_err
-        else:
-            if (
-                prog_name in ("bash", "sh", "zsh")
-                and len(unwrapped) == 3
-                and unwrapped[1] == "-c"
-            ):
-                run_cmd = [*base_cmd, "--", *changed_files]
-            else:
-                run_cmd = [*base_cmd, *changed_files]
+        elif prog_name in ("ripsecrets", "secretlint", "semgrep") or (
+            prog_name == "detect-secrets" and "scan" in unwrapped[1:]
+        ):
+            trimmed = base_cmd[:-1] if base_cmd and base_cmd[-1] == "." else base_cmd
+            run_cmd = [*trimmed, *changed_files]
             res, exec_err = _exec_security_cmd(
                 run_cmd, cwd=slot_path, env=env, manifest_name=manifest_name
             )
             if exec_err is not None:
                 return exec_err
-            if (
-                res is not None
-                and res.returncode == 2
-                and "unrecognized arguments" in (res.stderr or "")
-                and run_cmd != base_cmd
-            ):
-                res, exec_err = _exec_security_cmd(
-                    base_cmd, cwd=slot_path, env=env, manifest_name=manifest_name
-                )
-                if exec_err is not None:
-                    return exec_err
+        else:
+            res, exec_err = _exec_security_cmd(
+                base_cmd, cwd=slot_path, env=env, manifest_name=manifest_name
+            )
+            if exec_err is not None:
+                return exec_err
 
         assert res is not None
         if res.returncode != 0:

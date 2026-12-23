@@ -957,3 +957,75 @@ def test_source_audit_root_filtering_and_security_no_history(tmp_path: Path) -> 
     caps_inside = {r.capability: r for r in plan_inside.audit_security_rows}
     assert "anti_stub" in caps_inside
     assert caps_inside["anti_stub"].scanned_files == ("apps/api/handler.py",)
+
+
+def test_contract_map_respects_domain_excludes_and_top_level_waivers(
+    tmp_path: Path,
+) -> None:
+    """_resolve_contract_map_hits enforces domain exclude patterns and domain-scoped top-level waivers."""
+    resolver = _load_resolver()
+    repo = tmp_path / "contract_map_excl_waiver"
+    _write_json(
+        repo / ".agents" / "contract_map.json",
+        {
+            "schema_version": 1,
+            "base_ref": "main",
+            "domains": {
+                "api_wire": {
+                    "paths": ["src/api/**"],
+                    "exclude": ["src/api/internal/**", "src/api/**/*_test.py"],
+                },
+                "billing_wire": {
+                    "paths": ["src/billing/**"],
+                },
+            },
+            "waivers": [
+                {
+                    "id": "W-API-01",
+                    "domain": "api_wire",
+                    "paths": ["src/api/legacy.py", "src/api/shims/**"],
+                    "reason": "Legacy shim exempt from wire contract ack",
+                    "gap": None,
+                },
+                {
+                    "id": "W-WRONG-DOMAIN",
+                    "domain": "billing_wire",
+                    "paths": ["src/api/routes.py"],
+                    "reason": "Waiver for billing_wire must not suppress api_wire",
+                    "gap": None,
+                },
+            ],
+        },
+    )
+
+    # Excluded paths produce no contract_map hit.
+    assert (
+        resolver._resolve_contract_map_hits(
+            repo,
+            ["src/api/internal/helper.py", "src/api/v1/routes_test.py"],
+        )
+        == ()
+    )
+
+    # Waived paths matching the same domain produce no contract_map hit.
+    assert (
+        resolver._resolve_contract_map_hits(
+            repo,
+            ["src/api/legacy.py", "src/api/shims/compat.py"],
+        )
+        == ()
+    )
+
+    # Mixed excluded, waived, and unwaived files report ONLY the unwaived non-excluded file;
+    # a waiver targeting another domain (`billing_wire`) does not suppress `api_wire`.
+    hits = resolver._resolve_contract_map_hits(
+        repo,
+        [
+            "src/api/internal/helper.py",
+            "src/api/legacy.py",
+            "src/api/routes.py",
+        ],
+    )
+    assert len(hits) == 1
+    assert hits[0].domain == "api_wire"
+    assert hits[0].matched_files == ("src/api/routes.py",)

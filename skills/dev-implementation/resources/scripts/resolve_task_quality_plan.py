@@ -162,6 +162,7 @@ _CONTRACT_MAP_META_KEYS: frozenset[str] = frozenset(
         "ack_file",
         "ack_path",
         "waiver_file",
+        "waivers",
         "carrier",
         "contract_sync",
         "description",
@@ -1193,6 +1194,8 @@ def _path_matches_pattern(rel_path: str, pattern: str) -> bool:
         return False
     if pat in (".", "./", "**", "*"):
         return True
+    if pat.endswith("/**") and norm_path == pat[:-3]:
+        return True
     if pat.endswith("/"):
         prefix = pat.rstrip("/")
         return norm_path == prefix or norm_path.startswith(prefix + "/")
@@ -1238,6 +1241,15 @@ def _extract_contract_domain_patterns(entry: Any) -> tuple[str, ...]:
     return ()
 
 
+def _extract_contract_domain_excludes(entry: Any) -> tuple[str, ...]:
+    if isinstance(entry, Mapping):
+        for key in ("exclude", "excludes"):
+            pats = _coerce_str_tuple(entry.get(key))
+            if pats:
+                return pats
+    return ()
+
+
 def _extract_ack_carrier(entry: Mapping[str, Any], default_carrier: str) -> str:
     for key in (
         "ack_file",
@@ -1265,7 +1277,7 @@ def _resolve_contract_map_hits(
         raise QualityPlanError(err or "malformed .agents/contract_map.json")
 
     default_carrier = _extract_ack_carrier(data, ".agents/contract_sync.json")
-    domain_specs: list[tuple[str, tuple[str, ...], str]] = []
+    domain_specs: list[tuple[str, tuple[str, ...], tuple[str, ...], str]] = []
 
     def _collect_container(container: Any) -> None:
         if isinstance(container, Mapping):
@@ -1274,12 +1286,13 @@ def _resolve_contract_map_hits(
                     continue
                 pats = _extract_contract_domain_patterns(val)
                 if pats:
+                    excls = _extract_contract_domain_excludes(val)
                     carrier = (
                         _extract_ack_carrier(val, default_carrier)
                         if isinstance(val, Mapping)
                         else default_carrier
                     )
-                    domain_specs.append((key.strip(), pats, carrier))
+                    domain_specs.append((key.strip(), pats, excls, carrier))
         elif isinstance(container, list):
             for idx, item in enumerate(container):
                 if not isinstance(item, Mapping):
@@ -1292,8 +1305,9 @@ def _resolve_contract_map_hits(
                 ).strip()
                 pats = _extract_contract_domain_patterns(item)
                 if pats:
+                    excls = _extract_contract_domain_excludes(item)
                     carrier = _extract_ack_carrier(item, default_carrier)
-                    domain_specs.append((name, pats, carrier))
+                    domain_specs.append((name, pats, excls, carrier))
 
     found_structured = False
     for section_key in ("domains", "rules", "mappings", "contracts"):
@@ -1307,19 +1321,36 @@ def _resolve_contract_map_hits(
                 continue
             pats = _extract_contract_domain_patterns(val)
             if pats:
+                excls = _extract_contract_domain_excludes(val)
                 carrier = (
                     _extract_ack_carrier(val, default_carrier)
                     if isinstance(val, Mapping)
                     else default_carrier
                 )
-                domain_specs.append((key.strip(), pats, carrier))
+                domain_specs.append((key.strip(), pats, excls, carrier))
+
+    waivers_by_domain: dict[str, list[str]] = {}
+    raw_waivers = data.get("waivers")
+    if isinstance(raw_waivers, list):
+        for waiver in raw_waivers:
+            if not isinstance(waiver, Mapping):
+                continue
+            w_domain = waiver.get("domain")
+            if not isinstance(w_domain, str) or not w_domain.strip():
+                continue
+            w_paths = _coerce_str_tuple(waiver.get("paths"))
+            if w_paths:
+                waivers_by_domain.setdefault(w_domain.strip(), []).extend(w_paths)
 
     hits: list[ContractMapHit] = []
-    for domain, patterns, ack_carrier in domain_specs:
+    for domain, patterns, excludes, ack_carrier in domain_specs:
+        waiver_patterns = tuple(waivers_by_domain.get(domain, ()))
         matched = tuple(
             fpath
             for fpath in planned_files
-            if any(_path_matches_pattern(fpath, pat) for pat in patterns)
+            if not any(_path_matches_pattern(fpath, excl) for excl in excludes)
+            and any(_path_matches_pattern(fpath, pat) for pat in patterns)
+            and not any(_path_matches_pattern(fpath, wp) for wp in waiver_patterns)
         )
         if not matched:
             continue
