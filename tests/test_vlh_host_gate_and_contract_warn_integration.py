@@ -350,6 +350,28 @@ def test_readiness_relays_a_design_warning_that_does_not_mention_verify_sh(
     ), readiness_res.stdout
 
 
+def test_readiness_relays_a_design_warning_the_checker_stores_without_a_prefix(
+    tmp_path: Path,
+) -> None:
+    """Obs 2508: a warning the checker records without `warning: ` is relayed like the others."""
+    tasks = dtrp_support.default_tasks()
+    tasks["task_01_alpha"] = dtrp_support.task_text(
+        "task_01_alpha",
+        labels=("architecture",),
+        review_tier="skip",
+        mention="Carries LCD-1.",
+    )
+    repo = dtrp_support.make_design_repo(tmp_path, tasks=tasks)
+
+    readiness_res = dtrp_support.readiness(repo)
+
+    assert (
+        "R1 WARN check_task_contract.py --design: warning: task_01_alpha:frontmatter: "
+        "review_tier 'skip' suppresses routine label review on high-risk labels "
+        "['architecture']"
+    ) in readiness_res.stdout.splitlines(), readiness_res.stdout + readiness_res.stderr
+
+
 def test_readiness_does_not_relay_a_warning_about_the_host(tmp_path: Path) -> None:
     """Obs 2508: a missing executable describes the host, so readiness leaves it out."""
     alpha = _task_with_rows(

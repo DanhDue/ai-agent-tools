@@ -6723,7 +6723,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if check.problems else 0
 
     for warning in check.warnings:
-        print(warning, file=sys.stderr)
+        # Readers of this stream select warnings by this prefix; some are stored without it.
+        prefix = "" if warning.startswith("warning: ") else "warning: "
+        print(f"{prefix}{warning}", file=sys.stderr)
     if check.problems:
         for problem in check.problems:
             print(problem)

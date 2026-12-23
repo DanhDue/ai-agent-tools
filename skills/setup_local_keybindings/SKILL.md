@@ -14,13 +14,13 @@ Unlike `setup_keybindings` which targets global IDE configurations, this skill t
 > 
 > For example:
 > - If you launch with: `antigravity --user-data-dir ~/antigravity-profile-2`
-> - Then use this skill with: `bash setup.sh ~/antigravity-profile-2`
+> - Then use this skill with: `bash "$SKILL_DIR/setup.sh" ~/antigravity-profile-2`
 > - Keybindings will be placed in: `~/antigravity-profile-2/User/keybindings.json`
 
 ## Prerequisites
 
 - Python3 must be installed (for JSON merging).
-- The keybindings resource file must exist at `resources/keybindings.json`.
+- The keybindings resource file must exist at `$SKILL_DIR/resources/keybindings.json`.
 
 ## Features
 

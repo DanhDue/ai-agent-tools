@@ -4158,10 +4158,11 @@ def _discover_epic_slug_from_checkout(cwd: Path, epic_dir: str) -> str | None:
 def _positional_epic_dir(cwd: Path, repo_root: Path, raw_epic: str) -> str:
     """Return the epic directory a positional `<epic>` names.
 
-    The value is kept as typed when an epic worktree or epic folder of that exact name exists;
-    otherwise it is read as a slug and its hyphens become underscores.
+    The value is kept as typed when an epic worktree, one of its slots or an epic folder of that
+    exact name exists; otherwise it is read as a slug and its hyphens become underscores.
     """
-    candidates = [repo_root / ".worktrees" / raw_epic]
+    worktrees = repo_root / ".worktrees"
+    candidates = [worktrees / raw_epic, *worktrees.glob(f"{raw_epic}-slot-[0-9]*")]
     candidates += [base / ".devtool" / "epic" / raw_epic for base in (cwd, repo_root)]
     if any(path.is_dir() for path in candidates):
         return raw_epic
