@@ -34,7 +34,7 @@ Then readiness prints no line that contains "observations addressed" and exits 0
 Scenario: [OCL-HP-05] [Tier C - Integration] the Archival sections state that obs-close archives at once and takes a status
 Given the files "skills/task-observer/references/observation-log.md" and "skills/task-observer/references/how-to-log.md" of the repository
 When the section "## Archival" of the first file and the section "## Archival on Write" of the second file are read
-Then each section contains "d3nexus obs-close --status", each section contains the sentence "The entry is in `archive/` when the command returns.", and each section contains the sentence "A resolved entry never stays in `observation-log/`."
+Then each section contains "d3nexus obs-close --status", each section contains the sentence "The entry is in `archive/` when the command returns.", each section contains the sentence "A resolved entry never stays in `observation-log/`.", and each section contains the sentence "On every write, first move any already-resolved file that a hand edit left in `observation-log/` to `archive/`."
 
 Scenario: [OCL-HP-06] [Tier C - Integration] Section 61 registers the six suites and an epic is closed end to end after its merge
 Given the file "scripts/verify.sh" of the repository, and a temporary git repository in which branch "epic/demo" holds an HLD with "- **Status**: Done" and the table row "2600 | resolved |", branch "main" holds the same HLD with "- **Status**: In Progress", and a temporary log holds the open entry 2600

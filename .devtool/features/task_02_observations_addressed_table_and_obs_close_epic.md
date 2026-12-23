@@ -46,7 +46,7 @@ Read-only context:
 
 - Apply `d3nexus:test-driven-development` and `d3nexus:python-quality-check`.
 - The landed state is read from the base branch and never from the files of the checkout (`LCD-1`): `integrate_branch.py land` can move the base with `update-ref`, so the checkout may still show the old HLD.
-- Every row is validated before a file is changed, as `close_observations` does for its own batch.
+- Every row is validated before a file is changed, as `close_observations` does for its own batch: a missing id, an id shared by two files and a file without frontmatter are all refused before the first write, and the `resolved` ids are closed in one batch call.
 
 ## Impact Analysis & Blast Radius
 
@@ -125,13 +125,13 @@ Then every run exits 2, stderr names the reason (the base, the missing HLD, the 
   5. When the parser returns `declared=False`: `the HLD of epic <epic_dir> on <base> has no '## Observations Addressed' section`. When it returns errors: one line for each error.
   6. When the section is `None.`: print exactly `obs-close-epic: epic <epic_dir> declares no observations; nothing to close` on stdout and return `0`. The observation log is not resolved in this case.
   7. Resolve the log as the `close` branch does (`_resolve_log_dir_with_source(args.log_dir, allow_pinned_fallback=True)`, then `validate_resolved_log_dir`); a failure is refused with the message of the exception.
-  8. Every id whose `observation_state` is `missing` is refused before any file is changed: `#<id:04d> is in neither observation-log/ nor archive/`.
+  8. Every row is validated before any file is changed, for `resolved` and `partial` ids alike. An id whose `observation_state` is `missing` is refused: `#<id:04d> is in neither observation-log/ nor archive/`. An id that more than one active file carries is refused with the message of `close_observations` (`observation id <id:04d> is shared by <names>; renumber all but one before closing`, `L768-L773`). An active file without a YAML frontmatter block (`FRONTMATTER_BLOCK_RE`) is refused: `<name>: missing YAML frontmatter`. The step keeps the one validated path of each active id for steps 10 and 11.
   9. With `--dry-run`: print `would close #<id:04d>` for each active `resolved` id and `would note #<id:04d>` for each active `partial` id, change nothing, return `0`.
-  10. Each `resolved` id: when `archived`, print `#<id:04d> is already archived`; when `active`, call `close_observations` with `status="actioned"` and the resolution `Resolved by epic <epic_dir>, on <base> at <short sha>` (`git rev-parse --short <base>`), then print `closed #<id:04d> -> <archived path>`.
+  10. The `resolved` ids: for each `archived` id print `#<id:04d> is already archived`. All `active` ids are closed by one call of `close_observations` with the whole list, `status="actioned"` and the resolution `Resolved by epic <epic_dir>, on <base> at <short sha>` (`git rev-parse --short <base>`), so the batch validation of that function covers them together; then print `closed #<id:04d> -> <archived path>` for each.
   11. Each `partial` id: when `archived`, print `#<id:04d> is already archived`. When the body already has a line that starts with `**Status note (` and contains `epic <epic_dir>,`, print `#<id:04d> already has a status note of epic <epic_dir>`. Otherwise write, with `_atomic_write_text`, the file text with trailing newlines removed, then a blank line, then the paragraph `**Status note (<YYYY-MM-DD of today>, epic <epic_dir>, <short sha>):** Partly delivered. Still open: <text>` and one newline; print `noted #<id:04d>: partly delivered`. The frontmatter is not touched.
   12. Return `0`.
 - **Source (`bin/d3nexus:32-36`, `:54-58`)**: add `"obs-close-epic": "scripts/observation_log_tools.py"` between `"obs-close"` and `"obs-new"` in `SUBCOMMANDS`, and `"obs-close-epic": ["close-epic"]` at the same place in `SUBCOMMAND_PREFIX_ARGS`.
-- **New contract (tests)**: Each test function carries its scenario id in its name (`test_ocl_hp_0N_...`) and in its docstring (`[OCL-HP-0N]`). Every test builds its git repository and its observation log under `tmp_path` and either passes `--log-dir` or sets `D3NEXUS_OBS_DIR` to a folder under `tmp_path`; no test reads `skill-observations/` of the kit checkout. Commands run as subprocesses of `sys.executable`. Each temporary repository sets `user.name` and `user.email` with `git config` in that repository.
+- **New contract (tests)**: Each test function carries its scenario id in its name (`test_ocl_hp_0N_...`) and in its docstring (`[OCL-HP-0N]`). Every test builds its git repository and its observation log under `tmp_path` and either passes `--log-dir` or sets `D3NEXUS_OBS_DIR` to a folder under `tmp_path`; no test reads `skill-observations/` of the kit checkout. Every subprocess environment removes `D3NEXUS_OBS_LOG`, which the resolver reads before `D3NEXUS_OBS_DIR` (`scripts/observation_log_tools.py:120-122`). Commands run as subprocesses of `sys.executable`. Each temporary repository sets `user.name` and `user.email` with `git config` in that repository.
 
 ## Definition of Done
 

@@ -58,7 +58,7 @@ Read-only context:
 - **Target Files & Symbols**:
   - `skills/task-observer/references/observation-log.md`: layout comment (`L18`), field table row of the resolved date (`L53`), section `## Archival` (`L337-L372`).
   - `skills/task-observer/references/how-to-log.md`: frontmatter template comment of the resolution key (`L138`), section `## Archival on Write` (`L190-L200`).
-  - `skills/task-observer/references/weekly-review.md`: Step 1 (`L133-L134`), parked entries (`L159-L169`), supersession check (`L210-L213`), staging path in the snippet (`L291`), already-applied rule (`L328-L330`), Step 6 (`L408-L414`), delivery path (`L460-L461`), staging manifest (`L510-L511`).
+  - `skills/task-observer/references/weekly-review.md`: Step 1 load sentence (`L121-L122`), Step 1 (`L133-L134`), parked entries (`L159-L169`), supersession check (`L210-L213`), staging path in the snippet (`L291`), already-applied rule (`L328-L330`), Step 6 (`L408-L414`), delivery path (`L460-L461`), staging manifest (`L510-L511`).
   - `skills/task-observer/references/surfacing-and-acting.md`: the rule "Set the status in the same turn you act" (`L77-L83`).
   - `skills/task-observer/references/session-start.md`: step 6 "Targets and staged work" (`L96-L101`).
   - `skills/task-observer/references/skill-authoring.md`: staging path (`L429-L430`).
@@ -73,7 +73,7 @@ Covers: OCL-HP-05, OCL-EC-05, OCL-ST-05, OCL-AR-05, OCL-FR-05
 Scenario: [OCL-HP-05] [Tier C - Integration] the Archival sections state that obs-close archives at once and takes a status
 Given the files "skills/task-observer/references/observation-log.md" and "skills/task-observer/references/how-to-log.md" of the repository
 When the section "## Archival" of the first file and the section "## Archival on Write" of the second file are read
-Then each section contains "d3nexus obs-close --status", each section contains the sentence "The entry is in `archive/` when the command returns.", and each section contains the sentence "A resolved entry never stays in `observation-log/`."
+Then each section contains "d3nexus obs-close --status", each section contains the sentence "The entry is in `archive/` when the command returns.", each section contains the sentence "A resolved entry never stays in `observation-log/`.", and each section contains the sentence "On every write, first move any already-resolved file that a hand edit left in `observation-log/` to `archive/`."
 
 Scenario: [OCL-EC-05] [Tier C - Integration] no task-observer file keeps a phrase of the grace period or the old staging path
 Given every Markdown file under "skills/task-observer/" whose name does not end in ".vi.md"
@@ -117,16 +117,17 @@ Then the row names "actioned", "declined" and "superseded", the comment names "a
 ## Decisions Already Made
 
 - **New contract (pinned sentences)**: the tests search for these exact strings, so they are written exactly as given.
-  - In `## Archival` of `observation-log.md` and in `## Archival on Write` of `how-to-log.md`, each once: ``The entry is in `archive/` when the command returns.``, ``A resolved entry never stays in `observation-log/`.`` and `Without the kit CLI, write the fields and move the file in the same step.` Each of the two sections names the command as `d3nexus obs-close --status`.
+  - In `## Archival` of `observation-log.md` and in `## Archival on Write` of `how-to-log.md`, each once: ``The entry is in `archive/` when the command returns.``, ``A resolved entry never stays in `observation-log/`.``, `Without the kit CLI, write the fields and move the file in the same step.` and ``On every write, first move any already-resolved file that a hand edit left in `observation-log/` to `archive/`.`` Each of the two sections names the command as `d3nexus obs-close --status`.
   - In `weekly-review.md` and in `surfacing-and-acting.md`, each: ``` `staged batch skill-updates/<date>` is the mandatory, exact prefix of `parked_until` for a staged fix.``` and the example `parked_until: "staged batch skill-updates/<date> is installed"`.
   - In `weekly-review.md`: ``An entry whose `parked_until` starts with that prefix never goes back into the queue.``
 - **New contract (forbidden phrases)**: no Markdown file under `skills/task-observer/` contains `stay until the next`, `stays until tomorrow`, `grace period`, `Do NOT archive same-session` or `[workspace folder]/skill-updates` after this task. Before the task they occur in `observation-log.md` (3 lines), `how-to-log.md` (2), `weekly-review.md` (5) and `skill-authoring.md` (1).
 - **Source (`skills/task-observer/references/observation-log.md`)**:
   - `L18`: the comment becomes `# resolved observations, moved here by obs-close`.
   - `L53`: the row of `resolved` reads ``Resolution date; set by `d3nexus obs-close` when status is `actioned`, `declined` or `superseded`.``
-  - `L337-L372`: the section states that `d3nexus obs-close --status actioned|declined|superseded` writes the four fields and moves the file in one call, carries the three pinned sentences, and keeps the paragraph on `parked` being exempt from archival and the paragraph on the flat archive. The helper `older_than_today` and the text on comparing dates are removed.
-- **Source (`skills/task-observer/references/how-to-log.md`)**: `L138`: the comment becomes `# what was done — set only when actioned/declined/superseded`. `L190-L200`: the section is rewritten to the same rule as `## Archival`, with the three pinned sentences and the pointer to `references/observation-log.md`.
+  - `L337-L372`: the section states that `d3nexus obs-close --status actioned|declined|superseded` writes the four fields and moves the file in one call, carries the four pinned sentences, and keeps the paragraph on `parked` being exempt from archival and the paragraph on the flat archive. The sweep on every write stays as a repair step for a file that a hand edit left behind; it no longer compares the `resolved` date with today, so the helper `older_than_today` and the text on comparing dates are removed.
+- **Source (`skills/task-observer/references/how-to-log.md`)**: `L138`: the comment becomes `# what was done — set only when actioned/declined/superseded`. `L190-L200`: the section is rewritten to the same rule as `## Archival`, with the four pinned sentences (the repair sweep included) and the pointer to `references/observation-log.md`.
 - **Source (`skills/task-observer/references/weekly-review.md`)**:
+  - `L121-L122`: the first sentence of Step 1 becomes: move any already-resolved file that a hand edit left in `observation-log/` to `archive/` (`references/how-to-log.md`, Archival on Write). The words "resolved in *previous* sessions" and the pointer to `SKILL.md` are removed; that section lives in `how-to-log.md`.
   - `L133-L134`: the sentence that leaves a file resolved today in place is replaced: a file reported as `must be moved to archive/` is closed again with `d3nexus obs-close`, or moved by hand when the CLI is absent.
   - `L159-L169`: the paragraph gains the rule for an entry whose `parked_until` starts with the fixed prefix: when the change is confirmed in the live file, close the entry with `d3nexus obs-close`; when it is not, leave it parked and list it in the summary with the age of its batch. The pinned queue sentence closes the rule.
   - `L210-L213`: the earlier observation is closed with `d3nexus obs-close <id> --status superseded --resolution "by #N"`.
@@ -141,7 +142,7 @@ Then the row names "actioned", "declined" and "superseded", the comment names "a
 
 ## Definition of Done
 
-- [ ] Both Archival sections state the one close path with the three pinned sentences, and the field table and the template name all three resolved statuses (V2)
+- [ ] Both Archival sections state the one close path with the four pinned sentences, the repair sweep included, and the field table and the template name all three resolved statuses (V2)
 - [ ] `weekly-review.md` and `surfacing-and-acting.md` record a staged fix as `parked` under the fixed prefix, and `weekly-review.md` states the re-check rule (V2)
 - [ ] No task-observer file keeps one of the five forbidden phrases, and the references name one staging path (V2)
 - [ ] The six files pass `check_document.py` with `0 findings`, and no heading changed (V4)
