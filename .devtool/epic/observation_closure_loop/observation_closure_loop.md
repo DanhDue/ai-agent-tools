@@ -22,7 +22,7 @@
 ## Meta Data
 
 - **Epic name**: `observation_closure_loop`
-- **Status**: Draft (Stage 2, awaiting Gate 2)
+- **Status**: Packaged (2026-12-23)
 - **PIC**: `danhdue`
 - **Target release**: `d3nexus` `v1.48.0`
 - **Platform**: Python 3.9+ stdlib CLI and Bash (`ai-agent-tools`)
