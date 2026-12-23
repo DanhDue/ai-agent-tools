@@ -57,6 +57,11 @@ LINTER_PATH = (
 )
 
 
+# Design-check warnings that describe the host and not the design. Readiness does not relay
+# them, so its result is the same on every machine. Keep this list short.
+HOST_ONLY_DESIGN_WARNING_SUFFIXES = ("not found on PATH",)
+
+
 @dataclass(frozen=True)
 class Finding:
     check: str  # "R1" ... "R8", "R5b", "R7b"
@@ -239,9 +244,13 @@ def check_preflight(ctx: Context) -> list[Finding]:
         findings.append(
             Finding("R1", "FAIL", f"check_task_contract.py --design: {last_line}")
         )
+    # Relay every warning of the design check unless it is listed as host-only: a filter that
+    # names the warnings to keep would drop each warning the checker gains later (obs 2508).
     for raw_line in res3.stderr.splitlines():
         line = raw_line.strip()
-        if line.startswith("warning: ") and "scripts/verify.sh" in line:
+        if line.startswith("warning: ") and not line.endswith(
+            HOST_ONLY_DESIGN_WARNING_SUFFIXES
+        ):
             findings.append(
                 Finding("R1", "WARN", f"check_task_contract.py --design: {line}")
             )

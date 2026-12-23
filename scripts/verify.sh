@@ -204,6 +204,16 @@ if grep -rq "superpowers:" skills rules 2>/dev/null; then
 else
   note "  ok   none"
 fi
+# A skill reaches a project from a plugin as often as from a vendored copy, so a SKILL.md
+# must name bundled files relative to its own directory (obs 2490).
+if hits=$(git ls-files 'skills/*/SKILL.md' | tr '\n' '\0' \
+          | xargs -0 grep -nE '\.agents/skills/[A-Za-z0-9_-]+/' 2>/dev/null) \
+   && [ -n "$hits" ]; then
+  printf '%s\n' "$hits" | head -5
+  fail "a SKILL.md names a bundled file under .agents/skills/<skill>/ instead of its own directory"
+else
+  note "  ok   no SKILL.md names a bundled file under .agents/skills/<skill>/"
+fi
 }
 
 sec_5b() {
@@ -474,6 +484,7 @@ else
   fi
   VerifyRunMode="$RUN_MODE" VerifyQuiet="$QUIET_MODE" python3 - <<'PY' || FAILED=1
 import concurrent.futures
+import math
 import os
 import pathlib
 import subprocess
@@ -544,7 +555,6 @@ SUITES = [
     ("13", "unittest", "skills/flutter-quality-check/resources/scripts/test_validate_flutter_quality.py", 1, False),
     ("13", "unittest", "skills/android-quality-check/resources/scripts/test_validate_android_quality.py", 1, False),
     ("13", "unittest", "skills/ios-quality-check/resources/scripts/test_validate_ios_quality.py", 1, False),
-    ("13", "unittest", "skills/web-quality-check/resources/scripts/test_validate_web_quality.py", 1, False),
     ("13", "pytest",   "tests/test_web_quality_provider.py", 5, False),
     ("13", "pytest",   "tests/test_polyglot_gate4.py", 15, False),
     ("13", "pytest",   "tests/test_audit_ui_state_and_styles.py", 2, False),
@@ -681,6 +691,7 @@ SUITES = [
     ("33", "pytest", "tests/test_vanilla_js_checker.py", 3, False),
     ("33", "pytest", "tests/test_web_quality_integration.py", 3, False),
     ("33", "pytest", "tests/test_workflow_anti_rationalization.py", 3, False),
+    ("33", "unittest", "skills/audit-account-block/resources/scripts/test_audit_account_block.py", 1, False),
 
     # 34. Gate 4 Throughput suites
     ("34", "pytest", "tests/test_g4t_fix_loop_granularity.py", 15, False),
@@ -934,14 +945,19 @@ def run_suite(indexed_item):
 t_start = time.monotonic()
 host_cpus = os.cpu_count() or 1
 try:
-    start_load_str = f"{os.getloadavg()[0]:.2f}/{host_cpus}"
+    start_load = os.getloadavg()[0]
+    start_load_str = f"{start_load:.2f}/{host_cpus}"
 except (AttributeError, OSError):
+    start_load = 0.0
     start_load_str = f"n/a/{host_cpus}"
 try:
     requested_workers = int(os.environ.get("VERIFY_SH_WORKERS", "").strip() or "0")
 except ValueError:
     requested_workers = 0
-suite_worker_cap = requested_workers if requested_workers >= 1 else (os.cpu_count() or 4)
+# With no explicit count, give the suites only the cores the host is not using already:
+# a worker per core on a loaded host makes the timing tests fail (obs 2450).
+default_workers = min(host_cpus, max(2, host_cpus - math.ceil(start_load)))
+suite_worker_cap = requested_workers if requested_workers >= 1 else default_workers
 max_workers = max(1, min(len(scheduled_suites), suite_worker_cap))
 raw_results = []
 if parallel_suites:
@@ -975,6 +991,12 @@ for _idx, sec, path, rc, elapsed, out, err in results:
 
 total_elapsed = time.monotonic() - t_start
 if quiet:
+    # The quality gate shows only the end of this output, so name every failed suite there.
+    failed_suites = [r for r in results if r[3] != 0]
+    if failed_suites:
+        print(f"  Failed suites ({len(failed_suites)}):")
+        for _idx, sec, path, _rc, elapsed, _out, _err in failed_suites:
+            print(f"  FAIL [§{sec}] {path} ({elapsed:.2f}s)")
     if failed == 0:
         print(
             f"  ok   == 11–16. Passed {len(results)} test suites in {total_elapsed:.2f}s "

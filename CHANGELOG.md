@@ -8,6 +8,25 @@ every installed machine on the old cached copy.
 
 ---
 
+## Unreleased
+
+Fixes six confirmed defects from the observation log.
+
+### Changed
+
+- **`scripts/verify.sh` picks a default worker count from the host load (`scripts/verify.sh`, `skills/quality_check/references/gate4-speed-guide.md`)**: with `VERIFY_SH_WORKERS` unset, the suites get the CPU count minus the 1-minute load average, and at least `2` workers. The default was one worker per CPU, which made timing tests fail on a loaded host. An explicit `VERIFY_SH_WORKERS` is used as given.
+- **`scripts/verify.sh --quiet` ends a failed run with every failed suite**: after the detail of each failure it prints `Failed suites (<n>):` and one `FAIL [§<section>] <path>` line per suite, so the 25-line log tail of the quality gate names all of them.
+- **`check_epic_readiness.py` relays every design-check warning (`skills/dev-implementation/resources/scripts/check_epic_readiness.py`)**: each `warning:` line of `check_task_contract.py --design` becomes an `R1 WARN` line. Readiness relayed only the lines that mention `scripts/verify.sh`, so the other design warnings were dropped. `check_task_contract.py` now prints every warning with the `warning: ` prefix on stderr; three of them (the `review_tier` skip on a high-risk label, the multi-crate Rust `--test` target and the heavy Tier C2 command) had none and were dropped too. One warning stays out: `executable <name> not found on PATH` describes the host, and readiness must give the same result on every machine. An epic that passed with `0 WARN` can now show warnings; the verdict does not change.
+
+### Fixed
+
+- **`manage_worker_pool.py <command> <epic>` finds an epic whose directory holds hyphens (`skills/dev-implementation/resources/scripts/manage_worker_pool.py`)**: the positional `<epic>` is kept as typed when an epic worktree, one of its slots or an epic folder of that name exists. Its hyphens became underscores in every case, so `triage-fix <epic>` looked for a slot path that did not exist.
+- **`check_task_contract.py --tasks` runs without `--hld` (`skills/dev-implementation/resources/scripts/check_task_contract.py`)**: a backlog card of an epic that has no HLD is checked on its own. A note on stderr names the HLD checks that were skipped. The command stopped with `the following arguments are required: --hld`.
+- **The suite list of `scripts/verify.sh` matches the test files on disk (`scripts/verify.sh`, `tests/test_g4t_verify_flags.py`)**: `skills/audit-account-block/resources/scripts/test_audit_account_block.py` is registered; no gate ran it. The entry of `test_validate_web_quality.py`, a file that never existed, is removed. Two tests fail when a tracked `test_*.py` is not registered or a registered suite is not on disk.
+- **Five skills name their bundled files relative to the skill directory (`skills/check_secure_files`, `skills/copy_secure_configurations`, `skills/setup_variants`, `skills/setup_keybindings`, `skills/setup_local_keybindings`)**: the paths under `.agents/skills/<skill>/` failed when the skill came from the plugin. Section 5 of `scripts/verify.sh` fails when a `SKILL.md` names such a path.
+
+---
+
 ## 1.47.0 — 2026-12-23
 
 Publishes nine epics that were merged between 2026-12-17 and 2026-12-23, and the fixes made between them. Versions `1.46.1` and `1.46.2` were committed and tagged on the maintainer's machine only; they reach the remote for the first time with this release. If you update from `1.46.0`, the `1.46.1` and `1.46.2` entries below are also new to you: `1.46.1` adds a `PreToolUse` command guard that refuses or reroutes test commands, and the macOS OOM guard. Read **Upgrade notes** before updating a project: several checks now block where they used to pass, and headless `agy` write-mode workers now run without agy permission checks.

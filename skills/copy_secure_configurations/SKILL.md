@@ -22,12 +22,14 @@ This skill automates the process of copying sensitive configuration files from a
 
 ## Usage
 
+`SKILL_DIR` is the directory this `SKILL.md` was loaded from: a vendored copy in some projects, a plugin install in others. Resolve it first and never assume `.agents/skills/`.
+
 1.  **Run the copy script**:
     - The script will copy files to `android/app/src/<flavor>/` and `ios/Runner/Firebase/`.
     - Run the following command from the project root:
 
     ```bash
-    sh .agents/skills/copy_secure_configurations/resources/scripts/copy_secure_files.sh
+    sh "$SKILL_DIR/resources/scripts/copy_secure_files.sh"
     ```
 
 2.  **Verify Output**:

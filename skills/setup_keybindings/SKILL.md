@@ -15,6 +15,8 @@ It supports multiple IDEs by checking standard configuration paths on macOS.
 
 ## Instructions
 
+`SKILL_DIR` is the directory this `SKILL.md` was loaded from: a vendored copy in some projects, a plugin install in others. Resolve it first and never assume `.agents/skills/`.
+
 1.  **Verify Script Existence**
     -   Check if `scripts/setup_keybindings.dart` exists.
     -   If not, report an error.
@@ -22,7 +24,7 @@ It supports multiple IDEs by checking standard configuration paths on macOS.
 2.  **Run Setup Script**
     -   Execute the Bash script:
         ```bash
-        bash .agents/skills/setup_keybindings/setup.sh
+        bash "$SKILL_DIR/setup.sh"
         ```
     -   The script will:
         -   Detect installed IDEs (VS Code, Cursor, Windsurf, Antigravity, etc.).

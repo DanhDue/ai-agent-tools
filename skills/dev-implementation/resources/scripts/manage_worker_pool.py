@@ -4155,19 +4155,33 @@ def _discover_epic_slug_from_checkout(cwd: Path, epic_dir: str) -> str | None:
     return None
 
 
+def _positional_epic_dir(cwd: Path, repo_root: Path, raw_epic: str) -> str:
+    """Return the epic directory a positional `<epic>` names.
+
+    The value is kept as typed when an epic worktree, one of its slots or an epic folder of that
+    exact name exists; otherwise it is read as a slug and its hyphens become underscores.
+    """
+    worktrees = repo_root / ".worktrees"
+    candidates = [worktrees / raw_epic, *worktrees.glob(f"{raw_epic}-slot-[0-9]*")]
+    candidates += [base / ".devtool" / "epic" / raw_epic for base in (cwd, repo_root)]
+    if any(path.is_dir() for path in candidates):
+        return raw_epic
+    return raw_epic.replace("-", "_")
+
+
 def _resolve_cli_epic(
     parser: argparse.ArgumentParser, args: argparse.Namespace
 ) -> tuple[str, str]:
     raw_epic = getattr(args, "epic", None)
-    epic_dir = args.epic_dir or (raw_epic.replace("-", "_") if raw_epic else None)
     explicit_slug = args.epic_slug
-    if not epic_dir:
+    if not args.epic_dir and not raw_epic:
         parser.error(
             "either --epic-dir (with --epic-slug) or positional <epic> is required"
         )
 
     cwd = Path.cwd()
     repo_root = resolve_repo_root(cwd)
+    epic_dir = args.epic_dir or _positional_epic_dir(cwd, repo_root, raw_epic)
     meta_slug = _discover_epic_slug_from_metadata(cwd, repo_root, epic_dir)
     branch_slug = _discover_epic_slug_from_branch(repo_root, epic_dir)
 

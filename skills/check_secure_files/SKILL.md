@@ -7,11 +7,13 @@ description: Enforces a checklist to verify that all required secure configurati
 
 This skill ensures that the necessary secure configuration files are populated before proceeding with build variant setup or deployment.
 
+`SKILL_DIR` is the directory this `SKILL.md` was loaded from: a vendored copy in some projects, a plugin install in others. Resolve it first and never assume `.agents/skills/`.
+
 ## Steps
 
 ### 1. Initialize `secureFiles`
 - **Check/Create `secureFiles`**:
-    - Copy the template `secureFiles` folder from resources (`.agents/skills/setup_variants/resources/secureFiles`) to the project root if it does not exist.
+    - Copy the template `secureFiles` folder from resources (`$SKILL_DIR/../setup_variants/resources/secureFiles`) to the project root if it does not exist.
     - Ensure `signing/debug.keystore` and `signing/keystore.properties.template` are present.
 
 ### 2. Verify Checklist (CRITICAL)
@@ -40,8 +42,8 @@ ASK the user to confirm the following checklist. If the user asks to proceed wit
 
 ### 3. Verify Content Integrity
 - **Compare with Templates**:
-    - For each file in the checklist, compare its content with the corresponding template in `.agents/skills/setup_variants/resources/secureFiles`.
-    - Example: Compare `secureFiles/dev/google-services.json` with `.agents/skills/setup_variants/resources/secureFiles/dev/google-services.json`.
+    - For each file in the checklist, compare its content with the corresponding template in `$SKILL_DIR/../setup_variants/resources/secureFiles`.
+    - Example: Compare `secureFiles/dev/google-services.json` with `$SKILL_DIR/../setup_variants/resources/secureFiles/dev/google-services.json`.
 - **Validation Logic**:
     - If a file has the **exact same content** as the template, it is considered **INVALID** (user failed to update it).
     - If a file is missing, it is **INVALID**.

@@ -101,7 +101,7 @@ already running.
 | `D3NEXUS_HOST_LOAD_MAX` | `1.0` | Highest allowed 1-minute load divided by the CPU count; `0` turns the load signal off (also `--host-load-max <float>` on `verify_polyglot_registry.py`) |
 | `D3NEXUS_HOST_MEMORY_GATE` | `2` | macOS memory pressure level that blocks: `2` warning or above, `4` critical only, `0` off (also `--host-memory-gate {0,2,4}` on `verify_polyglot_registry.py`) |
 | `D3NEXUS_HOST_LOAD_WAIT` | `600` | Seconds one runner process may wait in total, across all its capabilities |
-| `VERIFY_SH_WORKERS` | CPU count | Suite workers of the kit's own `scripts/verify.sh` |
+| `VERIFY_SH_WORKERS` | CPU count minus the 1-minute load, at least `2` | Suite workers of the kit's own `scripts/verify.sh` |
 | `D3NEXUS_VERIFY_HOST_LOAD_MAX` | `1.0` with `--host-load-gate` | Outer-only `scripts/verify.sh --host-load-gate` load ratio ceiling (`exit 75` `BLOCKED: host_busy` when exceeded; bypassed under `VERIFY_SH_ACTIVE=1` or `D3NEXUS_HEAVY_SLOT_HELD_DIR`) |
 
 The gate is off wherever host heavy slots are off. Under `VERIFY_SH_ACTIVE=1` or pytest,
