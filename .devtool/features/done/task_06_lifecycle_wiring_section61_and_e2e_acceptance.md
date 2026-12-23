@@ -1,13 +1,13 @@
 ---
 id: "task_06_lifecycle_wiring_section61_and_e2e_acceptance"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "observation_closure_loop"
 dueDate: null
 created: "2026-12-23T17:40:00+07:00"
-modified: "2026-12-23T17:40:00+07:00"
-completedAt: null
+modified: "2026-12-23T12:46:28Z"
+completedAt: "2026-12-23T12:46:28Z"
 labels: ["feature", "lifecycle", "architecture"]
 order: "a06"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 06: Lifecycle Wiring, Section 61 and End-to-End Acceptance
 
-Epic: [observation_closure_loop](../epic/observation_closure_loop/observation_closure_loop.md)
+Epic: [observation_closure_loop](../../epic/observation_closure_loop/observation_closure_loop.md)
 
 ## Requirement Analysis
 
@@ -143,22 +143,22 @@ Then the first command exits 0 and "archive/2600-*.md" contains 'resolution: "Mi
 
 ## Definition of Done
 
-- [ ] The finishing skill names `obs-close-epic <epic_dir> --base <base>` for both options and no longer carries the `--close-obs` comment; both finish prompts name `obs-close-epic` (V2, V3)
-- [ ] `dev-brainstorming`, `dev-designer` and its reference require and describe `## Observations Addressed`, and this epic's HLD parses with the shared parser (V2, V4)
-- [ ] Section `"61"` of `scripts/verify.sh` lists exactly the six `tests/test_ocl_*_integration.py` files, and the suite audit passes (V2, V3)
-- [ ] An epic is closed end to end after its merge, a skipped close is reported until the printed command is run, and `--close-obs` still works (V2)
-- [ ] The five suites of Tasks 01 to 05 pass together with this task's changes (V5)
-- [ ] `bash -n`, the document check, the traceability plan, `ruff` and `mypy` pass (V6)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/ocl-task-06.xml` (V7)
+- [x] The finishing skill names `obs-close-epic <epic_dir> --base <base>` for both options and no longer carries the `--close-obs` comment; both finish prompts name `obs-close-epic` (V2, V3) — V2 exit 0, 5 passed; V3 exit 0, 107 passed
+- [x] `dev-brainstorming`, `dev-designer` and its reference require and describe `## Observations Addressed`, and this epic's HLD parses with the shared parser (V2, V4) — V2 exit 0, 5 passed; V4 exit 0, 148 passed
+- [x] Section `"61"` of `scripts/verify.sh` lists exactly the six `tests/test_ocl_*_integration.py` files, and the suite audit passes (V2, V3) — V2 exit 0; V3 exit 0, 107 passed (g4t suite audit 15 passed)
+- [x] An epic is closed end to end after its merge, a skipped close is reported until the printed command is run, and `--close-obs` still works (V2) — V2 exit 0, 5 passed
+- [x] The five suites of Tasks 01 to 05 pass together with this task's changes (V5) — V5 exit 0, 88 passed
+- [x] `bash -n`, the document check, the traceability plan, `ruff` and `mypy` pass (V6) — V6 exit 0
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/ocl-task-06.xml` (V7) — V7 exit 0, 5 passed, junit written
 - [ ] Role 1.0 confirms the outcomes of this epic's table (`2505`, `2506`, `2509` resolved); after landing, `d3nexus obs-close-epic observation_closure_loop --base main` closes them (Gate 5)
 - [ ] One observation for each of the six groups of `batch_2026_11_18_reconciliation.md` is created with `d3nexus obs-new`, then `skill-observations/skill-updates/2026-11-18/` and its entry in `PENDING.md` are deleted (Gate 5)
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 02](../epic/observation_closure_loop/task_02_observations_addressed_table_and_obs_close_epic.md), [Task 03](../epic/observation_closure_loop/task_03_obs_check_landed_epics_and_staged_batches.md), [Task 04](../epic/observation_closure_loop/task_04_readiness_audit_and_gate5_line.md), [Task 05](../epic/observation_closure_loop/task_05_task_observer_references.md)
+- Blocked by: [Task 02](../../epic/observation_closure_loop/task_02_observations_addressed_table_and_obs_close_epic.md), [Task 03](../../epic/observation_closure_loop/task_03_obs_check_landed_epics_and_staged_batches.md), [Task 04](../../epic/observation_closure_loop/task_04_readiness_audit_and_gate5_line.md), [Task 05](../../epic/observation_closure_loop/task_05_task_observer_references.md)
 
 ## References & Rollback
 
-- Reference HLD: [observation_closure_loop.md](../epic/observation_closure_loop/observation_closure_loop.md)
-- Reference BDD: [bdd_scenarios.md](../epic/observation_closure_loop/bdd_scenarios.md)
+- Reference HLD: [observation_closure_loop.md](../../epic/observation_closure_loop/observation_closure_loop.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/observation_closure_loop/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch; no data migration is needed.

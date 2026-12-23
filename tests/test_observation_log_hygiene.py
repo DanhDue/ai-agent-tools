@@ -541,9 +541,9 @@ class TestObsCloseAndResumeContext:
         assert "status: actioned\n" in archived
         assert f'resolution: "{milestone}"\n' in archived
 
-    def test_finishing_skill_documents_close_obs_in_pre_finish_hook(self) -> None:
+    def test_finishing_skill_documents_obs_close_epic_after_land(self) -> None:
         text = FINISHING_SKILL_MD.read_text(encoding="utf-8")
-        assert "--close-obs" in text
+        assert "obs-close-epic" in text
 
 
 class TestObservationSchemaCheck:

@@ -1,0 +1,259 @@
+{
+  "schema": 1,
+  "task": "task_06_lifecycle_wiring_section61_and_e2e_acceptance",
+  "runs": {
+    "red": {
+      "head": "4a96d4f834102eded3a6d8a4f9d214e69f276ecc",
+      "tree": "3304ccdd7a93fb62cc48bec548bb55473352857d",
+      "patch_id": "664a1f7c3118f0427de25e6b2a25802b384ed663",
+      "started": "2026-12-23T12:31:17Z",
+      "finished": "2026-12-23T12:31:18Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ocl_e2e_acceptance_integration.py::test_ocl_hp_06_section_61_registers_suites_and_epic_closes_end_to_end",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T12:31:17Z",
+          "finished": "2026-12-23T12:31:18Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____ test_ocl_hp_06_section_61_registers_suites_and_epic_closes_end_to_end _____",
+            "tests/test_ocl_e2e_acceptance_integration.py:238: in test_ocl_hp_06_section_61_registers_suites_and_epic_closes_end_to_end",
+            "    assert sorted(path for path, _flag in entries) == on_disk",
+            "E   AssertionError: assert [] == ['tests/test_...tegration.py']",
+            "E     ",
+            "E     Right contains 6 more items, first extra item: 'tests/test_ocl_addressed_table_and_close_epic_integration.py'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ocl_e2e_acceptance_integration.py::test_ocl_hp_06_section_61_registers_suites_and_epic_closes_end_to_end",
+            "1 failed in 0.54s"
+          ],
+          "output_sha256": "e66e4eb8a17fde7c5d761e45e7e0971a36d402cab7690d6b426a5ab8642bac88",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "4a96d4f834102eded3a6d8a4f9d214e69f276ecc",
+      "tree": "5a2bdafa7beeac83ac1d814be4ebd8e894378e1e",
+      "patch_id": "92455ff027aaf9eef750bdfd92dd8a36761ce63b",
+      "started": "2026-12-23T12:38:54Z",
+      "finished": "2026-12-23T12:41:26Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ocl_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T12:38:54Z",
+          "finished": "2026-12-23T12:38:57Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 2.82s"
+          ],
+          "output_sha256": "44e4d0ddd23523ee3f4a579bed8667143683ee669de281266300b6ad9bec4fd5",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_observation_log_hygiene.py tests/test_g4t_verify_flags.py scripts/test_resume_context.py tests/test_phase2b_cli_and_stage4.py tests/test_asdl_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T12:38:57Z",
+          "finished": "2026-12-23T12:40:03Z",
+          "output_tail": [
+            "........................................................................ [ 67%]",
+            "...................................                                      [100%]",
+            "107 passed in 66.33s (0:01:06)"
+          ],
+          "output_sha256": "4ad142d8e84a4a08816a8b0b55c33c35a1662246499047842b213eb5925d24d4",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tto_docs_and_slimming.py tests/test_dtrp_docs_contract_integration.py tests/test_pcb_docs_contract_integration.py tests/test_lfwh_runner_worktree_and_release_integration.py tests/test_fpg_checkpoint_and_briefs.py tests/test_fpg_governance_text.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_tto_bilingual_and_surgical.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T12:40:03Z",
+          "finished": "2026-12-23T12:40:41Z",
+          "output_tail": [
+            "........................................................................ [ 48%]",
+            "........................................................................ [ 97%]",
+            "....                                                                     [100%]",
+            "148 passed in 37.40s"
+          ],
+          "output_sha256": "d904d0d181ea0856e6d623610ea309080d9696d763ae78b11e6a452abfea9ebe",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ocl_close_status_and_parked_integration.py tests/test_ocl_addressed_table_and_close_epic_integration.py tests/test_ocl_check_reports_integration.py tests/test_ocl_readiness_and_audit_integration.py tests/test_ocl_references_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T12:40:41Z",
+          "finished": "2026-12-23T12:41:21Z",
+          "output_tail": [
+            "........................................................................ [ 81%]",
+            "................                                                         [100%]",
+            "88 passed in 39.24s"
+          ],
+          "output_sha256": "4bbb1c9adefb1bff2c413379e15bd9316834f839d3944bfd88ce1d895e883c6f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-B",
+          "command": "bash -n scripts/verify.sh && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/finishing-a-development-branch/SKILL.md skills/dev-brainstorming/SKILL.md skills/dev-designer/SKILL.md skills/dev-designer/references/task-template-examples.md CHANGELOG.md && python3 skills/dev-implementation/resources/scripts/check_bdd_traceability.py plan --scenarios .devtool/epic/observation_closure_loop/bdd_scenarios.md --tasks .devtool/epic/observation_closure_loop/task_01_obs_close_status_and_parked_condition.md .devtool/epic/observation_closure_loop/task_02_observations_addressed_table_and_obs_close_epic.md .devtool/epic/observation_closure_loop/task_03_obs_check_landed_epics_and_staged_batches.md .devtool/epic/observation_closure_loop/task_04_readiness_audit_and_gate5_line.md .devtool/epic/observation_closure_loop/task_05_task_observer_references.md .devtool/epic/observation_closure_loop/task_06_lifecycle_wiring_section61_and_e2e_acceptance.md && ruff check scripts/resume_context.py tests/test_observation_log_hygiene.py tests/test_ocl_e2e_acceptance_integration.py && ruff format --check scripts/resume_context.py tests/test_observation_log_hygiene.py tests/test_ocl_e2e_acceptance_integration.py && mypy scripts/resume_context.py tests/test_observation_log_hygiene.py tests/test_ocl_e2e_acceptance_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T12:41:21Z",
+          "finished": "2026-12-23T12:41:21Z",
+          "output_tail": [
+            "OCL-EC-04    task_04_readiness_audit_and_gate5_line.md",
+            "OCL-EC-05    task_05_task_observer_references.md",
+            "OCL-EC-06    task_06_lifecycle_wiring_section61_and_e2e_acceptance.md",
+            "OCL-ST-01    task_01_obs_close_status_and_parked_condition.md",
+            "OCL-ST-02    task_02_observations_addressed_table_and_obs_close_epic.md",
+            "OCL-ST-03    task_03_obs_check_landed_epics_and_staged_batches.md",
+            "OCL-ST-04    task_04_readiness_audit_and_gate5_line.md",
+            "OCL-ST-05    task_05_task_observer_references.md",
+            "OCL-ST-06    task_06_lifecycle_wiring_section61_and_e2e_acceptance.md",
+            "OCL-AR-01    task_01_obs_close_status_and_parked_condition.md",
+            "OCL-AR-02    task_02_observations_addressed_table_and_obs_close_epic.md",
+            "OCL-AR-03    task_03_obs_check_landed_epics_and_staged_batches.md",
+            "OCL-AR-04    task_04_readiness_audit_and_gate5_line.md",
+            "OCL-AR-05    task_05_task_observer_references.md",
+            "OCL-AR-06    task_06_lifecycle_wiring_section61_and_e2e_acceptance.md",
+            "OCL-FR-01    task_01_obs_close_status_and_parked_condition.md",
+            "OCL-FR-02    task_02_observations_addressed_table_and_obs_close_epic.md",
+            "OCL-FR-03    task_03_obs_check_landed_epics_and_staged_batches.md",
+            "OCL-FR-04    task_04_readiness_audit_and_gate5_line.md",
+            "OCL-FR-05    task_05_task_observer_references.md",
+            "OCL-FR-06    task_06_lifecycle_wiring_section61_and_e2e_acceptance.md",
+            "Result: 30/30 covered — PASS",
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "5fd508a3f9081cbecc87515a966d5648c68b14c4326b21d9867f5bbfa759e184",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/ocl-task-06.xml tests/test_ocl_e2e_acceptance_integration.py",
+          "expect": "exit 0; results build/test-results/ocl-task-06.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T12:41:21Z",
+          "finished": "2026-12-23T12:41:24Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 2.93s"
+          ],
+          "output_sha256": "613e8e44ff2b2f4f4aaabbb370f8cd748514173f00ce420a633a273c1fe4f432",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/ocl-task-06.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_ocl_hp_06_section_61_registers_suites_and_epic_closes_end_to_end",
+                  "classname": "tests.test_ocl_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_ec_06_finish_instructions_name_obs_close_epic_with_its_base",
+                  "classname": "tests.test_ocl_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_06_skipped_close_is_reported_until_the_printed_command_runs",
+                  "classname": "tests.test_ocl_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_ar_06_design_skills_require_the_table_and_this_epic_parses",
+                  "classname": "tests.test_ocl_e2e_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_06_close_obs_still_works_and_close_epic_refuses_an_unlanded_epic",
+                  "classname": "tests.test_ocl_e2e_acceptance_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "CHANGELOG.md",
+            "scripts/resume_context.py",
+            "scripts/verify.sh",
+            "skills/dev-brainstorming/SKILL.md",
+            "skills/dev-designer/SKILL.md",
+            "skills/dev-designer/references/task-template-examples.md",
+            "skills/finishing-a-development-branch/SKILL.md",
+            "tests/test_observation_log_hygiene.py",
+            "tests/test_ocl_e2e_acceptance_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-23T12:31:18Z",
+      "red_seq": 1,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V6"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=1: rerun passed after prior failure (V6); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}
