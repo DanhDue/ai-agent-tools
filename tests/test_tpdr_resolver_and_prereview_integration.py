@@ -1155,6 +1155,42 @@ def test_contract_map_waivers_ignore_baseline_committed_and_invalid_gap_waivers(
     )
 
 
+def test_contract_map_waivers_fail_closed_on_unresolvable_base_ref(
+    tmp_path: Path,
+) -> None:
+    """Inside a git repo an unresolvable `base_ref` raises like canonical BLOCKED instead of honouring waivers."""
+    resolver = _load_resolver()
+    env = _isolated_env(tmp_path)
+    repo = tmp_path / "contract_map_waiver_bad_base"
+    _init_git_repo(repo, env)
+    contract_map: dict[str, Any] = {
+        "schema_version": 1,
+        "base_ref": "no-such-base-ref",
+        "domains": {"api_wire": {"paths": ["src/api/**"]}},
+        "waivers": [
+            {
+                "id": "W-LEGACY",
+                "domain": "api_wire",
+                "paths": ["src/api/legacy.py"],
+                "reason": "Waiver whose baseline cannot be resolved",
+                "gap": None,
+            }
+        ],
+    }
+    _write_json(repo / ".agents" / "contract_map.json", contract_map)
+    _git(repo, "add", "-A", env=env)
+    _git(repo, "commit", "-q", "-m", "Commit contract_map with W-LEGACY", env=env)
+
+    with pytest.raises(resolver.QualityPlanError, match="no-such-base-ref"):
+        resolver._resolve_contract_map_hits(repo, ["src/api/legacy.py"])
+
+    # Control: with a resolvable base_ref the baseline-committed waiver is ignored, not honoured.
+    contract_map["base_ref"] = "main"
+    _write_json(repo / ".agents" / "contract_map.json", contract_map)
+    hits = resolver._resolve_contract_map_hits(repo, ["src/api/legacy.py"])
+    assert [hit.matched_files for hit in hits] == [("src/api/legacy.py",)]
+
+
 def test_contract_map_excludes_and_waivers_use_canonical_compile_glob_semantics(
     tmp_path: Path,
 ) -> None:

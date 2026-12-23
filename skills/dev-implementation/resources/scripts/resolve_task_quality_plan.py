@@ -1307,7 +1307,7 @@ def _normalize_contract_path(rel_path: str) -> str:
 
 
 def _load_baseline_waiver_ids(repo_root: Path, base_ref: str) -> frozenset[str]:
-    """Read waiver IDs committed in `.agents/contract_map.json` at merge-base (or `base_ref`)."""
+    """Read waiver IDs committed in `.agents/contract_map.json` at the merge-base with `base_ref`."""
     resolved_root = repo_root.resolve()
     try:
         proc_top = subprocess.run(
@@ -1323,7 +1323,6 @@ def _load_baseline_waiver_ids(repo_root: Path, base_ref: str) -> frozenset[str]:
     if Path(proc_top.stdout.strip()).resolve() != resolved_root:
         return frozenset()
 
-    baseline_rev = base_ref
     try:
         proc_mb = subprocess.run(
             ["git", "-C", str(resolved_root), "merge-base", base_ref, "HEAD"],
@@ -1333,8 +1332,12 @@ def _load_baseline_waiver_ids(repo_root: Path, base_ref: str) -> frozenset[str]:
         )
     except OSError:
         return frozenset()
-    if proc_mb.returncode == 0 and proc_mb.stdout.strip():
-        baseline_rev = proc_mb.stdout.strip()
+    if proc_mb.returncode != 0 or not proc_mb.stdout.strip():
+        raise QualityPlanError(
+            f"cannot resolve git merge-base for base_ref '{base_ref}' "
+            f"(canonical sync_contracts.py BLOCKs here): {proc_mb.stderr.strip()}"
+        )
+    baseline_rev = proc_mb.stdout.strip()
 
     try:
         proc_show = subprocess.run(
