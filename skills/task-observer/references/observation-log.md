@@ -15,7 +15,7 @@ skill-observations/
     .obs.lock            # ephemeral fcntl.flock file for obs-new / obs-next-id / obs-close (gitignored)
     0001-short-slug.md
     0002-short-slug.md
-    archive/             # resolved observations, moved here after the grace period
+    archive/             # resolved observations, moved here by obs-close
       .id-floor          # highest id ever issued; the counter never drops below it
       log-YYYY-MM-DD.md  # legacy monolithic archives from pre-3.0 installs, if any
   cross-cutting-principles.md
@@ -50,7 +50,7 @@ so the ephemeral `fcntl.flock` file never shows up as untracked.
 | `area` | The part of the skill or workflow concerned. |
 | `date` | Date logged, `YYYY-MM-DD`. |
 | `session_context` | What was being worked on. |
-| `resolved` | Resolution date; set only when status is `actioned` or `declined`. Archival is gated on it. |
+| `resolved` | Resolution date; set by `d3nexus obs-close` when status is `actioned`, `declined` or `superseded`. |
 | `resolution` | What was done, or why declined. |
 | `reference` | Optional path to saved session-local evidence. |
 | `skill_qualifiers` | Optional map: skill name → the section or part of that skill meant. |
@@ -336,35 +336,35 @@ run `git clean` with that directory in scope.
 
 ## Archival
 
-On every write, first move already-resolved files from `observation-log/`
-to `observation-log/archive/`. "Already resolved" is decided by the file's
-own frontmatter: `status: actioned`, `declined` or `superseded` AND a
-`resolved:` date before today. Files resolved today stay until the next
-day, no matter which session resolved them — the grace period lives in the
-file, never in session memory, so it holds across parallel and subsequent
-sessions. A resolved file with no readable `resolved:` date gets today's
-date written to that field instead of being archived.
+`d3nexus obs-close --status actioned|declined|superseded --resolution
+"<text>" <id>` is the one way to give an observation a resolved status.
+In one call it writes the four fields (`status`, `resolved`, `resolution`
+and an emptied `parked_until`) and moves the file to
+`observation-log/archive/`. The entry is in `archive/` when the command returns. A resolved entry never
+stays in `observation-log/`. There is no waiting period, and no later write
+has to finish the job. Without the kit CLI, write the fields and move the
+file in the same step.
+
+The sweep on every write is a repair step, not the close path. On every
+write, first move any already-resolved file that a hand edit left in
+`observation-log/` to `archive/`. "Already resolved" is decided by the
+file's own frontmatter alone: `status: actioned`, `declined` or
+`superseded`. A moved file with no readable `resolved:` date gets today's
+date written to that field. `d3nexus obs-check` reports such a file as
+`must be moved to archive/`.
 
 **`parked` is exempt from archival — deliberately.** It is the one status
-that means "decided" without meaning "resolved", so it satisfies neither half
-of the gate: not in the resolved set, and it carries no `resolved:` date. Do
-not infer from "it has left the work queue" that it should be archived, and do
-not stamp it with a `resolved:` date to tidy it away — a parked entry has to
-stay in `observation-log/` for the review to re-check its `parked_until:`
-condition (`weekly-review.md`, Step 1). It archives only once it is actually
-actioned, declined or superseded.
+that means "decided" without meaning "resolved", so it is not in the
+resolved set and carries no `resolved:` date. Do not infer from "it has left
+the work queue" that it should be archived, and do not stamp it with a
+`resolved:` date to tidy it away — a parked entry has to stay in
+`observation-log/` for the review to re-check its `parked_until:` condition
+(`weekly-review.md`, Step 1). It is closed with `d3nexus obs-close` once it
+is actually actioned, declined or superseded; the command prints the
+condition it was parked until and keeps it in `resolution`.
 
 Archival is a set of plain `mv` operations, one file at a time. Moving one
-resolved file cannot affect any other observation. Compare a `resolved:`
-date to today portably (ISO dates sort lexically):
-
-```bash
-older_than_today() {   # $1 = a YYYY-MM-DD date
-  today=$(date +%F)
-  [ "$(printf '%s\n%s\n' "$1" "$today" | sort | head -1)" = "$1" ] \
-    && [ "$1" != "$today" ]
-}
-```
+resolved file cannot affect any other observation.
 
 The archive is flat: the resolution date lives in each file, so no dated
 archive filename is needed. Legacy `log-YYYY-MM-DD.md` files from a

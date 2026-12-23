@@ -97,8 +97,9 @@ refers to it, means that directory.
    the scanned frontmatter against the installed skill set and mention, in
    one line, any that no longer resolve — a deleted skill can accumulate
    dozens of observations before a review discovers the target is gone.
-   If `skill-updates/PENDING.md` lists staged updates, say "N staged
-   updates awaiting review" in one line.
+   Run `d3nexus obs-check` and relay in one line each `staged batch` line it
+   prints (the age of a batch, or a skill changed in the live install after
+   staging).
 7. **First run.** If the log is empty and the project has history
    (handover or decision docs, commit history, test scripts, an existing
    CLAUDE.md — which is largely a record of corrections nobody logged),

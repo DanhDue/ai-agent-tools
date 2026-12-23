@@ -75,9 +75,16 @@ rules. A principle that applies to skills generally goes to the
 cross-cutting principles file (same reference).
 
 **Set the status in the same turn you act.** An observation acted on
-in-session must have its frontmatter updated — `status: actioned`,
-`resolved: YYYY-MM-DD`, `resolution: what was done` — before the turn
-ends. The work and the bookkeeping are two acts, and the second is the one
-that gets dropped; a stale `open` entry then invites redoing finished work
-over a section that has since moved on. The write is the enforcement,
-exactly as it is for logging.
+in-session must have its status updated before the turn ends. A fix that is
+live is closed with `d3nexus obs-close <id> --resolution "what was done"`;
+the entry is in `archive/` when the command returns. A fix that is only
+staged is not delivered: it gets `status: parked` and
+`parked_until: "staged batch skill-updates/<date> is installed"`, and the
+entry stays in `observation-log/`. `staged batch skill-updates/<date>` is the
+mandatory, exact prefix of `parked_until` for a staged fix. `<date>` is the
+name of the batch folder, and no other wording is allowed, because the
+prefix tells a later review which re-check rule applies. The work and the
+bookkeeping are two acts, and the second is the one that gets dropped; a
+stale `open` entry then invites redoing finished work over a section that
+has since moved on. The write is the enforcement, exactly as it is for
+logging.

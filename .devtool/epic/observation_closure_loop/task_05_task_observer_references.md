@@ -1,13 +1,13 @@
 ---
 id: "task_05_task_observer_references"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "observation_closure_loop"
 dueDate: null
 created: "2026-12-23T17:40:00+07:00"
-modified: "2026-12-23T17:40:00+07:00"
-completedAt: null
+modified: "2026-12-23T12:28:29Z"
+completedAt: "2026-12-23T12:28:29Z"
 labels: ["docs", "task-observer"]
 order: "a05"
 review_tier: "full"
@@ -142,12 +142,12 @@ Then the row names "actioned", "declined" and "superseded", the comment names "a
 
 ## Definition of Done
 
-- [ ] Both Archival sections state the one close path with the four pinned sentences, the repair sweep included, and the field table and the template name all three resolved statuses (V2)
-- [ ] `weekly-review.md` and `surfacing-and-acting.md` record a staged fix as `parked` under the fixed prefix, and `weekly-review.md` states the re-check rule (V2)
-- [ ] No task-observer file keeps one of the five forbidden phrases, and the references name one staging path (V2)
-- [ ] The six files pass `check_document.py` with `0 findings`, and no heading changed (V4)
-- [ ] The existing task-observer suites pass (V3)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/ocl-task-05.xml` (V5)
+- [x] Both Archival sections state the one close path with the four pinned sentences, the repair sweep included, and the field table and the template name all three resolved statuses (V2) — exit 0, 5 passed (hp_05, fr_05)
+- [x] `weekly-review.md` and `surfacing-and-acting.md` record a staged fix as `parked` under the fixed prefix, and `weekly-review.md` states the re-check rule (V2) — exit 0, 5 passed (st_05)
+- [x] No task-observer file keeps one of the five forbidden phrases, and the references name one staging path (V2) — exit 0, 5 passed (ec_05, ar_05)
+- [x] The six files pass `check_document.py` with `0 findings`, and no heading changed (V4) — exit 0, checked 6 documents, 0 findings; heading lines identical to HEAD in all six files
+- [x] The existing task-observer suites pass (V3) — exit 0, 79 passed
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/ocl-task-05.xml` (V5) — exit 0, 5 passed, 0 failed, fresh report
 
 ## Dependencies & Blockers
 
