@@ -41,3 +41,40 @@ Raw output:
 [Minor] skills/dev-implementation/resources/scripts/check_epic_readiness.py:345 — `_hld_declares_contract_map_exemption` ignores its `domain` argument, so any one exemption line in the HLD exempts every domain. Proposed: require the exempted domain name (or "all domains") on the matching line.
 ```
 ````
+
+## Round 2
+
+- **Date**: 2026-12-23T01:16:27Z
+- **SHA**: f8f7b290158cb339fc8f03fad96de2cbec78ab70
+- **Base**: ecd956e7
+- **CLI**: claude
+- **Profile**: default
+- **Model**: opus
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: anthropic
+- **Scope**: delta from round 1 (11f3112)
+- **Position**: concerns
+- **Strongest-Objection**: The round-1 waiver fix honours every waiver in the working-tree contract_map.json, while canonical sync_contracts.py honours only waivers added since the merge-base with an active gap, so the shift-left R1 gate now passes old-waiver paths that Gate 4 will reject.
+- **Raw log**: `build/reviews/tierc_provenance_done_gate_and_shift_left_replay_code_round2_f8f7b29.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. An old waiver already on main suppresses the R1 contract_map FAIL and the per-task contract_sync shift-left item, and the failure only surfaces at Gate 4.
+2. The resolver's bare-directory and character-class patterns in exclude/waiver entries match more files than canonical compile_glob, so the resolver can exclude or waive files that canonical still counts.
+3. The HLD exemption domain regex searches the whole line, including the trigger phrase, so a domain named contract, map or sync always counts as exempted.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py:1332 | waivers_by_domain takes every top-level waiver in the working-tree contract_map.json, but sync_contracts.py:2798-2800/3083 honours only waivers absent from the merge-base contract_map and drops those whose gap is missing or inactive (invalid_waiver_ids), so an old waiver gives a false R1 PASS and suppresses the contract_sync shift-left item while the canonical check fails at Gate 4. Proposed: honour only waivers whose id is absent from `git show <base_ref>:.agents/contract_map.json` (base_ref from the map, fallback main) and, when a gap is cited, require it to be ACTIONABLE_PENDING/ACKNOWLEDGED_ACTIVE (or reuse sync_contracts' waiver validation), plus a regression test where the waiver is committed at the base. |  |
+| 2 | Minor | skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py:1349 | exclude and waiver patterns go through _path_matches_pattern, which treats a bare `dir` or `dir/` as a prefix and supports `[...]` classes, while canonical compile_glob matches neither (probed: `src/api/x.py` vs `src/api` → resolver True, canonical False). Proposed: match exclude/waiver entries with sync_contracts.compile_glob, or the same glob semantics, for symmetry. |  |
+| 3 | Minor | skills/dev-implementation/resources/scripts/check_epic_readiness.py:375 | the domain regex searches the whole stripped line, including the "Contract map exemption" trigger, so a domain named `contract`, `map` or `sync` is always treated as exempted (probed True). Proposed: search only `after_colon` for the domain name and for the "all domains" token. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The round-1 waiver fix honours every waiver in the working-tree contract_map.json, while canonical sync_contracts.py honours only waivers added since the merge-base with an active gap, so the shift-left R1 gate now passes old-waiver paths that Gate 4 will reject.
+Verdict: CHANGES REQUIRED
+```
