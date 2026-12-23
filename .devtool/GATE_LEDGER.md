@@ -224,3 +224,4 @@
 | 2026-12-23T02:23:39.874113+00:00 | tierc_provenance_done_gate_and_shift_left_replay | 4 | 4ef79a1e | Gate 4 PASS (4ef79a1e2ef9bdcba8a3e6b32e7393f8f649e766) |  | developer |
 | 2026-12-23T02:35:57.385774+00:00 | tierc_provenance_done_gate_and_shift_left_replay | 5 | 4ef79a1e | Gate 5 Kanban sign-off and Stage 4 Option 1: Merge back to main locally (candidate 4ef79a1e) |  | developer |
 | 2026-12-23T10:18:59.567649+00:00 | observation_closure_loop | 1 | add80f68 | Spec approved |  | developer |
+| 2026-12-23T11:02:08.783537+00:00 | observation_closure_loop | 2 | 6e3cea9d | Role 1.0 approved the HLD, 30 OCL scenarios, six tasks and Spec Errata SE-01..SE-04; Choice A: Trien khai (tu dong); reviewer priority agy, codex, claude, kiro |  | developer |
