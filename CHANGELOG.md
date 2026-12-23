@@ -16,7 +16,7 @@ Fixes six confirmed defects from the observation log.
 
 - **`scripts/verify.sh` picks a default worker count from the host load (`scripts/verify.sh`, `skills/quality_check/references/gate4-speed-guide.md`)**: with `VERIFY_SH_WORKERS` unset, the suites get the CPU count minus the 1-minute load average, and at least `2` workers. The default was one worker per CPU, which made timing tests fail on a loaded host. An explicit `VERIFY_SH_WORKERS` is used as given.
 - **`scripts/verify.sh --quiet` ends a failed run with every failed suite**: after the detail of each failure it prints `Failed suites (<n>):` and one `FAIL [§<section>] <path>` line per suite, so the 25-line log tail of the quality gate names all of them.
-- **`check_epic_readiness.py` relays every design-check warning (`skills/dev-implementation/resources/scripts/check_epic_readiness.py`)**: each `warning:` line of `check_task_contract.py --design` becomes an `R1 WARN` line. Readiness relayed only the lines that mention `scripts/verify.sh`, so the other design warnings were dropped. An epic that passed with `0 WARN` can now show warnings; the verdict does not change.
+- **`check_epic_readiness.py` relays every design-check warning (`skills/dev-implementation/resources/scripts/check_epic_readiness.py`)**: each `warning:` line of `check_task_contract.py --design` becomes an `R1 WARN` line. Readiness relayed only the lines that mention `scripts/verify.sh`, so the other design warnings were dropped. One warning stays out: `executable <name> not found on PATH` describes the host, and readiness must give the same result on every machine. An epic that passed with `0 WARN` can now show warnings; the verdict does not change.
 
 ### Fixed
 

@@ -329,7 +329,29 @@ def test_vlh_ec_04_readiness_propagates_verify_sh_warnings_even_when_contract_fa
 def test_readiness_relays_a_design_warning_that_does_not_mention_verify_sh(
     tmp_path: Path,
 ) -> None:
-    """Obs 2508: every `warning:` line of the design check reaches the readiness output."""
+    """Obs 2508: a `warning:` line of the design check reaches the readiness output."""
+    repo = dtrp_support.make_design_repo(tmp_path)
+
+    contract_res = _run_contract_design(repo)
+    assert contract_res.returncode == 0, contract_res.stdout + contract_res.stderr
+    warnings = [
+        ln.strip()
+        for ln in contract_res.stderr.splitlines()
+        if ln.strip().startswith("warning: task_03_gamma: RED row has no production")
+    ]
+    assert len(warnings) == 1, contract_res.stderr
+    assert "scripts/verify.sh" not in warnings[0]
+
+    readiness_res = dtrp_support.readiness(repo)
+
+    assert (
+        f"R1 WARN check_task_contract.py --design: {warnings[0]}"
+        in readiness_res.stdout.splitlines()
+    ), readiness_res.stdout
+
+
+def test_readiness_does_not_relay_a_warning_about_the_host(tmp_path: Path) -> None:
+    """Obs 2508: a missing executable describes the host, so readiness leaves it out."""
     alpha = _task_with_rows(
         "task_01_alpha",
         rows_md=(
@@ -349,19 +371,15 @@ def test_readiness_relays_a_design_warning_that_does_not_mention_verify_sh(
 
     contract_res = _run_contract_design(repo)
     assert contract_res.returncode == 0, contract_res.stdout + contract_res.stderr
-    warning = (
+    assert (
         "warning: task_01_alpha:V2: executable tool_absent_from_path_2508 "
         "not found on PATH"
-    )
-    assert warning in contract_res.stderr, contract_res.stdout + contract_res.stderr
-    assert "scripts/verify.sh" not in warning
+    ) in contract_res.stderr
 
     readiness_res = dtrp_support.readiness(repo)
 
-    assert (
-        f"R1 WARN check_task_contract.py --design: {warning}"
-        in readiness_res.stdout.splitlines()
-    ), readiness_res.stdout
+    assert readiness_res.returncode == 0, readiness_res.stdout + readiness_res.stderr
+    assert "not found on PATH" not in readiness_res.stdout
 
 
 def test_vlh_ec_05_design_contract_emits_zero_verify_sh_warnings_on_safe_rows(
