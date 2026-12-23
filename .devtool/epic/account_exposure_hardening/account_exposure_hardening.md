@@ -23,7 +23,7 @@
 ## Meta Data
 
 - **Epic name**: `account_exposure_hardening`
-- **Status**: Draft
+- **Status**: Packaged (2026-12-23)
 - **PIC**: `danhdue`
 - **Target release**: `d3nexus` `v1.48.0`
 - **Platform**: Python 3.9+ stdlib CLI and Bash (`ai-agent-tools`)
