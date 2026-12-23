@@ -348,6 +348,10 @@ def _collect_epic_allowed_files(ctx: Context) -> list[str]:
 
 
 _ALL_DOMAINS_EXEMPT_RE = re.compile(r"\ball\s+domains\b", re.IGNORECASE)
+_CONTRACT_MAP_TRIGGER_TOKEN_RE = re.compile(
+    r"\b(?:contract[-_ ]?map(?:\.json)?|contract[-_ ]?sync(?:\.json)?)\b",
+    re.IGNORECASE,
+)
 
 
 def _hld_declares_contract_map_exemption(hld_text: str, domain: str) -> bool:
@@ -365,13 +369,20 @@ def _hld_declares_contract_map_exemption(hld_text: str, domain: str) -> bool:
         stripped = line.strip()
         if not stripped or _NO_EXEMPT_RE.search(stripped):
             continue
-        if not _CONTRACT_MAP_EXEMPT_RE.search(stripped):
+        match = _CONTRACT_MAP_EXEMPT_RE.search(stripped)
+        if match is None:
             continue
-        after_colon = stripped.split(":", 1)[1].strip() if ":" in stripped else stripped
+        colon_match = re.match(r"^[\s*_`]*:(.*)$", stripped[match.end() :])
+        if colon_match is not None:
+            after_colon = colon_match.group(1).strip()
+        else:
+            after_colon = _CONTRACT_MAP_TRIGGER_TOKEN_RE.sub(
+                " ", stripped[match.start() :]
+            ).strip()
         if after_colon.lower().rstrip(".") in ("", "none", "n/a", "-"):
             continue
-        if _ALL_DOMAINS_EXEMPT_RE.search(stripped) or (
-            domain_re is not None and domain_re.search(stripped)
+        if _ALL_DOMAINS_EXEMPT_RE.search(after_colon) or (
+            domain_re is not None and domain_re.search(after_colon)
         ):
             return True
     return False

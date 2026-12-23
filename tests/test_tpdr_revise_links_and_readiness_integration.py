@@ -1903,3 +1903,42 @@ def test_hld_contract_map_exemption_is_domain_scoped(tmp_path: Path) -> None:
     assert not cer._hld_declares_contract_map_exemption(
         "Contract map exemption: `api_wire` — comment refactor.", "api"
     )
+
+    # Trigger prefix words (`contract`, `map`, `sync`) and pre-colon "all domains" must NOT
+    # falsely exempt domains that are not listed after the colon.
+    for trigger_line in (
+        "Contract map exemption: `api_wire` — internal comment refactor only.",
+        "Contract sync waiver: `api_wire` — internal comment refactor only.",
+        "All domains contract map exemption: `api_wire` — comment refactor only.",
+        "Contract map exemption for `api_wire`",
+        "Contract sync waiver for `api_wire`",
+    ):
+        assert cer._hld_declares_contract_map_exemption(trigger_line, "api_wire"), (
+            trigger_line
+        )
+        for reserved_name in ("contract", "map", "sync", "billing_wire"):
+            assert not cer._hld_declares_contract_map_exemption(
+                trigger_line, reserved_name
+            ), f"False positive for domain {reserved_name!r} on {trigger_line!r}"
+
+    # Domains named `contract`, `map`, or `sync` ARE exempted only when explicitly listed after the colon
+    # (or when `all domains` appears after the colon).
+    assert cer._hld_declares_contract_map_exemption(
+        "Contract map exemption: `contract` — docs only.", "contract"
+    )
+    assert not cer._hld_declares_contract_map_exemption(
+        "Contract map exemption: `contract` — docs only.", "map"
+    )
+    assert cer._hld_declares_contract_map_exemption(
+        "Contract map exemption: `map`, `sync` — docs only.", "map"
+    )
+    assert cer._hld_declares_contract_map_exemption(
+        "Contract map exemption: `map`, `sync` — docs only.", "sync"
+    )
+    assert not cer._hld_declares_contract_map_exemption(
+        "Contract map exemption: `map`, `sync` — docs only.", "contract"
+    )
+    for reserved_name in ("contract", "map", "sync"):
+        assert cer._hld_declares_contract_map_exemption(
+            "Contract map exemption: all domains — docs only.", reserved_name
+        )
