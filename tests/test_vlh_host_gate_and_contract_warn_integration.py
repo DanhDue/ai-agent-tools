@@ -275,11 +275,13 @@ def test_vlh_ec_04_design_contract_and_readiness_warn_on_full_verify_sh_rows(
         ln
         for ln in out_lines
         if ln.startswith("R1 WARN check_task_contract.py --design: warning:")
+        and "scripts/verify.sh" in ln
     ]
     assert len(r1_warns) == 2, readiness_res.stdout
     assert any("task_01_alpha:V3" in ln for ln in r1_warns)
     assert any("task_02_beta:V3" in ln for ln in r1_warns)
-    assert out_lines[-1] == "Result: 0 FAIL, 2 WARN — PASS"
+    # task_03_gamma is a default fixture task: it adds its own RED-row warning.
+    assert out_lines[-1] == "Result: 0 FAIL, 3 WARN — PASS"
 
 
 def test_vlh_ec_04_readiness_propagates_verify_sh_warnings_even_when_contract_fails(
@@ -322,6 +324,44 @@ def test_vlh_ec_04_readiness_propagates_verify_sh_warnings_even_when_contract_fa
         and "task_01_alpha:V1" in ln
         for ln in out_lines
     )
+
+
+def test_readiness_relays_a_design_warning_that_does_not_mention_verify_sh(
+    tmp_path: Path,
+) -> None:
+    """Obs 2508: every `warning:` line of the design check reaches the readiness output."""
+    alpha = _task_with_rows(
+        "task_01_alpha",
+        rows_md=(
+            "| V1 | RED | `python3 tool.py red1` | exit 1 | — |\n"
+            "| V2 | GREEN | `tool_absent_from_path_2508 green1` | exit 0 | — |\n"
+            "| V3 | TIER-B | `ruff check src/calc.py tests/test_task_01_alpha.py` | exit 0 | — |\n"
+            "| V4 | TIER-B | `mypy src/calc.py tests/test_task_01_alpha.py` | exit 0 | — |\n"
+            "| V5 | TIER-C | `python3 tool.py int` | exit 0; results build/test-results/int.xml | — |"
+        ),
+        dod_refs="V2, V3, V4, V5",
+        allowed=("src/calc.py", "tests/test_task_01_alpha.py (new)"),
+        mention="Carries LCD-1.",
+    )
+    tasks = dtrp_support.default_tasks()
+    tasks["task_01_alpha"] = alpha
+    repo = dtrp_support.make_design_repo(tmp_path, tasks=tasks)
+
+    contract_res = _run_contract_design(repo)
+    assert contract_res.returncode == 0, contract_res.stdout + contract_res.stderr
+    warning = (
+        "warning: task_01_alpha:V2: executable tool_absent_from_path_2508 "
+        "not found on PATH"
+    )
+    assert warning in contract_res.stderr, contract_res.stdout + contract_res.stderr
+    assert "scripts/verify.sh" not in warning
+
+    readiness_res = dtrp_support.readiness(repo)
+
+    assert (
+        f"R1 WARN check_task_contract.py --design: {warning}"
+        in readiness_res.stdout.splitlines()
+    ), readiness_res.stdout
 
 
 def test_vlh_ec_05_design_contract_emits_zero_verify_sh_warnings_on_safe_rows(

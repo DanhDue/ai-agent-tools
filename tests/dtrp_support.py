@@ -33,6 +33,10 @@ EPIC = "demo"
 EPIC_PATH = f".devtool/epic/{EPIC}"
 FEATURES_PATH = ".devtool/features"
 STEMS = ("task_01_alpha", "task_02_beta", "task_03_gamma")
+# Each default task has a RED row and allows only a new test file, so the design check
+# prints one "RED row has no production file to fail on" warning per task, and readiness
+# relays each of them as an R1 WARN line.
+DEFAULT_DESIGN_WARNINGS = len(STEMS)
 SCENARIO_TIERS = (
     ("DEMO-HP-01", "Tier A - Unit"),
     ("DEMO-HP-02", "Tier C - Integration"),

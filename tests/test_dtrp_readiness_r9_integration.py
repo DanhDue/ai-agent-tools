@@ -28,7 +28,7 @@ def test_dtrp_hp_02_a_feature_epic_passes_r9_and_prints_the_block_before_the_res
         "LCD-2: Retry budget [task_02_beta]",
         "LCD-3: Log format [none]",
     ]
-    assert lines[-1] == "Result: 0 FAIL, 0 WARN — PASS"
+    assert lines[-1] == f"Result: 0 FAIL, {ds.DEFAULT_DESIGN_WARNINGS} WARN — PASS"
     assert start + 4 == len(lines) - 1
 
 
@@ -182,7 +182,7 @@ def test_dtrp_st_01_packaging_state_decides_whether_a_missing_change_kind_fails(
     assert packaged.returncode == 0, packaged.stdout
     assert "R9 NOTE legacy HLD — design-risk sections not required" in lines
     assert "DESIGN_RISKS: legacy" in lines
-    assert lines[-1] == "Result: 0 FAIL, 0 WARN — PASS"
+    assert lines[-1] == f"Result: 0 FAIL, {ds.DEFAULT_DESIGN_WARNINGS} WARN — PASS"
 
     (repo / ds.EPIC_PATH / "handoff.md").unlink()
     (repo / ds.EPIC_PATH / f"{ds.EPIC}.md").write_text(

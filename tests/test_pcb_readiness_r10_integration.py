@@ -70,7 +70,9 @@ def test_pcb_hp_02_readiness_reports_a_valid_charter_in_rule_r10(
         idx for idx, line in enumerate(lines) if line.startswith("DESIGN_RISKS:")
     )
     assert r9_idx < r10_pass_idx < r10_note_idx < risks_idx
-    assert lines[-1] == "Result: 0 FAIL, 0 WARN — PASS"
+    assert lines[-1] == (
+        f"Result: 0 FAIL, {dtrp_support.DEFAULT_DESIGN_WARNINGS} WARN — PASS"
+    )
 
 
 def test_pcb_hp_03_a_full_tier_task_may_edit_a_load_bearing_path(
@@ -134,7 +136,9 @@ def test_pcb_ec_05_stale_glob_is_a_warning(tmp_path: Path) -> None:
     lines = result.stdout.splitlines()
     assert "R10 PASS" in lines
     assert "R10 WARN charter: glob matches no tracked file: db/migrations/**" in lines
-    assert lines[-1] == "Result: 0 FAIL, 1 WARN — PASS"
+    assert lines[-1] == (
+        f"Result: 0 FAIL, {dtrp_support.DEFAULT_DESIGN_WARNINGS + 1} WARN — PASS"
+    )
 
 
 def test_pcb_ec_10_without_charter_readiness_passes_r10_and_reports_absent(

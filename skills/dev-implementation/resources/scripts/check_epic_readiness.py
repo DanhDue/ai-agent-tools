@@ -239,9 +239,11 @@ def check_preflight(ctx: Context) -> list[Finding]:
         findings.append(
             Finding("R1", "FAIL", f"check_task_contract.py --design: {last_line}")
         )
+    # Relay every warning of the design check: a filter on the text here would drop each
+    # warning the checker gains later (obs 2508).
     for raw_line in res3.stderr.splitlines():
         line = raw_line.strip()
-        if line.startswith("warning: ") and "scripts/verify.sh" in line:
+        if line.startswith("warning: "):
             findings.append(
                 Finding("R1", "WARN", f"check_task_contract.py --design: {line}")
             )
