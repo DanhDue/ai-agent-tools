@@ -474,6 +474,7 @@ else
   fi
   VerifyRunMode="$RUN_MODE" VerifyQuiet="$QUIET_MODE" python3 - <<'PY' || FAILED=1
 import concurrent.futures
+import math
 import os
 import pathlib
 import subprocess
@@ -934,14 +935,19 @@ def run_suite(indexed_item):
 t_start = time.monotonic()
 host_cpus = os.cpu_count() or 1
 try:
-    start_load_str = f"{os.getloadavg()[0]:.2f}/{host_cpus}"
+    start_load = os.getloadavg()[0]
+    start_load_str = f"{start_load:.2f}/{host_cpus}"
 except (AttributeError, OSError):
+    start_load = 0.0
     start_load_str = f"n/a/{host_cpus}"
 try:
     requested_workers = int(os.environ.get("VERIFY_SH_WORKERS", "").strip() or "0")
 except ValueError:
     requested_workers = 0
-suite_worker_cap = requested_workers if requested_workers >= 1 else (os.cpu_count() or 4)
+# With no explicit count, give the suites only the cores the host is not using already:
+# a worker per core on a loaded host makes the timing tests fail (obs 2450).
+default_workers = min(host_cpus, max(2, host_cpus - math.ceil(start_load)))
+suite_worker_cap = requested_workers if requested_workers >= 1 else default_workers
 max_workers = max(1, min(len(scheduled_suites), suite_worker_cap))
 raw_results = []
 if parallel_suites:
@@ -975,6 +981,12 @@ for _idx, sec, path, rc, elapsed, out, err in results:
 
 total_elapsed = time.monotonic() - t_start
 if quiet:
+    # The quality gate shows only the end of this output, so name every failed suite there.
+    failed_suites = [r for r in results if r[3] != 0]
+    if failed_suites:
+        print(f"  Failed suites ({len(failed_suites)}):")
+        for _idx, sec, path, _rc, elapsed, _out, _err in failed_suites:
+            print(f"  FAIL [§{sec}] {path} ({elapsed:.2f}s)")
     if failed == 0:
         print(
             f"  ok   == 11–16. Passed {len(results)} test suites in {total_elapsed:.2f}s "
