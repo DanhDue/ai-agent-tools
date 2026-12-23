@@ -227,3 +227,5 @@
 | 2026-12-23T11:02:08.783537+00:00 | observation_closure_loop | 2 | 6e3cea9d | Role 1.0 approved the HLD, 30 OCL scenarios, six tasks and Spec Errata SE-01..SE-04; Choice A: Trien khai (tu dong); reviewer priority agy, codex, claude, kiro |  | developer |
 | 2026-12-23T11:28:02.861459+00:00 | observation_closure_loop | 2 | a19c249a | Passed Principal Review round 2 and packaged |  | developer |
 | 2026-12-23T11:28:28.442409+00:00 | observation_closure_loop | 3 | f77565b6 | Execution order auto-resolved: T1 -> T2 -> (T3, T4) -> T5 -> T6 |  | developer |
+| 2026-12-23T15:32:23.347345+00:00 | observation_closure_loop | 4 | a5b9de1e | Gate 4 PASS (a5b9de1e4b304fb1f7f9b88f1ac6e478c5b1465a) |  | developer |
+| 2026-12-23T17:16:50.691769+00:00 | observation_closure_loop | 5 | a5b9de1e | Gate 5 approved; Finish option 1: merge into main locally, no push |  | developer |
