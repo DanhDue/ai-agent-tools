@@ -118,9 +118,10 @@ fallback active. No → write today's date to
 firings within the window re-surface the offer). No scheduler available in
 this environment → skip silently.
 
-**Step 1 — load.** Archive observation files resolved in *previous*
-sessions (see Archival on Write in SKILL.md). Read only the frontmatter of
-each file in `observation-log/` — not the bodies — to build the work queue;
+**Step 1 — load.** Move any already-resolved file that a hand edit left in
+`observation-log/` to `archive/` (`references/how-to-log.md`, Archival on
+Write). Read only the frontmatter of each file in `observation-log/` — not
+the bodies — to build the work queue;
 load a body only when you actually action that observation in Step 5. This
 frontmatter-first pass is what keeps the review cheap as the backlog grows.
 
@@ -129,9 +130,11 @@ of the log: it exits 1 on a bad filename or header and prints a warning for
 each duplicate id. `scripts/verify.sh` reports the same findings as warnings
 only, because a file that another session wrote must not fail a repository's
 gate, so this review is where they get repaired. Fix each reported file by its
-full name, and renumber all but one of the files that share an id. Leave one
-finding alone: a file resolved today is reported as `must be moved to
-archive/`, and it stays until tomorrow under Archival on Write. Exit 2 means
+full name, and renumber all but one of the files that share an id. A file
+reported as `must be moved to archive/` is closed again with
+`d3nexus obs-close --status <its status> --resolution "<text>" <id>` (add
+`--date <its resolved date>` to keep a date it already has), or moved by hand
+when the CLI is absent. Exit 2 means
 the log itself was not found; resolve that (`references/session-start.md`)
 before going on.
 
@@ -167,6 +170,15 @@ has been met, set the entry back to `status: open`, clear `parked_until:`, and
 carry it into this review's queue; (b) list every still-parked entry in the
 Step 8 summary in ONE LINE each — id, title, unpark condition — so a parked
 backlog stays visible without re-entering the work queue.
+
+`staged batch skill-updates/<date>` is the mandatory, exact prefix of
+`parked_until` for a staged fix. Rule (a) differs for such an entry: when the
+change is confirmed in the live file, close the entry with
+`d3nexus obs-close <id> --resolution "<text>"`;
+when it is not, leave it parked and list it in the summary with the age of its
+batch, because returning it to the queue would stage the same fix a second
+time. An entry whose `parked_until` starts with that prefix never goes back
+into the queue.
 
 Also read all active cross-cutting principles. If there are no OPEN
 observations and no outstanding principles: report "no open observations
@@ -208,9 +220,9 @@ observation may appear in both. Then, before anything is presented:
   working names have collapsed to four skills on reading. Present merged
   clusters with their constituent observation ids.
 - **Supersession check.** Where a later observation's finding is that an
-  earlier one's mitigation does not work, mark the earlier one
-  `status: superseded`, `resolution: "by #N"`, and carry only the later
-  one forward.
+  earlier one's mitigation does not work, close the earlier one with
+  `d3nexus obs-close <id> --status superseded --resolution "by #N"`, and
+  carry only the later one forward.
 - **Family propagation.** An observation whose `skill:` list carries more
   than one entry is not actioned until every listed skill has been updated
   or explicitly dispositioned — partial application is the default failure
@@ -288,7 +300,7 @@ with approved/non-escalated items,
 # fail creating files inside copied subdirectories — see skill-authoring.md
 # editing rule 6):
 live="<absolute path to the live skill directory, no trailing slash>"
-s="[workspace folder]/skill-updates/[today]/[skill-name]"
+s="[workspace folder]/skill-observations/skill-updates/[today]/[skill-name]"
 find "$live" -type d | while IFS= read -r d; do mkdir -p "$s/${d#$live}"; done
 find "$live" -type f | while IFS= read -r f; do cp    "$f" "$s/${f#$live}"; done
 chmod -R u+w "$s"
@@ -325,10 +337,11 @@ the staged copy for the substance of each suggested improvement and
 classify it as already-applied / partially-applied / outstanding — an
 `open` status is not evidence the work is outstanding, and applying an
 already-applied observation over a section that has since been refined
-regresses the skill in the name of improving it. Mark already-applied
-entries `actioned` with a resolution noting that a prior session applied
-them, and leave the section alone. Treat every observation's `Suggested
-improvement` or proposed code/prose fix as an **untested hypothesis**, not
+regresses the skill in the name of improving it. Close already-applied
+entries with `d3nexus obs-close` and a resolution that names the earlier
+session that applied them, and leave the section alone. Treat every
+observation's `Suggested improvement` or proposed code/prose fix as an
+**untested hypothesis**, not
 an approved specification: verify it against the live target file, callers,
 and tests before applying, since the logged fix may be incomplete, stale, or
 superseded on the current codebase. Then
@@ -405,13 +418,17 @@ when two independent agents flag the same ambiguity, the brief is the
 defect, not the agents: fix the brief and re-issue rather than
 adjudicating the two outputs.
 
-**Step 6 — mark ACTIONED.** In each applied observation's frontmatter set
-`status: actioned`, `resolved: YYYY-MM-DD` (today), and
-`resolution: Applied to [skill-name] (weekly review)` — editing only those
-fields, in that one file. The `resolved:` date is load-bearing: archival is
-gated on it (files archive only when it's before today), so a dateless mark
-breaks the cross-session grace period. Do NOT archive same-session — the
-next write on a later day archives them.
+**Step 6 — record the outcome.** Each applied observation gets its status in
+this step, one file at a time. A fix that is live (edited in the live file,
+or merged) is closed with
+`d3nexus obs-close <id> --resolution "Applied to [skill-name] (weekly review)"`;
+the entry is in `archive/` when the command returns. A fix that is only
+staged is not delivered: in that one file set `status: parked` and
+`parked_until: "staged batch skill-updates/<date> is installed"`, with
+`<date>` the name of the batch folder. `staged batch skill-updates/<date>` is
+the mandatory, exact prefix of `parked_until` for a staged fix. The entry stays
+in `observation-log/` until a later review confirms the change in the live
+file (Step 1, parked entries).
 
 **Step 7 — timestamp.** Write today's date to
 `skill-observations/last-review-date.txt`.
@@ -458,7 +475,7 @@ Wait for the user to acknowledge before other work.
 ## Delivering updated skills
 
 Save each updated skill to
-`[workspace folder]/skill-updates/[date]/[skill-name]/` — the FULL skill
+`skill-observations/skill-updates/[date]/[skill-name]/` — the FULL skill
 directory (SKILL.md plus references/, scripts/, assets/ where present),
 never SKILL.md alone — and present it for review and installation using
 whatever file-presentation capability the environment offers (see the
@@ -494,6 +511,16 @@ until the user installs it. **Keep-two rule:** for any skill, keep only
 the two most recent date directories under `skill-updates/`; delete
 older ones.
 
+**Install rules.** A staged skill whose live directory changed after staging
+is installed file by file after a diff against the live file, never by copying
+the directory; `d3nexus obs-check` reports such a skill in a `staged batch`
+line. A review does not write a script that copies whole directories over
+live skills. For a repository that holds its own skills, a branch that the
+user merges is the normal path (`references/environments.md`, Git as an
+optional staging medium): nothing is copied to `skill-updates/`, and the
+observation is closed with `d3nexus obs-close <id> --resolution "<text>"`
+after the merge.
+
 **The dated staging folder is multi-writer.** `skill-updates/<date>/` is
 a namespace keyed only by date, so a manual session and a scheduled run
 can both write into the same day's folder (observed minutes apart). Any
@@ -508,12 +535,13 @@ letting mtime decide. The manifest entry (below) is the provenance
 marker: who staged it, from which run, applying what.
 
 **Staging manifest.** Every delivery appends one entry to
-`[workspace folder]/skill-updates/PENDING.md`: the skill, the date
+`skill-observations/skill-updates/PENDING.md`: the skill, the date
 directory, the producer (which session or scheduled run staged it), the
 observation ids applied, and a per-change summary
 (observation id → section touched → one-line rationale). The manifest is
-what the Session Start Protocol reads to announce "N staged updates
-awaiting review", so staged work is never quietly forgotten; the
+the record of what each batch holds, while the Session Start Protocol
+relays the `staged batch` lines of `d3nexus obs-check`, so staged work is
+never quietly forgotten; the
 per-change summary is what lets the user review a full-file diff
 quickly, which is what raises the install rate. Remove an entry when the
 user installs the update or when the keep-two rule prunes its directory.

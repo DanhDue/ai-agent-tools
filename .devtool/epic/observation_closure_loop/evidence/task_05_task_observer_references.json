@@ -1,0 +1,203 @@
+{
+  "schema": 1,
+  "task": "task_05_task_observer_references",
+  "runs": {
+    "red": {
+      "head": "224b4af5f80992a4c46a6233b19d4c90322a067e",
+      "tree": "aa78554325efaafa56814453c6550f5ee1ba48cf",
+      "patch_id": "0cc6790bd1f4961831224732cde74cf33d0ef02d",
+      "started": "2026-12-23T12:18:52Z",
+      "finished": "2026-12-23T12:18:53Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ocl_references_integration.py::test_ocl_ec_05_no_grace_period_or_old_staging_path_phrase",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T12:18:52Z",
+          "finished": "2026-12-23T12:18:52Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "__________ test_ocl_ec_05_no_grace_period_or_old_staging_path_phrase ___________",
+            "tests/test_ocl_references_integration.py:120: in test_ocl_ec_05_no_grace_period_or_old_staging_path_phrase",
+            "    assert not found, \"forbidden phrases remain:\\n\" + \"\\n\".join(found)",
+            "E   AssertionError: forbidden phrases remain:",
+            "E     references/how-to-log.md: 'stay until the next'",
+            "E     references/how-to-log.md: 'grace period'",
+            "E     references/observation-log.md: 'stay until the next'",
+            "E     references/observation-log.md: 'grace period'",
+            "E     references/skill-authoring.md: '[workspace folder]/skill-updates'",
+            "E     references/weekly-review.md: 'stays until tomorrow'",
+            "E     references/weekly-review.md: 'grace period'",
+            "E     references/weekly-review.md: 'Do NOT archive same-session'",
+            "E     references/weekly-review.md: '[workspace folder]/skill-updates'",
+            "E   assert not [\"references/how-to-log.md: 'stay until the next'\", \"references/how-to-log.md: 'grace period'\", \"references/observatio...es/skill-authoring.md: '[workspace folder]/skill-updates'\", \"references/weekly-review.md: 'stays until tomorrow'\", ...]",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ocl_references_integration.py::test_ocl_ec_05_no_grace_period_or_old_staging_path_phrase",
+            "1 failed in 0.03s"
+          ],
+          "output_sha256": "ee41ba6cc486d799a8a9170381a26e9a90c4d7ff4c4a15db6060950aebe1902c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "224b4af5f80992a4c46a6233b19d4c90322a067e",
+      "tree": "c9fde7342a04f15021eeaa47264f804aa673a2f5",
+      "patch_id": "7da760225488e6a6adb5840477856fab30e9ece2",
+      "started": "2026-12-23T12:22:23Z",
+      "finished": "2026-12-23T12:22:45Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ocl_references_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T12:22:23Z",
+          "finished": "2026-12-23T12:22:24Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 0.06s"
+          ],
+          "output_sha256": "d8723ee001feaaf2086b9ce1b811b05cd7fcaa5a6810308b70293e0529ba97f7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_skill_mass.py tests/test_task_observer_id_allocator.py tests/test_observation_log_hygiene.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T12:22:24Z",
+          "finished": "2026-12-23T12:22:43Z",
+          "output_tail": [
+            "........................................................................ [ 91%]",
+            ".......                                                                  [100%]",
+            "79 passed in 19.67s"
+          ],
+          "output_sha256": "5cb4dcde500326e96660361ff9758da55f30ca74cd5ade57e17227499f1a9c25",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "python3 skills/doc_quality_check/resources/scripts/check_document.py skills/task-observer/references/observation-log.md skills/task-observer/references/how-to-log.md skills/task-observer/references/weekly-review.md skills/task-observer/references/surfacing-and-acting.md skills/task-observer/references/session-start.md skills/task-observer/references/skill-authoring.md && ruff check tests/test_ocl_references_integration.py && ruff format --check tests/test_ocl_references_integration.py && mypy tests/test_ocl_references_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T12:22:43Z",
+          "finished": "2026-12-23T12:22:44Z",
+          "output_tail": [
+            "  checked 6 documents, 0 findings",
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 1 source file"
+          ],
+          "output_sha256": "96ca14dfbebabb095bfc11d13702ddf919444c7a1dcb2d1f6146a5a90990f490",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/ocl-task-05.xml tests/test_ocl_references_integration.py",
+          "expect": "exit 0; results build/test-results/ocl-task-05.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T12:22:44Z",
+          "finished": "2026-12-23T12:22:44Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 0.07s"
+          ],
+          "output_sha256": "ce1f519fa6e1b452010290282332dcf806e510c2abc5a75bbaf2ada555b13993",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/ocl-task-05.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_ocl_hp_05_archival_sections_state_that_obs_close_archives_at_once",
+                  "classname": "tests.test_ocl_references_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_ec_05_no_grace_period_or_old_staging_path_phrase",
+                  "classname": "tests.test_ocl_references_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_05_review_references_fix_the_parked_until_prefix_of_a_staged_fix",
+                  "classname": "tests.test_ocl_references_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_ar_05_references_name_one_staging_path_and_pass_the_document_check",
+                  "classname": "tests.test_ocl_references_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_05_field_tables_allow_a_resolved_date_for_all_three_resolved_statuses",
+                  "classname": "tests.test_ocl_references_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/task-observer/references/how-to-log.md",
+            "skills/task-observer/references/observation-log.md",
+            "skills/task-observer/references/session-start.md",
+            "skills/task-observer/references/skill-authoring.md",
+            "skills/task-observer/references/surfacing-and-acting.md",
+            "skills/task-observer/references/weekly-review.md",
+            "tests/test_ocl_references_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-23T12:18:53Z",
+      "red_seq": 1,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V2",
+        "V5"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=1: rerun passed after prior failure (V2, V5); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}

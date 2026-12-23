@@ -3745,7 +3745,9 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
         "`sync_task_status.py archive-done`, stage and commit `.devtool/GATE_LEDGER.md`, "
         "`.devtool/PROJECT_LEDGER.md`, archived epic docs, and `docs/superpowers/` if modified, "
         "then run `integrate_branch.py preflight`, `rebase` (when needed), `verify-tier`, and "
-        "`land` (for Option 1 local merge); NEVER run `git push` without explicit human authorization.",
+        "`land` (for Option 1 local merge); NEVER run `git push` without explicit human authorization. "
+        "The Orchestrator runs `d3nexus obs-close-epic <epic_dir> --base <base>` after `LANDED`; "
+        "the integrator never runs it.",
         '{"epic": "...", "status": "LANDED|READY_FOR_PR|BLOCKED", "archival_sha": "...", '
         '"candidate_sha": "...", "verify_tier": "noop|clean|conflicts", "merge_commit": "..."}',
     ),
@@ -4080,7 +4082,8 @@ python3 {scripts_prefix}/resume_context.py --role orchestrator --epic {epic_slug
 MANDATORY TASKS & RULES:
 1. Activate `d3nexus:finishing-a-development-branch` for the `{epic_slug}` epic, following `{skills_prefix}/dev-lifecycle/references/orchestration-roles.md`.
 2. Execute Pre-Finish Hook: `python3 {scripts_prefix}/resume_context.py --complete {epic_slug} "<milestone_summary>"`.
-3. Dispatch Role 2.3 (`--brief-role stage4-integrator`) via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}` (resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}; `--emit-prompt brief --brief-role <role>`) if rebase/conflict resolution/`verify-tier` is needed, then land and clean up the worktree.{prompt_note}""")
+3. Dispatch Role 2.3 (`--brief-role stage4-integrator`) via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}` (resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}; `--emit-prompt brief --brief-role <role>`) if rebase/conflict resolution/`verify-tier` is needed, then land and clean up the worktree.
+4. After the integrator returns `LANDED`, run `d3nexus obs-close-epic {target_dir} --base <base_branch>` from the primary checkout and relay its output; on `READY_FOR_PR`, print that command for Role 1.0.{prompt_note}""")
     elif mode == "assistant":
         print(f"""{arch_banner}
 You are acting as Role 2.1 AI Architect & Reviewer (Model: {arch_binding.model_id}, Thinking/Effort: {arch_binding.effort}).

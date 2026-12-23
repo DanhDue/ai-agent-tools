@@ -135,7 +135,7 @@ session_context: [what task was being worked on]
 parked_until:           # MANDATORY when status is parked, empty otherwise:
                         #   one line naming the condition that unparks it
 resolved:               # date resolved; leave empty while OPEN
-resolution:             # what was done — set only when actioned/declined
+resolution:             # what was done — set only when actioned/declined/superseded
 reference:              # optional: path to saved session-local evidence
 ---
 
@@ -176,7 +176,8 @@ traceable to a real project. Full confidentiality layers:
 **Changing an existing observation:** re-read that one file, edit only the
 frontmatter fields you are changing (`status`, `parked_until`, `resolved`,
 `resolution`),
-never batch-rewrite the directory. Archival is a plain `mv` (below).
+never batch-rewrite the directory. A resolved status is given with
+`d3nexus obs-close` (Archival on Write, below).
 
 ## Referencing Observations
 
@@ -189,12 +190,16 @@ line number misread as an id.
 
 ## Archival on Write
 
-On every write, first `mv` already-resolved files from `observation-log/`
-to `observation-log/archive/`. "Already resolved" is read from the file's
-own frontmatter: `status: actioned`, `declined` or `superseded` AND a
-`resolved:` date **before today**. Files resolved today stay until the next
-day, whichever session resolved them — the grace period lives in the file,
-never in session memory. A resolved file with no readable `resolved:` date
-gets today's date written to that field instead of being archived. One
-file per `mv`; no rewrite of anything else. Helper and rationale:
+`d3nexus obs-close --status actioned|declined|superseded --resolution
+"<text>" <id>` is the one way to give an observation a resolved status.
+It writes `status`, `resolved`, `resolution` and an emptied `parked_until`,
+and moves the file to `observation-log/archive/` in the same call. The
+entry is in `archive/` when the command returns. A resolved entry never stays in
+`observation-log/`. Without the kit CLI, write the fields and move the file
+in the same step.
+
+On every write, first move any already-resolved file that a hand edit left in
+`observation-log/` to `archive/`. "Already resolved" is read from the file's
+own frontmatter alone: `status: actioned`, `declined` or `superseded`. One
+file per `mv`; no rewrite of anything else. Rationale:
 `references/observation-log.md`.

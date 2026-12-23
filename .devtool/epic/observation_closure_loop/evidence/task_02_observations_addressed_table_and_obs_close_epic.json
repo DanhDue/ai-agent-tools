@@ -1,0 +1,401 @@
+{
+  "schema": 1,
+  "task": "task_02_observations_addressed_table_and_obs_close_epic",
+  "runs": {
+    "red": {
+      "head": "ace97037f253060c1f2df831a8cb6e0d7a8d3800",
+      "tree": "d64cb4505ebe4596edee6597b7e198977c60bd46",
+      "patch_id": "e194e5279f4f4e2870be23d4adce56eb032a4dc9",
+      "started": "2026-12-23T11:40:53Z",
+      "finished": "2026-12-23T11:40:54Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ocl_addressed_table_and_close_epic_integration.py::test_ocl_hp_02_close_epic_closes_resolved_and_notes_partial",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T11:40:53Z",
+          "finished": "2026-12-23T11:40:53Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_________ test_ocl_hp_02_close_epic_closes_resolved_and_notes_partial __________",
+            "tests/test_ocl_addressed_table_and_close_epic_integration.py:194: in test_ocl_hp_02_close_epic_closes_resolved_and_notes_partial",
+            "    assert proc.returncode == 0, proc.stderr",
+            "E   AssertionError: usage: observation_log_tools.py [-h]",
+            "E                                     {search,obs-search,close,obs-close,obs-check,check,next-id,obs-next-id,new,obs-new} ...",
+            "E     observation_log_tools.py: error: argument command: invalid choice: 'close-epic', maybe you meant 'close'? (choose from 'search', 'obs-search', 'close', 'obs-close', 'obs-check', 'check', 'next-id', 'obs-next-id', 'new', 'obs-new')",
+            "E     ",
+            "E   assert 2 == 0",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...rom 'search', 'obs-search', 'close', 'obs-close', 'obs-check', 'check', 'next-id', 'obs-next-id', 'new', 'obs-new')\\n\").returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ocl_addressed_table_and_close_epic_integration.py::test_ocl_hp_02_close_epic_closes_resolved_and_notes_partial",
+            "1 failed in 0.21s"
+          ],
+          "output_sha256": "85529945471b904185009b08b172847572be33183a69278ecce485e54d20afca",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "ace97037f253060c1f2df831a8cb6e0d7a8d3800",
+      "tree": "2054096c5041c34c3bdac163afafa8e32ac66179",
+      "patch_id": "e6e90c76ec8850da56968d3ed61552ac7c872a1e",
+      "started": "2026-12-23T11:44:49Z",
+      "finished": "2026-12-23T11:45:37Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ocl_addressed_table_and_close_epic_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T11:44:49Z",
+          "finished": "2026-12-23T11:44:52Z",
+          "output_tail": [
+            "............................................                             [100%]",
+            "44 passed in 3.57s"
+          ],
+          "output_sha256": "f1732ad7016e214b4752ed18ddb80184289b5b54c96a3a201aad7c810b768e8f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_observation_log_hygiene.py tests/test_kfhm_observation_log_tooling_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T11:44:52Z",
+          "finished": "2026-12-23T11:45:05Z",
+          "output_tail": [
+            ".......................................................                  [100%]",
+            "55 passed in 12.73s"
+          ],
+          "output_sha256": "51a81138ba184d64874ff0260bee6ce816052603ea19c823bc980c65eb827092",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_kfhm_e2e_acceptance_integration.py tests/test_lfwh_e2e_acceptance.py tests/test_vint_prove_reuse_and_faults_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T11:45:05Z",
+          "finished": "2026-12-23T11:45:32Z",
+          "output_tail": [
+            "......................................................                   [100%]",
+            "54 passed in 26.59s"
+          ],
+          "output_sha256": "7d5fdf1ff2c5398eb67ab3f53c18458b4bc5cf292d72a075011b3b303cf522e2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check bin/d3nexus && ruff check scripts/observation_log_tools.py tests/test_ocl_addressed_table_and_close_epic_integration.py && ruff format --check scripts/observation_log_tools.py tests/test_ocl_addressed_table_and_close_epic_integration.py && mypy scripts/observation_log_tools.py tests/test_ocl_addressed_table_and_close_epic_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T11:45:32Z",
+          "finished": "2026-12-23T11:45:32Z",
+          "output_tail": [
+            "All checks passed!",
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "9baebae41e1a695de8665def795cac82847a788342b74a3de40aa03c7ba6f154",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/ocl-task-02.xml tests/test_ocl_addressed_table_and_close_epic_integration.py",
+          "expect": "exit 0; results build/test-results/ocl-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T11:45:32Z",
+          "finished": "2026-12-23T11:45:36Z",
+          "output_tail": [
+            "............................................                             [100%]",
+            "44 passed in 3.92s"
+          ],
+          "output_sha256": "98bb2e2f77b5593adfb53e961f2de45d202513713c5a3700edc86c33bc9c6ab8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/ocl-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 44,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_ocl_hp_02_close_epic_closes_resolved_and_notes_partial",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_hp_02_close_epic_defaults_base_to_current_branch_and_reads_legacy_hld",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_ec_02_close_epic_declaring_none_needs_no_observation_log",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_02_close_epic_dry_run_changes_nothing_and_a_rerun_is_safe",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_ar_02_close_epic_decides_from_the_base_branch_and_the_cli_routes_it",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_ar_02_hld_status_reads_the_first_status_line_without_emphasis",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_02_observation_state_names_active_archived_and_missing",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_ar_02_pinned_log_dir_follows_the_resolver_and_needs_a_directory",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_hp_02_parser_returns_the_declared_ids[None.-resolved0-partial0]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_hp_02_parser_returns_the_declared_ids[| Observation | Outcome | Still open |\\n| :--- | :--- | :--- |\\n| 2505 | resolved |  |-resolved1-partial1]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_hp_02_parser_returns_the_declared_ids[body2-resolved2-partial2]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_hp_02_parser_returns_the_declared_ids[body3-resolved3-partial3]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_ec_02_parser_finds_the_section_only_as_a_heading_outside_a_fence",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_parser_reports_one_error_for_each_malformed_form[See below.-errors0]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_parser_reports_one_error_for_each_malformed_form[None.\\nMore text.-errors1]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_parser_reports_one_error_for_each_malformed_form[| Observation | Outcome | Still open |\\n| :--- | :--- | :--- |-errors2]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_parser_reports_one_error_for_each_malformed_form[| Id | Outcome | Still open |\\n| :-- | :-- | :-- |\\n| 1 | resolved | |-errors3]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_parser_reports_one_error_for_each_malformed_form[| Observation | Outcome | Still open |\\n| 1 | 2 | 3 |-errors4]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_parser_reports_one_error_for_each_malformed_form[body5-errors5]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_parser_reports_one_error_for_each_malformed_form[| 2600 | resolved |  |-errors6]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_parser_reports_one_error_for_each_malformed_form[| Observation | Outcome | Still open |\\n| :--- | :--- | :--- |\\n| 2600 | resolved |-errors7]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_parser_reports_one_error_for_each_malformed_form[| Observation | Outcome | Still open |\\n| :--- | :--- | :--- |\\n| abc | resolved |  |-errors8]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_parser_reports_one_error_for_each_malformed_form[body9-errors9]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_parser_reports_one_error_for_each_malformed_form[| Observation | Outcome | Still open |\\n| :--- | :--- | :--- |\\n| 2600 | fixed |  |-errors10]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_parser_reports_one_error_for_each_malformed_form[| Observation | Outcome | Still open |\\n| :--- | :--- | :--- |\\n| 2600 | partial |   |-errors11]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_parser_reports_one_error_for_each_malformed_form[| Observation | Outcome | Still open |\\n| :--- | :--- | :--- |\\n| 2600 | resolved | Some text. |-errors12]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_parser_reports_one_error_for_each_malformed_form[body13-errors13]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_close_epic_refuses_each_invalid_input_and_changes_nothing[epic-branch-base]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_close_epic_refuses_each_invalid_input_and_changes_nothing[no-hld-on-base]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_close_epic_refuses_each_invalid_input_and_changes_nothing[unknown-base]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_close_epic_refuses_each_invalid_input_and_changes_nothing[not-landed]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_close_epic_refuses_each_invalid_input_and_changes_nothing[no-section]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_close_epic_refuses_each_invalid_input_and_changes_nothing[prose-body]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_close_epic_refuses_each_invalid_input_and_changes_nothing[two-cells]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_close_epic_refuses_each_invalid_input_and_changes_nothing[id-not-a-number]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_close_epic_refuses_each_invalid_input_and_changes_nothing[id-listed-twice]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_close_epic_refuses_each_invalid_input_and_changes_nothing[unknown-outcome]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_close_epic_refuses_each_invalid_input_and_changes_nothing[partial-without-text]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_close_epic_refuses_each_invalid_input_and_changes_nothing[resolved-with-text]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_close_epic_refuses_each_invalid_input_and_changes_nothing[id-in-neither-directory]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_close_epic_refuses_each_invalid_input_and_changes_nothing[valid-row-beside-missing-id]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_close_epic_refuses_each_invalid_input_and_changes_nothing[id-shared-by-two-files]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_close_epic_refuses_each_invalid_input_and_changes_nothing[partial-file-without-frontmatter]",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_02_close_epic_refuses_a_detached_head_without_a_base",
+                  "classname": "tests.test_ocl_addressed_table_and_close_epic_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "bin/d3nexus",
+            "scripts/observation_log_tools.py",
+            "tests/test_ocl_addressed_table_and_close_epic_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-23T11:40:54Z",
+      "red_seq": 1
+    }
+  }
+}

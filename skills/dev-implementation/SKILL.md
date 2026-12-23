@@ -252,7 +252,7 @@ Resolve candidate SHA (`git rev-parse HEAD`) on a clean tree:
    d3nexus prove-tests --epic-dir <epic_dir> --base <base_ref>
    python3 "$SKILL_DIR"/resources/scripts/audit_epic.py --epic-dir <epic_dir> --base <base_ref> --require-proof
    ```
-   Both must exit 0. Quote the Gate 4 run's `NEGATIVE_PROOF:`, `HUMAN_READ_REQUIRED:` and `EPIC_AUDIT:` lines verbatim for Phase 4.1; the Pre-Review Gate carries `--review-not-due` (`--critic-not-due` alias).
+   Both must exit 0. Quote the Gate 4 run's `NEGATIVE_PROOF:`, `OBSERVATIONS_ADDRESSED:`, `HUMAN_READ_REQUIRED:` and `EPIC_AUDIT:` lines verbatim for Phase 4.1; the Pre-Review Gate carries `--review-not-due` (`--critic-not-due` alias).
 3. **HLD Integration results commands.** Run every `Integration results:` line of HLD Integration Test Plan.
 4. **Result-based traceability**: run `check_bdd_traceability.py tests --results` over those reports:
    ```bash
@@ -306,7 +306,7 @@ python3 "$SKILL_DIR"/resources/scripts/run_external_review.py run \
 
 Once `/cross-model-review` converges, `@quality_check` is 🟢 LGTM on candidate SHA, and all tasks are done:
 1. **Preserve Kanban Visibility**: Keep completed `task_*.md` files in `.devtool/features/done/` until Merge or Push & PR.
-2. **Present Executive Summary**: The prompt's first line is the Gate 4 audit's `HUMAN_READ_REQUIRED:` line, quoted verbatim, then the output of `run_external_review.py review-report --epic-dir <epic_dir> --base <base_ref>` (`critic-report` alias), then one plain-words sentence per non-review code ([codes](references/gate4-semantic-integrity.md#audit-and-the-human-read-flag)); then epic slug, worktree path, completed tasks, `@quality_check` verdict, `Device tier (Tier C2): last run <date|not run>` disclosure, BDD matrix, audit disclosures (Evidence, Protected paths, Commits outside tasks, Gate 5 items), and `## Top 3 Highest-Risk Findings (Executive Report)`.
+2. **Present Executive Summary**: The prompt's first line is the Gate 4 audit's `HUMAN_READ_REQUIRED:` line, quoted verbatim, then the output of `run_external_review.py review-report --epic-dir <epic_dir> --base <base_ref>` (`critic-report` alias), then one plain-words sentence per non-review code ([codes](references/gate4-semantic-integrity.md#audit-and-the-human-read-flag)); then epic slug, worktree path, completed tasks, `@quality_check` verdict, `Device tier (Tier C2): last run <date|not run>` disclosure, BDD matrix, audit disclosures (Evidence, Protected paths, Commits outside tasks, Gate 5 items, the `OBSERVATIONS_ADDRESSED:` line), and `## Top 3 Highest-Risk Findings (Executive Report)`.
 3. 🛑 **SINGLE FINAL STOP & WAIT (Gate 5 + `/finishing-a-development-branch` Menu Combined)**: Record `--pending-decision "Gate 5 Kanban review and Stage 4 finish option" --decision-kind gate_5 --epic <epic_slug>` and stop calling tools immediately — present Gate 5 status **with** Stage 4 integration options in **one** prompt (never ask a separate "reply to proceed" prompt first):
    > "Epic `<epic_slug>` tasks complete, `@quality_check` **🟢 LGTM**, Cross-model review converged; tasks remain in `.devtool/features/done/`. Choose how to finish (Gate 5 sign-off + Stage 4 integration):
    > 1. Merge back to `<base-branch>` locally

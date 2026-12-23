@@ -1,13 +1,13 @@
 ---
 id: "task_04_readiness_audit_and_gate5_line"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "observation_closure_loop"
 dueDate: null
 created: "2026-12-23T17:40:00+07:00"
-modified: "2026-12-23T17:40:00+07:00"
-completedAt: null
+modified: "2026-12-23T12:16:58Z"
+completedAt: "2026-12-23T12:16:58Z"
 labels: ["feature", "readiness", "architecture"]
 order: "a04"
 review_tier: "full"
@@ -144,13 +144,13 @@ Then every readiness run exits 1 and prints a line that starts with "R7 FAIL obs
 
 ## Definition of Done
 
-- [ ] Readiness prints the pinned `R7` lines for a missing section, a malformed row, an unknown id, an archived id and an unresolved log, and nothing for a valid table, for `None.` and for a legacy HLD (V2)
-- [ ] The audit prints one of the four `OBSERVATIONS_ADDRESSED:` forms directly before `Result:` and stores the key `observations_addressed` in `epic_audit.json` (V2, V4)
-- [ ] The final executive report shows the line of a current receipt and the `unknown` form without one (V2, V5)
-- [ ] The readiness, audit and runner suites that existed before this task pass without a change to their assertions (V3, V4, V5)
-- [ ] `skills/dev-implementation/SKILL.md` names the line, passes the document check and stays within its word cap (V5, V6)
-- [ ] `ruff check` and `mypy` pass on all Allowed Python files, and `ruff format --check` on all of them except `lifecycle_runner.py`, which is not format-clean before this task (V6)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/ocl-task-04.xml` (V7)
+- [x] Readiness prints the pinned `R7` lines for a missing section, a malformed row, an unknown id, an archived id and an unresolved log, and nothing for a valid table, for `None.` and for a legacy HLD (V2) — V2 exit 0, 24 passed
+- [x] The audit prints one of the four `OBSERVATIONS_ADDRESSED:` forms directly before `Result:` and stores the key `observations_addressed` in `epic_audit.json` (V2, V4) — V2 exit 0, 24 passed; V4 exit 0
+- [x] The final executive report shows the line of a current receipt and the `unknown` form without one (V2, V5) — V2 exit 0, 24 passed; V5 exit 0
+- [x] The readiness, audit and runner suites that existed before this task pass without a change to their assertions (V3, V4, V5) — V3, V4, V5 exit 0; per file 74 + 144 + 179 passed, no assertion edited
+- [x] `skills/dev-implementation/SKILL.md` names the line, passes the document check and stays within its word cap (V5, V6) — V6 exit 0, 0 findings; 4285 words of 4470; V5 exit 0
+- [x] `ruff check` and `mypy` pass on all Allowed Python files, and `ruff format --check` on all of them except `lifecycle_runner.py`, which is not format-clean before this task (V6) — V6 exit 0
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/ocl-task-04.xml` (V7) — V7 exit 0, 24 passed
 
 ## Dependencies & Blockers
 

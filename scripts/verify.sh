@@ -896,6 +896,17 @@ SUITES = [
     ("60", "pytest", "tests/test_tpdr_resolver_and_prereview_integration.py", 20, False),
     ("60", "pytest", "tests/test_tpdr_replay_engine_integration.py", 25, False),
     ("60", "pytest", "tests/test_tpdr_e2e_acceptance_integration.py", 20, True),
+
+    # 61. Observation Closure Loop suites
+    ("61", "pytest", "tests/test_ocl_close_status_and_parked_integration.py", 20, False),
+    ("61", "pytest", "tests/test_ocl_addressed_table_and_close_epic_integration.py", 20, False),
+    ("61", "pytest", "tests/test_ocl_check_reports_integration.py", 20, False),
+    ("61", "pytest", "tests/test_ocl_readiness_and_audit_integration.py", 20, False),
+    ("61", "pytest", "tests/test_ocl_references_integration.py", 20, True),
+    ("61", "pytest", "tests/test_ocl_e2e_acceptance_integration.py", 20, True),
+
+    # 62. Observation Closure Loop review-fix suite
+    ("62", "pytest", "tests/test_ocl_review_fixes.py", 20, False),
 ]
 
 active_suites = [

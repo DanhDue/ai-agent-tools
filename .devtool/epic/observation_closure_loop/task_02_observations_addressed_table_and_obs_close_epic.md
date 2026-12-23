@@ -1,13 +1,13 @@
 ---
 id: "task_02_observations_addressed_table_and_obs_close_epic"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "observation_closure_loop"
 dueDate: null
 created: "2026-12-23T17:40:00+07:00"
-modified: "2026-12-23T17:40:00+07:00"
-completedAt: null
+modified: "2026-12-23T11:51:55Z"
+completedAt: "2026-12-23T11:51:55Z"
 labels: ["feature", "observation-log", "architecture"]
 order: "a02"
 review_tier: "full"
@@ -135,13 +135,13 @@ Then every run exits 2, stderr names the reason (the base, the missing HLD, the 
 
 ## Definition of Done
 
-- [ ] `parse_observations_addressed` returns the declared ids for a valid table and for `None.`, and one error for each malformed form (V2)
-- [ ] `obs-close-epic` closes `resolved` ids and notes `partial` ids of an epic that is `Done` on the base branch, is safe to run twice, and changes nothing with `--dry-run` (V2)
-- [ ] `obs-close-epic` exits `0` with one line for `None.` without the observation log, and exits `2` with nothing changed for every refusal case (V2)
-- [ ] `bin/d3nexus` routes `obs-close-epic` and keeps its command table in alphabetical order (V2, V4)
-- [ ] The existing observation-log suites pass (V3)
-- [ ] `ruff check`, `ruff format --check` and `mypy` pass on the Allowed Python files, and `ruff check` passes on `bin/d3nexus` (V5)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/ocl-task-02.xml` (V6)
+- [x] `parse_observations_addressed` returns the declared ids for a valid table and for `None.`, and one error for each malformed form (V2) — exit 0, 44 passed (V2)
+- [x] `obs-close-epic` closes `resolved` ids and notes `partial` ids of an epic that is `Done` on the base branch, is safe to run twice, and changes nothing with `--dry-run` (V2) — exit 0, 44 passed (V2)
+- [x] `obs-close-epic` exits `0` with one line for `None.` without the observation log, and exits `2` with nothing changed for every refusal case (V2) — exit 0, 44 passed (V2)
+- [x] `bin/d3nexus` routes `obs-close-epic` and keeps its command table in alphabetical order (V2, V4) — exit 0, 44 passed (V2); exit 0, 54 passed (V4)
+- [x] The existing observation-log suites pass (V3) — exit 0, 55 passed (V3)
+- [x] `ruff check`, `ruff format --check` and `mypy` pass on the Allowed Python files, and `ruff check` passes on `bin/d3nexus` (V5) — exit 0 (V5)
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/ocl-task-02.xml` (V6) — exit 0, 44 passed, fresh build/test-results/ocl-task-02.xml (V6)
 
 ## Dependencies & Blockers
 

@@ -1,0 +1,196 @@
+{
+  "schema": 1,
+  "task": "task_01_obs_close_status_and_parked_condition",
+  "runs": {
+    "red": {
+      "head": "8680ff1efba2d6a1f1a1a9000813bf700e9deb32",
+      "tree": "2727b1cb568f76b26c8a79fe9e7af188769007e8",
+      "patch_id": "fd075acbfca2bf6f2c11a9779b80b89c19d1df99",
+      "started": "2026-12-23T11:32:17Z",
+      "finished": "2026-12-23T11:32:19Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ocl_close_status_and_parked_integration.py::test_ocl_hp_01_close_status_declined_archives_open_entry",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T11:32:17Z",
+          "finished": "2026-12-23T11:32:18Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___________ test_ocl_hp_01_close_status_declined_archives_open_entry ___________",
+            "tests/test_ocl_close_status_and_parked_integration.py:108: in test_ocl_hp_01_close_status_declined_archives_open_entry",
+            "    assert proc.returncode == 0, proc.stderr",
+            "E   AssertionError: usage: observation_log_tools.py [-h]",
+            "E                                     {search,obs-search,close,obs-close,obs-check,check,next-id,obs-next-id,new,obs-new} ...",
+            "E     observation_log_tools.py: error: unrecognized arguments: --status declined",
+            "E     ",
+            "E   assert 2 == 0",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...ck,next-id,obs-next-id,new,obs-new} ...\\nobservation_log_tools.py: error: unrecognized arguments: --status declined\\n').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ocl_close_status_and_parked_integration.py::test_ocl_hp_01_close_status_declined_archives_open_entry",
+            "1 failed in 0.13s"
+          ],
+          "output_sha256": "50fec9724e4471d6252fa0ce7ef9c948affd30c4ee09d890511456cefbb8009b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "8680ff1efba2d6a1f1a1a9000813bf700e9deb32",
+      "tree": "de665118b03e7dba9903e1ed3280ba512d42a5b9",
+      "patch_id": "34c801ba9c7c4662572262264e2a9c6a2686503d",
+      "started": "2026-12-23T11:34:24Z",
+      "finished": "2026-12-23T11:34:42Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ocl_close_status_and_parked_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T11:34:24Z",
+          "finished": "2026-12-23T11:34:25Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 0.51s"
+          ],
+          "output_sha256": "0834674c4b256ace81a8ae319d32c06a79a7caca9fef6a46a455231c28571d02",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_observation_log_hygiene.py tests/test_kfhm_observation_log_tooling_integration.py tests/test_asdl_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T11:34:25Z",
+          "finished": "2026-12-23T11:34:41Z",
+          "output_tail": [
+            "............................................................             [100%]",
+            "60 passed in 15.87s"
+          ],
+          "output_sha256": "cad745f4c358850157293146b22f5f24f7297ffaf4f4d41d8c954e93c7c18da0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/observation_log_tools.py tests/test_observation_log_hygiene.py tests/test_ocl_close_status_and_parked_integration.py && ruff format --check scripts/observation_log_tools.py tests/test_observation_log_hygiene.py tests/test_ocl_close_status_and_parked_integration.py && mypy scripts/observation_log_tools.py tests/test_observation_log_hygiene.py tests/test_ocl_close_status_and_parked_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T11:34:41Z",
+          "finished": "2026-12-23T11:34:41Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "c5c6c08982e5f414e59975e25c54efb6a40f89b31dc568fac65ec8b686aedfd3",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/ocl-task-01.xml tests/test_ocl_close_status_and_parked_integration.py",
+          "expect": "exit 0; results build/test-results/ocl-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T11:34:41Z",
+          "finished": "2026-12-23T11:34:42Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 0.55s"
+          ],
+          "output_sha256": "1f87f2c86d2f3957ef586bd86beadd737fe4c2e98b3540452b2d7bfdd4f3b8f7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/ocl-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 7,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_ocl_hp_01_close_status_declined_archives_open_entry",
+                  "classname": "tests.test_ocl_close_status_and_parked_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_ec_01_close_defaults_to_actioned_and_rejects_unresolved_status",
+                  "classname": "tests.test_ocl_close_status_and_parked_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_01_close_parked_entry_keeps_condition_and_passes_strict_check",
+                  "classname": "tests.test_ocl_close_status_and_parked_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_ar_01_close_rewrites_four_frontmatter_keys_and_nothing_else[actioned]",
+                  "classname": "tests.test_ocl_close_status_and_parked_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_ar_01_close_rewrites_four_frontmatter_keys_and_nothing_else[declined]",
+                  "classname": "tests.test_ocl_close_status_and_parked_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_ar_01_close_rewrites_four_frontmatter_keys_and_nothing_else[superseded]",
+                  "classname": "tests.test_ocl_close_status_and_parked_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_01_batch_with_unknown_id_changes_no_file",
+                  "classname": "tests.test_ocl_close_status_and_parked_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/observation_log_tools.py",
+            "tests/test_observation_log_hygiene.py",
+            "tests/test_ocl_close_status_and_parked_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-23T11:32:19Z",
+      "red_seq": 1
+    }
+  }
+}

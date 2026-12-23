@@ -31,6 +31,7 @@ import task_contract as tc
 KIT_ROOT = SCRIPTS_DIR.parents[3]
 PERSONA_CONFIG_PATH = KIT_ROOT / "scripts" / "persona_config.py"
 PROJECT_CHARTER_PATH = KIT_ROOT / "scripts" / "project_charter.py"
+OBSERVATION_LOG_TOOLS_PATH = KIT_ROOT / "scripts" / "observation_log_tools.py"
 CODE_IMPACT_PATH = (
     KIT_ROOT
     / "skills"
@@ -554,6 +555,11 @@ def persona_config_module() -> ModuleType:
 def project_charter_module() -> ModuleType:
     """`scripts/project_charter.py` of the kit, loaded by path."""
     return _load_module(PROJECT_CHARTER_PATH, "_pcb_project_charter")
+
+
+def observation_log_module() -> ModuleType:
+    """`scripts/observation_log_tools.py` of the kit, loaded by path."""
+    return _load_module(OBSERVATION_LOG_TOOLS_PATH, "_ocl_observation_log_tools")
 
 
 DOC_SUFFIXES: tuple[str, ...] = cast(

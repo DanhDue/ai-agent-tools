@@ -23,6 +23,7 @@ VALID_STATUSES: frozenset[str] = frozenset(
     {"open", "actioned", "declined", "superseded", "parked"}
 )
 ACTIVE_ROOT_STATUSES: frozenset[str] = frozenset({"open", "parked"})
+RESOLVED_STATUSES: tuple[str, ...] = ("actioned", "declined", "superseded")
 VALID_TYPES: frozenset[str] = frozenset({"open-source", "internal"})
 
 FILENAME_RE = re.compile(
@@ -35,6 +36,16 @@ FRONTMATTER_BLOCK_RE = re.compile(
 )
 KEY_LINE_RE = re.compile(r"^([A-Za-z_][\w-]*):[ \t]*(.*)$")
 LIST_ITEM_RE = re.compile(r"^[ \t]*-(?:[ \t]+(.*)|[ \t]*)$")
+
+ADDRESSED_HEADING = "## Observations Addressed"
+ADDRESSED_HEADER: tuple[str, ...] = ("Observation", "Outcome", "Still open")
+ADDRESSED_BODY_ERROR = (
+    "section body must be 'None.' or one table with the header "
+    "'Observation | Outcome | Still open'"
+)
+ADDRESSED_ID_RE = re.compile(r"#?\d+")
+TABLE_SEPARATOR_CELL_RE = re.compile(r":?-+:?")
+HLD_STATUS_RE = re.compile(r"^- \*\*Status\*\*:\s*(.*)$")
 
 
 @dataclass(frozen=True)
@@ -64,6 +75,24 @@ class ObservationRecord:
     obs_date: str
     session_context: str
     body: str
+
+
+@dataclass(frozen=True)
+class ObservationsAddressed:
+    """The `## Observations Addressed` section of an HLD, parsed."""
+
+    declared: bool
+    resolved: tuple[int, ...]
+    partial: tuple[tuple[int, str], ...]
+    errors: tuple[str, ...]
+
+
+class EpicCloseRefused(Exception):
+    """A reason to refuse `close-epic`; each line is written to stderr and nothing changes."""
+
+    def __init__(self, *lines: str) -> None:
+        super().__init__("; ".join(lines))
+        self.lines = lines
 
 
 def _git_common_dir_parent(cwd: Path | None = None) -> Path | None:
@@ -592,6 +621,7 @@ def update_frontmatter_for_close(
     *,
     resolved_date: str,
     resolution: str,
+    status: str = "actioned",
 ) -> str:
     """Surgically update `status`, `parked_until`, `resolved`, and `resolution` in frontmatter."""
     match = FRONTMATTER_BLOCK_RE.match(text)
@@ -602,7 +632,7 @@ def update_frontmatter_for_close(
 
     resolution_yaml = json.dumps(resolution.strip(), ensure_ascii=False)
     target_replacements: dict[str, str] = {
-        "status": "status: actioned",
+        "status": f"status: {status}",
         "parked_until": "parked_until:",
         "resolved": f"resolved: {resolved_date}",
         "resolution": f"resolution: {resolution_yaml}",
@@ -731,6 +761,21 @@ def create_observation(log_dir: Path, slug: str, *, source: str | None = None) -
             draft.unlink(missing_ok=True)
 
 
+def _parked_condition(text: str) -> str | None:
+    """Return the `parked_until` condition of a `parked` observation, else None."""
+    fields, _body = parse_frontmatter_fields(text)
+    if fields is None or "status" not in fields:
+        return None
+    until = fields.get("parked_until")
+    if (
+        until is None
+        or fields["status"].scalar_value != "parked"
+        or _is_empty_yaml_value(until)
+    ):
+        return None
+    return until.scalar_value
+
+
 def close_observations(
     ids_raw: Sequence[str],
     *,
@@ -738,13 +783,18 @@ def close_observations(
     log_dir: Path,
     resolved_date: str | None = None,
     source: str | None = None,
+    status: str = "actioned",
 ) -> list[Path]:
-    """Mark observations `actioned`, archive them, and ensure `archive/.id-floor` >= max closed ID."""
+    """Give observations a resolved `status`, archive them, and ensure `archive/.id-floor` >= max closed ID."""
     log_dir = validate_resolved_log_dir(log_dir, source=source)
     obs_ids = parse_observation_ids(ids_raw)
     clean_resolution = resolution.strip()
     if not clean_resolution:
         raise ValueError("Resolution text must not be empty")
+    if status not in RESOLVED_STATUSES:
+        raise ValueError(
+            f"Invalid close status {status!r} (expected one of {list(RESOLVED_STATUSES)})"
+        )
 
     effective_date = resolved_date or date.today().isoformat()
     if not DATE_ISO_RE.match(effective_date):
@@ -795,15 +845,21 @@ def close_observations(
         )
 
     archived_paths: list[Path] = []
-    for _obs_id, path, already_archived in plan:
+    for obs_id, path, already_archived in plan:
         if already_archived:
             archived_paths.append(path)
             continue
         current_text = path.read_text(encoding="utf-8")
+        file_resolution = clean_resolution
+        condition = _parked_condition(current_text)
+        if condition is not None:
+            print(f"note: #{obs_id:04d} was parked until: {condition}")
+            file_resolution = f"{clean_resolution} (was parked until: {condition})"
         updated_text = update_frontmatter_for_close(
             current_text,
             resolved_date=effective_date,
-            resolution=clean_resolution,
+            resolution=file_resolution,
+            status=status,
         )
         _atomic_write_text(path, updated_text)
         dest_path = archive_dir / path.name
@@ -1000,6 +1056,408 @@ def check_observation_log(
     return 0, all_errors
 
 
+def _section_lines(text: str, heading: str) -> list[str] | None:
+    """Return the lines under `heading` up to the next `## ` line; fenced lines are never headings."""
+    section: list[str] = []
+    found = False
+    fence = ""
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        if fence:
+            if stripped.startswith(fence):
+                fence = ""
+        elif stripped.startswith(("```", "~~~")):
+            fence = stripped[:3]
+        elif line.startswith("## "):
+            if found:
+                break
+            found = line == heading
+            continue
+        if found:
+            section.append(line)
+    return section if found else None
+
+
+def _split_table_row(line: str) -> list[str]:
+    return [
+        cell.strip() for cell in line.removeprefix("|").removesuffix("|").split("|")
+    ]
+
+
+def _addressed_table_rows(body: Sequence[str]) -> list[list[str]] | None:
+    """Return the data rows of one `Observation | Outcome | Still open` table, else None."""
+    if len(body) < 3 or not all(line.startswith("|") for line in body):
+        return None
+    header, separator, *rows = (_split_table_row(line) for line in body)
+    if header != list(ADDRESSED_HEADER) or len(separator) != len(ADDRESSED_HEADER):
+        return None
+    if not all(TABLE_SEPARATOR_CELL_RE.fullmatch(cell) for cell in separator):
+        return None
+    return rows
+
+
+def _parse_addressed_rows(rows: Sequence[Sequence[str]]) -> ObservationsAddressed:
+    resolved: list[int] = []
+    partial: list[tuple[int, str]] = []
+    errors: list[str] = []
+    seen: set[int] = set()
+    for number, cells in enumerate(rows, start=1):
+        if len(cells) != len(ADDRESSED_HEADER):
+            errors.append(f"row {number}: expected 3 cells")
+            continue
+        raw_id, outcome, still_open = cells
+        obs_id: int | None = None
+        if ADDRESSED_ID_RE.fullmatch(raw_id):
+            obs_id = int(raw_id.removeprefix("#"))
+            if obs_id in seen:
+                errors.append(f"row {number}: observation #{obs_id} is listed twice")
+            seen.add(obs_id)
+        else:
+            errors.append(f"row {number}: observation id '{raw_id}' is not a number")
+        if outcome == "resolved":
+            if still_open:
+                errors.append(f"row {number}: resolved must leave 'Still open' empty")
+            elif obs_id is not None:
+                resolved.append(obs_id)
+        elif outcome == "partial":
+            if not still_open:
+                errors.append(f"row {number}: partial needs text in 'Still open'")
+            elif obs_id is not None:
+                partial.append((obs_id, still_open))
+        else:
+            errors.append(
+                f"row {number}: unknown outcome '{outcome}' "
+                "(expected resolved or partial)"
+            )
+    if errors:
+        return ObservationsAddressed(True, (), (), tuple(errors))
+    return ObservationsAddressed(True, tuple(resolved), tuple(partial), ())
+
+
+def parse_observations_addressed(text: str) -> ObservationsAddressed:
+    """Parse the `## Observations Addressed` section: the line `None.` or one table."""
+    section = _section_lines(text, ADDRESSED_HEADING)
+    if section is None:
+        return ObservationsAddressed(False, (), (), ())
+    body = [line.strip() for line in section if line.strip()]
+    if body == ["None."]:
+        return ObservationsAddressed(True, (), (), ())
+    rows = _addressed_table_rows(body)
+    if rows is None:
+        return ObservationsAddressed(True, (), (), (ADDRESSED_BODY_ERROR,))
+    return _parse_addressed_rows(rows)
+
+
+def hld_status(text: str) -> str:
+    """Return the Meta Data `Status` value of an HLD without emphasis marks, else an empty string."""
+    for line in text.splitlines():
+        match = HLD_STATUS_RE.match(line)
+        if match is not None:
+            return re.sub(r"[*_`]+", "", match.group(1)).strip()
+    return ""
+
+
+def _id_files(directory: Path, obs_id: int) -> list[Path]:
+    """Return the `NNNN-*.md` files of `directory` for `obs_id`, skipping Vietnamese mirrors."""
+    return sorted(
+        p
+        for p in directory.glob(f"{obs_id:04d}-*.md")
+        if p.is_file() and not p.name.lower().endswith(".vi.md")
+    )
+
+
+def observation_state(log_dir: Path, obs_id: int) -> str:
+    """Return `active`, `archived` or `missing` for an observation id."""
+    if _id_files(log_dir, obs_id):
+        return "active"
+    if _id_files(log_dir / "archive", obs_id):
+        return "archived"
+    return "missing"
+
+
+def pinned_log_dir() -> Path | None:
+    """Return the log directory as `obs-check` resolves it, or None when it is not a directory."""
+    resolved, _source = _resolve_log_dir_with_source(None, allow_pinned_fallback=True)
+    return resolved if resolved is not None and resolved.is_dir() else None
+
+
+def _git_stdout(cwd: Path, *args: str) -> str | None:
+    """Return the stdout of `git <args>` run in `cwd`, or None when git fails."""
+    try:
+        proc = subprocess.run(
+            ["git", *args],
+            cwd=cwd,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+    except OSError:
+        return None
+    return proc.stdout if proc.returncode == 0 else None
+
+
+def _landed_addressed(repo: Path, base: str, epic_dir: str) -> ObservationsAddressed:
+    """Read the HLD of `epic_dir` on `base` and return its table; refuse what cannot be closed."""
+    text: str | None = None
+    for name in (f"{epic_dir}.md", f"{epic_dir}.en.md"):
+        text = _git_stdout(repo, "show", f"{base}:.devtool/epic/{epic_dir}/{name}")
+        if text is not None:
+            break
+    if text is None:
+        raise EpicCloseRefused(f"no HLD for epic {epic_dir} on {base}")
+    status = hld_status(text)
+    if not status.lower().startswith("done"):
+        raise EpicCloseRefused(
+            f"Status of epic {epic_dir} on {base} is '{status}'; "
+            f"the epic has not landed on {base}"
+        )
+    addressed = parse_observations_addressed(text)
+    if not addressed.declared:
+        raise EpicCloseRefused(
+            f"the HLD of epic {epic_dir} on {base} has no '{ADDRESSED_HEADING}' section"
+        )
+    if addressed.errors:
+        raise EpicCloseRefused(*addressed.errors)
+    return addressed
+
+
+def _active_entry_paths(log_dir: Path, obs_ids: Sequence[int]) -> dict[int, Path]:
+    """Return the one file of each active id; refuse the batch when an id cannot be closed or noted."""
+    paths: dict[int, Path] = {}
+    problems: list[str] = []
+    for obs_id in obs_ids:
+        if obs_id <= 0:
+            problems.append(f"Invalid observation ID: {obs_id}")
+            continue
+        state = observation_state(log_dir, obs_id)
+        if state == "missing":
+            problems.append(
+                f"#{obs_id:04d} is in neither observation-log/ nor archive/"
+            )
+        elif state == "active":
+            files = _id_files(log_dir, obs_id)
+            if len(files) > 1:
+                problems.append(
+                    f"observation id {obs_id:04d} is shared by "
+                    f"{', '.join(p.name for p in files)}; "
+                    "renumber all but one before closing"
+                )
+            elif (
+                FRONTMATTER_BLOCK_RE.match(files[0].read_text(encoding="utf-8")) is None
+            ):
+                problems.append(f"{files[0].name}: missing YAML frontmatter")
+            else:
+                paths[obs_id] = files[0]
+    if problems:
+        raise EpicCloseRefused(*problems)
+    return paths
+
+
+def _close_resolved_ids(
+    resolved: Sequence[int],
+    paths: dict[int, Path],
+    *,
+    resolution: str,
+    log_dir: Path,
+) -> None:
+    for obs_id in resolved:
+        if obs_id not in paths:
+            print(f"#{obs_id:04d} is already archived")
+    active = [obs_id for obs_id in resolved if obs_id in paths]
+    if not active:
+        return
+    archived = close_observations(
+        [str(obs_id) for obs_id in active],
+        resolution=resolution,
+        log_dir=log_dir,
+        status="actioned",
+    )
+    for obs_id, archived_path in zip(active, archived, strict=True):
+        print(f"closed #{obs_id:04d} -> {archived_path}")
+
+
+def _note_partial_ids(
+    partial: Sequence[tuple[int, str]],
+    paths: dict[int, Path],
+    *,
+    epic_dir: str,
+    short_sha: str,
+) -> None:
+    today = date.today().isoformat()
+    for obs_id, still_open in partial:
+        path = paths.get(obs_id)
+        if path is None:
+            print(f"#{obs_id:04d} is already archived")
+            continue
+        text = path.read_text(encoding="utf-8")
+        if any(
+            line.startswith("**Status note (") and f"epic {epic_dir}," in line
+            for line in text.splitlines()
+        ):
+            print(f"#{obs_id:04d} already has a status note of epic {epic_dir}")
+            continue
+        note = (
+            f"**Status note ({today}, epic {epic_dir}, {short_sha}):** "
+            f"Partly delivered. Still open: {still_open}"
+        )
+        kept = text.rstrip("\n")
+        _atomic_write_text(path, f"{kept}\n\n{note}\n")
+        print(f"noted #{obs_id:04d}: partly delivered")
+
+
+def _landing_base(base_arg: str | None) -> tuple[Path, str]:
+    """Return the repository root and the branch the epic landed on; refuse an epic branch."""
+    root = _git_stdout(Path.cwd(), "rev-parse", "--show-toplevel")
+    if root is None:
+        raise EpicCloseRefused("not inside a git repository")
+    repo = Path(root.strip())
+    base = base_arg
+    if base is None:
+        branch = _git_stdout(repo, "symbolic-ref", "--short", "HEAD")
+        if branch is None:
+            raise EpicCloseRefused("HEAD is detached; pass --base <branch>")
+        base = branch.strip()
+    if not base:
+        raise EpicCloseRefused("base is empty; pass the branch the epic landed on")
+    if base.startswith("-"):
+        raise EpicCloseRefused(f"base '{base}' starts with '-'; pass a branch name")
+    if base.startswith("epic/"):
+        raise EpicCloseRefused(
+            f"base '{base}' is an epic branch; pass the branch the epic landed on"
+        )
+    return repo, base
+
+
+def _checked_log_dir(log_dir_arg: str | None) -> Path:
+    log_dir, source = _resolve_log_dir_with_source(
+        log_dir_arg, allow_pinned_fallback=True
+    )
+    try:
+        return validate_resolved_log_dir(log_dir, source=source)
+    except FileNotFoundError as exc:
+        raise EpicCloseRefused(str(exc)) from exc
+
+
+def _close_epic(
+    epic_dir: str, base_arg: str | None, dry_run: bool, log_dir_arg: str | None
+) -> int:
+    repo, base = _landing_base(base_arg)
+    addressed = _landed_addressed(repo, base, epic_dir)
+    if not addressed.resolved and not addressed.partial:
+        print(
+            f"obs-close-epic: epic {epic_dir} declares no observations; "
+            "nothing to close"
+        )
+        return 0
+
+    log_dir = _checked_log_dir(log_dir_arg)
+    partial_ids = [obs_id for obs_id, _still_open in addressed.partial]
+    paths = _active_entry_paths(log_dir, [*addressed.resolved, *partial_ids])
+    if dry_run:
+        for obs_id in addressed.resolved:
+            if obs_id in paths:
+                print(f"would close #{obs_id:04d}")
+        for obs_id in partial_ids:
+            if obs_id in paths:
+                print(f"would note #{obs_id:04d}")
+        return 0
+
+    sha_out = _git_stdout(repo, "rev-parse", "--short", base)
+    if sha_out is None:
+        raise EpicCloseRefused(f"cannot resolve base '{base}' to a commit")
+    short_sha = sha_out.strip()
+    _close_resolved_ids(
+        addressed.resolved,
+        paths,
+        resolution=f"Resolved by epic {epic_dir}, on {base} at {short_sha}",
+        log_dir=log_dir,
+    )
+    _note_partial_ids(addressed.partial, paths, epic_dir=epic_dir, short_sha=short_sha)
+    return 0
+
+
+def close_epic(
+    epic_dir: str, *, base: str | None, dry_run: bool, log_dir: str | None
+) -> int:
+    """Close the `resolved` and note the `partial` observations an epic lists once it landed on `base`."""
+    try:
+        return _close_epic(epic_dir, base, dry_run, log_dir)
+    except EpicCloseRefused as refusal:
+        for line in refusal.lines:
+            sys.stderr.write(f"obs-close-epic: {line}\n")
+        return 2
+
+
+def landed_epic_warnings(repo_root: Path | None, log_dir: Path) -> list[str]:
+    """Return one warning for each open `resolved` id of a Done epic and one for each malformed table."""
+    epics_dir = repo_root / ".devtool" / "epic" if repo_root is not None else None
+    if epics_dir is None or not epics_dir.is_dir():
+        return []
+    warnings: list[str] = []
+    for epic in sorted(p for p in epics_dir.iterdir() if p.is_dir()):
+        hld = next(
+            (
+                p
+                for p in (epic / f"{epic.name}.md", epic / f"{epic.name}.en.md")
+                if p.is_file()
+            ),
+            None,
+        )
+        if hld is None:
+            continue
+        text = hld.read_text(encoding="utf-8", errors="replace")
+        if not hld_status(text).lower().startswith("done"):
+            continue
+        addressed = parse_observations_addressed(text)
+        if not addressed.declared:
+            continue
+        if addressed.errors:
+            warnings.append(
+                f"  WARN landed epic {epic.name}: malformed Observations Addressed table"
+            )
+            continue
+        warnings.extend(
+            f"  WARN landed epic {epic.name} lists #{obs_id:04d} as resolved "
+            f"but it is open: run d3nexus obs-close-epic {epic.name}"
+            for obs_id in sorted(addressed.resolved)
+            if observation_state(log_dir, obs_id) == "active"
+        )
+    return warnings
+
+
+def staged_batch_warnings(log_dir: Path, *, today: date) -> list[str]:
+    """Return the age of each staged batch beside `log_dir` and each staged skill changed after staging."""
+    staging = log_dir.parent / "skill-updates"
+    if not staging.is_dir():
+        return []
+    top = _git_stdout(log_dir.parent, "rev-parse", "--show-toplevel")
+    repo = Path(top.strip()) if top is not None else None
+    warnings: list[str] = []
+    for batch in sorted(p for p in staging.iterdir() if p.is_dir()):
+        if not DATE_ISO_RE.match(batch.name):
+            continue
+        try:
+            staged_on = date.fromisoformat(batch.name)
+        except ValueError:
+            continue
+        warnings.append(
+            f"  WARN staged batch {batch.name} is {(today - staged_on).days} days old"
+        )
+        if repo is None:
+            continue
+        for skill in sorted(p for p in batch.iterdir() if p.is_dir()):
+            live = f"skills/{skill.name}"
+            if not (repo / live).is_dir():
+                continue
+            days = _git_stdout(repo, "log", "--format=%cs", "--", live)
+            if days is not None and max(days.splitlines(), default="") > batch.name:
+                warnings.append(
+                    f"  WARN staged batch {batch.name}: live {live} changed after staging"
+                )
+    return warnings
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build CLI parser for `observation_log_tools.py`."""
     parser = argparse.ArgumentParser(
@@ -1045,12 +1503,41 @@ def build_parser() -> argparse.ArgumentParser:
         help="Resolution summary recorded in frontmatter",
     )
     close_p.add_argument(
+        "--status",
+        choices=RESOLVED_STATUSES,
+        default="actioned",
+        help="Resolved status written to frontmatter (default: actioned)",
+    )
+    close_p.add_argument(
         "--date",
         type=str,
         default=None,
         help="Override resolved date (YYYY-MM-DD; defaults to today)",
     )
     close_p.add_argument(
+        "--log-dir", type=str, default=None, help="Explicit observation-log directory"
+    )
+
+    close_epic_p = sub.add_parser(
+        "close-epic",
+        aliases=["obs-close-epic"],
+        help="Close the observations an epic lists in its HLD once it has landed on its base branch",
+    )
+    close_epic_p.add_argument(
+        "epic_dir", help="Epic folder name under .devtool/epic/ (e.g. demo)"
+    )
+    close_epic_p.add_argument(
+        "--base",
+        type=str,
+        default=None,
+        help="Branch the epic landed on (default: the current branch)",
+    )
+    close_epic_p.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print what would be closed or noted and change nothing",
+    )
+    close_epic_p.add_argument(
         "--log-dir", type=str, default=None, help="Explicit observation-log directory"
     )
 
@@ -1142,6 +1629,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 log_dir=validated_dir,
                 resolved_date=args.date,
                 source=source,
+                status=args.status,
             )
         except (FileNotFoundError, RuntimeError, ValueError) as exc:
             sys.stderr.write(f"obs-close: {exc}\n")
@@ -1149,6 +1637,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         for arch_path in archived:
             print(f"Archived {arch_path.name} -> {arch_path}")
         return 0
+
+    if args.command in ("close-epic", "obs-close-epic"):
+        return close_epic(
+            args.epic_dir,
+            base=args.base,
+            dry_run=args.dry_run,
+            log_dir=args.log_dir,
+        )
 
     if args.command in ("next-id", "obs-next-id"):
         log_dir, source = _resolve_log_dir_with_source(
@@ -1191,6 +1687,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             except FileNotFoundError as exc:
                 sys.stderr.write(f"{args.command}: {exc}\n")
                 return 2
+        if pinned and log_dir is not None:
+            # Reminders only: they never change the exit code, and `check` never prints them.
+            top = _git_stdout(Path.cwd(), "rev-parse", "--show-toplevel")
+            repo_root = Path(top.strip()) if top is not None else None
+            for line in landed_epic_warnings(repo_root, log_dir):
+                print(line)
+            for line in staged_batch_warnings(log_dir, today=date.today()):
+                print(line)
         rc, _errors = check_observation_log(
             log_dir, warn_only=getattr(args, "warn_only", False)
         )

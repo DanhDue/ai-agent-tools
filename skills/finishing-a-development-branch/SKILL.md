@@ -135,7 +135,6 @@ if ls .devtool/features/done/task_*.md 1>/dev/null 2>&1; then
   else
     python3 "$SYNC_SCRIPT" archive-done
     if [ -f "$RESUME_SCRIPT" ]; then
-      # Append --close-obs <id,...> when the epic resolves cited task-observer entries:
       python3 "$RESUME_SCRIPT" --complete "<epic_slug>" "<milestone_summary>"
     fi
     git add .devtool/ docs/ 2>/dev/null || true
@@ -247,6 +246,8 @@ git -C "$MAIN_ROOT" branch -d <feature-branch>
 git -C "$MAIN_ROOT" branch -D backup/<feature-branch> 2>/dev/null || true
 ```
 
+For an epic with an HLD, close the observations its `## Observations Addressed` table lists. From the main checkout run `d3nexus obs-close-epic <epic_dir> --base <base>` and report its output. Exit `2` goes to your human partner and does not undo the merge.
+
 ### Option 2: Push and Create PR
 
 After Update onto Base is green (for an already-pushed branch only step 4 runs), or was skipped for a detached HEAD:
@@ -263,6 +264,8 @@ print when you push — following the repo's PR template and conventions if
 present, and report the URL to your human partner.
 
 Keep the worktree — your human partner iterates on PR feedback there.
+
+For an epic with an HLD, print `d3nexus obs-close-epic <epic_dir> --base <base>` for your human partner, to run from the main checkout after the pull request is merged and fetched.
 
 ### Option 3: Keep As-Is
 
