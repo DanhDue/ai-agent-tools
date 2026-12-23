@@ -93,8 +93,8 @@ class TestClaudeQuotaProvider(unittest.TestCase):
                 self.assertIsNone(token)
                 self.assertFalse(is_logged_in)
 
-    def test_token_resolves_freshest_profile_keychain_preserving_isolation(self):
-        """When host login.keychain-db has an empty/expired Claude stub, read-only scan picks freshest profile keychain token without mutating profile keychains."""
+    def test_token_falls_back_to_own_profile_keychain_only(self):
+        """An expired host Claude record falls back to the caller's own profile keychain and probes no other profile's keychain."""
         import time
 
         now_ms = int(time.time() * 1000)
@@ -129,6 +129,17 @@ class TestClaudeQuotaProvider(unittest.TestCase):
                 "active_prof.keychain-db"
             )
 
+            other_kc = (
+                real_home
+                / "antigravity_homes"
+                / "other_prof"
+                / "Library"
+                / "Keychains"
+                / "other_prof.keychain-db"
+            )
+            other_kc.parent.mkdir(parents=True, exist_ok=True)
+            other_kc.write_text("", encoding="utf-8")
+
             kc_payloads = {
                 str(host_kc): json.dumps(
                     {
@@ -159,6 +170,17 @@ class TestClaudeQuotaProvider(unittest.TestCase):
                         }
                     }
                 ),
+                str(other_kc): json.dumps(
+                    {
+                        "claudeAiOauth": {
+                            "accessToken": "sk-ant-other-profile-fresher",
+                            "refreshToken": "ref-other",
+                            "expiresAt": now_ms + 7_200_000,
+                            "subscriptionType": "pro",
+                            "rateLimitTier": "default_claude_ai",
+                        }
+                    }
+                ),
             }
             recorded_cmds: list[list[str]] = []
 
@@ -179,6 +201,7 @@ class TestClaudeQuotaProvider(unittest.TestCase):
             env_clean = {
                 k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_OAUTH_TOKEN"
             }
+            env_clean["HOME"] = str(real_home / "antigravity_homes" / "active_prof")
             with (
                 patch.dict(os.environ, env_clean, clear=True),
                 patch.object(agy_quota, "REAL_HOME", str(real_home)),
@@ -192,6 +215,16 @@ class TestClaudeQuotaProvider(unittest.TestCase):
                 self.assertEqual(hints.get("subscriptionType"), "max")
                 self.assertEqual(hints.get("authSource"), "keychain")
 
+            # Only the host keychain and the caller's own profile keychain are ever named.
+            foreign = [
+                cmd
+                for cmd in recorded_cmds
+                if str(stale_kc) in cmd or str(other_kc) in cmd
+            ]
+            self.assertEqual(
+                foreign, [], f"Probed another profile's keychain: {foreign}"
+            )
+
             # Strict profile isolation checks (Rule 9 / profile_isolation_rules.md)
             for cmd in recorded_cmds:
                 self.assertNotIn("default-keychain", cmd)
@@ -204,6 +237,75 @@ class TestClaudeQuotaProvider(unittest.TestCase):
                         any("antigravity_homes" in arg for arg in cmd),
                         f"Forbidden write to profile keychain: {cmd}",
                     )
+
+    def test_host_session_probes_no_profile_keychain(self):
+        """Outside a profile home, an expired host Claude record is final: no profile keychain is probed."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            real_home = Path(tmpdir)
+            host_kc = real_home / "Library" / "Keychains" / "login.keychain-db"
+            host_kc.parent.mkdir(parents=True, exist_ok=True)
+            host_kc.write_text("", encoding="utf-8")
+            prof_kc = (
+                real_home
+                / "antigravity_homes"
+                / "some_prof"
+                / "Library"
+                / "Keychains"
+                / "some_prof.keychain-db"
+            )
+            prof_kc.parent.mkdir(parents=True, exist_ok=True)
+            prof_kc.write_text("", encoding="utf-8")
+
+            valid = json.dumps(
+                {
+                    "claudeAiOauth": {
+                        "accessToken": "sk-ant-profile-valid",
+                        "refreshToken": "ref-profile",
+                        "expiresAt": 9999999999000,
+                        "subscriptionType": "max",
+                    }
+                }
+            )
+            empty = json.dumps(
+                {
+                    "claudeAiOauth": {
+                        "accessToken": "",
+                        "refreshToken": "",
+                        "expiresAt": 0,
+                    }
+                }
+            )
+            recorded_cmds: list[list[str]] = []
+
+            def fake_run(cmd, *args, **kwargs):
+                cmd_list = [str(c) for c in cmd]
+                recorded_cmds.append(cmd_list)
+                proc = MagicMock()
+                proc.returncode = 0
+                proc.stdout = valid if cmd_list[-1] == str(prof_kc) else empty
+                return proc
+
+            env_clean = {
+                k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_OAUTH_TOKEN"
+            }
+            env_clean["HOME"] = str(real_home)
+            with (
+                patch.dict(os.environ, env_clean, clear=True),
+                patch.object(agy_quota, "REAL_HOME", str(real_home)),
+                patch("subprocess.run", side_effect=fake_run),
+            ):
+                token, _email, is_logged_in = agy_quota.get_claude_oauth_token()
+                hints = agy_quota._read_claude_oauth_hints()
+
+            self.assertIsNone(token)
+            self.assertFalse(is_logged_in)
+            self.assertNotIn("subscriptionType", hints)
+            probed_profiles = [
+                cmd
+                for cmd in recorded_cmds
+                if any("antigravity_homes" in a for a in cmd)
+            ]
+            self.assertEqual(probed_profiles, [])
 
     def test_fetch_claude_quota_live_api_success(self):
         """When token is available, query live API and parse five_hour & seven_day utilization."""

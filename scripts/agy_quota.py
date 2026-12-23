@@ -2411,18 +2411,19 @@ def _probe_claude_keychain_json(user: str, kc_path: Path | None = None) -> dict 
     return None
 
 
-def _iter_profile_claude_keychains() -> list[Path]:
-    """List isolated profile keychain files for read-only Claude credential fallback (skipping login symlinks)."""
-    homes_root = Path(REAL_HOME) / "antigravity_homes"
-    if not homes_root.is_dir():
+def _own_profile_claude_keychains() -> list[Path]:
+    """Return the calling session's own profile keychain for the read-only Claude credential fallback.
+
+    Empty outside a profile home. No other profile's keychain is ever probed: it may be locked,
+    in which case macOS raises a password dialog, and it holds another session's credential.
+    """
+    home = Path(os.environ.get("HOME", ""))
+    if home.parent != Path(REAL_HOME) / "antigravity_homes":
         return []
-    out: list[Path] = []
-    for kc in sorted(homes_root.glob("*/Library/Keychains/*.keychain-db")):
-        if kc.is_symlink() or kc.name == "login.keychain-db":
-            continue
-        if kc.is_file():
-            out.append(kc)
-    return out
+    kc = home / "Library" / "Keychains" / f"{home.name}.keychain-db"
+    if kc.is_symlink() or not kc.is_file():
+        return []
+    return [kc]
 
 
 def _sync_claude_credentials_to_host_keychain(
@@ -2459,7 +2460,7 @@ def get_claude_oauth_token() -> tuple[str | None, str | None, bool]:
     Checks:
     1. Environment variable CLAUDE_CODE_OAUTH_TOKEN
     2. macOS Keychain item 'Claude Code-credentials' (host login.keychain-db first, then read-only
-       fallback across antigravity_homes/*/<profile>.keychain-db sorted by freshest expiresAt)
+       fallback to the calling session's own profile keychain; no other profile's keychain is read)
        - Never mutates profile keychains or global security default-keychain / list-keychains
        - If access token is empty or expired but refresh token exists, auto-refreshes via platform.claude.com/v1/oauth/token
     3. Plaintext fallback ~/.claude/.credentials.json
@@ -2469,7 +2470,7 @@ def get_claude_oauth_token() -> tuple[str | None, str | None, bool]:
     if env_token and env_token.strip():
         return env_token.strip(), None, True
 
-    # 2. macOS Keychain (host first, read-only profile fallback when host is missing/expired)
+    # 2. macOS Keychain (host first, read-only own-profile fallback when host is missing/expired)
     try:
         user = _resolve_host_username()
         now_ms = int(time.time() * 1000)
@@ -2486,7 +2487,7 @@ def get_claude_oauth_token() -> tuple[str | None, str | None, bool]:
                 return acc_primary, None, True
             records.append((True, primary_data))
 
-        for prof_kc in _iter_profile_claude_keychains():
+        for prof_kc in _own_profile_claude_keychains():
             try:
                 prof_data = _probe_claude_keychain_json(user, prof_kc)
                 if prof_data is not None:
@@ -2623,7 +2624,7 @@ def _read_claude_oauth_hints() -> dict:
                     return kc_hints
 
             prof_records: list[dict] = []
-            for prof_kc in _iter_profile_claude_keychains():
+            for prof_kc in _own_profile_claude_keychains():
                 try:
                     p_parsed = _probe_claude_keychain_json(user, prof_kc)
                     if p_parsed is not None:
