@@ -1382,6 +1382,75 @@ def close_epic(
         return 2
 
 
+def landed_epic_warnings(repo_root: Path | None, log_dir: Path) -> list[str]:
+    """Return one warning for each open `resolved` id of a Done epic and one for each malformed table."""
+    epics_dir = repo_root / ".devtool" / "epic" if repo_root is not None else None
+    if epics_dir is None or not epics_dir.is_dir():
+        return []
+    warnings: list[str] = []
+    for epic in sorted(p for p in epics_dir.iterdir() if p.is_dir()):
+        hld = next(
+            (
+                p
+                for p in (epic / f"{epic.name}.md", epic / f"{epic.name}.en.md")
+                if p.is_file()
+            ),
+            None,
+        )
+        if hld is None:
+            continue
+        text = hld.read_text(encoding="utf-8", errors="replace")
+        if not hld_status(text).lower().startswith("done"):
+            continue
+        addressed = parse_observations_addressed(text)
+        if not addressed.declared:
+            continue
+        if addressed.errors:
+            warnings.append(
+                f"  WARN landed epic {epic.name}: malformed Observations Addressed table"
+            )
+            continue
+        warnings.extend(
+            f"  WARN landed epic {epic.name} lists #{obs_id:04d} as resolved "
+            f"but it is open: run d3nexus obs-close-epic {epic.name}"
+            for obs_id in sorted(addressed.resolved)
+            if observation_state(log_dir, obs_id) == "active"
+        )
+    return warnings
+
+
+def staged_batch_warnings(log_dir: Path, *, today: date) -> list[str]:
+    """Return the age of each staged batch beside `log_dir` and each staged skill changed after staging."""
+    staging = log_dir.parent / "skill-updates"
+    if not staging.is_dir():
+        return []
+    top = _git_stdout(log_dir.parent, "rev-parse", "--show-toplevel")
+    repo = Path(top.strip()) if top is not None else None
+    warnings: list[str] = []
+    for batch in sorted(p for p in staging.iterdir() if p.is_dir()):
+        if not DATE_ISO_RE.match(batch.name):
+            continue
+        try:
+            staged_on = date.fromisoformat(batch.name)
+        except ValueError:
+            continue
+        warnings.append(
+            f"  WARN staged batch {batch.name} is {(today - staged_on).days} days old"
+        )
+        if repo is None:
+            continue
+        for skill in sorted(p for p in batch.iterdir() if p.is_dir()):
+            live = f"skills/{skill.name}"
+            if not (repo / live).is_dir():
+                continue
+            days = _git_stdout(repo, "log", "--format=%cs", "--", live)
+            if days is not None and max(days.splitlines(), default="") > batch.name:
+                warnings.append(
+                    f"  WARN staged batch {batch.name}: live {live} changed after staging"
+                )
+    return warnings
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build CLI parser for `observation_log_tools.py`."""
     parser = argparse.ArgumentParser(
@@ -1611,6 +1680,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             except FileNotFoundError as exc:
                 sys.stderr.write(f"{args.command}: {exc}\n")
                 return 2
+        if pinned and log_dir is not None:
+            # Reminders only: they never change the exit code, and `check` never prints them.
+            top = _git_stdout(Path.cwd(), "rev-parse", "--show-toplevel")
+            repo_root = Path(top.strip()) if top is not None else None
+            for line in landed_epic_warnings(repo_root, log_dir):
+                print(line)
+            for line in staged_batch_warnings(log_dir, today=date.today()):
+                print(line)
         rc, _errors = check_observation_log(
             log_dir, warn_only=getattr(args, "warn_only", False)
         )

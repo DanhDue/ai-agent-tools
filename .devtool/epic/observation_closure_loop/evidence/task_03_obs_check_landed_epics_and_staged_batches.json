@@ -1,0 +1,196 @@
+{
+  "schema": 1,
+  "task": "task_03_obs_check_landed_epics_and_staged_batches",
+  "runs": {
+    "red": {
+      "head": "0953b600d9b4afd4b3ca8dcdde79e641ce397b6a",
+      "tree": "e794bfd1a813a8a8e61a2d8282c1594f2fa905c2",
+      "patch_id": "2dc7bb64171ddae517cabc702e8aee744bffefbc",
+      "started": "2026-12-23T11:55:34Z",
+      "finished": "2026-12-23T11:55:35Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ocl_check_reports_integration.py::test_ocl_hp_03_obs_check_warns_for_open_id_of_done_epic",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T11:55:34Z",
+          "finished": "2026-12-23T11:55:34Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___________ test_ocl_hp_03_obs_check_warns_for_open_id_of_done_epic ____________",
+            "tests/test_ocl_check_reports_integration.py:202: in test_ocl_hp_03_obs_check_warns_for_open_id_of_done_epic",
+            "    assert _landed_line(\"demo\", 2600) in lines",
+            "E   AssertionError: assert '  WARN landed epic demo lists #2600 as resolved but it is open: run d3nexus obs-close-epic demo' in ['  ok   checked 1 active observation files']",
+            "E    +  where '  WARN landed epic demo lists #2600 as resolved but it is open: run d3nexus obs-close-epic demo' = _landed_line('demo', 2600)",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ocl_check_reports_integration.py::test_ocl_hp_03_obs_check_warns_for_open_id_of_done_epic",
+            "1 failed in 0.15s"
+          ],
+          "output_sha256": "d06fc0221e485466a04dbe86dce66fb5b8755300b02391e18bce14d69049a31c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "0953b600d9b4afd4b3ca8dcdde79e641ce397b6a",
+      "tree": "c8d4084548c1d4a179b3bbb3d14eecb1795eee5c",
+      "patch_id": "2d7ea968420d83528511d9bf1726a105fdc76c81",
+      "started": "2026-12-23T11:56:12Z",
+      "finished": "2026-12-23T11:56:28Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ocl_check_reports_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T11:56:12Z",
+          "finished": "2026-12-23T11:56:13Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 1.12s"
+          ],
+          "output_sha256": "7a76faf05e107c11b2812cc294a3ef71294a24c7005a71e386bf8497b9192f72",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_observation_log_hygiene.py tests/test_kfhm_observation_log_tooling_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T11:56:13Z",
+          "finished": "2026-12-23T11:56:26Z",
+          "output_tail": [
+            ".......................................................                  [100%]",
+            "55 passed in 12.66s"
+          ],
+          "output_sha256": "25e7cb1b06231d5d553cc3880f308d4d91b4ef1af6b48cfeb1299e18e3e9013f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/observation_log_tools.py tests/test_ocl_check_reports_integration.py && ruff format --check scripts/observation_log_tools.py tests/test_ocl_check_reports_integration.py && mypy scripts/observation_log_tools.py tests/test_ocl_check_reports_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T11:56:26Z",
+          "finished": "2026-12-23T11:56:26Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/ocl-task-03.xml tests/test_ocl_check_reports_integration.py",
+          "expect": "exit 0; results build/test-results/ocl-task-03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T11:56:26Z",
+          "finished": "2026-12-23T11:56:27Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 0.98s"
+          ],
+          "output_sha256": "f082c33596ba18b4ab6d48b826dbeae059acfde6829a68f43168eddba1b8e120",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/ocl-task-03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 8,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_ocl_hp_03_obs_check_warns_for_open_id_of_done_epic",
+                  "classname": "tests.test_ocl_check_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_ec_03_obs_check_gives_no_warning_for_cases_that_are_not_a_missed_close",
+                  "classname": "tests.test_ocl_check_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_ec_03_landed_epic_warnings_read_the_legacy_name_and_skip_what_has_no_hld",
+                  "classname": "tests.test_ocl_check_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_03_obs_check_reports_batch_age_and_names_only_the_skill_changed_later",
+                  "classname": "tests.test_ocl_check_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_03_staged_batch_warnings_count_days_from_the_given_day_in_sorted_order",
+                  "classname": "tests.test_ocl_check_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_ar_03_new_warnings_belong_to_obs_check_only_and_never_change_an_exit_code",
+                  "classname": "tests.test_ocl_check_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_03_obs_check_survives_malformed_table_log_outside_git_and_non_batch_folders",
+                  "classname": "tests.test_ocl_check_reports_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_03_staged_folder_with_an_impossible_date_is_not_a_batch",
+                  "classname": "tests.test_ocl_check_reports_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/observation_log_tools.py",
+            "tests/test_ocl_check_reports_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-23T11:55:35Z",
+      "red_seq": 1
+    }
+  }
+}

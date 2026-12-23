@@ -1,13 +1,13 @@
 ---
 id: "task_03_obs_check_landed_epics_and_staged_batches"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "observation_closure_loop"
 dueDate: null
 created: "2026-12-23T17:40:00+07:00"
-modified: "2026-12-23T17:40:00+07:00"
-completedAt: null
+modified: "2026-12-23T12:16:54Z"
+completedAt: "2026-12-23T12:16:54Z"
 labels: ["feature", "observation-log"]
 order: "a03"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 03: obs-check Reports Missed Closes and Staged Batches
 
-Epic: [observation_closure_loop](../epic/observation_closure_loop/observation_closure_loop.md)
+Epic: [observation_closure_loop](../../epic/observation_closure_loop/observation_closure_loop.md)
 
 ## Requirement Analysis
 
@@ -120,18 +120,18 @@ Then the first run prints "  WARN landed epic broken: malformed Observations Add
 
 ## Definition of Done
 
-- [ ] `obs-check` prints one line for each open `resolved` id of a `Done` epic and none for the five cases of `OCL-EC-03` (V2)
-- [ ] `obs-check` prints the age of each staged batch and names only a staged skill whose live directory changed on a later day (V2)
-- [ ] The new lines are absent from `check --warn-only` and never change an exit code (V2, V3)
-- [ ] `ruff check`, `ruff format --check` and `mypy` pass on all Allowed files (V4)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/ocl-task-03.xml` (V5)
+- [x] `obs-check` prints one line for each open `resolved` id of a `Done` epic and none for the five cases of `OCL-EC-03` (V2) — V2 exit 0, 8 passed
+- [x] `obs-check` prints the age of each staged batch and names only a staged skill whose live directory changed on a later day (V2) — V2 exit 0, 8 passed
+- [x] The new lines are absent from `check --warn-only` and never change an exit code (V2, V3) — V2 exit 0, 8 passed; V3 exit 0
+- [x] `ruff check`, `ruff format --check` and `mypy` pass on all Allowed files (V4) — V4 exit 0
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/ocl-task-03.xml` (V5) — V5 exit 0, 8 passed, report written
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 02](../epic/observation_closure_loop/task_02_observations_addressed_table_and_obs_close_epic.md)
+- Blocked by: [Task 02](../../epic/observation_closure_loop/task_02_observations_addressed_table_and_obs_close_epic.md)
 
 ## References & Rollback
 
-- Reference HLD: [observation_closure_loop.md](../epic/observation_closure_loop/observation_closure_loop.md)
-- Reference BDD: [bdd_scenarios.md](../epic/observation_closure_loop/bdd_scenarios.md)
+- Reference HLD: [observation_closure_loop.md](../../epic/observation_closure_loop/observation_closure_loop.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/observation_closure_loop/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch; no data migration is needed.
