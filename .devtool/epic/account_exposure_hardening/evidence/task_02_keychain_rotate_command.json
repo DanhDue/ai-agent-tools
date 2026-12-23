@@ -1,0 +1,194 @@
+{
+  "schema": 1,
+  "task": "task_02_keychain_rotate_command",
+  "runs": {
+    "red": {
+      "head": "befccd3b9417faeb6bbfa42b9e542597d585e7b2",
+      "tree": "d84343b790b011337f8e44c38e0a3afcbc980545",
+      "patch_id": "d77c9608e8e9327cf0fb94c1ab201529d03dfd45",
+      "started": "2026-12-23T21:02:56Z",
+      "finished": "2026-12-23T21:02:56Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_aeh_keychain_rotate_integration.py::test_aeh_hp_02_apply_rotates_every_keychain_then_replaces_the_file",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T21:02:56Z",
+          "finished": "2026-12-23T21:02:56Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______ test_aeh_hp_02_apply_rotates_every_keychain_then_replaces_the_file ______",
+            "tests/test_aeh_keychain_rotate_integration.py:113: in test_aeh_hp_02_apply_rotates_every_keychain_then_replaces_the_file",
+            "    rotate = load_rotate()",
+            "             ^^^^^^^^^^^^^",
+            "tests/test_aeh_keychain_rotate_integration.py:64: in load_rotate",
+            "    return importlib.import_module(\"keychain_rotate\")",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/importlib/__init__.py:88: in import_module",
+            "    return _bootstrap._gcd_import(name[level:], package, level)",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "<frozen importlib._bootstrap>:1389: in _gcd_import",
+            "    ???",
+            "<frozen importlib._bootstrap>:1353: in _find_and_load",
+            "    ???",
+            "<frozen importlib._bootstrap>:1242: in _find_and_load_unlocked",
+            "    ???",
+            "E   ModuleNotFoundError: No module named 'keychain_rotate'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_aeh_keychain_rotate_integration.py::test_aeh_hp_02_apply_rotates_every_keychain_then_replaces_the_file",
+            "1 failed in 0.10s"
+          ],
+          "output_sha256": "14011d70f1a8bbcddd0434fd98809d0ede539dce89b3281f1f805e3ef585cf4a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "befccd3b9417faeb6bbfa42b9e542597d585e7b2",
+      "tree": "b3c1e32791f49b3f9af03e443c25c1fd1dd2fe3a",
+      "patch_id": "e2c945c1a8973cc19c5aa01c12139728f5ade1ca",
+      "started": "2026-12-23T21:04:02Z",
+      "finished": "2026-12-23T21:04:09Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_aeh_keychain_rotate_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T21:04:02Z",
+          "finished": "2026-12-23T21:04:02Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 0.04s"
+          ],
+          "output_sha256": "ad430bcd751b836a91fab4ff65c168e7e4f252c79243c40745308b866b554cb7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_kfhm_e2e_acceptance_integration.py::test_kfhm_hp_07_d3nexus_obs_next_id_cli_docs_and_section52 tests/test_lfwh_e2e_acceptance.py::test_lfwh_hp_06_d3nexus_cli_dispatches_charter_doctor_tune_and_registers_section_51 tests/test_vint_prove_reuse_and_faults_integration.py::test_vint_cli_subcommands_stay_in_alphabetical_order tests/test_ocl_addressed_table_and_close_epic_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T21:04:02Z",
+          "finished": "2026-12-23T21:04:07Z",
+          "output_tail": [
+            "...............................................                          [100%]",
+            "47 passed in 5.16s"
+          ],
+          "output_sha256": "c8e1414b2c1d43715d30fc121714e1adaba784b223e7b91509452c3b8a8218bb",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/keychain_rotate.py tests/test_aeh_keychain_rotate_integration.py && ruff format --check scripts/keychain_rotate.py tests/test_aeh_keychain_rotate_integration.py && mypy scripts/keychain_rotate.py tests/test_aeh_keychain_rotate_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T21:04:07Z",
+          "finished": "2026-12-23T21:04:07Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/aeh-task-02.xml tests/test_aeh_keychain_rotate_integration.py",
+          "expect": "exit 0; results build/test-results/aeh-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T21:04:07Z",
+          "finished": "2026-12-23T21:04:07Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 0.04s"
+          ],
+          "output_sha256": "ad430bcd751b836a91fab4ff65c168e7e4f252c79243c40745308b866b554cb7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/aeh-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_aeh_hp_02_apply_rotates_every_keychain_then_replaces_the_file",
+                  "classname": "tests.test_aeh_keychain_rotate_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_aeh_ec_02_dry_run_counts_regular_keychain_files_only",
+                  "classname": "tests.test_aeh_keychain_rotate_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_aeh_st_02_half_way_rotation_keeps_the_file_and_a_second_run_completes_it",
+                  "classname": "tests.test_aeh_keychain_rotate_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_aeh_ar_02_command_is_registered_and_temporary_file_is_created_private",
+                  "classname": "tests.test_aeh_keychain_rotate_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_aeh_fr_02_refuses_a_missing_current_password_and_three_bad_new_passwords",
+                  "classname": "tests.test_aeh_keychain_rotate_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "bin/d3nexus",
+            "scripts/keychain_rotate.py",
+            "tests/test_aeh_keychain_rotate_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-23T21:02:56Z",
+      "red_seq": 1
+    }
+  }
+}

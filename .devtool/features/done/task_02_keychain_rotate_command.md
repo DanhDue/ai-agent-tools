@@ -1,13 +1,13 @@
 ---
 id: "task_02_keychain_rotate_command"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "account_exposure_hardening"
 dueDate: null
 created: "2026-12-24T02:10:00+07:00"
-modified: "2026-12-24T02:10:00+07:00"
-completedAt: null
+modified: "2026-12-23T21:22:49Z"
+completedAt: "2026-12-23T21:22:49Z"
 labels: ["feature", "security"]
 order: "a02"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 02: The keychain-rotate Command
 
-Epic: [account_exposure_hardening](../epic/account_exposure_hardening/account_exposure_hardening.md)
+Epic: [account_exposure_hardening](../../epic/account_exposure_hardening/account_exposure_hardening.md)
 
 ## Requirement Analysis
 
@@ -120,21 +120,21 @@ Then every run returns 2 and records no command, stderr contains "error: no curr
 
 ## Definition of Done
 
-- [ ] `d3nexus keychain-rotate` without `--apply` prints the count of regular keychain files and runs no command and no prompt (V2)
-- [ ] `--apply` rotates every keychain, replaces the private file through a temporary file created with mode `0o600`, and prints neither password (V2)
-- [ ] A partial run keeps the file and returns `1`; a second run completes it and returns `0` (V2)
-- [ ] A missing current password and the three kinds of bad new password return `2` before any command (V2)
-- [ ] The command is registered and `SUBCOMMANDS` stays in alphabetical order (V2, V3)
-- [ ] `ruff check`, `ruff format --check` and `mypy` pass on the Python files of this task (V4)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/aeh-task-02.xml` (V5)
+- [x] `d3nexus keychain-rotate` without `--apply` prints the count of regular keychain files and runs no command and no prompt (V2) — V2 exit 0, 5 passed (AEH-EC-02)
+- [x] `--apply` rotates every keychain, replaces the private file through a temporary file created with mode `0o600`, and prints neither password (V2) — V2 exit 0, 5 passed (AEH-HP-02, AEH-AR-02)
+- [x] A partial run keeps the file and returns `1`; a second run completes it and returns `0` (V2) — V2 exit 0, 5 passed (AEH-ST-02)
+- [x] A missing current password and the three kinds of bad new password return `2` before any command (V2) — V2 exit 0, 5 passed (AEH-FR-02)
+- [x] The command is registered and `SUBCOMMANDS` stays in alphabetical order (V2, V3) — V2 exit 0, 5 passed; V3 exit 0, 47 passed
+- [x] `ruff check`, `ruff format --check` and `mypy` pass on the Python files of this task (V4) — V4 exit 0, ruff check and format clean, mypy no issues in 2 files
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/aeh-task-02.xml` (V5) — V5 exit 0, 5 passed, report written
 - [ ] Role 1.0 runs `d3nexus keychain-rotate` and then `d3nexus keychain-rotate --apply` in a terminal on each machine after the epic lands (Gate 5)
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 01](../epic/account_exposure_hardening/task_01_keychain_secret_and_unlock_call_sites.md)
+- Blocked by: [Task 01](../../epic/account_exposure_hardening/task_01_keychain_secret_and_unlock_call_sites.md)
 
 ## References & Rollback
 
-- Reference HLD: [account_exposure_hardening.md](../epic/account_exposure_hardening/account_exposure_hardening.md)
-- Reference BDD: [bdd_scenarios.md](../epic/account_exposure_hardening/bdd_scenarios.md)
+- Reference HLD: [account_exposure_hardening.md](../../epic/account_exposure_hardening/account_exposure_hardening.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/account_exposure_hardening/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch; no data migration is needed.
