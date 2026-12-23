@@ -19,7 +19,7 @@
 ## Meta Data
 
 - **Epic Slug**: `tierc_provenance_done_gate_and_shift_left_replay`
-- **Status**: Packaged (2026-12-22)
+- **Status**: Done
 - **PIC**: `lixitet`
 - **Change kind**: `feature`
 - **Design model**: `gemini-4-carbon-medium`
