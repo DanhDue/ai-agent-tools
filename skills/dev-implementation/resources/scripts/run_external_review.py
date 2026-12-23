@@ -3418,8 +3418,27 @@ def _agy_effort_args(model_name: str, thinking_level: str | None) -> list[str]:
     return ["--effort", effort]
 
 
+def _has_settings_arg(extra_args: Sequence[str]) -> bool:
+    return any(
+        arg == "--settings" or arg.startswith("--settings=") for arg in extra_args
+    )
+
+
+def _agy_settings_args(extra_args: Sequence[str] = ()) -> list[str]:
+    if _has_settings_arg(extra_args):
+        return []
+    return [
+        "--settings",
+        str(_load_persona_config_module().AGY_READ_ONLY_PLAN_SETTINGS_JSON),
+    ]
+
+
 def cli_command(
-    cli: str, model: str | None, thinking_level: str | None = None
+    cli: str,
+    model: str | None,
+    thinking_level: str | None = None,
+    *,
+    include_agy_settings: bool = True,
 ) -> list[str]:
     extra = ["--model", model] if model else []
     if cli == "claude":
@@ -3484,6 +3503,7 @@ def cli_command(
             "--model",
             model_name,
             *_agy_effort_args(model_name, thinking_level),
+            *(_agy_settings_args() if include_agy_settings else []),
         ]
     # codex
     cmd = ["codex", "exec", "--sandbox", "read-only"]
@@ -4726,6 +4746,7 @@ def _execute_candidate(
                 if "--effort" in extra_args
                 else _agy_effort_args(model_id, thinking_level)
             )
+            agy_settings = _agy_settings_args(extra_args)
             cmd = [
                 "zsh",
                 "-ic",
@@ -4737,6 +4758,7 @@ def _execute_candidate(
                 "--model",
                 model_id,
                 *agy_effort,
+                *agy_settings,
                 *extra_args,
             ]
             child_env = dict(
@@ -4747,7 +4769,15 @@ def _execute_candidate(
             )
         elif provider == "agy":
             eff_thinking = None if "--effort" in extra_args else thinking_level
-            cmd = [*cli_command("agy", model_id, eff_thinking), *extra_args]
+            cmd = [
+                *cli_command(
+                    "agy",
+                    model_id,
+                    eff_thinking,
+                    include_agy_settings=not _has_settings_arg(extra_args),
+                ),
+                *extra_args,
+            ]
             child_env = _build_child_env(cmd)
         else:
             cmd = cli_command(provider, model_id, thinking_level)
