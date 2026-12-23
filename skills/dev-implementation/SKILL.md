@@ -7,7 +7,7 @@ description: Use when an epic already has an approved HLD and Kanban task files 
 
 ## Overview
 
-Runs an approved epic's Kanban tasks end-to-end: reload epic context, detect the platform (Flutter, Android Native, iOS Native, Web, Python, or Rust), compute parallel execution waves, bootstrap the epic worktree and 2-slot worker pool, and orchestrate subagents via APFS clone / shared cache.
+Runs an approved epic's Kanban tasks end-to-end: reload context, detect platform, compute parallel waves, bootstrap worktree and 2-slot APFS-cloned worker pool, and orchestrate subagents.
 
 **Core principle:** Role 2.2 Orchestrator runs Stage 3; Role 2.3 Programmer subagents execute tasks in a 2-slot ephemeral worker pool + shared cache, Role 2.1 subagents review and plan fixes; one commit per task, docs stay truthful.
 
@@ -15,47 +15,46 @@ Runs an approved epic's Kanban tasks end-to-end: reload epic context, detect the
 
 ## Two Placeholders, Not One
 
-This skill uses two distinct placeholders, and **they are usually different strings** — do not substitute one for the other:
+Two distinct placeholders (**usually different strings** — never substitute one for the other):
 
 | Placeholder | What it is | Where it appears | Worked example |
 |-------------|-----------|------------------|----------------|
 | `<epic_dir>` | The epic's directory name on disk | `.devtool/epic/<epic_dir>/<epic_dir>.md` (legacy `<epic_dir>.en.md`), the worktree directory name | `logging_refactor` (underscores) |
 | `<epic_slug>` | The epic's frontmatter `epic:` value | The calculator's CLI arg, matching `epic:` in `task_*.md`, the `epic/<epic_slug>` branch name, the `[EPIC_NAME]` commit prefix | `logging-refactor` (hyphens) |
 
-Read both values off disk at the start — never derive one from the other by guessing the separator.
+Read both from disk at startup; never guess separators.
 
 ## When to Use
 
-- The epic has a `.devtool/epic/<epic_dir>/<epic_dir>.md` (legacy `<epic_dir>.en.md`) HLD and one or more `.devtool/features/task_*.md` files with `epic: "<epic_slug>"` in frontmatter, and a human has already approved that design.
-- You are about to implement more than one task from that epic in this session.
-- You are resuming an epic — packaged (`handoff.md` present, Status `Packaged`) or interrupted midway through Stage 3. Invoke this skill with the epic's directory name or slug; Entry-Point Detection in Phase 0 decides where to start.
+- Approved `.devtool/epic/<epic_dir>/<epic_dir>.md` (legacy `<epic_dir>.en.md`) HLD and `.devtool/features/task_*.md` (`epic: "<epic_slug>"`) files exist.
+- Implementing multiple tasks from the epic, or resuming a packaged (`handoff.md`, Status `Packaged`) / in-progress Stage 3 epic (Phase 0 Entry-Point Detection picks the start row).
 
-**Don't use when:** the epic/tasks don't exist yet (use `d3nexus:dev-brainstorming` then `dev-designer` first), or you're implementing a single one-off task with no epic context (just use `d3nexus:subagent-driven-development` directly).
+**Don't use when:** the epic/tasks don't exist yet (`d3nexus:dev-brainstorming` -> `dev-designer`), or it's a one-off task with no epic (`d3nexus:subagent-driven-development`).
 
 ## Process
 
-This skill is **Stage 3** of the Epic Lifecycle. The surrounding stages, the five approval gates, and what each stage hands over are owned by the [`dev-lifecycle`](../dev-lifecycle/SKILL.md) skill (with diagrams preserved in `docs/lifecycles.en.md`). Gate 3 (execution order confirmed) is enforced below, in Phase 1.
+This skill is **Stage 3** of the Epic Lifecycle; surrounding stages and approval gates live in [`dev-lifecycle`](../dev-lifecycle/SKILL.md) (diagrams in `docs/lifecycles.en.md`). Gate 3 is enforced in Phase 1.
 
 ### Phase 0 — Context Reload & Platform Detection (once, not per task)
 
-0. **Resolve the epic.** This skill takes one epic name, in either form:
-   - If `.devtool/epic/<name>/` exists, `<epic_dir>` is `<name>`, and `<epic_slug>` is the `epic:` value of its task mirrors: `grep -h -m1 '^epic:' .devtool/epic/<name>/task_*.md`.
-   - Otherwise `<name>` is a slug, and `<epic_dir>` is the directory holding the files `grep -l -F 'epic: "<name>"' .devtool/epic/*/task_*.md` lists.
-   - With no name, or no match, list the epic directories whose overview Status is not `Done` and ask which one. Never guess, even when only one is listed.
+0. **Resolve the epic.** Pass `<epic_dir>` or `<epic_slug>`:
+   - If `.devtool/epic/<name>/` exists, `<epic_dir>=<name>` and `<epic_slug>` is `grep -h -m1 '^epic:' .devtool/epic/<name>/task_*.md`.
+   - Otherwise `<epic_slug>=<name>` and `<epic_dir>` holds `grep -l -F 'epic: "<name>"' .devtool/epic/*/task_*.md`.
+   - With no match, list non-`Done` epics and ask; never guess.
 1. **Load Lean Orchestration Context (Bounded Context):**
-   - `.devtool/epic/<epic_dir>/handoff.md`, when present — packaging record and Open Notes (never edited manually; updated only via `package_epic.py <epic_dir> --revise --reason "<text>"`).
-   - `.devtool/epic/<epic_dir>/<epic_dir>.md` (legacy `<epic_dir>.en.md`) — canonical HLD & Maintenance Map ("Prompt to Maintain"; English SSOT, never open a `.vi.md` mirror). Read `Meta Data`, `Architecture, Feature Map & Technical Design`, `Integration Test Plan`, and `Verification Environment`.
-   - Frontmatter, `Covers:`, and `Dependencies` of `.devtool/features/task_*.md` matching `epic: "<epic_slug>"` (read full task bodies one at a time in Phase 2).
+   - `.devtool/epic/<epic_dir>/handoff.md`, when present (updated only via `package_epic.py <epic_dir> --revise --reason "<text>"`).
+   - `.devtool/epic/<epic_dir>/<epic_dir>.md` (legacy `<epic_dir>.en.md`) — canonical English HLD (never open `.vi.md`); read `Meta Data`, `Architecture, Feature Map & Technical Design`, `Integration Test Plan`, and `Verification Environment`.
+   - Frontmatter, `Covers:`, and `Dependencies` of `.devtool/features/task_*.md` matching `epic: "<epic_slug>"` (read full bodies one at a time in Phase 2).
    - Restore context and window title: `python3 scripts/resume_context.py --role orchestrator --epic <epic_slug>`.
-   - **Open-Observation Replay**: Inspect any prior open observations (`python3 "$SKILL_DIR"/resources/scripts/manage_worker_pool.py sweep-observations --epic-dir <epic_dir> --list` and existing review notes) before dispatching Wave 1 so known contract or fixture traps are addressed upfront.
-   - Before Stage 3, each wave and each fix round run `python3 scripts/dev_config.py quota-check`; exit `2`: checkpoint `quota_low`, record a `quota` pending decision, stop.
+   - **Open-Observation Replay**: Inspect prior open observations (`python3 "$SKILL_DIR"/resources/scripts/manage_worker_pool.py sweep-observations --epic-dir <epic_dir> --list` and review notes) before Wave 1.
+   - Before Stage 3, each wave, and each fix round run `python3 scripts/dev_config.py quota-check`; exit `2`: checkpoint `quota_low`, record a `quota` pending decision, stop.
 
 #### Bounded Context Injection & Spec Fidelity
 
-Before implementing any task in Phase 2:
-1. Read **only** the active task file (`.devtool/features/task_*.md` — the Execution SSOT embedding assigned `### BDD SCENARIOS` and `Decisions Already Made`).
+Before implementing a task in Phase 2:
+1. Read **only** the active `.devtool/features/task_*.md` (Execution SSOT embedding `### BDD SCENARIOS` and `Decisions Already Made`).
 2. Read `Allowed files:` and `Read-only context:` via **Rule 3 bounded reads** (`StartLine`/`EndLine` on files `> 200` lines); enforce **Rule 5 Zero-Fluff Output Cap** (preserve Verdicts, Findings, and gate outputs).
-3. **Strict Spec Fidelity**: stay within `Allowed files`; where `shared-contracts/` is a symlink (Satellite Mode), keep it read-only (never `git add shared-contracts/...`; report `BLOCKED` for upstream changes); where it is a physical directory (Hub Mode), edit only paths in `Allowed files`.
+3. **Strict Spec Fidelity**: stay within `Allowed files`; symlinked `shared-contracts/` (Satellite Mode) stays read-only (never `git add shared-contracts/...`; report `BLOCKED` for upstream changes); physical `shared-contracts/` (Hub Mode) allows edits only in `Allowed files`.
 
 2. Resolve the three paths the rest of this skill uses. `SKILL_DIR` is the directory this `SKILL.md` was loaded from:
    ```bash
@@ -86,37 +85,30 @@ Rows 4 and 5 only. **MANDATORY: read [references/entry-point-and-resume.md](refe
    python3 "$SKILL_DIR"/resources/scripts/compute_execution_order.py <epic_slug> --parallel
    ```
    Check scan summary line (`Scanned N task_*.md files; M matched epic ...`). If `M` is smaller than expected, fix broken frontmatter before proceeding. Inspect the computed parallel batches.
-2. Read "Manual review advised" section (if any) and cross-check against Phase 0 context. Adjust flattened order by hand if a prose note should win.
+2. Cross-check "Manual review advised" (if any) against Phase 0; adjust flattened order if prose should win.
 3. **Automated Gate 3 Bootstrap (Zero Manual Confirmation):**
-   The Orchestrator computes and resolves the execution order automatically via `compute_execution_order.py`.
-   Record Gate 3 approval in the Gate Approval Ledger:
+   Auto-resolve execution order via `compute_execution_order.py` and record Gate 3 (verify anytime via `--check-gate 3`):
    ```bash
    python3 scripts/resume_context.py --gate 3 --epic <epic_slug> --approved "<execution order auto-resolved>"
-   ```
-   Query or verify Gate 3 status at any time via:
-   ```bash
    python3 scripts/resume_context.py --check-gate 3 --epic <epic_slug>
    ```
-
-   Run BDD traceability plan check:
+   Run BDD traceability plan check (halt only on cyclic DAGs, malformed frontmatter, or unresolvable prerequisites; never prompt for execution-order confirmation):
    ```bash
    SCENARIOS=".devtool/epic/<epic_dir>/bdd_scenarios.md"; [ -f "$SCENARIOS" ] || SCENARIOS=".devtool/epic/<epic_dir>/bdd_scenarios.en.md"
    python3 "$SKILL_DIR"/resources/scripts/check_bdd_traceability.py plan \
      --scenarios "$SCENARIOS" \
      --tasks .devtool/epic/<epic_dir>/task_*.md
    ```
-   Proceed directly to worktree creation (Step 4) and task execution. Do NOT prompt the developer for manual confirmation on execution order. (Halt ONLY on cyclic DAG dependencies, malformed frontmatter, or unresolvable prerequisites).
-   Verify Principal Review state: `python3 "$SKILL_DIR"/resources/scripts/run_external_review.py check --kind principal --epic-dir <epic_dir>`. Principal Review must be `not run`, `round <n>: PASS`, or `round <n>: decided`.
-   If needed, add bracketed identifiers to `bdd_scenarios.md` (legacy `bdd_scenarios.en.md`), `Covers:` lines to task files, and `Integration test roots:` to HLD. Commit as `[EPIC_NAME] Add BDD scenario identifiers`.
+   Verify Principal Review state (`not run`, `round <n>: PASS`, or `round <n>: decided`): `python3 "$SKILL_DIR"/resources/scripts/run_external_review.py check --kind principal --epic-dir <epic_dir>`. If needed, add bracketed IDs to `bdd_scenarios.md`, `Covers:` to tasks, and `Integration test roots:` to HLD, committing `[EPIC_NAME] Add BDD scenario identifiers`.
 
-   Then check task contract (validated via [resources/scripts/_stack_lifecycle_registry.py](resources/scripts/_stack_lifecycle_registry.py): `TierBContractAdapter` for 6-stack `TIER-B` gates and `TierCTaxonomy` for `# tier: C2` `Needs:` gating + `Integration test roots:`; default compact 1-line `PASS` stdout, opt-in `--verbose` / `--json`):
+   Check task contract ([`_stack_lifecycle_registry.py`](resources/scripts/_stack_lifecycle_registry.py): `TierBContractAdapter` for 6-stack `TIER-B` gates, `TierCTaxonomy` for `# tier: C2` `Needs:` gating + `Integration test roots:`; compact 1-line `PASS` default, `--verbose` / `--json` opt-in):
    ```bash
    HLD=".devtool/epic/<epic_dir>/<epic_dir>.md"; [ -f "$HLD" ] || HLD=".devtool/epic/<epic_dir>/<epic_dir>.en.md"
    python3 "$SKILL_DIR"/resources/scripts/check_task_contract.py \
      --hld "$HLD" \
      --tasks .devtool/epic/<epic_dir>/task_*.md
    ```
-   Do not create worktree until both checks exit 0. In AUTO MODE (`Triển khai (tự động)`), proceed directly to worktree bootstrap without pausing for execution-order confirmation.
+   Wait for exit 0 on both checks, then proceed straight to worktree bootstrap (including AUTO MODE `Triển khai (tự động)`).
 
 #### Phase 1 (continued) — Worktree Bootstrap (Automated Gate 3)
 
@@ -198,7 +190,7 @@ Autonomous Mode: `lifecycle_runner.py` dispatches itself (`build_agy_command`, `
    >    python3 "$SKILL_DIR"/resources/scripts/replay_task_text.py <task.md> [--worktree <dir>] [--run-rows]
    >    python3 "$SKILL_DIR"/resources/scripts/check_epic_readiness.py <epic_dir> --replay [--replay-worktree <path>]
    >    ```
-   > 5. **Stop and Report & Mid-Stage-3 Amendment Resume**: A `Stop and Report If` condition in task is reported as `BLOCKED`. Never edit Verification table, Definition of Done, Allowed files or Covers line, or protected path, to force a pass. In Satellite Mode, report `BLOCKED` if an unmerged upstream contract change prevents local tests from passing. When the first `BLOCKED` task exposes a shared upstream assumption (contract, config, fixture, or symbol drift), sweep all remaining open tasks in the epic for the same root assumption and batch-amend them via Role 2.1: update open task contracts and single-line `[SE-NN]` HLD errata, mirror via `sync_task_status.py render <epic_dir>`, validate without writes via `package_epic.py <epic_dir> --check-only`, then re-anchor via `package_epic.py <epic_dir> --revise --reason "<summary>"` (preserves active Stage 3 heartbeat stage/slots and exempts `done` tasks from `check_surgical_anchors`), and commit the `.devtool/`-only amendment. Tasks that already recorded `RED` before a `.devtool/`-only amendment commit pass Condition 5 without re-running `RED` when `<= 20` linear `.devtool/`-only commits separate `red.head` from `verify.head` and the `RED` row command/expectation is unchanged.
+   > 5. **Stop and Report & Mid-Stage-3 Amendment Resume**: Report `Stop and Report If` conditions (or unmerged Satellite upstream contract changes) as `BLOCKED`; never edit Verification, Definition of Done, Allowed files, Covers, or protected paths to force a pass. When a `BLOCKED` task exposes shared upstream drift, batch-amend open tasks via Role 2.1 (`package_epic.py <epic_dir> --check-only` then `--revise --reason "<summary>"` and commit the `.devtool/`-only amendment; full steps in [worker-execution-rules.md](references/worker-execution-rules.md#mid-stage-3-amendment-resume)). Prior `RED` evidence passes Condition 5 without re-running `RED` when `<= 20` linear `.devtool/`-only commits separate `red.head` from `verify.head` and `RED` rows are unchanged.
 
 2. **Selective `task-reviewer` Gating & Runner-First AUTO MODE**: `needs_review` is true when `review_tier: "full"` is in frontmatter, labels include `security`, `architecture`, `concurrency`, or `contract`, `> 2` non-test modules change, or `deviations_from_task` is non-empty. Commit any approved task-contract amendment before dispatching implementer verification. The Orchestrator recomputes module counts via `git -C <slot> diff --name-only <base>..<head_sha>` and dispatches `task-reviewer` on mismatch (or delegates Stage 3 AUTO MODE to `d3nexus lifecycle-runner --epic <epic_slug> --base <base_ref>`).
 3. **Fix Loop & Two-Tier Risk Assessment Gate (`max_task_review_passes = 2`, `max_fix_passes = 1`)**:
@@ -236,7 +228,7 @@ Only when Phase 2 flags divergence:
 
 ### Fixes after the last task
 
-Once every task is `done`, land fixes as `[EPIC_NAME] Fix <what>` commits on the epic branch — never reopen done tasks or rewrite their evidence (`audit_epic.py` lists these under "Commits outside tasks"). Avoid editing protected paths (`V3` / `audit_protected`, `.agents/quality/**`, `bdd_scenarios.md`, verification scripts) in fix commits; place new regression tests in non-protected files. On mid-epic amendments, add one-directional `Blocked by` edges for open tasks sharing `Allowed files`, verify newly promoted gate checks on `<base_branch>`, and log `[SE-NN]` `## Spec Errata` *after* verification passes. Re-run Phase 4 in full on the new SHA.
+Once every task is `done`, land fixes as `[EPIC_NAME] Fix <what>` commits — never reopen done tasks or rewrite evidence (`audit_epic.py` lists them under "Commits outside tasks"). Avoid protected paths (`V3` / `audit_protected`, `.agents/quality/**`, `bdd_scenarios.md`, verification scripts) in fix commits; put new regression tests in non-protected files. On mid-epic amendments, add one-directional `Blocked by` edges for overlapping `Allowed files`, check newly promoted gates on `<base_branch>`, log `[SE-NN]` `## Spec Errata` *after* verification passes, and re-run Phase 4 in full on the new SHA.
 
 ### Phase 4 — End of Epic Verification (Fresh `gate4-verifier` Subagent)
 

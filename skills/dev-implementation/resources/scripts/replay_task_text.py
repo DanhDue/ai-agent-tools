@@ -3,6 +3,11 @@
 
 Applies structured fenced directives (Create, Replace in, Insert in, Run) from task markdown,
 verifies edit anchors statically, and replays epics inside isolated git worktrees.
+
+Epic replay (`check_epic_readiness.py --replay`) writes a SHA-bound
+`.devtool/epic/<epic_dir>/replay_proof.json` into the main checkout's epic directory; callers
+must commit `replay_proof.json` alongside `handoff.md` in the packaging/revision commit
+(`package_epic.py` checks its staleness without staging files itself).
 """
 
 from __future__ import annotations
@@ -1274,7 +1279,7 @@ def replay_task(
         if skip_reason is not None:
             if "test-creation" in skip_reason and prod_directives:
                 apply_task_directives(root, prod_directives)
-            return EXIT_SKIPPED, [f"SKIPPED: {task_path.name}: {skip_reason}"]
+            return 0, [f"SKIP: {task_path.name}: {skip_reason}"]
 
     # 1. Apply test directives
     apply_task_directives(root, test_directives)
@@ -1289,9 +1294,9 @@ def replay_task(
 
     rows, red_na = parse_verification(task_text)
 
-    # 1b. If task has RED rows, verify expected failure
+    # 1b. If task has test/Run directives and RED rows, verify expected failure
     red_rows = [r for r in rows if r.phase == "RED"]
-    if red_na is None and red_rows:
+    if (test_directives or run_directives) and red_na is None and red_rows:
         for r in red_rows:
             unset = next((name for name in r.needs if not os.environ.get(name)), None)
             if unset:
@@ -1491,7 +1496,11 @@ def _write_replay_proof(
     *,
     base_commit: str,
 ) -> Path:
-    """Write SHA-bound `.devtool/epic/<epic_dir>/replay_proof.json` using package_epic digests."""
+    """Write SHA-bound `.devtool/epic/<epic_dir>/replay_proof.json` using package_epic digests.
+
+    Intentionally written into the main checkout's epic directory so it can be committed with
+    `handoff.md` in the packaging commit (package_epic validates it without staging files).
+    """
     digests = package_epic.compute_replay_proof_digests(root, epic_dir, rev=base_commit)
     proof_path = root / ".devtool" / "epic" / epic_dir / "replay_proof.json"
     payload = {
@@ -1617,7 +1626,10 @@ def replay_epic_in_worktree(
             code, msgs = replay_task(
                 worktree_path, task_path, text, run_rows=True, timeout=timeout
             )
-            if code == 0:
+            if code == 0 and msgs and all(m.startswith("SKIP:") for m in msgs):
+                skipped_tasks.append(task_path.name)
+                skip_msgs.extend(msgs)
+            elif code == 0:
                 replayed_tasks.append(task_path.name)
             elif code == EXIT_SKIPPED and any(m.startswith("SKIP_ENV:") for m in msgs):
                 skipped_env_tasks.append(task_path.name)
@@ -1703,6 +1715,14 @@ def main(argv: list[str] | None = None) -> int:
             run_rows=args.run_rows,
             timeout=args.timeout,
         )
+        if (
+            args.run_rows
+            and code == 0
+            and msgs
+            and all(m.startswith("SKIP:") for m in msgs)
+        ):
+            code = EXIT_SKIPPED
+            msgs = [f"SKIPPED:{m[len('SKIP:') :]}" for m in msgs]
         stream = sys.stdout if code in (0, EXIT_SKIPPED) else sys.stderr
         for msg in msgs:
             print(msg, file=stream)

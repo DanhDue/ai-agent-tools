@@ -421,9 +421,9 @@ class Test_Integration:
             path_dir=bin_dir,
         )
         assert res_argv.returncode == 0, res_argv.stderr
-        assert (
-            res_argv.stdout.strip()
-            == "agy --sandbox --mode plan --model gemini-4-hydrogen-xhigh"
+        assert res_argv.stdout.strip() == (
+            "agy --sandbox --mode plan --model gemini-4-hydrogen-xhigh "
+            f"--settings '{pc.AGY_READ_ONLY_PLAN_SETTINGS_JSON}'"
         )
 
         res_status = _run_cli(

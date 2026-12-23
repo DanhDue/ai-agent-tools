@@ -9,17 +9,19 @@ referencing `?v=` cache-bust templates, and `$D3NEXUS_KIT/skills`-interpolated
 scoped TIER-B commands.
 
 Python 3 standard library + `_stack_lifecycle_registry` only; zero imports from
-`check_task_contract` or `manage_worker_pool`, zero subprocess calls.
+`check_task_contract` or `manage_worker_pool`.
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import posixpath
 import re
 import shlex
+import subprocess
 import sys
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -162,6 +164,7 @@ _CONTRACT_MAP_META_KEYS: frozenset[str] = frozenset(
         "ack_file",
         "ack_path",
         "waiver_file",
+        "waivers",
         "carrier",
         "contract_sync",
         "description",
@@ -1193,6 +1196,8 @@ def _path_matches_pattern(rel_path: str, pattern: str) -> bool:
         return False
     if pat in (".", "./", "**", "*"):
         return True
+    if pat.endswith("/**") and norm_path == pat[:-3]:
+        return True
     if pat.endswith("/"):
         prefix = pat.rstrip("/")
         return norm_path == prefix or norm_path.startswith(prefix + "/")
@@ -1238,6 +1243,15 @@ def _extract_contract_domain_patterns(entry: Any) -> tuple[str, ...]:
     return ()
 
 
+def _extract_contract_domain_excludes(entry: Any) -> tuple[str, ...]:
+    if isinstance(entry, Mapping):
+        for key in ("exclude", "excludes"):
+            pats = _coerce_str_tuple(entry.get(key))
+            if pats:
+                return pats
+    return ()
+
+
 def _extract_ack_carrier(entry: Mapping[str, Any], default_carrier: str) -> str:
     for key in (
         "ack_file",
@@ -1250,6 +1264,192 @@ def _extract_ack_carrier(entry: Mapping[str, Any], default_carrier: str) -> str:
         if isinstance(val, str) and val.strip():
             return val.strip()
     return default_carrier
+
+
+_SYNC_CONTRACTS_MOD: Any | None = None
+_SYNC_CONTRACTS_LOADED: bool = False
+
+
+def _load_sync_contracts_module() -> Any:
+    """Lazily load sibling `sync_contracts.py` via stdlib importlib."""
+    global _SYNC_CONTRACTS_MOD, _SYNC_CONTRACTS_LOADED
+    if _SYNC_CONTRACTS_LOADED:
+        if _SYNC_CONTRACTS_MOD is None:
+            raise QualityPlanError("canonical sync_contracts.py helper not found")
+        return _SYNC_CONTRACTS_MOD
+    _SYNC_CONTRACTS_LOADED = True
+    script_path = (
+        _SCRIPT_DIR.parents[2]
+        / "sync-shared-contracts"
+        / "resources"
+        / "scripts"
+        / "sync_contracts.py"
+    )
+    if not script_path.is_file():
+        raise QualityPlanError(
+            f"canonical sync_contracts.py not found at {script_path}"
+        )
+    spec = importlib.util.spec_from_file_location(
+        "_d3nexus_sync_contracts", script_path
+    )
+    if spec is None or spec.loader is None:
+        raise QualityPlanError(f"cannot load sync_contracts.py from {script_path}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    _SYNC_CONTRACTS_MOD = mod
+    return mod
+
+
+def _normalize_contract_path(rel_path: str) -> str:
+    """Normalize a repository-relative path identically to `sync_contracts.path_matches_domain`."""
+    return rel_path.strip().replace("\\", "/").lstrip("/").removeprefix("./")
+
+
+def _load_baseline_waiver_ids(repo_root: Path, base_ref: str) -> frozenset[str]:
+    """Read waiver IDs committed in `.agents/contract_map.json` at the merge-base with `base_ref`."""
+    resolved_root = repo_root.resolve()
+    try:
+        proc_top = subprocess.run(
+            ["git", "-C", str(resolved_root), "rev-parse", "--show-toplevel"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+    except OSError:
+        return frozenset()
+    if proc_top.returncode != 0 or not proc_top.stdout.strip():
+        return frozenset()
+    if Path(proc_top.stdout.strip()).resolve() != resolved_root:
+        return frozenset()
+
+    try:
+        proc_mb = subprocess.run(
+            ["git", "-C", str(resolved_root), "merge-base", base_ref, "HEAD"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+    except OSError:
+        return frozenset()
+    if proc_mb.returncode != 0 or not proc_mb.stdout.strip():
+        raise QualityPlanError(
+            f"cannot resolve git merge-base for base_ref '{base_ref}' "
+            f"(canonical sync_contracts.py BLOCKs here): {proc_mb.stderr.strip()}"
+        )
+    baseline_rev = proc_mb.stdout.strip()
+
+    try:
+        proc_show = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(resolved_root),
+                "show",
+                f"{baseline_rev}:.agents/contract_map.json",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+    except OSError:
+        return frozenset()
+    if proc_show.returncode != 0:
+        return frozenset()
+
+    try:
+        base_data = json.loads(proc_show.stdout)
+    except json.JSONDecodeError as exc:
+        raise QualityPlanError(
+            f"malformed baseline .agents/contract_map.json at {baseline_rev}: {exc}"
+        ) from exc
+    if not isinstance(base_data, Mapping):
+        return frozenset()
+    raw_base_waivers = base_data.get("waivers")
+    if not isinstance(raw_base_waivers, list):
+        return frozenset()
+    ids: set[str] = set()
+    for item in raw_base_waivers:
+        if isinstance(item, Mapping):
+            wid = item.get("id")
+            if isinstance(wid, str) and wid.strip():
+                ids.add(wid.strip())
+    return frozenset(ids)
+
+
+def _resolve_domain_gaps_file(
+    repo_root: Path,
+    domain: str,
+    sync_mod: Any,
+) -> Path | None:
+    """Resolve `gaps_and_rfcs.md` for `domain` matching `sync_contracts.py` hub/satellite rules."""
+    try:
+        topo = sync_mod.resolve_topology(repo_root, domain)
+    except (sync_mod.TopologyError, sync_mod.ContractFormatError, OSError):
+        topo = None
+
+    if isinstance(topo, Mapping):
+        if topo.get("mode") == "hub":
+            return repo_root / "shared-contracts" / domain / "gaps_and_rfcs.md"
+        contract_dir = topo.get("contract_dir")
+        if isinstance(contract_dir, Path):
+            return contract_dir / "gaps_and_rfcs.md"
+        return repo_root / "shared-contracts" / "gaps_and_rfcs.md"
+
+    shared_contracts = repo_root / "shared-contracts"
+    if shared_contracts.is_symlink():
+        try:
+            raw_target = os.readlink(shared_contracts)
+        except OSError:
+            return None
+        target_dir: Path | None = None
+        direct_target = (repo_root / raw_target).resolve()
+        if direct_target.is_dir():
+            target_dir = direct_target
+        else:
+            primary_root = sync_mod.find_primary_repo_root(repo_root)
+            if primary_root is not None:
+                fallback_target = (primary_root / raw_target).resolve()
+                if fallback_target.is_dir():
+                    target_dir = fallback_target
+        if target_dir is None:
+            return None
+        if (target_dir / domain).is_dir():
+            return (target_dir / domain / "gaps_and_rfcs.md").resolve()
+        return (target_dir / "gaps_and_rfcs.md").resolve()
+    if shared_contracts.is_dir():
+        return repo_root / "shared-contracts" / domain / "gaps_and_rfcs.md"
+    return None
+
+
+def _waiver_gap_is_active(
+    repo_root: Path,
+    domain: str,
+    gap: Any,
+    sync_mod: Any,
+) -> bool:
+    """Return True when `gap` is None or resolves to ACTIONABLE_PENDING/ACKNOWLEDGED_ACTIVE."""
+    if gap is None:
+        return True
+    if not isinstance(gap, str) or not gap.strip():
+        return False
+    gap_id = gap.strip()
+    gaps_file = _resolve_domain_gaps_file(repo_root, domain, sync_mod)
+    if gaps_file is None or not gaps_file.is_file():
+        return False
+    try:
+        gaps_content = gaps_file.read_text(encoding="utf-8")
+        gaps_parsed = sync_mod.parse_gaps_and_rfcs(gaps_content)
+    except (sync_mod.ContractFormatError, OSError):
+        return False
+    rfcs_dict = gaps_parsed.get("rfcs", {})
+    if not isinstance(rfcs_dict, Mapping) or gap_id not in rfcs_dict:
+        return False
+    entry = rfcs_dict[gap_id]
+    if not isinstance(entry, Mapping):
+        return False
+    norm_status = str(entry.get("status", ""))
+    return norm_status in ("ACTIONABLE_PENDING", "ACKNOWLEDGED_ACTIVE")
 
 
 def _resolve_contract_map_hits(
@@ -1265,7 +1465,7 @@ def _resolve_contract_map_hits(
         raise QualityPlanError(err or "malformed .agents/contract_map.json")
 
     default_carrier = _extract_ack_carrier(data, ".agents/contract_sync.json")
-    domain_specs: list[tuple[str, tuple[str, ...], str]] = []
+    domain_specs: list[tuple[str, tuple[str, ...], tuple[str, ...], str]] = []
 
     def _collect_container(container: Any) -> None:
         if isinstance(container, Mapping):
@@ -1274,12 +1474,13 @@ def _resolve_contract_map_hits(
                     continue
                 pats = _extract_contract_domain_patterns(val)
                 if pats:
+                    excls = _extract_contract_domain_excludes(val)
                     carrier = (
                         _extract_ack_carrier(val, default_carrier)
                         if isinstance(val, Mapping)
                         else default_carrier
                     )
-                    domain_specs.append((key.strip(), pats, carrier))
+                    domain_specs.append((key.strip(), pats, excls, carrier))
         elif isinstance(container, list):
             for idx, item in enumerate(container):
                 if not isinstance(item, Mapping):
@@ -1292,8 +1493,9 @@ def _resolve_contract_map_hits(
                 ).strip()
                 pats = _extract_contract_domain_patterns(item)
                 if pats:
+                    excls = _extract_contract_domain_excludes(item)
                     carrier = _extract_ack_carrier(item, default_carrier)
-                    domain_specs.append((name, pats, carrier))
+                    domain_specs.append((name, pats, excls, carrier))
 
     found_structured = False
     for section_key in ("domains", "rules", "mappings", "contracts"):
@@ -1307,20 +1509,76 @@ def _resolve_contract_map_hits(
                 continue
             pats = _extract_contract_domain_patterns(val)
             if pats:
+                excls = _extract_contract_domain_excludes(val)
                 carrier = (
                     _extract_ack_carrier(val, default_carrier)
                     if isinstance(val, Mapping)
                     else default_carrier
                 )
-                domain_specs.append((key.strip(), pats, carrier))
+                domain_specs.append((key.strip(), pats, excls, carrier))
+
+    raw_waivers = data.get("waivers")
+    has_waivers = isinstance(raw_waivers, list) and bool(raw_waivers)
+    has_excludes = any(excls for _, _, excls, _ in domain_specs)
+    sync_mod: Any | None = (
+        _load_sync_contracts_module() if (has_waivers or has_excludes) else None
+    )
+
+    waivers_by_domain: dict[str, list[str]] = {}
+    if has_waivers and isinstance(raw_waivers, list) and sync_mod is not None:
+        raw_base_ref = data.get("base_ref")
+        effective_base_ref = (
+            raw_base_ref.strip()
+            if isinstance(raw_base_ref, str) and raw_base_ref.strip()
+            else "main"
+        )
+        baseline_waiver_ids = _load_baseline_waiver_ids(repo_root, effective_base_ref)
+        for waiver in raw_waivers:
+            if not isinstance(waiver, Mapping):
+                continue
+            wid_raw = waiver.get("id")
+            if not isinstance(wid_raw, str) or not wid_raw.strip():
+                continue
+            if wid_raw.strip() in baseline_waiver_ids:
+                continue
+            w_domain = waiver.get("domain")
+            if not isinstance(w_domain, str) or not w_domain.strip():
+                continue
+            w_paths = _coerce_str_tuple(waiver.get("paths"))
+            if not w_paths:
+                continue
+            if not _waiver_gap_is_active(
+                repo_root, w_domain.strip(), waiver.get("gap"), sync_mod
+            ):
+                continue
+            waivers_by_domain.setdefault(w_domain.strip(), []).extend(w_paths)
 
     hits: list[ContractMapHit] = []
-    for domain, patterns, ack_carrier in domain_specs:
-        matched = tuple(
-            fpath
-            for fpath in planned_files
-            if any(_path_matches_pattern(fpath, pat) for pat in patterns)
+    for domain, patterns, excludes, ack_carrier in domain_specs:
+        waiver_patterns = tuple(waivers_by_domain.get(domain, ()))
+        excl_regexes: tuple[re.Pattern[str], ...] = (
+            tuple(sync_mod.compile_glob(excl) for excl in excludes)
+            if (excludes and sync_mod is not None)
+            else ()
         )
+        waiver_regexes: tuple[re.Pattern[str], ...] = (
+            tuple(sync_mod.compile_glob(wp) for wp in waiver_patterns)
+            if (waiver_patterns and sync_mod is not None)
+            else ()
+        )
+        matched_list: list[str] = []
+        for fpath in planned_files:
+            norm_fpath = _normalize_contract_path(fpath)
+            if not norm_fpath:
+                continue
+            if any(rx.search(norm_fpath) for rx in excl_regexes):
+                continue
+            if not any(_path_matches_pattern(fpath, pat) for pat in patterns):
+                continue
+            if any(rx.search(norm_fpath) for rx in waiver_regexes):
+                continue
+            matched_list.append(fpath)
+        matched = tuple(matched_list)
         if not matched:
             continue
         ack_owned = any(
@@ -1918,18 +2176,21 @@ def _format_stack_tests_line(sp: StackQualityPlan) -> str:
 
 def _format_shift_left_extra_lines(plan: ResolvedQualityPlan) -> list[str]:
     extra: list[str] = []
-    for row in plan.audit_security_rows:
-        files_str = ", ".join(row.scanned_files)
-        if row.kind == "security":
-            extra.append(
-                f"TIER-B [security/{row.stack_id}]: {row.command} "
-                f"(files: {files_str}; no branch history)"
-            )
-        else:
-            extra.append(
-                f"TIER-B [audit/{row.stack_id}/{row.capability}]: {row.command} "
-                f"(files: {files_str})"
-            )
+    if plan.audit_security_rows:
+        segments: list[str] = []
+        for row in plan.audit_security_rows:
+            files_str = ", ".join(row.scanned_files)
+            if row.kind == "security":
+                segments.append(
+                    f"security/{row.stack_id}={row.command} "
+                    f"(files: {files_str}; no branch history)"
+                )
+            else:
+                segments.append(
+                    f"{row.stack_id}/{row.capability}={row.command} "
+                    f"(files: {files_str})"
+                )
+        extra.append(f"TIER-B [audits/security]: {'; '.join(segments)}")
     if plan.contract_map_hits:
         rendered_cm = "; ".join(
             (

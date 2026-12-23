@@ -1793,3 +1793,152 @@ def test_replay_proof_digests_head_sha_parity_and_historical_rev_isolation(
         repo, "demo_epic", rev=c1
     )
     assert d_hist_c1_after_c3 == digests_c1_when_head
+
+
+def test_hld_contract_map_exemption_is_domain_scoped(tmp_path: Path) -> None:
+    """An HLD contract_map exemption naming one domain must not exempt a second domain unless 'all domains' is declared."""
+    repo, home = _init_repo(tmp_path, "domain_scoped_exempt")
+    (repo / "src" / "api").mkdir(parents=True, exist_ok=True)
+    (repo / "src" / "api" / "routes.py").write_text(
+        "def routes() -> int:\n    return 1\n", encoding="utf-8"
+    )
+    (repo / "src" / "billing").mkdir(parents=True, exist_ok=True)
+    (repo / "src" / "billing" / "charge.py").write_text(
+        "def charge() -> int:\n    return 2\n", encoding="utf-8"
+    )
+    (repo / ".agents").mkdir(parents=True, exist_ok=True)
+    (repo / ".agents" / "contract_map.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "base_ref": "main",
+                "domains": {
+                    "api_wire": {"paths": ["src/api/**"]},
+                    "billing_wire": {"paths": ["src/billing/**"]},
+                },
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", "-A", home=home)
+    _git(repo, "commit", "-q", "-m", "Add two-domain contract_map", home=home)
+
+    epic_path = _build_english_epic(
+        repo,
+        home,
+        "two_domain_epic",
+        task_1_allowed=["`src/api/routes.py`"],
+        task_2_allowed=["`src/billing/charge.py`"],
+        shared_contract_impact=(
+            "Contract map exemption: `api_wire` — internal comment refactor only."
+        ),
+        commit=False,
+    )
+    t1 = epic_path / "task_01_alpha.md"
+    t1.write_text(
+        t1.read_text(encoding="utf-8")
+        .replace("ruff check src/app.py", "ruff check src/api/routes.py")
+        .replace("mypy src/app.py", "mypy src/api/routes.py"),
+        encoding="utf-8",
+    )
+    t2 = epic_path / "task_02_beta.md"
+    t2.write_text(
+        t2.read_text(encoding="utf-8")
+        .replace("ruff check src/beta.py", "ruff check src/billing/charge.py")
+        .replace("mypy src/beta.py", "mypy src/billing/charge.py"),
+        encoding="utf-8",
+    )
+    assert (
+        _run_script(
+            SYNC_SCRIPT, repo, ["render", "two_domain_epic"], home=home
+        ).returncode
+        == 0
+    )
+    _git(repo, "add", "-A", home=home)
+    _git(repo, "commit", "-q", "-m", "Add epic exempting only api_wire", home=home)
+
+    # Exempting `api_wire` alone must still FAIL R1 for `billing_wire` (and not blame `api_wire`).
+    res_partial = _run_script(READINESS_SCRIPT, repo, ["two_domain_epic"], home=home)
+    assert res_partial.returncode == 1, res_partial.stdout + res_partial.stderr
+    assert "billing_wire" in res_partial.stdout
+    assert "domain 'api_wire'" not in res_partial.stdout
+
+    # Exempting both domains on the exemption line passes R1.
+    hld_path = epic_path / "two_domain_epic.md"
+    hld_path.write_text(
+        hld_path.read_text(encoding="utf-8").replace(
+            "Contract map exemption: `api_wire` — internal comment refactor only.",
+            "Contract map exemption: `api_wire`, `billing_wire` — comment-only refactors.",
+        ),
+        encoding="utf-8",
+    )
+    _git(repo, "add", "-A", home=home)
+    _git(repo, "commit", "-q", "-m", "Exempt both domains explicitly", home=home)
+    res_both = _run_script(READINESS_SCRIPT, repo, ["two_domain_epic"], home=home)
+    assert res_both.returncode == 0, res_both.stdout + res_both.stderr
+    assert "R1 PASS" in res_both.stdout
+
+    # Exempting "all domains" also passes R1.
+    hld_path.write_text(
+        hld_path.read_text(encoding="utf-8").replace(
+            "Contract map exemption: `api_wire`, `billing_wire` — comment-only refactors.",
+            "Contract map exemption: all domains — docs and comments only.",
+        ),
+        encoding="utf-8",
+    )
+    _git(repo, "add", "-A", home=home)
+    _git(repo, "commit", "-q", "-m", "Exempt all domains", home=home)
+    res_all = _run_script(READINESS_SCRIPT, repo, ["two_domain_epic"], home=home)
+    assert res_all.returncode == 0, res_all.stdout + res_all.stderr
+    assert "R1 PASS" in res_all.stdout
+
+    # Boundary check: exempting `api_wire` must not match a prefix domain `api`.
+    import check_epic_readiness as cer
+
+    assert cer._hld_declares_contract_map_exemption(
+        "Contract map exemption: `api_wire` — comment refactor.", "api_wire"
+    )
+    assert not cer._hld_declares_contract_map_exemption(
+        "Contract map exemption: `api_wire` — comment refactor.", "api"
+    )
+
+    # Trigger prefix words (`contract`, `map`, `sync`) and pre-colon "all domains" must NOT
+    # falsely exempt domains that are not listed after the colon.
+    for trigger_line in (
+        "Contract map exemption: `api_wire` — internal comment refactor only.",
+        "Contract sync waiver: `api_wire` — internal comment refactor only.",
+        "All domains contract map exemption: `api_wire` — comment refactor only.",
+        "Contract map exemption for `api_wire`",
+        "Contract sync waiver for `api_wire`",
+    ):
+        assert cer._hld_declares_contract_map_exemption(trigger_line, "api_wire"), (
+            trigger_line
+        )
+        for reserved_name in ("contract", "map", "sync", "billing_wire"):
+            assert not cer._hld_declares_contract_map_exemption(
+                trigger_line, reserved_name
+            ), f"False positive for domain {reserved_name!r} on {trigger_line!r}"
+
+    # Domains named `contract`, `map`, or `sync` ARE exempted only when explicitly listed after the colon
+    # (or when `all domains` appears after the colon).
+    assert cer._hld_declares_contract_map_exemption(
+        "Contract map exemption: `contract` — docs only.", "contract"
+    )
+    assert not cer._hld_declares_contract_map_exemption(
+        "Contract map exemption: `contract` — docs only.", "map"
+    )
+    assert cer._hld_declares_contract_map_exemption(
+        "Contract map exemption: `map`, `sync` — docs only.", "map"
+    )
+    assert cer._hld_declares_contract_map_exemption(
+        "Contract map exemption: `map`, `sync` — docs only.", "sync"
+    )
+    assert not cer._hld_declares_contract_map_exemption(
+        "Contract map exemption: `map`, `sync` — docs only.", "contract"
+    )
+    for reserved_name in ("contract", "map", "sync"):
+        assert cer._hld_declares_contract_map_exemption(
+            "Contract map exemption: all domains — docs only.", reserved_name
+        )

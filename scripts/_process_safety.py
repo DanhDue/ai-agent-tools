@@ -336,7 +336,7 @@ def _without_unreaped_dead(
 
     One `ps` call bounded by `deadline`; when it fails or no budget is left, `pids` stays as is.
     """
-    remaining = deadline - time.monotonic()
+    remaining = max(0.0, deadline - time.monotonic())
     if remaining < 0.05:
         return pids
     snap = collect_descendant_tree_snapshot(
@@ -418,7 +418,7 @@ def terminate_process_tree(
 
     # Step 3: Multi-root frontier re-snapshot during bounded grace window.
     grace_end = (
-        min(deadline - 0.05, time.monotonic() + grace)
+        min(deadline - 0.25, time.monotonic() + grace)
         if grace > 0.0
         else time.monotonic()
     )
@@ -429,7 +429,7 @@ def terminate_process_tree(
             break
         time.sleep(min(0.05, rem_grace))
         now = time.monotonic()
-        rem_budget = deadline - now
+        rem_budget = (deadline - 0.20) - now
         if rem_budget < 0.05:
             break
         if any_discovery_failed:
@@ -473,7 +473,7 @@ def terminate_process_tree(
         _safe_signal_pid(root_pid, signal.SIGKILL)
 
     if last_good_pids:
-        reap_end = min(deadline, time.monotonic() + 0.1)
+        reap_end = min(deadline - 0.20, time.monotonic() + 0.1)
         while time.monotonic() < reap_end:
             if not any(_is_pid_alive(p) for p in last_good_pids):
                 break

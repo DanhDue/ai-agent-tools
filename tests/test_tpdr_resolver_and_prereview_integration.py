@@ -957,3 +957,291 @@ def test_source_audit_root_filtering_and_security_no_history(tmp_path: Path) -> 
     caps_inside = {r.capability: r for r in plan_inside.audit_security_rows}
     assert "anti_stub" in caps_inside
     assert caps_inside["anti_stub"].scanned_files == ("apps/api/handler.py",)
+
+
+def test_contract_map_respects_domain_excludes_and_top_level_waivers(
+    tmp_path: Path,
+) -> None:
+    """_resolve_contract_map_hits enforces domain exclude patterns and domain-scoped top-level waivers."""
+    resolver = _load_resolver()
+    repo = tmp_path / "contract_map_excl_waiver"
+    _write_json(
+        repo / ".agents" / "contract_map.json",
+        {
+            "schema_version": 1,
+            "base_ref": "main",
+            "domains": {
+                "api_wire": {
+                    "paths": ["src/api/**"],
+                    "exclude": ["src/api/internal/**", "src/api/**/*_test.py"],
+                },
+                "billing_wire": {
+                    "paths": ["src/billing/**"],
+                },
+            },
+            "waivers": [
+                {
+                    "id": "W-API-01",
+                    "domain": "api_wire",
+                    "paths": ["src/api/legacy.py", "src/api/shims/**"],
+                    "reason": "Legacy shim exempt from wire contract ack",
+                    "gap": None,
+                },
+                {
+                    "id": "W-WRONG-DOMAIN",
+                    "domain": "billing_wire",
+                    "paths": ["src/api/routes.py"],
+                    "reason": "Waiver for billing_wire must not suppress api_wire",
+                    "gap": None,
+                },
+            ],
+        },
+    )
+
+    # Excluded paths produce no contract_map hit.
+    assert (
+        resolver._resolve_contract_map_hits(
+            repo,
+            ["src/api/internal/helper.py", "src/api/v1/routes_test.py"],
+        )
+        == ()
+    )
+
+    # Waived paths matching the same domain produce no contract_map hit.
+    assert (
+        resolver._resolve_contract_map_hits(
+            repo,
+            ["src/api/legacy.py", "src/api/shims/compat.py"],
+        )
+        == ()
+    )
+
+    # Mixed excluded, waived, and unwaived files report ONLY the unwaived non-excluded file;
+    # a waiver targeting another domain (`billing_wire`) does not suppress `api_wire`.
+    hits = resolver._resolve_contract_map_hits(
+        repo,
+        [
+            "src/api/internal/helper.py",
+            "src/api/legacy.py",
+            "src/api/routes.py",
+        ],
+    )
+    assert len(hits) == 1
+    assert hits[0].domain == "api_wire"
+    assert hits[0].matched_files == ("src/api/routes.py",)
+
+
+def test_contract_map_waivers_ignore_baseline_committed_and_invalid_gap_waivers(
+    tmp_path: Path,
+) -> None:
+    """_resolve_contract_map_hits honours only waivers absent from merge-base and with null or active gap."""
+    resolver = _load_resolver()
+    env = _isolated_env(tmp_path)
+    repo = tmp_path / "contract_map_waiver_base"
+    _init_git_repo(repo, env)
+
+    _write_text(
+        repo / "shared-contracts" / "api_wire" / "gaps_and_rfcs.md",
+        "# Gaps and RFCs\n\n"
+        "| ID | Title | Owner | Status | Target | Breaking |\n"
+        "|---|---|---|---|---|---|\n"
+        "| GAP-01 | Pending wire gap | Hub | Actionable Pending | 1.0 | No |\n"
+        "| GAP-02 | Active wire gap | Hub | Accepted | 1.0 | No |\n"
+        "| GAP-03 | Rejected wire gap | Hub | Rejected | 1.0 | No |\n",
+    )
+    base_map: dict[str, Any] = {
+        "schema_version": 1,
+        "base_ref": "main",
+        "domains": {
+            "api_wire": {"paths": ["src/api/**"]},
+        },
+        "waivers": [
+            {
+                "id": "W-BASE-OLD",
+                "domain": "api_wire",
+                "paths": ["src/api/old.py"],
+                "reason": "Old waiver already committed at base",
+                "gap": None,
+            }
+        ],
+    }
+    _write_json(repo / ".agents" / "contract_map.json", base_map)
+    _git(repo, "add", "-A", env=env)
+    _git(
+        repo,
+        "commit",
+        "-q",
+        "-m",
+        "Commit baseline contract_map with W-BASE-OLD",
+        env=env,
+    )
+
+    # Even while HEAD == main, a waiver committed at base must NOT suppress the hit.
+    hits_on_base = resolver._resolve_contract_map_hits(repo, ["src/api/old.py"])
+    assert len(hits_on_base) == 1
+    assert hits_on_base[0].matched_files == ("src/api/old.py",)
+
+    # Branch off main and add new waivers with null, active, inactive, and missing gaps,
+    # plus a mutated copy of W-BASE-OLD.
+    _git(repo, "checkout", "-q", "-b", "feat/waiver-parity", env=env)
+    branch_map = dict(base_map)
+    branch_map["waivers"] = [
+        {
+            "id": "W-BASE-OLD",
+            "domain": "api_wire",
+            "paths": ["src/api/old.py", "src/api/mutated.py"],
+            "reason": "Mutated historical waiver must still be ignored",
+            "gap": None,
+        },
+        {
+            "id": "W-NEW-NULL",
+            "domain": "api_wire",
+            "paths": ["src/api/null_ok.py"],
+            "reason": "New waiver with null gap",
+            "gap": None,
+        },
+        {
+            "id": "W-NEW-PENDING",
+            "domain": "api_wire",
+            "paths": ["src/api/pending_ok.py"],
+            "reason": "New waiver with ACTIONABLE_PENDING gap",
+            "gap": "GAP-01",
+        },
+        {
+            "id": "W-NEW-ACTIVE",
+            "domain": "api_wire",
+            "paths": ["src/api/active_ok.py"],
+            "reason": "New waiver with ACKNOWLEDGED_ACTIVE gap",
+            "gap": "GAP-02",
+        },
+        {
+            "id": "W-NEW-INACTIVE",
+            "domain": "api_wire",
+            "paths": ["src/api/inactive_fail.py"],
+            "reason": "New waiver citing INACTIVE gap",
+            "gap": "GAP-03",
+        },
+        {
+            "id": "W-NEW-MISSING",
+            "domain": "api_wire",
+            "paths": ["src/api/missing_fail.py"],
+            "reason": "New waiver citing non-existent gap",
+            "gap": "GAP-999",
+        },
+    ]
+    _write_json(repo / ".agents" / "contract_map.json", branch_map)
+    _git(repo, "add", ".agents/contract_map.json", env=env)
+    _git(repo, "commit", "-q", "-m", "Add post-base waivers", env=env)
+
+    hits_branch = resolver._resolve_contract_map_hits(
+        repo,
+        [
+            "src/api/old.py",
+            "src/api/mutated.py",
+            "src/api/null_ok.py",
+            "src/api/pending_ok.py",
+            "src/api/active_ok.py",
+            "src/api/inactive_fail.py",
+            "src/api/missing_fail.py",
+        ],
+    )
+    assert len(hits_branch) == 1
+    assert hits_branch[0].domain == "api_wire"
+    assert hits_branch[0].matched_files == (
+        "src/api/old.py",
+        "src/api/mutated.py",
+        "src/api/inactive_fail.py",
+        "src/api/missing_fail.py",
+    )
+
+
+def test_contract_map_waivers_fail_closed_on_unresolvable_base_ref(
+    tmp_path: Path,
+) -> None:
+    """Inside a git repo an unresolvable `base_ref` raises like canonical BLOCKED instead of honouring waivers."""
+    resolver = _load_resolver()
+    env = _isolated_env(tmp_path)
+    repo = tmp_path / "contract_map_waiver_bad_base"
+    _init_git_repo(repo, env)
+    contract_map: dict[str, Any] = {
+        "schema_version": 1,
+        "base_ref": "no-such-base-ref",
+        "domains": {"api_wire": {"paths": ["src/api/**"]}},
+        "waivers": [
+            {
+                "id": "W-LEGACY",
+                "domain": "api_wire",
+                "paths": ["src/api/legacy.py"],
+                "reason": "Waiver whose baseline cannot be resolved",
+                "gap": None,
+            }
+        ],
+    }
+    _write_json(repo / ".agents" / "contract_map.json", contract_map)
+    _git(repo, "add", "-A", env=env)
+    _git(repo, "commit", "-q", "-m", "Commit contract_map with W-LEGACY", env=env)
+
+    with pytest.raises(resolver.QualityPlanError, match="no-such-base-ref"):
+        resolver._resolve_contract_map_hits(repo, ["src/api/legacy.py"])
+
+    # Control: with a resolvable base_ref the baseline-committed waiver is ignored, not honoured.
+    contract_map["base_ref"] = "main"
+    _write_json(repo / ".agents" / "contract_map.json", contract_map)
+    hits = resolver._resolve_contract_map_hits(repo, ["src/api/legacy.py"])
+    assert [hit.matched_files for hit in hits] == [("src/api/legacy.py",)]
+
+
+def test_contract_map_excludes_and_waivers_use_canonical_compile_glob_semantics(
+    tmp_path: Path,
+) -> None:
+    """Exclude and waiver entries match using sync_contracts.compile_glob (bare dir, dir/, [...] do not over-match)."""
+    resolver = _load_resolver()
+    sync_mod = _load_module(
+        "test_sync_contracts_ref",
+        SKILLS_DIR
+        / "sync-shared-contracts"
+        / "resources"
+        / "scripts"
+        / "sync_contracts.py",
+    )
+    repo = tmp_path / "contract_map_glob_symmetry"
+    _write_json(
+        repo / ".agents" / "contract_map.json",
+        {
+            "schema_version": 1,
+            "base_ref": "main",
+            "domains": {
+                "api_wire": {
+                    "paths": ["src/api/**"],
+                    "exclude": ["src/api", "src/api/", "src/api/[a-z].py"],
+                },
+                "waived_wire": {
+                    "paths": ["src/waived/**"],
+                },
+            },
+            "waivers": [
+                {
+                    "id": "W-BARE-DIR",
+                    "domain": "waived_wire",
+                    "paths": ["src/waived", "src/waived/", "src/waived/[a-z].py"],
+                    "reason": "Non-glob bare dir and bracket patterns must match compile_glob strictly",
+                    "gap": None,
+                }
+            ],
+        },
+    )
+
+    # Confirm canonical compile_glob rejects bare dir, trailing-slash dir, and [...] for child paths.
+    for pat in ("src/api", "src/api/", "src/api/[a-z].py"):
+        assert sync_mod.compile_glob(pat).search("src/api/x.py") is None
+    assert sync_mod.compile_glob("src/api").search("src/api") is not None
+
+    hits = resolver._resolve_contract_map_hits(
+        repo,
+        ["src/api", "src/api/x.py", "src/waived", "src/waived/x.py"],
+    )
+    hits_by_domain = {hit.domain: hit.matched_files for hit in hits}
+    assert hits_by_domain == {
+        "api_wire": ("src/api/x.py",),
+        "waived_wire": ("src/waived/x.py",),
+    }

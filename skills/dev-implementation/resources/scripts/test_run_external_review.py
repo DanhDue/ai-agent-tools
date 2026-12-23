@@ -21,9 +21,11 @@ from pathlib import Path
 from typing import Any as _Any
 from unittest import mock
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 sys.path.insert(0, str(Path(__file__).parent))
 # Dynamic import keeps mypy scoped to this file's checks without pulling sibling test_check_epic_readiness.py.
 tcer: _Any = importlib.import_module("test_check_epic_readiness")
+from persona_config import AGY_READ_ONLY_PLAN_SETTINGS_JSON
 from run_external_review import (
     evaluate_provider_quota,
     format_triage_header,
@@ -271,7 +273,7 @@ class RunExternalReviewTest(ReviewCase):
         self.assertEqual(code, 0)
         self.assertEqual(
             self.args.read_text().strip(),
-            "--sandbox --mode plan --model gemini-4-argon-high",
+            f"--sandbox --mode plan --model gemini-4-argon-high --settings {AGY_READ_ONLY_PLAN_SETTINGS_JSON}",
         )
         text = self.text()
         self.assertIn("- **CLI**: agy", text)
@@ -286,7 +288,15 @@ class RunExternalReviewTest(ReviewCase):
         self.assertEqual(code, 0)
         self.assertEqual(
             self.args.read_text().split(),
-            ["--sandbox", "--mode", "plan", "--model", "gemini-4-argon-high"],
+            [
+                "--sandbox",
+                "--mode",
+                "plan",
+                "--model",
+                "gemini-4-argon-high",
+                "--settings",
+                AGY_READ_ONLY_PLAN_SETTINGS_JSON,
+            ],
         )
         text = self.text()
         self.assertIn("- **CLI**: agy", text)
@@ -799,7 +809,7 @@ class PrincipalReviewTest(ReviewCase):
         self.assertEqual(code, 0, f"Expected 0, got {code}.\nOut:\n{out}\nErr:\n{err}")
         self.assertEqual(
             self.args.read_text().strip(),
-            "--sandbox --mode plan --model gemini-4-argon-high",
+            f"--sandbox --mode plan --model gemini-4-argon-high --settings {AGY_READ_ONLY_PLAN_SETTINGS_JSON}",
         )
         text = self.principal_results.read_text(encoding="utf-8")
         self.assertIn("- **CLI**: agy", text)

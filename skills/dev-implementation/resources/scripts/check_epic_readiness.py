@@ -347,18 +347,44 @@ def _collect_epic_allowed_files(ctx: Context) -> list[str]:
     return sorted(planned)
 
 
+_ALL_DOMAINS_EXEMPT_RE = re.compile(r"\ball\s+domains\b", re.IGNORECASE)
+_CONTRACT_MAP_TRIGGER_TOKEN_RE = re.compile(
+    r"\b(?:contract[-_ ]?map(?:\.json)?|contract[-_ ]?sync(?:\.json)?)\b",
+    re.IGNORECASE,
+)
+
+
 def _hld_declares_contract_map_exemption(hld_text: str, domain: str) -> bool:
-    """Return True when the HLD explicitly declares a contract_map exemption or waiver."""
+    """Return True when the HLD explicitly declares a contract_map exemption or waiver for `domain`."""
+    domain_clean = domain.strip()
+    domain_re = (
+        re.compile(
+            rf"(?<![A-Za-z0-9_-]){re.escape(domain_clean)}(?![A-Za-z0-9_-])",
+            re.IGNORECASE,
+        )
+        if domain_clean
+        else None
+    )
     for _lineno, line in tc.iter_unfenced_lines(hld_text):
         stripped = line.strip()
         if not stripped or _NO_EXEMPT_RE.search(stripped):
             continue
-        if not _CONTRACT_MAP_EXEMPT_RE.search(stripped):
+        match = _CONTRACT_MAP_EXEMPT_RE.search(stripped)
+        if match is None:
             continue
-        after_colon = stripped.split(":", 1)[1].strip() if ":" in stripped else stripped
+        colon_match = re.match(r"^[\s*_`]*:(.*)$", stripped[match.end() :])
+        if colon_match is not None:
+            after_colon = colon_match.group(1).strip()
+        else:
+            after_colon = _CONTRACT_MAP_TRIGGER_TOKEN_RE.sub(
+                " ", stripped[match.start() :]
+            ).strip()
         if after_colon.lower().rstrip(".") in ("", "none", "n/a", "-"):
             continue
-        return True
+        if _ALL_DOMAINS_EXEMPT_RE.search(after_colon) or (
+            domain_re is not None and domain_re.search(after_colon)
+        ):
+            return True
     return False
 
 
@@ -1393,12 +1419,19 @@ def check_baseline(ctx: Context) -> list[Finding]:
                 )
             )
         else:
-            replay_code, msgs = replay_epic_in_worktree(
-                ctx.root,
-                ctx.epic_dir,
-                timeout=ctx.row_timeout,
-                replay_worktree=ctx.replay_worktree,
-            )
+            if ctx.replay_worktree is not None:
+                replay_code, msgs = replay_epic_in_worktree(
+                    ctx.root,
+                    ctx.epic_dir,
+                    timeout=ctx.row_timeout,
+                    replay_worktree=ctx.replay_worktree,
+                )
+            else:
+                replay_code, msgs = replay_epic_in_worktree(
+                    ctx.root,
+                    ctx.epic_dir,
+                    timeout=ctx.row_timeout,
+                )
             if replay_code != 0:
                 for msg in msgs:
                     findings.append(Finding("R8", "FAIL", msg))
@@ -1731,7 +1764,10 @@ def replay_with_prerequisites(
 
     for d in all_epics_to_replay:
         wt_arg = replay_worktree if d == epic_dir else None
-        code, msgs = replay_fn(root, d, timeout=row_timeout, replay_worktree=wt_arg)
+        if wt_arg is not None:
+            code, msgs = replay_fn(root, d, timeout=row_timeout, replay_worktree=wt_arg)
+        else:
+            code, msgs = replay_fn(root, d, timeout=row_timeout)
         if code != 0:
             return msgs or [f"Replay of epic '{d}' failed with exit code {code}"]
 

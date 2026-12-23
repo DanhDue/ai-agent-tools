@@ -40,6 +40,8 @@ Register all six TPDR integration test suites under Section `"60"` of `scripts/v
 
 Allowed files:
 - `scripts/verify.sh`
+- `tests/test_fpg_persona_config.py` (amend) — Role 1.0 authorized: reconcile pre-epic 3e8cadcc/237b82f4 --settings plan-mode argv assertion with test_obs2491_2492_reviewer_plan_mode_and_fallback.py
+- `skills/dev-implementation/resources/scripts/test_run_external_review.py` (amend) — Role 1.0 authorized: pass AGY_READ_ONLY_PLAN_SETTINGS_JSON --settings allowlist in agy headless plan-mode reviews (L272, L287, L800)
 - `tests/test_tpdr_e2e_acceptance_integration.py` (new)
 
 Read-only context:

@@ -1362,12 +1362,12 @@ def test_registry_security_and_override_coverage(tmp_path: Path) -> None:
     assert first["symlink"] == ["node_modules"]
     assert second["symlink"] == ["node_modules"]
 
-    # TierCTaxonomy active_stacks precedence, non-TIER-C row skip, empty root skip
+    # TierCTaxonomy active_stacks precedence, non-C2 phase row skip, empty root skip
     active_web = [reg.BUILTIN_STACKS["web"]]
     probs, warns = reg.TierCTaxonomy.check_tier_c_rows(
         "task_c",
         [
-            _FakeRow("V2", "GREEN", "npx playwright test"),
+            _FakeRow("V2", "MEASURE", "npx playwright test"),
             _FakeRow("V5", "TIER-C", "npx playwright test"),
         ],
         active_web,
