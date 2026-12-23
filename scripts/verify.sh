@@ -204,6 +204,16 @@ if grep -rq "superpowers:" skills rules 2>/dev/null; then
 else
   note "  ok   none"
 fi
+# A skill reaches a project from a plugin as often as from a vendored copy, so a SKILL.md
+# must name bundled files relative to its own directory (obs 2490).
+if hits=$(git ls-files 'skills/*/SKILL.md' | tr '\n' '\0' \
+          | xargs -0 grep -nE '\.agents/skills/[A-Za-z0-9_-]+/' 2>/dev/null) \
+   && [ -n "$hits" ]; then
+  printf '%s\n' "$hits" | head -5
+  fail "a SKILL.md names a bundled file under .agents/skills/<skill>/ instead of its own directory"
+else
+  note "  ok   no SKILL.md names a bundled file under .agents/skills/<skill>/"
+fi
 }
 
 sec_5b() {

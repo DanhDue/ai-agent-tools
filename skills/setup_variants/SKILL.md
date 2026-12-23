@@ -15,10 +15,12 @@ This skill configures `dev`, `stg`, and `prd` build variants for both Android an
 
 ## Steps
 
+`SKILL_DIR` is the directory this `SKILL.md` was loaded from: a vendored copy in some projects, a plugin install in others. Resolve it first and never assume `.agents/skills/`.
+
 ### 1. Android Setup
 1.  **Modify `android/app/build.gradle.kts`**:
     -   Apply the flavor and signing configuration.
-    -   Use the template from local resources: `.agents/skills/setup_variants/resources/android/build_gradle_flavors.kts`.
+    -   Use the template from local resources: `$SKILL_DIR/resources/android/build_gradle_flavors.kts`.
     -   Ensure `signingConfigs` map to `secureFiles` correctly.
 2.  **Update .gitignore**:
     -   Add `keystore.properties` to `android/.gitignore` (defensive, in case it is copied locally).

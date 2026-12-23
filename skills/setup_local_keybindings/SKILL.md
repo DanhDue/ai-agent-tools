@@ -39,6 +39,8 @@ You can also specify the profile directory manually if auto-detection doesn't wo
 
 ## Instructions
 
+`SKILL_DIR` is the directory this `SKILL.md` was loaded from: a vendored copy in some projects, a plugin install in others. Resolve it first and never assume `.agents/skills/`.
+
 ### Option 1: Auto-Detection (Recommended)
 
 1. **Launch your IDE with `--user-data-dir`**:
@@ -48,7 +50,7 @@ You can also specify the profile directory manually if auto-detection doesn't wo
 
 2. **Run the script without arguments**:
    ```bash
-   bash .agents/skills/setup_local_keybindings/setup.sh
+   bash "$SKILL_DIR/setup.sh"
    ```
 
 3. The script will automatically detect and use the running IDE's user data directory.
@@ -57,7 +59,7 @@ You can also specify the profile directory manually if auto-detection doesn't wo
 
 1. **Run the script with the profile directory path**:
    ```bash
-   bash .agents/skills/setup_local_keybindings/setup.sh ~/antigravity-profile-2
+   bash "$SKILL_DIR/setup.sh" ~/antigravity-profile-2
    ```
 
 2. The script will:
@@ -84,7 +86,7 @@ antigravity --user-data-dir ~/antigravity-profile-2
 
 Then apply keybindings with:
 ```bash
-bash .agents/skills/setup_local_keybindings/setup.sh ~/antigravity-profile-2
+bash "$SKILL_DIR/setup.sh" ~/antigravity-profile-2
 ```
 
 This will place keybindings in: `~/antigravity-profile-2/User/keybindings.json`
@@ -100,7 +102,7 @@ code --user-data-dir ~/my-custom-vscode-profile
 
 Then apply keybindings with:
 ```bash
-bash .agents/skills/setup_local_keybindings/setup.sh ~/my-custom-vscode-profile
+bash "$SKILL_DIR/setup.sh" ~/my-custom-vscode-profile
 ```
 
 This will place keybindings in: `~/my-custom-vscode-profile/User/keybindings.json`
