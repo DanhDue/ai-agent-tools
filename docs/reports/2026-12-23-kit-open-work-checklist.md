@@ -1,0 +1,113 @@
+# Kit Open-Work Checklist (2026-12-23)
+
+This checklist tracks the work that is still open in the `ai-agent-tools` kit after release `1.47.0`. It is written for the kit owner and for an agent session that picks the work up later.
+
+## Table of Contents
+
+- [How to Use This Checklist](#how-to-use-this-checklist)
+- [1. Release 1.47.0 Follow-Ups](#1-release-1470-follow-ups)
+- [2. Exposure in the Public Repository](#2-exposure-in-the-public-repository)
+- [3. Small-Fix Batch](#3-small-fix-batch)
+- [4. Epics to Run Through the Development Lifecycle](#4-epics-to-run-through-the-development-lifecycle)
+- [5. Backlog Cards](#5-backlog-cards)
+- [6. Limitations Shipped in 1.47.0 That Have No Owner](#6-limitations-shipped-in-1470-that-have-no-owner)
+- [7. Open Observations Not Assigned Yet](#7-open-observations-not-assigned-yet)
+- [8. Standing Cautions](#8-standing-cautions)
+
+## How to Use This Checklist
+
+- Tick an item only after its check has been run and has passed. Write the commit or the observation resolution next to it.
+- An item marked **Owner decision** needs the kit owner's answer before any work starts.
+- Observation numbers refer to files in `skill-observations/observation-log/`. Close one with `./bin/d3nexus obs-close`, never by editing the file by hand.
+- The state described here is the state on 2026-12-23. Check an item against the code before acting on it.
+
+## 1. Release 1.47.0 Follow-Ups
+
+Release `1.47.0` is commit `5bc60219` on `main`. `main` and the tags `v1.47.0` and `d3nexus--v1.47.0` are on the remote.
+
+- [x] `scripts/release.sh 1.47.0` passed `scripts/verify.sh` before the version bump (304 suites) and after it. The second run reused the cached suite result, because the bump changed only the manifests.
+- [x] This machine is refreshed: the Claude Code plugin, the Antigravity clone (all 29 profile paths), the Codex marketplace clone and plugin cache, and the Kiro power report `1.47.0`.
+- [ ] Reload each IDE window and restart each CLI session, so the `1.47.0` skills and rules load.
+- [ ] On every other machine, follow sections 2.1 to 2.3 of `RELEASE_NOTES.md`: refresh the plugin, reinstall the OOM guard if it is installed, and check each project against the new refusals.
+- [ ] Run `d3nexus oom-guard install` on this machine. The guard is installed here. Its staged `macos_oom_guard.py` equals the released file, but its staged `_process_safety.py` is the copy of 2026-12-18.
+- [ ] **Owner decision: the local tags of `1.46.1` and `1.46.2`.** `v1.46.1`, `v1.46.2`, `d3nexus--v1.46.1` and `d3nexus--v1.46.2` exist on this machine only. Push them, or delete them.
+- [ ] Correct two statements of the `1.46.1` entry in `CHANGELOG.md` that the Rule B fix made stale: the "active-swap pressure checks" of `safe-run`, and the "active-swap low-disk immunity" of the OOM guard.
+
+## 2. Exposure in the Public Repository
+
+The remote repository is public. The keychain password and 36 of the account addresses were on the remote before `1.47.0`. Release `1.47.0` published the agy permission bypass and six more addresses.
+
+- [ ] **Owner decision: the hard-coded keychain password.** The password is the module constant `KC_PASS` in `scripts/agy_quota.py`, `skills/refresh-session/resources/scripts/refresh_session.py` and `skills/audit-account-block/resources/scripts/audit_account_block.py`. It is written inline in `scripts/remediate_profiles.py`, and quoted in `skills/audit-account-block/references/profile-isolation-and-remediation.md`. Only `audit_account_block.py` accepts an override, the environment variable `AGY_KEYCHAIN_PASS`. The value is also visible in `ps` while a command runs. Decide between two options. The first removes the password from the four scripts and from the reference document, so that each script reads `AGY_KEYCHAIN_PASS` and fails when it is unset. The second keeps it. If it is removed, change the keychain password on each machine, because the old value stays in the public git history.
+- [ ] **Owner decision: account addresses in tracked files.** The remote holds 42 distinct Gmail addresses in tracked files: 36 were there at `v1.46.0`, and six arrived with `1.47.0`. The six are in `tests/test_asdl_account_block_and_companion_integration.py` and in the documents of the epic `account_safety_doc_linter_and_shared_contracts`. One of the six has a local part equal to a real profile name on this machine; that profile name was already in 27 tracked files at `v1.46.0`. Check the other five before calling them fixtures. Decide whether real addresses move to an untracked configuration file, and whether the test uses invented names. Observation 2511 proposes a check in `scripts/release.sh` that stops a push which adds such an address.
+- [ ] **Owner decision: agy write-mode permission bypass.** Since commit `0e71ae74` of 2026-12-22, every agy write-mode dispatch carries `--dangerously-skip-permissions` (`scripts/persona_config.py`), with no off switch. The worker is not confined to its slot or to the task's `Allowed files`. Decide whether to add an off switch, or to keep the flag and add a check after the run that fails a slot whose diff leaves `Allowed files`.
+
+## 3. Small-Fix Batch
+
+Six confirmed defects, each small enough to fix without an epic. Work on one branch off `main`, one failing test first for each fix, then `scripts/verify.sh`.
+
+- [ ] **2501**: `manage_worker_pool.py triage-fix <slug>` turns the hyphens of a positional slug into underscores and then looks for a slot path that does not exist (`skills/dev-implementation/resources/scripts/manage_worker_pool.py`, `_resolve_cli_epic`).
+- [ ] **2479**: `check_task_contract.py --tasks <card>` stops with "the following arguments are required: --hld", so a backlog card without an epic HLD cannot be checked.
+- [ ] **2457**: `skills/audit-account-block/resources/scripts/test_audit_account_block.py` is not in the `SUITES` list of `scripts/verify.sh`, and nothing compares the list with the test files on disk. The reverse case exists too: the list names `skills/web-quality-check/resources/scripts/test_validate_web_quality.py`, which is not on disk and is skipped without a message.
+- [ ] **2450**: `scripts/verify.sh` starts one worker per CPU when `VERIFY_SH_WORKERS` is unset, which makes timing tests fail on a busy host. The compact failure summary of `skills/quality_check/resources/scripts/verify_polyglot_registry.py` is a log tail of 25 lines, so it can show only the last failing suite.
+- [ ] **2490**: five skills tell the agent to use files under `.agents/skills/<skill>/`, a path that does not exist when the skill comes from the plugin: `check_secure_files`, `copy_secure_configurations`, `setup_variants`, `setup_keybindings` and `setup_local_keybindings`.
+- [ ] **2508**: `check_epic_readiness.py` relays a `check_task_contract.py --design` warning only when the line mentions `scripts/verify.sh`, so every other design warning is dropped.
+
+## 4. Epics to Run Through the Development Lifecycle
+
+The kit owner asked on 2026-12-23 for these three epics to be run through `d3nexus:dev-lifecycle`. None has a spec, an epic folder or a branch yet, so each starts at Stage 1 (`d3nexus:dev-brainstorming`). Gates 1, 2 and 5 belong to the kit owner. Run the epics one at a time: they touch the same scripts.
+
+- [ ] **Epic A: observation closure loop.** A landed epic leaves the observations it cites open (2505). A staged batch of skill updates was archived as actioned and never installed (2506). `obs-close` archives in the same call and empties `parked_until`, against the documented grace period (2509).
+- [ ] **Epic B: dispatch truthfulness.** A dispatch reports success when agy produced no output (2495). The plan-mode shell prohibition does not reach `run_external_review.py` (2494). A wave hides a returned slot until the whole wave ends (2459). A pool failover repeats a finished gate and drops its pass (2455). Nothing compares free disk with what the build of a wave will need before the wave starts. `--min-free-disk` is opt-in, is one floor for every stack, and tests the current free space before the start and every `2` seconds, so a wave that starts above the floor is stopped in the middle (2499). Backlog cards `task_03` and `task_04` are planned for this epic; their checkboxes are in section 5.
+- [ ] **Epic C: gate parity, round 2.** Failures that exist on the base surface only at the final gate (2504). A new file in a run folder breaks an exact-file-set test in a deselected suite (2474). A workspace-wide check row is blocked by the files of a later task (2496). Duplicate scenario tags surface only at the end of the epic (2503). New browser tests are accepted after one green run (2502). New paths of the same task are missing from the planned-directories pool (2493). The arms of a comparison experiment had unequal knowledge (2489). Smaller items: 2456, 2497, 2498, 2500.
+
+## 5. Backlog Cards
+
+The cards are in `.devtool/features/`, under the epic slug `dispatch_supervision_pool_and_full_auto_safety_followups`. None of them has a Verification table yet; `check_task_contract.py` cannot check them until 2479 is fixed. `task_01_slot_reset_outside_own_worktree.md` is in the same folder with status `done`; it is not open work.
+
+- [ ] `task_02_review_signal_handler_unbounded_wait` (low): the stop handler of `run_external_review.py` can wait without a limit on Python 3.15.
+- [ ] `task_03_recover_unfinished_work_in_preserved_slot` (medium): uncommitted work in a preserved slot cannot be continued. Planned for Epic B. **Owner decision:** the card's section "Decision Needed From Role 1.0" offers two options.
+- [ ] `task_04_orphan_workers_after_supervisor_sigkill` (medium): workers survive a `SIGKILL` of their supervisor and nothing detects them. Planned for Epic B. **Owner decision:** the card's section "Decision Needed From Role 1.0" offers two options.
+- [ ] `task_05_slot_worktree_guard_residuals` (low): the remaining gaps of the `SLOT_NOT_A_WORKTREE` guard.
+
+## 6. Limitations Shipped in 1.47.0 That Have No Owner
+
+The full list is under "Known limitations" in the `1.47.0` entry of `CHANGELOG.md`. The items below are the ones judged to be defects and not design limits; the selection is a judgment, so read the full list before planning an epic.
+
+- [ ] `preflight_low_swap_disk` (`skills/quality_check/resources/scripts/_host_heavy_semaphore.py`) is never called, so `D3NEXUS_LOW_SWAP_DISK_PREFLIGHT_GB` has no effect and no low-disk check runs before a heavy capability.
+- [ ] `skills/web-quality-check/resources/scripts/validate_web_quality.py --no-cache` does nothing when the script is run directly.
+- [ ] `scripts/dev_config.py` and several skill passages still describe exit `3` as the default on load-bearing epics. None names `--strict-cross-family`.
+- [ ] `skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py` can accept a waiver that `sync_contracts.py` rejects, so readiness can pass a case that Gate 4 fails.
+- [ ] An epic whose tasks hold no directives gets no `replay_proof.json` (`skills/dev-implementation/resources/scripts/replay_task_text.py`), so `--strict-replay-proof` fails for it.
+- [ ] `permission_denied_plan_mode` is written as text only (`skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`); no code reads the key. Observation 2494 in Epic B names the same key, so fix it there.
+- [ ] No `SKILL.md` mentions the flags added to `sync_contracts.py`, `PENDING_RFCS`, or the `resume_context.py` options `--no-sync-title` and `--keep-pending`.
+
+Two decisions about the release record:
+
+- [ ] **Owner decision: review coverage.** The code review of `quality_gate_cache_coverage_and_host_load` and of `quality_providers_bootstrap_and_stage4_integration` was one round by a reviewer of the author's model family. Decide whether to run a cross-family review of the two merges after the fact.
+- [ ] **Owner decision: gate ledger.** `.devtool/GATE_LEDGER.md` holds 24 uncommitted rows in the working copy, among them the Gate 4 rows of the last four epics. Commit them, or state why they stay local. Section 4 of `RELEASE_NOTES.md` describes the uncommitted state.
+
+## 7. Open Observations Not Assigned Yet
+
+The log holds 77 active observations. Sections 3 and 4 cover 25 of them, and section 2 cites one (2511). The other 51 are grouped below, by title; each group is a candidate for a later epic or for closing after a check against the code.
+
+| Theme | Observations | Count |
+| :--- | :--- | ---: |
+| Design-time checks and readiness | 2117, 2132, 2153, 2159, 2187, 2235, 2350, 2448, 2451, 2452, 2453, 2481, 2510 | 13 |
+| Review and fix quality | 2124, 2348, 2461, 2462, 2464, 2465, 2467, 2469, 2473, 2475, 2480, 2482, 2507 | 13 |
+| Test integrity | 2199, 2345, 2449, 2458, 2466, 2470, 2476, 2478, 2488 | 9 |
+| Worker, host and storage safety | 2337, 2338, 2349, 2393, 2477, 2487 | 6 |
+| Shared contracts | 2483, 2484, 2485 | 3 |
+| Browser and product tooling | 2182, 2183, 2184, 2185, 2420, 2438 | 6 |
+| Evaluation method | 2065 | 1 |
+
+- [ ] Check each observation of the "Browser and product tooling" group against the product repository it came from, and move it to that repository's backlog if the kit has nothing to change.
+- [ ] Check 2117 against Epic C before closing either: its open part (readiness never runs the epic quality profile on the base commit) overlaps 2504.
+- [ ] Pick the next epic from the two largest groups after Epics A, B and C have landed.
+
+## 8. Standing Cautions
+
+- Never run `skill-observations/skill-updates/2026-11-18/apply_staged_updates.sh`. The batch holds whole skill directories from 2026-11-18 and would overwrite five weeks of later changes. `skill-observations/skill-updates/PENDING.md` still advertises it. Observation 2506 records the details.
+- Never choose an observation id by hand. Use `./bin/d3nexus obs-new --slug <slug>`.
+- Never run `ag_run` or a `<profile>-cli` alias from an agent shell. Use `zsh -ic`.
+- Run `scripts/verify.sh` with `VERIFY_SH_WORKERS=4` or lower on a busy host until 2450 is fixed.
+- `git push` needs an explicit yes from the kit owner each time.
