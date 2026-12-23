@@ -1,13 +1,13 @@
 ---
 id: "task_01_obs_close_status_and_parked_condition"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "observation_closure_loop"
 dueDate: null
 created: "2026-12-23T17:40:00+07:00"
-modified: "2026-12-23T17:40:00+07:00"
-completedAt: null
+modified: "2026-12-23T11:34:49Z"
+completedAt: "2026-12-23T11:34:49Z"
 labels: ["feature", "observation-log"]
 order: "a01"
 review_tier: "standard"
@@ -15,7 +15,7 @@ review_tier: "standard"
 
 # Task 01: obs-close Takes a Status and Keeps the Parked Condition
 
-Epic: [observation_closure_loop](../epic/observation_closure_loop/observation_closure_loop.md)
+Epic: [observation_closure_loop](../../epic/observation_closure_loop/observation_closure_loop.md)
 
 ## Requirement Analysis
 
@@ -117,11 +117,11 @@ Then the command exits 2, stderr contains "#2999 not found", entries 2600 and 26
 
 ## Definition of Done
 
-- [ ] `obs-close --status` writes `actioned`, `declined` or `superseded`, defaults to `actioned` and rejects any other value with exit `2` (V2, V3)
-- [ ] Closing a parked entry prints the note line, keeps the condition in `resolution` and leaves a log that passes `obs-check` (V2, V3)
-- [ ] A close rewrites four frontmatter lines and nothing else, and a batch with an unknown id changes no file (V2)
-- [ ] `ruff check`, `ruff format --check` and `mypy` pass on all Allowed files (V4)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/ocl-task-01.xml` (V5)
+- [x] `obs-close --status` writes `actioned`, `declined` or `superseded`, defaults to `actioned` and rejects any other value with exit `2` (V2, V3) — V2 exit 0, 7 passed; V3 exit 0, 60 passed
+- [x] Closing a parked entry prints the note line, keeps the condition in `resolution` and leaves a log that passes `obs-check` (V2, V3) — V2 exit 0, 7 passed; V3 exit 0, 60 passed
+- [x] A close rewrites four frontmatter lines and nothing else, and a batch with an unknown id changes no file (V2) — V2 exit 0, 7 passed
+- [x] `ruff check`, `ruff format --check` and `mypy` pass on all Allowed files (V4) — V4 exit 0, mypy: no issues in 3 source files
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/ocl-task-01.xml` (V5) — V5 exit 0, 7 passed, report written
 
 ## Dependencies & Blockers
 
@@ -129,6 +129,6 @@ Then the command exits 2, stderr contains "#2999 not found", entries 2600 and 26
 
 ## References & Rollback
 
-- Reference HLD: [observation_closure_loop.md](../epic/observation_closure_loop/observation_closure_loop.md)
-- Reference BDD: [bdd_scenarios.md](../epic/observation_closure_loop/bdd_scenarios.md)
+- Reference HLD: [observation_closure_loop.md](../../epic/observation_closure_loop/observation_closure_loop.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/observation_closure_loop/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch; no data migration is needed.

@@ -398,7 +398,10 @@ class TestObsCloseAndResumeContext:
 
         assert "status: actioned\n" in arch_2080
         assert "parked_until:\n" in arch_2080
-        assert "Wait for upstream merge" not in arch_2080
+        resolution_line = next(
+            line for line in arch_2080.splitlines() if line.startswith("resolution:")
+        )
+        assert resolution_line.endswith('(was parked until: Wait for upstream merge)"')
         assert "**Issue:** Keep body verbatim." in arch_2080
         assert (arch_dir / ".id-floor").read_text(encoding="utf-8").strip() == "2080"
 
@@ -815,7 +818,7 @@ class TestObservationSchemaCheck:
     def test_obs_check_is_strict_and_reads_the_pinned_log(self, tmp_path: Path) -> None:
         log_dir = self._log_with_a_schema_error_and_a_duplicate(tmp_path)
         cmd = [sys.executable, str(D3NEXUS_BIN), "obs-check"]
-        pinned = {"D3NEXUS_OBS_DIR": str(log_dir.parent)}
+        pinned: dict[str, str | None] = {"D3NEXUS_OBS_DIR": str(log_dir.parent)}
 
         proc = _run_cmd(cmd, cwd=tmp_path, env_overrides=pinned)
         assert proc.returncode == 1, proc.stdout + proc.stderr

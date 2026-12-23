@@ -23,6 +23,7 @@ VALID_STATUSES: frozenset[str] = frozenset(
     {"open", "actioned", "declined", "superseded", "parked"}
 )
 ACTIVE_ROOT_STATUSES: frozenset[str] = frozenset({"open", "parked"})
+RESOLVED_STATUSES: tuple[str, ...] = ("actioned", "declined", "superseded")
 VALID_TYPES: frozenset[str] = frozenset({"open-source", "internal"})
 
 FILENAME_RE = re.compile(
@@ -592,6 +593,7 @@ def update_frontmatter_for_close(
     *,
     resolved_date: str,
     resolution: str,
+    status: str = "actioned",
 ) -> str:
     """Surgically update `status`, `parked_until`, `resolved`, and `resolution` in frontmatter."""
     match = FRONTMATTER_BLOCK_RE.match(text)
@@ -602,7 +604,7 @@ def update_frontmatter_for_close(
 
     resolution_yaml = json.dumps(resolution.strip(), ensure_ascii=False)
     target_replacements: dict[str, str] = {
-        "status": "status: actioned",
+        "status": f"status: {status}",
         "parked_until": "parked_until:",
         "resolved": f"resolved: {resolved_date}",
         "resolution": f"resolution: {resolution_yaml}",
@@ -731,6 +733,21 @@ def create_observation(log_dir: Path, slug: str, *, source: str | None = None) -
             draft.unlink(missing_ok=True)
 
 
+def _parked_condition(text: str) -> str | None:
+    """Return the `parked_until` condition of a `parked` observation, else None."""
+    fields, _body = parse_frontmatter_fields(text)
+    if fields is None or "status" not in fields:
+        return None
+    until = fields.get("parked_until")
+    if (
+        until is None
+        or fields["status"].scalar_value != "parked"
+        or _is_empty_yaml_value(until)
+    ):
+        return None
+    return until.scalar_value
+
+
 def close_observations(
     ids_raw: Sequence[str],
     *,
@@ -738,13 +755,18 @@ def close_observations(
     log_dir: Path,
     resolved_date: str | None = None,
     source: str | None = None,
+    status: str = "actioned",
 ) -> list[Path]:
-    """Mark observations `actioned`, archive them, and ensure `archive/.id-floor` >= max closed ID."""
+    """Give observations a resolved `status`, archive them, and ensure `archive/.id-floor` >= max closed ID."""
     log_dir = validate_resolved_log_dir(log_dir, source=source)
     obs_ids = parse_observation_ids(ids_raw)
     clean_resolution = resolution.strip()
     if not clean_resolution:
         raise ValueError("Resolution text must not be empty")
+    if status not in RESOLVED_STATUSES:
+        raise ValueError(
+            f"Invalid close status {status!r} (expected one of {list(RESOLVED_STATUSES)})"
+        )
 
     effective_date = resolved_date or date.today().isoformat()
     if not DATE_ISO_RE.match(effective_date):
@@ -795,15 +817,21 @@ def close_observations(
         )
 
     archived_paths: list[Path] = []
-    for _obs_id, path, already_archived in plan:
+    for obs_id, path, already_archived in plan:
         if already_archived:
             archived_paths.append(path)
             continue
         current_text = path.read_text(encoding="utf-8")
+        file_resolution = clean_resolution
+        condition = _parked_condition(current_text)
+        if condition is not None:
+            print(f"note: #{obs_id:04d} was parked until: {condition}")
+            file_resolution = f"{clean_resolution} (was parked until: {condition})"
         updated_text = update_frontmatter_for_close(
             current_text,
             resolved_date=effective_date,
-            resolution=clean_resolution,
+            resolution=file_resolution,
+            status=status,
         )
         _atomic_write_text(path, updated_text)
         dest_path = archive_dir / path.name
@@ -1045,6 +1073,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Resolution summary recorded in frontmatter",
     )
     close_p.add_argument(
+        "--status",
+        choices=RESOLVED_STATUSES,
+        default="actioned",
+        help="Resolved status written to frontmatter (default: actioned)",
+    )
+    close_p.add_argument(
         "--date",
         type=str,
         default=None,
@@ -1142,6 +1176,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 log_dir=validated_dir,
                 resolved_date=args.date,
                 source=source,
+                status=args.status,
             )
         except (FileNotFoundError, RuntimeError, ValueError) as exc:
             sys.stderr.write(f"obs-close: {exc}\n")
