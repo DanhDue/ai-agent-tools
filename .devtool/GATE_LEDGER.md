@@ -231,3 +231,4 @@
 | 2026-12-23T17:16:50.691769+00:00 | observation_closure_loop | 5 | a5b9de1e | Gate 5 approved; Finish option 1: merge into main locally, no push |  | developer |
 | 2026-12-23T18:10:22.282430+00:00 | account_exposure_hardening | 1 | 99aedca3 | Spec approved; D1-D6 confirmed with Gate 1 hardening notes |  | developer |
 | 2026-12-23T19:09:23.577604+00:00 | account_exposure_hardening | 2 | 99aedca3 | Readiness PASS (R1-R10, contract 0 problems, BDD 30/30): 6 tasks in 5 waves 01 -> (02 \|\| 03) -> 04 -> 05 -> 06, 30 Tier C scenarios, errata SE-01..SE-08 |  | developer |
+| 2026-12-23T20:33:05.673162+00:00 | account_exposure_hardening | 2 | e8bc9b42 | Passed Principal Review round 2 and packaged |  | developer |
