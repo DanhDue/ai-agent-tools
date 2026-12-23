@@ -39,3 +39,37 @@ Position: concerns
 Strongest-Objection: Unenumerated callers, frozen import-time paths, and unittest/pinned-test mismatches break locked-keychain isolation, host-state test hermeticity, rule E2 coverage of the fifth historical leak, and two registered regression suites.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-23T20:32:06Z
+- **SHA**: 9201fc1045458a7c9e08f91432c42607c51cec25
+- **Base**: main
+- **CLI**: agy
+- **Profile**: pool
+- **Model**: gemini-4-carbon-medium
+- **Thinking**: medium
+- **Status**: completed
+- **Verdict**: PASS
+- **Family**: google
+- **Skipped**: 16 agy pool profiles (13 disabled, 3 quota)
+- **Kind**: principal
+- **Scope**: delta from round 1 (20a6baa)
+- **Position**: approve
+- **Strongest-Objection**: none
+- **Raw log**: `build/reviews/account_exposure_hardening_principal_round2_9201fc1.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. none
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+
+Raw output:
+
+```text
+Position: approve
+Strongest-Objection: none
+Verdict: PASS
+```
