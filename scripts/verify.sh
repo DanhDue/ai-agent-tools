@@ -544,7 +544,6 @@ SUITES = [
     ("13", "unittest", "skills/flutter-quality-check/resources/scripts/test_validate_flutter_quality.py", 1, False),
     ("13", "unittest", "skills/android-quality-check/resources/scripts/test_validate_android_quality.py", 1, False),
     ("13", "unittest", "skills/ios-quality-check/resources/scripts/test_validate_ios_quality.py", 1, False),
-    ("13", "unittest", "skills/web-quality-check/resources/scripts/test_validate_web_quality.py", 1, False),
     ("13", "pytest",   "tests/test_web_quality_provider.py", 5, False),
     ("13", "pytest",   "tests/test_polyglot_gate4.py", 15, False),
     ("13", "pytest",   "tests/test_audit_ui_state_and_styles.py", 2, False),
@@ -853,6 +852,7 @@ SUITES = [
     ("55", "pytest", "tests/test_qgcch_verify_docs_and_e2e_acceptance_integration.py", 20, True),
 
     # 56. Account Safety, Document Linter, Quota Hot-Reload, Shared Contracts, and Impact Analysis suites
+    ("56", "unittest", "skills/audit-account-block/resources/scripts/test_audit_account_block.py", 1, False),
     ("56", "pytest", "tests/test_asdl_account_block_and_companion_integration.py", 20, False),
     ("56", "pytest", "tests/test_asdl_check_document_and_quota_reload_integration.py", 20, False),
     ("56", "pytest", "tests/test_asdl_sync_contracts_integration.py", 25, False),

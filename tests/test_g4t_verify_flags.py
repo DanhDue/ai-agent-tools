@@ -34,6 +34,13 @@ PASSING_SUITE = (
 )
 FAILING_SUITE = PASSING_SUITE.replace("self.assertTrue(True)", 'self.fail("boom")')
 SUITE_ENTRY = re.compile(r'\(\s*"\d+",\s*"(?:unittest|pytest|script)",\s*"([^"]+)"')
+# Test files that verify.sh leaves out on purpose. Keep this list short and say why.
+UNREGISTERED_BY_DESIGN = frozenset(
+    {
+        # evals/provider_based_quality_check/README.md: evaluation checks stay out of verify.sh.
+        "evals/provider_based_quality_check/test_baseline.py",
+    }
+)
 
 
 def _run_verify(
@@ -164,6 +171,28 @@ class TestVerifyFlags_Integration:
             "--static-only",
             "--quiet",
         ]
+
+    def test_every_tracked_test_file_in_the_repository_is_registered(self) -> None:
+        """Obs 2457: a test file outside tests/ that verify.sh never runs fails here."""
+        tracked = subprocess.run(
+            ["git", "ls-files"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.splitlines()
+        test_files = {
+            path for path in tracked if re.fullmatch(r"(?:.*/)?test_[^/]*\.py", path)
+        }
+        registered = set(SUITE_ENTRY.findall(VERIFY_SH.read_text(encoding="utf-8")))
+
+        assert test_files - registered - UNREGISTERED_BY_DESIGN == set()
+
+    def test_every_registered_suite_is_a_file_on_disk(self) -> None:
+        """Obs 2457: verify.sh skips a registered path that does not exist, so it must exist."""
+        registered = SUITE_ENTRY.findall(VERIFY_SH.read_text(encoding="utf-8"))
+
+        assert [path for path in registered if not (REPO_ROOT / path).is_file()] == []
 
     def test_g4t_fr_02_failing_suite_fails_and_records_no_cache(
         self, tmp_path: Path
