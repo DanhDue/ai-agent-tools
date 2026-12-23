@@ -4,8 +4,8 @@
 - **PIC**: danhdue
 - **Epic name**: `observation_closure_loop`
 - **Scope**: Make the step that lands a fix also close the observation it fixes, make `d3nexus obs-close` and its documentation agree, and stop a staged skill update from being recorded as delivered.
-- **Source**: Section 4 of [the kit open-work checklist](../../reports/2026-12-23-kit-open-work-checklist.md), observations 2505, 2506 and 2509.
-- **Status**: Draft (awaiting Gate 1)
+- **Source**: Section 4 of [the kit open-work checklist](../../../docs/reports/2026-12-23-kit-open-work-checklist.md), observations 2505, 2506 and 2509.
+- **Status**: Approved (Gate 1, 2026-12-23)
 
 ## Table of Contents
 
@@ -57,7 +57,7 @@ An observation is closed by a separate manual step, and that step is skipped.
 
 ## Decisions for Role 1.0 at Gate 1
 
-Each decision has a recommended answer, which the design below assumes. Changing an answer changes the section named in the last column.
+Role 1.0 approved the recommended answer of all five decisions at Gate 1 on 2026-12-23. The alternatives are kept as a record of what was not chosen.
 
 | # | Decision | Recommended | Alternative | Section affected |
 | :--- | :--- | :--- | :--- | :--- |
