@@ -33,7 +33,7 @@ The three observations were written on 2026-12-23. Each claim below was checked 
 | 2505: three epics landed between 2026-12-19 and 2026-12-23 and left 57 cited observations open. | Holds. The flag is optional and takes a list typed by hand. The finishing skill names it only in a shell comment. | `skills/finishing-a-development-branch/SKILL.md:138`. |
 | 2505: the cited ids are in a fixed place in the HLD. | Wrong. Each HLD cites them in prose, in three different notations. | `Obs 2363, 2414` in the HLD of `dispatch_supervision_pool_and_full_auto_safety`, `#0052` in the HLD of `tierc_provenance_done_gate_and_shift_left_replay`, backticked ids in the HLD of `quality_providers_bootstrap_and_stage4_integration`. |
 | 2509: `obs-close` archives in the same call. | Holds. | `scripts/observation_log_tools.py:734-824`: the file is rewritten and moved with `os.replace` in one loop. |
-| 2509: the references describe a one-day grace period. | Holds, in three places. | `skills/task-observer/references/observation-log.md:337-346`, `skills/task-observer/references/how-to-log.md:190-198`, `skills/task-observer/references/weekly-review.md:408-414`. |
+| 2509: the references describe a one-day grace period. | Holds. Three places state it and two more refer to it (listed in Unit 2). | `skills/task-observer/references/observation-log.md:337-346`, `skills/task-observer/references/how-to-log.md:190-198`, `skills/task-observer/references/weekly-review.md:408-414`. |
 | 2509: nothing says which side is right. | Wrong. The strict check of the kit already rejects a resolved file in the active directory, so the grace period cannot be followed without failing `d3nexus obs-check`. | `scripts/observation_log_tools.py:25` (`ACTIVE_ROOT_STATUSES` holds `open` and `parked` only) and `scripts/observation_log_tools.py:877`. |
 | 2509: closing a parked entry empties `parked_until` without a message. | Holds. The schema requires the field to be empty for every status other than `parked`. | `scripts/observation_log_tools.py:604-609`, `scripts/observation_log_tools.py:920-928`. |
 | 2506: the review marks an observation `actioned` when its fix is staged. | Holds. Step 6 runs before the delivery step and writes `status: actioned`. | `skills/task-observer/references/weekly-review.md:408-421`. |
@@ -44,6 +44,8 @@ Two more facts shape the design:
 
 - `obs-close` can only write `status: actioned` (`scripts/observation_log_tools.py:605`). An entry is declined or superseded by hand, and a hand edit is the only path on which the grace period still applies.
 - The folder `skill-observations/` is git-ignored. A close cannot be undone with git, so it must not run before the fix has landed.
+- `integrate_branch.py land` can move the base branch with `git update-ref` while no checkout has that branch checked out (`skills/finishing-a-development-branch/resources/scripts/integrate_branch.py:836`), and Stage 4 can run in a linked worktree. "Landed" therefore has to be read from the base branch itself, not from the files of a checkout.
+- The references place staged updates in `[workspace folder]/skill-updates/` (`skills/task-observer/references/weekly-review.md:291`). In this kit the only batch is in `skill-observations/skill-updates/`, beside `observation-log/`. The two paths differ, and no tool reads either.
 
 ## Problem
 
@@ -63,7 +65,7 @@ Each decision has a recommended answer, which the design below assumes. Changing
 | D2 | When does an epic close its observations? | After the merge into the base branch, by a command that refuses to run before that. | During `--complete`, before the merge, as `--close-obs` does today. | [Unit 1](#unit-1-an-epic-closes-what-it-addresses) |
 | D3 | How is a staged fix recorded? | As `parked`, with the batch named in `parked_until`. No new status. | A new status `staged`. | [Unit 3](#unit-3-staged-is-not-delivered) |
 | D4 | What happens to the batch of 2026-11-18 after it is reconciled? | Its folder and its entry in `PENDING.md` are deleted. The folder is git-ignored, so the deletion cannot be undone. | Keep the folder and mark the entry as reconciled. | [Unit 4](#unit-4-reconcile-the-batch-of-2026-11-18) |
-| D5 | Is a missing `Observations Addressed` section an error at Gate 2? | A warning, because one kit epic is packaged and not started, and consumer repositories have epics in flight. | A failure for every epic. | [Unit 1](#unit-1-an-epic-closes-what-it-addresses) |
+| D5 | Is a missing `Observations Addressed` section an error at Gate 2? | A warning, because consumer repositories have epics in flight that were designed without it. | A failure for every epic. | [Unit 1](#unit-1-an-epic-closes-what-it-addresses) |
 
 ## Evaluated Approaches
 
@@ -96,6 +98,7 @@ For the staged fix (2602), three options were compared:
 - One new command: `d3nexus obs-close-epic`.
 - One new option: `d3nexus obs-close --status`.
 - New output lines in three existing commands: `check_epic_readiness.py`, `audit_epic.py` and `d3nexus obs-check`.
+- New text in the two places that describe the finish sequence: the finishing skill and the finish prompt that `resume_context.py` emits.
 - No new status value, no new file format, no new background job.
 
 ```mermaid
@@ -127,38 +130,42 @@ flowchart TD
 - a warning when the HLD has no such section (decision D5);
 - a failure for a malformed row: an id that is not a number, a repeated id, an unknown outcome, `partial` without text, or `resolved` with text;
 - a failure for an id that is in neither `observation-log/` nor its `archive/`;
-- a warning for an id that is already archived;
-- one note and no check of ids when the observation log cannot be found on the machine.
+- a warning for an id that is already archived, unless the HLD `Status` is `Done`;
+- one note and no check of ids when the observation log cannot be resolved, whatever the reason (no log on the machine, or an environment variable that points to a missing folder).
 
-**Gate 5.** `audit_epic.py` prints one line, for example `OBSERVATIONS_ADDRESSED: resolved=2600 partial=2601`, or `OBSERVATIONS_ADDRESSED: none declared`. Role 1.0 confirms the outcomes with the sign-off. An outcome that turned out wrong during Stage 3 is corrected in the HLD before Gate 5.
+The log is resolved as `d3nexus obs-check` resolves it. That resolution falls back to the log of the kit installation (`scripts/observation_log_tools.py:92-108`), so a readiness test in a temporary repository would read the live log of the host. Every readiness fixture therefore sets `D3NEXUS_OBS_DIR` to a folder of its own.
 
-**After the merge.** `d3nexus obs-close-epic <epic_dir>` reads the HLD in the current checkout and:
+**Gate 5.** `audit_epic.py` prints one line, for example `OBSERVATIONS_ADDRESSED: resolved=2600 partial=2601`, or `OBSERVATIONS_ADDRESSED: none declared`. The line comes before the two closing lines `HUMAN_READ_REQUIRED:` and `EPIC_AUDIT:`, whose position is a contract (`skills/dev-implementation/resources/scripts/audit_epic.py:8`), and it is stored in `epic_audit.json`. The audit runs inside a verifier subagent, so the Gate 5 instructions of `dev-implementation` and the final report of `lifecycle_runner.py` are changed to show this line to Role 1.0. Role 1.0 confirms the outcomes with the sign-off. An outcome that turned out wrong during Stage 3 is corrected in the HLD before Gate 5.
 
-1. refuses unless the HLD `Status` starts with `Done`, the checkout is the primary checkout (not a linked worktree), and the current branch is not `epic/*`. Together these mean the completed epic is on the branch the developer works from;
+**After the merge.** `d3nexus obs-close-epic <epic_dir> [--base <branch>]` reads the HLD from the base branch with `git show <base>:<path>`, not from the files of the checkout. `--base` defaults to the current branch. The command:
+
+1. refuses when the base is an `epic/*` branch, when the HLD is not on the base branch, or when its `Status` there does not start with `Done` (compared without regard to case). The epic is marked `Done` on its own branch before the merge, so `Done` on the base branch means the epic has landed, in any checkout and for either way of landing;
 2. validates every row before it changes a file, as `close_observations` does for its own batch;
-3. closes each `resolved` id with the resolution `Resolved by epic <epic_dir>, on <branch> at <short sha>`;
-4. appends to each `partial` id the paragraph `**Status note (<date>, epic <epic_dir>, <short sha>):** Partly delivered. Still open: <text>` and leaves it open. A note that names the same epic is not added twice;
+3. closes each `resolved` id with the resolution `Resolved by epic <epic_dir>, on <base> at <short sha>`, where the sha is the tip of the base branch;
+4. appends to each `partial` id the paragraph `**Status note (<date>, epic <epic_dir>, <short sha>):** Partly delivered. Still open: <text>`. The frontmatter is not touched, so an `open` entry stays `open` and a `parked` entry stays `parked`. A note that names the same epic is not added twice;
 5. skips an id that is already archived, with one line;
 6. prints the plan and changes nothing with `--dry-run`.
 
-The finishing skill runs the command after a successful local merge. For the pull-request path it prints the command, to be run after the pull request is merged and pulled. The shell comment about `--close-obs` is removed from the hook. The option `--close-obs` itself is unchanged.
+The finishing skill and the finish prompt of `resume_context.py` (which also briefs the `stage4-integrator` role) run the command with `--base <base>` after a successful `land`. For the pull-request path they print the command, to be run after the pull request is merged and fetched. The hook of the finishing skill names `obs-close-epic` in place of the shell comment about `--close-obs`. The option `--close-obs` itself is unchanged. The new entry in `bin/d3nexus` keeps the alphabetical order of its command table.
 
-**The net.** `d3nexus obs-check` prints one warning for each active observation that an HLD of the current repository, with `Status` `Done`, lists as `resolved`: the id, the epic and the command to run. It is a warning and does not change the exit code, because another session may have landed the epic a minute ago. An HLD without the section is ignored, so the epics that landed before this change produce nothing.
+**The net.** `d3nexus obs-check` prints one warning for each active observation that an HLD in the checkout it runs from, with `Status` `Done`, lists as `resolved`: the id, the epic and the command to run. It is a warning and does not change the exit code, because another session may have landed the epic a minute ago. An HLD without the section is ignored, so the epics that landed before this change produce nothing.
 
 ### Unit 2: One Close Path
 
 `d3nexus obs-close` becomes the only supported way to give an observation a resolved status, and the references say so.
 
 - **`--status`**: `obs-close --status actioned|declined|superseded`, default `actioned`. `--resolution` stays required for all three.
-- **Parked entries**: when the closed entry was `parked`, the command prints `note: #<id> was parked until: <condition>` and stores the resolution as `<resolution> (was parked until: <condition>)`. The field `parked_until` is still emptied, because the schema requires it.
+- **Parked entries**: when the closed entry was `parked`, the command prints `note: #<id> was parked until: <condition>` (the id with four digits, as in file names) and stores the resolution as `<resolution> (was parked until: <condition>)`. The field `parked_until` is still emptied, because the schema requires it.
 - **Archival**: unchanged in the code. The file moves to `archive/` in the same call.
-- **References**: the Archival section of `observation-log.md`, the section Archival on Write of `how-to-log.md`, and Step 6 of `weekly-review.md` are rewritten. They state that a resolved entry is closed with `d3nexus obs-close` and is in `archive/` when the command returns, and that there is no grace period. For an environment without the kit CLI they keep one sentence: write the three fields and move the file in the same step. The sweep "on every write, first move already-resolved files" stays as a repair step for a file that a hand edit left behind; the comparison of its `resolved` date with today is removed. The layout comment `moved here after the grace period` is corrected.
+- **References**: every passage under `skills/task-observer/references/` that tells the reader to write a resolved status by hand, or that describes the grace period, is rewritten. The passages found for this spec are: in `observation-log.md` the layout comment (line 18), the field table (line 52, which limits `resolved` to two statuses) and the Archival section (lines 337-346); in `how-to-log.md` the frontmatter template (line 138) and Archival on Write (lines 190-198); in `weekly-review.md` Step 1 (lines 133-135, "stays until tomorrow"), the supersession check (line 212), the already-applied rule (line 329) and Step 6 (lines 408-414); in `surfacing-and-acting.md` the rule "Set the status in the same turn you act" (lines 77-83). After the change they state that a resolved status is written with `d3nexus obs-close --status`, that the entry is in `archive/` when the command returns, and that there is no grace period. For an environment without the kit CLI they keep one sentence: write the fields and move the file in the same step. The sweep "on every write, first move already-resolved files" stays as a repair step for a file that a hand edit left behind; the comparison of its `resolved` date with today is removed.
 
 ### Unit 3: Staged Is Not Delivered
 
-- **Status at staging time.** Step 6 of the review no longer writes `actioned` for a fix that is only staged. It writes `status: parked` and `parked_until: "staged batch skill-updates/<date> is installed"`. The entry stays in `observation-log/`. Every later review re-checks the condition, which the review already does for parked entries. The observation is closed with `obs-close` when the change is confirmed in the live file.
-- **A fix that lands through git.** When the review edits the kit on a branch and the branch is merged, nothing is staged, and the observation is closed after the merge. The references name this as the normal path for a repository that holds its own skills.
-- **Age and staleness, reported by a tool.** `d3nexus obs-check` prints one warning for each dated folder under `skill-updates/`: its age in days and, when the folder that holds `skill-observations/` is a git repository, each staged skill whose live directory has commits after the batch date. Step 6 of `session-start.md` relays these lines; it no longer counts the entries of `PENDING.md` by reading it.
+- **One location.** Staged updates live in `skill-observations/skill-updates/<date>/`, the sibling of `observation-log/`, which is where the kit has them and which is git-ignored. Every passage of the references that writes `[workspace folder]/skill-updates/` is corrected to that path, and the tool below reads only that path.
+- **Status at staging time.** Step 6 of the review, and the rule "Set the status in the same turn you act" of `surfacing-and-acting.md`, no longer write `actioned` for a fix that is only staged. They write `status: parked` and `parked_until: "staged batch skill-updates/<date> is installed"`. The entry stays in `observation-log/`.
+- **Re-check at each review.** The review already re-checks every `parked_until` condition and sets a met one back to `open`. For a staged batch the rule differs, and the parked-entries paragraph of `weekly-review.md` (lines 159-168) says so: when the change is confirmed in the live file, the entry is closed with `obs-close`; when it is not, the entry stays parked and is listed in the summary with the age of its batch. It never goes back into the queue, because that would stage the same fix again.
+- **A fix that lands through git.** The references already allow a branch that the user merges as the staging medium (`skills/task-observer/references/environments.md:258-268`). For a repository that holds its own skills they name it as the normal path: the review commits to a branch, nothing is copied to `skill-updates/`, and the observation is closed after the merge.
+- **Age and staleness, reported by a tool.** `d3nexus obs-check` prints one warning for each dated folder under `skill-observations/skill-updates/`: its age in days and, when `skill-observations/` is inside a git repository, each staged skill `<name>` for which `skills/<name>` in that repository has a commit whose committer date is on a later calendar day than the batch date. A staged skill with no `skills/<name>` in the repository is skipped. Step 6 of `session-start.md` relays these lines; it no longer counts the entries of `PENDING.md` by reading it.
 - **Install rule.** The delivery section of `weekly-review.md` gains two rules. A staged skill whose live directory changed after staging is installed file by file after a diff against the live file, never by copying the directory. A review does not write a script that copies whole directories over live skills.
 
 ### Unit 4: Reconcile the Batch of 2026-11-18
@@ -174,7 +181,7 @@ The script `apply_staged_updates.sh` in that folder is never run.
 
 ## Error Handling
 
-- `obs-close-epic` exits `2` and changes nothing when a precondition fails, when the HLD has no table, when a row is malformed, or when an id is in neither directory. The message names the row.
+- `obs-close-epic` exits `2` and changes nothing when a precondition fails, when the HLD has no table, when a row is malformed, when an id is in neither directory, or when the observation log cannot be resolved. The message names the row or the path.
 - `obs-close-epic` is safe to run twice: closed ids are skipped, and a status note is not repeated.
 - A close and a note each rewrite one file with the existing atomic write (`scripts/observation_log_tools.py:566`). The existing lock `.obs.lock` guards only the id floor. Two sessions that close the same id at the same moment are not serialised today: the later one fails on the missing file and exits `2` (`scripts/observation_log_tools.py:1146-1148`). This epic does not change that; a second run of the command then finds the id in `archive/` and skips it.
 - The new lines of `obs-check` are warnings. A repository without `.devtool/epic/` or without `skill-updates/` prints nothing.
@@ -189,15 +196,18 @@ Each behaviour gets a failing test first. Variations of one rule are one paramet
 - `obs-close-epic`: each refusal, a mixed table (resolved, partial, already archived), `--dry-run`, and a second run that changes nothing.
 - `obs-close`: each `--status` value, and a parked entry whose condition appears in the output and in the stored resolution.
 - `obs-check`: the warning for an open id of a `Done` epic, no warning for an epic without the section, the age line of a batch, and the stale line in a git fixture.
-- `audit_epic.py`: both forms of the line.
-- The references: a test that fails when a file under `skills/task-observer/` contains the phrase `stay until the next` or `Do NOT archive same-session`.
+- `audit_epic.py`: both forms of the line, its position before the two closing lines, and its copy in `epic_audit.json`.
+- The references: a test that fails when a file under `skills/task-observer/` contains one of the phrases `stay until the next`, `stays until tomorrow`, `grace period`, `Do NOT archive same-session` or `[workspace folder]/skill-updates`.
+- Every test that runs readiness or `obs-close-epic` sets `D3NEXUS_OBS_DIR` to a temporary folder and asserts nothing about the host.
 
 ## Existing Tests That Change
 
 - `tests/test_observation_log_hygiene.py:351` (`test_obs_close_updates_frontmatter_clears_parked_moves_and_bumps_id_floor`) asserts that the parked condition text is absent from the archived file. With Unit 2 the text is in `resolution`; the assertion on the empty `parked_until` field stays.
 - `tests/test_kfhm_observation_log_tooling_integration.py:255` and `:260` assert the summary line of `obs-check` with `in`. New warning lines do not break them; the summary line keeps its text.
-- Seven test files pin a readiness result line of the form `<n> FAIL, <m> WARN`. A fixture HLD without the section gains one warning, so each fixture builder used by those files gets the section with `None.` (for example `tests/dtrp_support.py`), which keeps the pinned counts.
-- No test pins the shell comment removed from the finishing skill.
+- `tests/test_observation_log_hygiene.py:541-543` (`test_finishing_skill_documents_close_obs_in_pre_finish_hook`) asserts that the finishing skill contains `--close-obs`. It changes to assert `obs-close-epic`.
+- `tests/test_kfhm_e2e_acceptance_integration.py:232-233` asserts that the command table of `bin/d3nexus` is in alphabetical order. It stays green when `obs-close-epic` is inserted in order.
+- `tests/test_vint_audit_and_flag_integration.py:176-181` reads the last two lines of the audit output. It stays green because the new line is printed before them.
+- Six test files pin a readiness result line of the form `<n> FAIL, <m> WARN`. A fixture HLD without the section gains one warning, so each fixture builder used by those files gets the section with `None.` (for example `tests/dtrp_support.py`), which keeps the pinned counts.
 
 The HLD lists the exact assertions after a grep of the suites; this list is the result of the grep done for the spec.
 
@@ -213,8 +223,8 @@ The HLD lists the exact assertions after a grep of the suites; this list is the 
 
 - **Order with Epics B and C.** This epic changes `check_epic_readiness.py` and `audit_epic.py`, which Epic C also changes. Epic A lands first.
 - **Plugin copies.** The skills that sessions load come from the installed plugin, which is `1.47.0`. The new section and command reach other sessions only after the next release. Until then a session on the kit reads the skills from the working tree.
-- **One packaged epic in the kit** (`project_charter_backpressure`) has no table. With decision D5 it gets a warning, and `obs-close-epic` refuses it with a message that says the table is missing.
-- **The log is shared by every project on this machine.** `obs-check` reads HLDs of the repository it runs in, so an epic of a consumer repository is reported only when the check runs there.
+- **Epics designed before this change** have no table. With decision D5 readiness gives them a warning, and `obs-close-epic` refuses them with a message that says the table is missing. The kit has no such epic in flight; consumer repositories may.
+- **The log is shared by every project on this machine.** `obs-check` reads the HLDs of the checkout it runs from, so an epic of a consumer repository is reported only when the check runs there, and an epic that landed on a branch that is not checked out is reported only after that branch is checked out.
 - **A wrong `resolved` mark closes an observation that is not fixed.** The Gate 5 line is the control. A closed observation can be found with `d3nexus obs-search` over the archive.
 - **`parked` gains a second meaning.** The fixed wording of `parked_until` for a staged batch keeps the two apart; the review summary lists every parked entry with its condition.
 
@@ -229,7 +239,7 @@ This repository has no `shared-contracts/` directory. No contract check applies.
 - No close step for work that has no HLD: a fix branch or a standalone plan is still closed by hand with `obs-close`.
 - No implementation of the items of the 2026-11-18 batch that turn out not to be live.
 - No fix for the quality gate walking into git-ignored folders (observation 2512); deleting the batch folder removes the trigger on this machine only.
-- No change to the upstream wording of the task-observer skill beyond the three references named in Unit 2 and Unit 3.
+- No change to the task-observer skill beyond the passages of its references that Unit 2 and Unit 3 name (`observation-log.md`, `how-to-log.md`, `weekly-review.md`, `surfacing-and-acting.md`, `session-start.md`) and the staging path, which `skill-authoring.md` also names.
 - No backfill of the table into epics that are already `Done`.
 
 ## Shipped Announcement
