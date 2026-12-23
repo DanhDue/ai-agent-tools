@@ -150,8 +150,8 @@ Then the first command exits 0 and "archive/2600-*.md" contains 'resolution: "Mi
 - [x] The five suites of Tasks 01 to 05 pass together with this task's changes (V5) — V5 exit 0, 88 passed
 - [x] `bash -n`, the document check, the traceability plan, `ruff` and `mypy` pass (V6) — V6 exit 0
 - [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/ocl-task-06.xml` (V7) — V7 exit 0, 5 passed, junit written
-- [ ] Role 1.0 confirms the outcomes of this epic's table (`2505`, `2506`, `2509` resolved); after landing, `d3nexus obs-close-epic observation_closure_loop --base main` closes them (Gate 5)
-- [ ] One observation for each of the six groups of `batch_2026_11_18_reconciliation.md` is created with `d3nexus obs-new`, then `skill-observations/skill-updates/2026-11-18/` and its entry in `PENDING.md` are deleted (Gate 5)
+- [x] Role 1.0 confirms the outcomes of this epic's table (`2505`, `2506`, `2509` resolved); after landing, `d3nexus obs-close-epic observation_closure_loop --base main` closes them (Gate 5) — Gate 5 signed 2026-12-24; `obs-close-epic` exit 0, closed 2505, 2506, 2509
+- [x] One observation for each of the six groups of `batch_2026_11_18_reconciliation.md` is created with `d3nexus obs-new`, then `skill-observations/skill-updates/2026-11-18/` and its entry in `PENDING.md` are deleted (Gate 5) — observations 2531-2536 created with `obs-new`; folder and entry deleted 2026-12-24
 
 ## Dependencies & Blockers
 

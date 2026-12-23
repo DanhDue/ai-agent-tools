@@ -10,7 +10,7 @@ every installed machine on the old cached copy.
 
 ## Unreleased
 
-Fixes six confirmed defects from the observation log.
+Closes the observations an epic resolves when it lands, and fixes confirmed defects from the observation log.
 
 ### Added
 
