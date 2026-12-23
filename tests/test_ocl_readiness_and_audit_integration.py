@@ -255,33 +255,25 @@ def test_ocl_ec_04_a_missing_table_warns_on_a_current_hld_only(
 def test_ocl_st_04_an_archived_id_warns_until_the_hld_is_done(
     tmp_path: Path,
 ) -> None:
-    """[OCL-ST-04] [Tier C - Integration] An archived id is a warning before the epic is Done and silent after."""
+    """[OCL-ST-04] [Tier C - Integration] An archived id is a warning before the epic is Done and silent after, and the final report shows the audit line."""
     write_log(tmp_path, archived=(2600,))
     body = table(("2600", "resolved", ""))
     repo = design_repo(tmp_path, "design", hld(body, status="Draft (Stage 2)"))
+    report_root = report_repo(tmp_path, "report")
+    declared = {"state": "declared", "resolved": [2600], "partial": []}
+    write_audit_receipt(report_root, {"observations_addressed": declared})
 
     draft = ds.readiness(repo)
     (repo / ds.EPIC_PATH / f"{ds.EPIC}.md").write_text(
         hld(body, status="Done"), encoding="utf-8"
     )
     done = ds.readiness(repo)
+    report = make_runner(report_root).render_final_executive_report()
 
     assert draft.returncode == 0, draft.stdout
     assert ARCHIVED_LINE in lines_of(draft)
     assert done.returncode == 0, done.stdout
     assert mentions(done) == []
-
-
-def test_the_final_report_shows_the_line_of_a_current_receipt(
-    tmp_path: Path,
-) -> None:
-    """The final report shows the audit line rebuilt from a current receipt."""
-    repo = report_repo(tmp_path, "report")
-    declared = {"state": "declared", "resolved": [2600], "partial": []}
-    write_audit_receipt(repo, {"observations_addressed": declared})
-
-    report = make_runner(repo).render_final_executive_report()
-
     lines = report.splitlines()
     line = f"{AUDIT_PREFIX}resolved=2600 partial=none"
     assert line in lines
@@ -424,9 +416,9 @@ FAILING_MESSAGE = {
 
 @pytest.mark.parametrize("variant", list(FAILING_ROWS))
 def test_ocl_fr_04_readiness_fails_on_each_malformed_row_and_unknown_id(
-    tmp_path: Path, variant: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, variant: str
 ) -> None:
-    """[OCL-FR-04] [Tier C - Integration] Readiness fails on each malformed row and on an unknown id."""
+    """[OCL-FR-04] [Tier C - Integration] Readiness fails on each malformed row and on an unknown id, and the audit marks the table malformed."""
     write_log(tmp_path, active=(2600,))
     repo = design_repo(tmp_path, "design", hld(table(*FAILING_ROWS[variant])))
 
@@ -436,23 +428,16 @@ def test_ocl_fr_04_readiness_fails_on_each_malformed_row_and_unknown_id(
     failures = [line for line in lines_of(done) if line.startswith("R7 FAIL")]
     assert failures == [f"R7 FAIL observations addressed: {FAILING_MESSAGE[variant]}"]
     assert lines_of(done)[-1].endswith("— FAIL")
-
-
-def test_the_audit_marks_a_malformed_table_without_changing_its_result(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The audit prints malformed for a bad table and still passes."""
-    epic = completed_epic(
-        tmp_path, monkeypatch, "audited", table(*FAILING_ROWS["unknown-outcome"])
-    )
-
-    done = audit(epic)
-
-    assert done.returncode == 0, done.stdout
-    assert printed_line(done) == f"{AUDIT_PREFIX}malformed"
-    assert "Result: PASS" in lines_of(done)
-    assert audit_receipt(epic)["result"] == "PASS"
-    assert audit_receipt(epic)["observations_addressed"]["state"] == "malformed"
+    if variant == "unknown-outcome":
+        epic = completed_epic(
+            tmp_path, monkeypatch, "audited", table(*FAILING_ROWS[variant])
+        )
+        audited = audit(epic)
+        assert audited.returncode == 0, audited.stdout
+        assert printed_line(audited) == f"{AUDIT_PREFIX}malformed"
+        assert "Result: PASS" in lines_of(audited)
+        assert audit_receipt(epic)["result"] == "PASS"
+        assert audit_receipt(epic)["observations_addressed"]["state"] == "malformed"
 
 
 def test_unknown_ids_fail_in_resolved_then_partial_ascending_order(

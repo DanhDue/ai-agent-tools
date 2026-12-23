@@ -300,9 +300,10 @@ those errors; the weekly review runs it and repairs what it reports.
 Status changes and archival touch exactly one file. Re-read that file
 immediately before editing it (a parallel review may have resolved it),
 then edit only the frontmatter fields you are changing (`status`,
-`resolved`, `resolution`). Never rewrite a file you don't own, and never
-batch-rewrite the whole directory — it is not needed, and it reintroduces
-the multi-entry hazard the layout exists to remove.
+`parked_until`, `resolved`, `resolution`). A resolved status is given with
+`d3nexus obs-close` (Archival, below). Never rewrite a file you don't own,
+and never batch-rewrite the whole directory — it is not needed, and it
+reintroduces the multi-entry hazard the layout exists to remove.
 
 When a backlog is split between parallel sessions, the mechanical safety
 above cannot stop two sessions legitimately resolving the *same* file in
