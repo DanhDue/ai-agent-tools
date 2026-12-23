@@ -132,7 +132,9 @@ only, because a file that another session wrote must not fail a repository's
 gate, so this review is where they get repaired. Fix each reported file by its
 full name, and renumber all but one of the files that share an id. A file
 reported as `must be moved to archive/` is closed again with
-`d3nexus obs-close`, or moved by hand when the CLI is absent. Exit 2 means
+`d3nexus obs-close --status <its status> --resolution "<text>" <id>` (add
+`--date <its resolved date>` to keep a date it already has), or moved by hand
+when the CLI is absent. Exit 2 means
 the log itself was not found; resolve that (`references/session-start.md`)
 before going on.
 
@@ -171,7 +173,8 @@ backlog stays visible without re-entering the work queue.
 
 `staged batch skill-updates/<date>` is the mandatory, exact prefix of
 `parked_until` for a staged fix. Rule (a) differs for such an entry: when the
-change is confirmed in the live file, close the entry with `d3nexus obs-close`;
+change is confirmed in the live file, close the entry with
+`d3nexus obs-close <id> --resolution "<text>"`;
 when it is not, leave it parked and list it in the summary with the age of its
 batch, because returning it to the queue would stage the same fix a second
 time. An entry whose `parked_until` starts with that prefix never goes back
@@ -515,7 +518,8 @@ line. A review does not write a script that copies whole directories over
 live skills. For a repository that holds its own skills, a branch that the
 user merges is the normal path (`references/environments.md`, Git as an
 optional staging medium): nothing is copied to `skill-updates/`, and the
-observation is closed with `d3nexus obs-close` after the merge.
+observation is closed with `d3nexus obs-close <id> --resolution "<text>"`
+after the merge.
 
 **The dated staging folder is multi-writer.** `skill-updates/<date>/` is
 a namespace keyed only by date, so a manual session and a scheduled run

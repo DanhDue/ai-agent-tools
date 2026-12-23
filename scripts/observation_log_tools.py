@@ -1227,6 +1227,9 @@ def _active_entry_paths(log_dir: Path, obs_ids: Sequence[int]) -> dict[int, Path
     paths: dict[int, Path] = {}
     problems: list[str] = []
     for obs_id in obs_ids:
+        if obs_id <= 0:
+            problems.append(f"Invalid observation ID: {obs_id}")
+            continue
         state = observation_state(log_dir, obs_id)
         if state == "missing":
             problems.append(
@@ -1310,11 +1313,15 @@ def _landing_base(base_arg: str | None) -> tuple[Path, str]:
         raise EpicCloseRefused("not inside a git repository")
     repo = Path(root.strip())
     base = base_arg
-    if not base:
+    if base is None:
         branch = _git_stdout(repo, "symbolic-ref", "--short", "HEAD")
         if branch is None:
             raise EpicCloseRefused("HEAD is detached; pass --base <branch>")
         base = branch.strip()
+    if not base:
+        raise EpicCloseRefused("base is empty; pass the branch the epic landed on")
+    if base.startswith("-"):
+        raise EpicCloseRefused(f"base '{base}' starts with '-'; pass a branch name")
     if base.startswith("epic/"):
         raise EpicCloseRefused(
             f"base '{base}' is an epic branch; pass the branch the epic landed on"

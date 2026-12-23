@@ -350,8 +350,8 @@ write, first move any already-resolved file that a hand edit left in
 `observation-log/` to `archive/`. "Already resolved" is decided by the
 file's own frontmatter alone: `status: actioned`, `declined` or
 `superseded`. A moved file with no readable `resolved:` date gets today's
-date written to that field. `d3nexus obs-check` reports such a file as
-`must be moved to archive/`.
+date written to that field. `d3nexus obs-check` reports a file with a resolved
+status that is still in `observation-log/` as `must be moved to archive/`.
 
 **`parked` is exempt from archival — deliberately.** It is the one status
 that means "decided" without meaning "resolved", so it is not in the
