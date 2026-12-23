@@ -324,6 +324,13 @@ def _default_agy_scanner(
                 raise RuntimeError(
                     f"Profile '{profile}' is not authenticated for live agy models scan"
                 )
+            kc = Path(profile_dir) / "Library" / "Keychains" / f"{profile}.keychain-db"
+            secret_mod = quota_mod.keychain_secret
+            if kc.is_file() and not secret_mod.unlock_profile_keychain(kc):
+                raise RuntimeError(
+                    f"Profile '{profile}' keychain is locked "
+                    f"({secret_mod.lock_reason()}); skipping live scan"
+                )
             quota_mod.wait_for_launch_lock()
             env = quota_mod.build_profile_cli_env(profile)
             with tempfile.TemporaryDirectory(

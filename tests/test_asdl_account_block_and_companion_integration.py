@@ -1006,6 +1006,7 @@ def test_asdl_fr_01_headless_keychain_unlock_and_empty_ps_fail_closed(
         )
 
     monkeypatch.setenv("AGY_KEYCHAIN_PASS", "")
+    monkeypatch.setenv("REAL_HOME", str(tmp_path))
     monkeypatch.setattr(subprocess, "run", fake_run_nopass)
     assert auditor._resolve_profile_primary_email(str(p_dir), "locked_prof") is None
 

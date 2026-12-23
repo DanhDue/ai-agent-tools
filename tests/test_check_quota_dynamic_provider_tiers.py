@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from collections.abc import Iterator
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -45,6 +46,17 @@ from tests.test_cqra_review_action_e2e import (  # noqa: E402
     _find_chrome_binary,
     _pick_free_port,
 )
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _aeh_no_host_keychain(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Iterator[None]:
+    """Point agy_quota.REAL_HOME at an empty folder so no test reaches a keychain of the host."""
+    previous = agy_quota.REAL_HOME
+    agy_quota.REAL_HOME = str(tmp_path_factory.mktemp("aeh_real_home"))
+    yield
+    agy_quota.REAL_HOME = previous
 
 
 def _make_jwt(claims: dict[str, Any]) -> str:
@@ -1175,9 +1187,12 @@ def test_types_file_declares_account_meta_and_daemon_mtime_sync(
     )
 
     stopped_ports: list[int] = []
-    monkeypatch.setattr(
-        agy_quota, "stop_server", lambda p=8765: stopped_ports.append(p) or True
-    )
+
+    def fake_stop_server(p: int = 8765) -> bool:
+        stopped_ports.append(p)
+        return True
+
+    monkeypatch.setattr(agy_quota, "stop_server", fake_stop_server)
     fake_proc = MagicMock(pid=42424, poll=lambda: None)
     monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_kw: fake_proc)
 
@@ -1624,8 +1639,8 @@ def _build_dynamic_4provider_profiles() -> dict[str, dict[str, Any]]:
 
 def test_quota_dashboard_ui_4provider_headers_modal_sort_and_search() -> None:
     """Verify 4-provider dynamic headers, Ultra Carbon+Argon row, DEFAULT priority sort, modal, and search in Node VM."""
-    node_bin = shutil.which("node")
-    if node_bin is None:
+    node_bin = shutil.which("node") or ""
+    if not node_bin:
         pytest.skip("Node.js binary is required for quota_dashboard.html VM harness")
 
     profiles_fixture = _build_dynamic_4provider_profiles()

@@ -29,6 +29,11 @@ import time
 from typing import Any
 import uuid
 
+_KIT_SCRIPTS_DIR = str(Path(__file__).resolve().parents[4] / "scripts")
+if _KIT_SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _KIT_SCRIPTS_DIR)
+import keychain_secret  # noqa: E402
+
 # Terminal ANSI colors
 RESET = "\033[0m"
 BOLD = "\033[1m"
@@ -96,8 +101,6 @@ ROGUE_GEMINI_RUNTIME_DIRS = (
     "antigravity-backup",
 )
 ROGUE_AG_RUNTIME_DIRS = ("antigravity", "antigravity-cli", "antigravity-ide")
-
-KC_PASS = "H@No!a@12345"  # noqa: S105
 
 _MACOS_APP_EXE_RE = re.compile(
     r"^(/[^\"']*?\.(?:app|App)/Contents/(?:MacOS|Frameworks|Resources)/[^\s\"']+)(?:\s+(.*))?$"
@@ -442,21 +445,8 @@ def _resolve_profile_primary_email(p_dir: str, profile_name: str) -> str | None:
     if meta_res.returncode != 0:
         return None
 
-    kc_pass = os.environ.get("AGY_KEYCHAIN_PASS", KC_PASS)
-    if not kc_pass:
-        return None
-
     # Unlock unconditionally with -p before any secret (-w) read.
-    try:
-        unlock_res = subprocess.run(
-            ["security", "unlock-keychain", "-p", kc_pass, kc_path],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            timeout=2,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if unlock_res.returncode != 0:
+    if not keychain_secret.unlock_profile_keychain(kc_path, timeout=2):
         return None
 
     secret_cmds = (

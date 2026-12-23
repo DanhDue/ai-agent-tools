@@ -17,6 +17,9 @@ import sys
 import time
 import uuid
 
+_OWN_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _OWN_SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _OWN_SCRIPTS_DIR)
 _AUDIT_SCRIPTS_DIR = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "../skills/audit-account-block/resources/scripts")
 )
@@ -32,6 +35,7 @@ from audit_account_block import (  # noqa: E402
     is_valid_profile_dir,
     terminate_profile_processes,
 )
+import keychain_secret  # noqa: E402
 
 current_home = os.path.expanduser("~")
 if "antigravity_homes" in current_home:
@@ -44,7 +48,7 @@ def remediate():
     timestamp = time.strftime("%Y%m%d_%H%M%S")
     homes = [h for h in sorted(glob.glob(f"{HOMES_DIR}/*")) if is_valid_profile_dir(h)]
     
-    print(f"=== ANTIGRAVITY PROFILE REMEDIATION TOOL ===")
+    print("=== ANTIGRAVITY PROFILE REMEDIATION TOOL ===")
     print(f"Found {len(homes)} profiles in {HOMES_DIR}")
     print(f"Timestamp: {timestamp}\n")
 
@@ -176,9 +180,7 @@ def remediate():
                 try:
                     with open(plist_path, "r", encoding="utf-8", errors="ignore") as pf:
                         pcnt = pf.read()
-                        if "/Library/Keychains/login.keychain" in pcnt and "~/Library/Keychains" not in pcnt:
-                            need_repair = True
-                        elif "DefaultKeychain" in pcnt:
+                        if "/Library/Keychains/login.keychain" in pcnt and "~/Library/Keychains" not in pcnt or "DefaultKeychain" in pcnt:
                             need_repair = True
                 except Exception:
                     need_repair = True
@@ -211,7 +213,7 @@ def remediate():
 """
                 with open(plist_path, "w", encoding="utf-8") as pf:
                     pf.write(canonical_plist)
-                print(f"  ✓ Sanitized com.apple.security.plist (Keychain isolation enforced)")
+                print("  ✓ Sanitized com.apple.security.plist (Keychain isolation enforced)")
 
         # 4. Enforce state.vscdb identity parity with Keychain token
         vscdb_path = os.path.join(h, "data/User/globalStorage/state.vscdb")
@@ -226,9 +228,10 @@ def remediate():
                 elif killed_pids:
                     print(f"  ✓ Terminated {len(killed_pids)} stale resident processes for {profile} (PIDs: {', '.join(str(p) for p in killed_pids)})")
 
-                subprocess.run(["security", "unlock-keychain", "-p", "H@No!a@12345", kc_path], capture_output=True)
-                res = subprocess.run(["security", "find-generic-password", "-s", "gemini", "-a", "antigravity", "-g", kc_path], capture_output=True, text=True)
-                raw_err = res.stderr or ""
+                raw_err = ""
+                if keychain_secret.unlock_profile_keychain(kc_path):
+                    res = subprocess.run(["security", "find-generic-password", "-s", "gemini", "-a", "antigravity", "-g", kc_path], capture_output=True, text=True)
+                    raw_err = res.stderr or ""
                 kc_email = None
                 if 'password: "go-keyring-base64:' in raw_err:
                     b64 = raw_err.split('password: "go-keyring-base64:')[1].split('"')[0]
@@ -256,7 +259,7 @@ def remediate():
             except Exception as e:
                 print(f"  [WARN] Error enforcing state.vscdb identity parity: {e}")
 
-    print(f"\n=== SUMMARY ===")
+    print("\n=== SUMMARY ===")
     print(f"Total storage.json files updated: {remediated_storage} (All IDs unique: {len(seen_machine_ids)} unique machine IDs)")
     print(f"Total stale cloned conversation records purged: {remediated_convs}")
     print("Remediation complete successfully.")

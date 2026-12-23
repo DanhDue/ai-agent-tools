@@ -46,6 +46,9 @@ from typing import Any
 
 _SCRIPT_PATH = Path(__file__).resolve()
 _SCRIPTS_DIR = _SCRIPT_PATH.parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+import keychain_secret  # noqa: E402
 _WATCHED_SIBLING_PATHS: tuple[Path, ...] = (
     _SCRIPT_PATH,
     _SCRIPTS_DIR / "agy_profile_pool.py",
@@ -772,7 +775,6 @@ def _derive_real_home() -> str:
 
 
 REAL_HOME = _derive_real_home()
-KC_PASS = "H@No!a@12345"
 AGY_BIN = "/opt/homebrew/bin/agy"
 SESSION_STORE_DB = Path(REAL_HOME) / ".devtool" / "state" / ".session_store.db"
 SALT = "d3nexus-session-salt-2026"
@@ -898,13 +900,8 @@ def read_antigravity_oauth_record(profile: str) -> dict:
     wait_for_launch_lock()
     profile_home = Path(REAL_HOME) / "antigravity_homes" / profile
     kc = profile_home / "Library" / "Keychains" / f"{profile}.keychain-db"
-    if kc.is_file():
+    if kc.is_file() and keychain_secret.unlock_profile_keychain(kc, timeout=2.0):
         try:
-            subprocess.run(
-                ["security", "unlock-keychain", "-p", KC_PASS, str(kc)],
-                capture_output=True,
-                timeout=2.0,
-            )
             res = subprocess.run(
                 [
                     "security",
@@ -1547,8 +1544,14 @@ def probe_blocked_profile(profile: str) -> dict:
 
     ag_home = f"{REAL_HOME}/antigravity_homes/{profile}"
     profile_kc = f"{ag_home}/Library/Keychains/{profile}.keychain-db"
-    if os.path.exists(profile_kc):
-        subprocess.run(["security", "unlock-keychain", "-p", KC_PASS, profile_kc], capture_output=True)
+    if os.path.exists(profile_kc) and not keychain_secret.unlock_profile_keychain(profile_kc):
+        return {
+            "profile": profile,
+            "success": False,
+            "status": "AUTH NEEDED",
+            "is_auth_needed": True,
+            "error": keychain_secret.lock_reason(),
+        }
 
     env = build_profile_cli_env(profile)
 
@@ -1721,7 +1724,7 @@ def check_profile_auth_token(profile: str) -> bool:
     profile_home = Path(REAL_HOME) / "antigravity_homes" / profile
     kc = str(profile_home / "Library" / "Keychains" / f"{profile}.keychain-db")
     if os.path.isfile(kc):
-        subprocess.run(["security", "unlock-keychain", "-p", KC_PASS, kc], capture_output=True)
+        keychain_secret.unlock_profile_keychain(kc)
         res = subprocess.run(["security", "find-generic-password", "-s", "gemini", "-a", "antigravity", kc], capture_output=True)
         if res.returncode == 0:
             return True
@@ -1842,8 +1845,15 @@ def fetch_quota_for_profile(
 
     # 3. Unlock Keychain
     profile_kc = f"{ag_home}/Library/Keychains/{profile}.keychain-db"
-    if os.path.exists(profile_kc):
-        subprocess.run(["security", "unlock-keychain", "-p", KC_PASS, profile_kc], capture_output=True)
+    if os.path.exists(profile_kc) and not keychain_secret.unlock_profile_keychain(profile_kc):
+        return {
+            "profile": profile,
+            "success": False,
+            "status": "AUTH NEEDED",
+            "is_appeal": False,
+            "duration": 0.05,
+            "error": keychain_secret.lock_reason(),
+        }
 
     # 4. Build isolated environment
     env = build_profile_cli_env(profile)
@@ -5408,8 +5418,15 @@ def execute_ping_profile(profile: str, force: bool = False) -> dict:
     # Unlock keychain if needed
     wait_for_launch_lock()
     profile_kc = f"{ag_home}/Library/Keychains/{profile}.keychain-db"
-    if os.path.exists(profile_kc):
-        subprocess.run(["security", "unlock-keychain", "-p", KC_PASS, profile_kc], capture_output=True)
+    if os.path.exists(profile_kc) and not keychain_secret.unlock_profile_keychain(profile_kc):
+        return {
+            "profile": profile,
+            "success": False,
+            "status": "AUTH NEEDED",
+            "is_appeal": False,
+            "duration_ms": 5,
+            "error": keychain_secret.lock_reason(),
+        }
 
     env = build_profile_cli_env(profile)
 

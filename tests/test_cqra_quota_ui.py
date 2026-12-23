@@ -46,6 +46,17 @@ if str(SCRIPTS_DIR) not in sys.path:
 import agy_quota  # type: ignore[import-not-found]  # noqa: E402
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _aeh_no_host_keychain(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Iterator[None]:
+    """Point agy_quota.REAL_HOME at an empty folder so no test reaches a keychain of the host."""
+    previous = agy_quota.REAL_HOME
+    agy_quota.REAL_HOME = str(tmp_path_factory.mktemp("aeh_real_home"))
+    yield
+    agy_quota.REAL_HOME = previous
+
+
 def _find_chrome_binary() -> str:
     env_bin = os.environ.get("CHROME_BIN")
     if env_bin and Path(env_bin).exists():

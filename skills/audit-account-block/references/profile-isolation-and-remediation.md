@@ -78,9 +78,10 @@ In `~/antigravity_homes/<profile>/data/User/globalStorage/state.vscdb`:
 
 ### Rule 2.3: Keychain-to-DB Identity Parity Verification
 For every non-root profile:
-1. Extract the actual token identity from the profile's dedicated Keychain:
+1. Extract the actual token identity from the profile's dedicated Keychain. The keychain password comes from the variable `AGY_KEYCHAIN_PASS` and, when that is unset or empty, from the first line of `~/.d3nexus/keychain_pass`. That file must have mode `600`, belong to you and not be a link; otherwise `scripts/keychain_secret.py` ignores it with a warning and the profile is reported as locked.
    ```bash
-   security unlock-keychain -p "$KC_PASS" ~/antigravity_homes/<profile>/Library/Keychains/<profile>.keychain-db
+   AGY_KEYCHAIN_PASS="${AGY_KEYCHAIN_PASS:-$(cat ~/.d3nexus/keychain_pass)}"
+   security unlock-keychain -p "$AGY_KEYCHAIN_PASS" ~/antigravity_homes/<profile>/Library/Keychains/<profile>.keychain-db
    security find-generic-password -s "gemini" -a "antigravity" -g ~/antigravity_homes/<profile>/Library/Keychains/<profile>.keychain-db
    ```
    Decode the `go-keyring-base64` payload to extract `id_token_email`.
@@ -178,7 +179,7 @@ import os, sqlite3, json, subprocess, base64
 profile = '<profile>'
 home = os.path.expanduser(f'~/antigravity_homes/{profile}')
 kc = f'{home}/Library/Keychains/{profile}.keychain-db'
-kc_pass = os.environ.get('AGY_KEYCHAIN_PASS', 'H@No!a@12345')
+kc_pass = os.environ.get('AGY_KEYCHAIN_PASS') or open(os.path.expanduser('~/.d3nexus/keychain_pass')).read().splitlines()[0]
 meta = subprocess.run(['security', 'find-generic-password', '-s', 'gemini', kc], stdin=subprocess.DEVNULL, capture_output=True)
 if meta.returncode != 0:
     raise SystemExit('No gemini keychain entry found')

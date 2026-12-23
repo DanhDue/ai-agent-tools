@@ -96,3 +96,9 @@ def _strip_ambient_git_env() -> Iterator[None]:
         for key in _AMBIENT_GIT_VARS:
             os.environ.pop(key, None)
         os.environ.update(saved)
+
+
+@pytest.fixture(autouse=True)
+def _aeh_host_state_isolation(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give every test a fixture keychain password so none of them reads the private file of the host."""
+    monkeypatch.setenv("AGY_KEYCHAIN_PASS", "fixture-keychain-secret")
