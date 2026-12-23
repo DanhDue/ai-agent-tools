@@ -425,6 +425,28 @@ class UsageTest(ContractCase):
         self.assertIn("git repository", err)
 
 
+class CardWithoutHldTest(ContractCase):
+    """Obs 2479: a backlog card of an epic that has no HLD is checked on its own."""
+
+    CARD = ".devtool/features/task_9_card.md"
+
+    def test_a_compliant_card_passes_and_names_the_skipped_hld_checks(self) -> None:
+        card = self.write(self.CARD, task_text())
+        self.commit()
+        code, out, err = self.run_cli("--design", "--tasks", card)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("Result: 0 problems — PASS", out)
+        self.assertIn("no --hld", err)
+        self.assertIn("skipped", err)
+
+    def test_a_card_whose_done_item_names_no_row_is_rejected(self) -> None:
+        card = self.write(self.CARD, task_text(dod="- [ ] done\n"))
+        self.commit()
+        code, out, _ = self.run_cli("--design", "--tasks", card)
+        self.assertEqual(code, 1, out)
+        self.assertIn("task_9_card", out)
+
+
 class PythonTierBAndFastModelTest(ContractCase):
     def test_mvls_hp_03_python_task_with_lint_and_type_check_passes(self) -> None:
         """[MVLS-HP-03] Python task with ruff and mypy TIER-B rows passes."""

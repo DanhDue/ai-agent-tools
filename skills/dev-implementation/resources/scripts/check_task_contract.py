@@ -3,8 +3,11 @@
 
 Usage:
   check_task_contract.py [--design] [--verbose] [--json] --hld <epic_dir>.md --tasks <task_*.md ...>
+  check_task_contract.py [--design] [--verbose] [--json] --tasks <task_*.md ...>
   check_task_contract.py [--verbose] [--json] --check-plan <plan.md>
 
+Without `--hld` (a backlog card of an epic that has no HLD yet) only the checks of the task
+files themselves run, and a note on stderr names the HLD checks that were skipped.
 Accepts `<epic_dir>.md` or legacy `<epic_dir>.en.md` for `--hld`, and resolves
 `bdd_scenarios` English-only via `_epic_docs.resolve_epic_doc` (`bdd_scenarios.md`,
 else legacy `bdd_scenarios.en.md`; Vietnamese `*.vi.md` mirrors are never read).
@@ -6554,6 +6557,12 @@ def repository_root() -> Path:
     return Path(done.stdout.strip())
 
 
+HLD_CHECKS_SKIPPED_NOTE = (
+    "note: no --hld: skipped the checks that need the epic HLD (HLD declarations and "
+    "task table, prerequisite epics, sibling tasks, BDD scenario tiers, R2/R3 parity)"
+)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--design", action="store_true")
@@ -6573,9 +6582,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     else:
         if args.hld is None and not args.tasks:
-            parser.error("either --check-plan or both --hld and --tasks are required")
-        if args.hld is None:
-            parser.error("the following arguments are required: --hld")
+            parser.error("either --check-plan or --tasks (with --hld) is required")
         if not args.tasks:
             parser.error("the following arguments are required: --tasks")
 
@@ -6588,12 +6595,17 @@ def main(argv: list[str] | None = None) -> int:
                 check, args.check_plan, plan_text
             )
         else:
-            assert args.hld is not None and args.tasks is not None
-            hld_text = read_file(args.hld)
+            assert args.tasks is not None
+            hld_path: Path | None = args.hld
+            hld_text = read_file(hld_path) if hld_path is not None else ""
             tasks = {path: read_file(path) for path in args.tasks}
             all_epic_tasks = dict(tasks)
-            epic_folder = args.hld.parent
-            if epic_folder.is_dir() and epic_folder.parent.name == "epic":
+            epic_folder = hld_path.parent if hld_path is not None else None
+            if (
+                epic_folder is not None
+                and epic_folder.is_dir()
+                and epic_folder.parent.name == "epic"
+            ):
                 resolved_seen = {p.resolve() for p in all_epic_tasks}
                 for sib in iter_task_files(epic_folder):
                     if sib.resolve() not in resolved_seen:
@@ -6610,12 +6622,16 @@ def main(argv: list[str] | None = None) -> int:
                 }
                 for p, txt in all_epic_tasks.items()
             }
-            prereq_dirs, prereq_errors = tc.resolve_prerequisite_epic_dirs(
-                check.root, hld_text, args.hld.parent.name
-            )
-            for err in prereq_errors:
-                check.problem(str(args.hld), err)
-            prereq_files, _ = tc.collect_prerequisite_artifacts(check.root, prereq_dirs)
+            prereq_files: set[str] = set()
+            if hld_path is not None:
+                prereq_dirs, prereq_errors = tc.resolve_prerequisite_epic_dirs(
+                    check.root, hld_text, hld_path.parent.name
+                )
+                for err in prereq_errors:
+                    check.problem(str(hld_path), err)
+                prereq_files, _ = tc.collect_prerequisite_artifacts(
+                    check.root, prereq_dirs
+                )
             created = {
                 entry.pattern
                 for text in all_epic_tasks.values()
@@ -6634,7 +6650,11 @@ def main(argv: list[str] | None = None) -> int:
                 if len(tasks) >= 2
                 else None
             )
-            bdd_doc = resolve_epic_doc(args.hld.parent, "bdd_scenarios")
+            bdd_doc = (
+                resolve_epic_doc(hld_path.parent, "bdd_scenarios")
+                if hld_path is not None
+                else None
+            )
             bdd_tiers: dict[str, str] = {}
             if bdd_doc is not None and bdd_doc.is_file():
                 with contextlib.suppress(UsageError, OSError):
@@ -6660,11 +6680,15 @@ def main(argv: list[str] | None = None) -> int:
                     ),
                     scenario_tiers=bdd_tiers,
                 )
-            check_hld(check, args.hld, hld_text, tasks, created, design=args.design)
+            if hld_path is not None:
+                check_hld(check, hld_path, hld_text, tasks, created, design=args.design)
+            else:
+                print(HLD_CHECKS_SKIPPED_NOTE, file=sys.stderr)
             if args.design:
                 check_exclusive_ownership(check, tasks)
                 check_parallel_lockfile_collisions(check, tasks)
-                check_r2_r3_parity(check, args.hld, tasks)
+                if hld_path is not None:
+                    check_r2_r3_parity(check, hld_path, tasks)
                 if not check.problems:
                     for path, text in tasks.items():
                         check_red_row_without_production_file(
