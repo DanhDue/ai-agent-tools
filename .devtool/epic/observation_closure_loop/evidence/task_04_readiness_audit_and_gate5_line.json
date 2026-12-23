@@ -1,0 +1,341 @@
+{
+  "schema": 1,
+  "task": "task_04_readiness_audit_and_gate5_line",
+  "runs": {
+    "red": {
+      "head": "0953b600d9b4afd4b3ca8dcdde79e641ce397b6a",
+      "tree": "d65adde3e65e0299ee0a91676631e57480dd2b96",
+      "patch_id": "fbad6c3972e880cf8f6a97966e4f641a2a234baf",
+      "started": "2026-12-23T11:55:28Z",
+      "finished": "2026-12-23T11:55:30Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ocl_readiness_and_audit_integration.py::test_ocl_hp_04_readiness_accepts_table_and_audit_prints_line",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T11:55:28Z",
+          "finished": "2026-12-23T11:55:30Z",
+          "output_tail": [
+            "E     ### Commits outside tasks",
+            "E     None",
+            "E     ",
+            "E     ### Task review observations",
+            "E     None",
+            "E     ",
+            "E     ### Gate 5 items",
+            "E     None",
+            "E     ",
+            "E     ### Load-bearing paths",
+            "E     - charter absent",
+            "E     ",
+            "E     ### Red-Team Review",
+            "E     - missing — required: 1 production paths changed",
+            "E     ",
+            "E     Result: PASS",
+            "E     HUMAN_READ_REQUIRED: yes reasons=review-missing",
+            "E     EPIC_AUDIT: result=PASS human_read=yes",
+            "E     ",
+            "E   assert False",
+            "E    +  where False = <built-in method startswith of str object at 0x101ceccc8>('OBSERVATIONS_ADDRESSED: ')",
+            "E    +    where <built-in method startswith of str object at 0x101ceccc8> = ''.startswith",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ocl_readiness_and_audit_integration.py::test_ocl_hp_04_readiness_accepts_table_and_audit_prints_line",
+            "1 failed in 1.72s"
+          ],
+          "output_sha256": "44950a486b3873f759e04446cc9344dc82613d9ed264896458b333f2a95b6003",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "0953b600d9b4afd4b3ca8dcdde79e641ce397b6a",
+      "tree": "ebc6237c6f0fdb340b6dee9ba05bd8e0dbc8d950",
+      "patch_id": "428aa9fdd045d6e1e5e6397231bdbdad684b89ae",
+      "started": "2026-12-23T12:04:23Z",
+      "finished": "2026-12-23T12:11:04Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ocl_readiness_and_audit_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T12:04:23Z",
+          "finished": "2026-12-23T12:04:46Z",
+          "output_tail": [
+            "........................                                                 [100%]",
+            "24 passed in 22.51s"
+          ],
+          "output_sha256": "e8d18d53b4894dd3a00beb0f7cdd2b73e2f4a0a8391a8c7661374f0cfeb34c93",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_check_epic_readiness.py skills/dev-implementation/resources/scripts/test_inter_epic_dependencies.py tests/test_dtrp_readiness_r9_integration.py tests/test_pcb_readiness_r10_integration.py tests/test_vlh_host_gate_and_contract_warn_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T12:04:46Z",
+          "finished": "2026-12-23T12:05:47Z",
+          "output_tail": [
+            ".................................................................... [ 91%]",
+            "......                                                                   [100%]",
+            "74 passed, 4 subtests passed in 60.57s (0:01:00)"
+          ],
+          "output_sha256": "9c2bbeba9407961082f2aecc4cf6d12f21c976e232cf76488ce114211f1ed3fa",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpcph_e2e_acceptance_integration.py skills/dev-implementation/resources/scripts/test_run_external_review.py skills/dev-implementation/resources/scripts/test_audit_epic.py tests/test_vint_audit_and_flag_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T12:05:47Z",
+          "finished": "2026-12-23T12:08:47Z",
+          "output_tail": [
+            "..................................................................... [ 47%]",
+            ".............................................................. [ 90%]",
+            ".............                                                            [100%]",
+            "144 passed, 13 subtests passed in 180.03s (0:03:00)"
+          ],
+          "output_sha256": "fdebcdbcbae3dcb8638453f037bc5bec36048bb8317348d54b0fa9e05314b7b7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_reports_and_briefs_integration.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_pcb_runner_integration.py tests/test_lifecycle_runner.py tests/test_fam_runner_arbiter.py tests/test_urc_lifecycle_runner_review_config.py tests/test_pcb_e2e_acceptance.py tests/test_fam_skill_contracts.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T12:08:47Z",
+          "finished": "2026-12-23T12:10:38Z",
+          "output_tail": [
+            "........................................................................ [ 40%]",
+            "........................................................................ [ 80%]",
+            "...................................                                      [100%]",
+            "179 passed in 110.70s (0:01:50)"
+          ],
+          "output_sha256": "b8ee170d00f15c539cc4ffeee78334922d8bcbfb7f57da76c95be8cf7bed40d0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-B",
+          "command": "python3 skills/doc_quality_check/resources/scripts/check_document.py skills/dev-implementation/SKILL.md && ruff check skills/dev-implementation/resources/scripts/check_epic_readiness.py skills/dev-implementation/resources/scripts/audit_epic.py skills/dev-implementation/resources/scripts/design_risks.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/dtrp_support.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py tests/test_ocl_readiness_and_audit_integration.py && ruff format --check skills/dev-implementation/resources/scripts/check_epic_readiness.py skills/dev-implementation/resources/scripts/audit_epic.py skills/dev-implementation/resources/scripts/design_risks.py tests/dtrp_support.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py tests/test_ocl_readiness_and_audit_integration.py && mypy skills/dev-implementation/resources/scripts/check_epic_readiness.py skills/dev-implementation/resources/scripts/audit_epic.py skills/dev-implementation/resources/scripts/design_risks.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/dtrp_support.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py tests/test_ocl_readiness_and_audit_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T12:10:38Z",
+          "finished": "2026-12-23T12:10:38Z",
+          "output_tail": [
+            "  checked 1 documents, 0 findings",
+            "All checks passed!",
+            "6 files already formatted",
+            "Success: no issues found in 7 source files"
+          ],
+          "output_sha256": "4f67f97a1722293f4b377432d56be730b551b66fd6e3c4cf35175dab5aa13e71",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/ocl-task-04.xml tests/test_ocl_readiness_and_audit_integration.py",
+          "expect": "exit 0; results build/test-results/ocl-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-23T12:10:38Z",
+          "finished": "2026-12-23T12:11:03Z",
+          "output_tail": [
+            "........................                                                 [100%]",
+            "24 passed in 24.45s"
+          ],
+          "output_sha256": "b344dac0ea7011e90de66fe43e9da42b8fee8a972f992a29082612319b0945e3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/ocl-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 24,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_ocl_hp_04_readiness_accepts_table_and_audit_prints_line",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_ec_04_a_missing_table_warns_on_a_current_hld_only",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_04_an_archived_id_warns_until_the_hld_is_done",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_04_the_final_report_shows_the_line_of_a_current_receipt",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_04_the_final_report_repeats_each_audit_form[declared]",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_04_the_final_report_repeats_each_audit_form[none]",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_04_the_final_report_repeats_each_audit_form[missing]",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_04_the_final_report_repeats_each_audit_form[malformed]",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_04_the_final_report_says_unknown_for_a_value_it_cannot_trust[absent]",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_04_the_final_report_says_unknown_for_a_value_it_cannot_trust[not-a-mapping]",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_04_the_final_report_says_unknown_for_a_value_it_cannot_trust[unknown-state]",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_04_the_final_report_says_unknown_for_a_value_it_cannot_trust[string-id]",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_04_the_final_report_says_unknown_for_a_value_it_cannot_trust[bool-id]",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_04_the_final_report_says_unknown_for_a_value_it_cannot_trust[no-partial]",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_st_04_the_final_report_says_unknown_without_a_current_receipt",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_ar_04_an_unresolved_log_is_one_note_and_the_audit_never_needs_it",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_04_readiness_fails_on_each_malformed_row_and_unknown_id[not-a-number]",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_04_readiness_fails_on_each_malformed_row_and_unknown_id[listed-twice]",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_04_readiness_fails_on_each_malformed_row_and_unknown_id[unknown-outcome]",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_04_readiness_fails_on_each_malformed_row_and_unknown_id[partial-without-text]",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_04_readiness_fails_on_each_malformed_row_and_unknown_id[resolved-with-text]",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_04_readiness_fails_on_each_malformed_row_and_unknown_id[unknown-id]",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_04_the_audit_marks_a_malformed_table_without_changing_its_result",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ocl_fr_04_unknown_ids_fail_in_resolved_then_partial_ascending_order",
+                  "classname": "tests.test_ocl_readiness_and_audit_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/SKILL.md",
+            "skills/dev-implementation/resources/scripts/audit_epic.py",
+            "skills/dev-implementation/resources/scripts/check_epic_readiness.py",
+            "skills/dev-implementation/resources/scripts/design_risks.py",
+            "skills/dev-implementation/resources/scripts/test_check_epic_readiness.py",
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/dtrp_support.py",
+            "tests/test_ocl_readiness_and_audit_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-23T11:55:30Z",
+      "red_seq": 1
+    }
+  }
+}

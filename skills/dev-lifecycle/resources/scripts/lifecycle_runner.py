@@ -8013,6 +8013,34 @@ class LifecycleRunner:
                 codes.append(review_code)
         return f"HUMAN_READ_REQUIRED: {'yes' if human or codes else 'no'} reasons={','.join(codes) or 'none'}"
 
+    def _observations_addressed_line(self) -> str:
+        """The `OBSERVATIONS_ADDRESSED:` line of a current `epic_audit.json`, else the unknown form."""
+        state, audit = self._read_quality_receipt("epic_audit.json")
+        value = audit.get("observations_addressed") if state == "current" else None
+        unknown = "OBSERVATIONS_ADDRESSED: unknown (no current audit receipt)"
+        if not isinstance(value, dict):
+            return unknown
+        resolved, partial = value.get("resolved"), value.get("partial")
+        if not (
+            isinstance(resolved, list)
+            and isinstance(partial, list)
+            and all(
+                isinstance(obs_id, int) and not isinstance(obs_id, bool)
+                for obs_id in (*resolved, *partial)
+            )
+        ):
+            return unknown
+        text = {
+            "missing": "section missing",
+            "malformed": "malformed",
+            "none": "none declared",
+            "declared": (
+                f"resolved={','.join(map(str, resolved)) or 'none'} "
+                f"partial={','.join(map(str, partial)) or 'none'}"
+            ),
+        }.get(str(value.get("state")))
+        return unknown if text is None else f"OBSERVATIONS_ADDRESSED: {text}"
+
     def render_final_executive_report(self) -> str:
         """Render final executive markdown report synthesizing real findings across all rounds."""
         candidate_sha = self.state.last_commit_sha or ""
@@ -8044,6 +8072,8 @@ class LifecycleRunner:
             *(_load_bearing_gate5_lines(self.root) or []),
             "",
             *_critic_gate5_block(self.root, self.epic_slug, self.config.base_branch),
+            "",
+            self._observations_addressed_line(),
             "",
             "## Review Lifecycle Summary",
             f"- **Principal Review Rounds**: {self.state.principal_round} / {principal_max_rounds}",

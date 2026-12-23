@@ -1227,6 +1227,58 @@ def check_gate4_coverage(ctx: Context) -> list[Finding]:
     return findings
 
 
+def _check_observations_addressed(
+    ctx: Context, normalized_hld_status: str, has_handoff: bool
+) -> list[Finding]:
+    """R7: the `## Observations Addressed` table of a current HLD, checked against the observation log."""
+    if design_risks.parse_change_kind(ctx.hld_text) is None and has_handoff:
+        return []
+    log_tools = design_risks.observation_log_module()
+    addressed = log_tools.parse_observations_addressed(ctx.hld_text)
+    prefix = "observations addressed:"
+    if not addressed.declared:
+        return [
+            Finding(
+                "R7",
+                "WARN",
+                f"{prefix} the HLD has no `## Observations Addressed` section",
+            )
+        ]
+    if addressed.errors:
+        return [
+            Finding("R7", "FAIL", f"{prefix} {error}") for error in addressed.errors
+        ]
+    resolved = sorted(addressed.resolved)
+    partial = sorted(obs_id for obs_id, _ in addressed.partial)
+    if not resolved and not partial:
+        return []
+    log_dir = log_tools.pinned_log_dir()
+    if log_dir is None:
+        return [
+            Finding(
+                "R7", "NOTE", f"{prefix} observation log not found; ids not checked"
+            )
+        ]
+    findings: list[Finding] = []
+    for obs_id in (*resolved, *partial):
+        state = log_tools.observation_state(log_dir, obs_id)
+        if state == "missing":
+            findings.append(
+                Finding(
+                    "R7",
+                    "FAIL",
+                    f"{prefix} #{obs_id:04d} is not in the observation log",
+                )
+            )
+        elif state == "archived" and not normalized_hld_status.lower().startswith(
+            "done"
+        ):
+            findings.append(
+                Finding("R7", "WARN", f"{prefix} #{obs_id:04d} is already archived")
+            )
+    return findings
+
+
 def check_metadata(ctx: Context) -> list[Finding]:
     findings: list[Finding] = []
     epic_path = ctx.root / ".devtool" / "epic" / ctx.epic_dir
@@ -1324,6 +1376,10 @@ def check_metadata(ctx: Context) -> list[Finding]:
             findings.append(
                 Finding("R7", "FAIL", "handoff.md is missing 'Design commit' line")
             )
+
+    findings.extend(
+        _check_observations_addressed(ctx, normalized_hld_status, has_handoff)
+    )
 
     for task_path, task_text in ctx.tasks.items():
         epic_m = re.search(r'^epic:\s*"?([^"\n]+)"?', task_text, re.MULTILINE)

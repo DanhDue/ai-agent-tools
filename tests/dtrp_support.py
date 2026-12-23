@@ -102,6 +102,7 @@ def feature_hld(
         "- [Least-Confident Decisions](#least-confident-decisions)\n"
         "- [Integration Test Plan](#integration-test-plan)\n"
         "- [Verification Environment](#verification-environment)\n"
+        "- [Observations Addressed](#observations-addressed)\n"
         "- [Kanban Tasks Breakdown](#kanban-tasks-breakdown)\n" + extra_toc + "\n"
         "## Meta Data\n\n" + "\n".join(meta) + "\n\n"
         "## Least-Confident Decisions\n\n" + lcds + "## Integration Test Plan\n\n"
@@ -109,6 +110,7 @@ def feature_hld(
         "Integration test roots: tests/\n\n"
         "Integration results: python3 tool.py int -> build/test-results/int.xml\n\n"
         "## Verification Environment\n\nTests run in temporary directories.\n\n"
+        "## Observations Addressed\n\nNone.\n\n"
         "## Kanban Tasks Breakdown\n\n" + kanban + append
     )
 
