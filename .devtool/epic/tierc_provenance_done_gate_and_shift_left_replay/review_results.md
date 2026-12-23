@@ -78,3 +78,38 @@ Position: concerns
 Strongest-Objection: The round-1 waiver fix honours every waiver in the working-tree contract_map.json, while canonical sync_contracts.py honours only waivers added since the merge-base with an active gap, so the shift-left R1 gate now passes old-waiver paths that Gate 4 will reject.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 3
+
+- **Date**: 2026-12-23T01:37:29Z
+- **SHA**: 5e054809fc393408fb6cf4598528692991ccb22a
+- **Base**: ecd956e7
+- **CLI**: claude
+- **Profile**: default
+- **Model**: opus
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: PASS
+- **Family**: anthropic (same-family)
+- **Scope**: convergence from round 2 (f8f7b29)
+- **Position**: concerns
+- **Strongest-Objection**: When base_ref doesn't resolve, the resolver honours every waiver, while canonical sync_contracts.py blocks, so the readiness check passes a case that Gate 4 later blocks.
+- **Raw log**: `build/reviews/tierc_provenance_done_gate_and_shift_left_replay_code_round3_5e05480.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. If merge-base fails, waivers already committed at the base are honoured instead of failing R1.
+2. If a file matches an invalid waiver first and a valid one later, canonical marks the domain invalid while the resolver passes it.
+3. In the fallback path, the greedy `.{0,80}` trigger regex can still treat "Contract map exemption: none — all domains … waiver" as an all-domains exemption (this was already true before this round).
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Minor | skills/dev-implementation/resources/scripts/resolve_task_quality_plan.py:1310 | _load_baseline_waiver_ids returns an empty set when merge-base/show fails (base_ref unresolvable), so every waiver, including ones committed at the base, suppresses hits while canonical sync_contracts.py BLOCKs. Proposed: raise QualityPlanError (R1 FAIL) when `git merge-base <base_ref> HEAD` fails in a valid git toplevel, instead of falling back to treating all waivers as new. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: When base_ref doesn't resolve, the resolver honours every waiver, while canonical sync_contracts.py blocks, so the readiness check passes a case that Gate 4 later blocks.
+Verdict: PASS
+```
