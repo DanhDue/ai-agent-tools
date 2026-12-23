@@ -2536,3 +2536,34 @@ def test_cleanup_only_reads_a_slot_directory_that_is_not_its_own_worktree(
         assert _main_checkout_state(repo, home) == before
     assert (repo / "README.md").read_text(encoding="utf-8") == _MAIN_EDIT
     assert sorted(p.name for p in slot1.iterdir()) == slot_entries
+
+
+@pytest.mark.parametrize(
+    ("epic_dir", "positional", "expected"),
+    [
+        # The epic directory itself holds hyphens: the positional value is the directory.
+        ("demo-epic", "demo-epic", ("demo-epic", "demo-epic")),
+        # The positional value is the slug of an epic whose directory uses underscores.
+        ("demo_epic", "demo-epic", ("demo_epic", "demo-epic")),
+    ],
+)
+def test_positional_epic_resolves_to_the_directory_that_exists(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    epic_dir: str,
+    positional: str,
+    expected: tuple[str, str],
+) -> None:
+    """Obs 2501: `triage-fix <epic>` must find the slot of an epic whose directory holds hyphens."""
+    _repo, main_wt, _home = _init_pool_repo(
+        tmp_path, epic_dir=epic_dir, epic_slug="demo-epic"
+    )
+    monkeypatch.chdir(main_wt)
+    args = argparse.Namespace(epic=positional, epic_dir=None, epic_slug=None)
+
+    resolved = manage_worker_pool._resolve_cli_epic(argparse.ArgumentParser(), args)
+
+    assert resolved == expected
+    assert manage_worker_pool.get_slot_path(main_wt, resolved[0], 1).name == (
+        f"{epic_dir}-slot-1"
+    )
