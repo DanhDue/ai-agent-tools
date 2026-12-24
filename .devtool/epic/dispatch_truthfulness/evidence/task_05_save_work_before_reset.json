@@ -1,0 +1,222 @@
+{
+  "schema": 1,
+  "task": "task_05_save_work_before_reset",
+  "runs": {
+    "red": {
+      "head": "89278b52b20728822ce61baa3d71a2cd587d8964",
+      "tree": "eaa5ea494be73c7d0e872110da46d25dd8cfc49a",
+      "patch_id": "07e79cc0261ecbcddf80147684c3e13d46def0a5",
+      "started": "2026-12-24T13:39:30Z",
+      "finished": "2026-12-24T13:39:33Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtf_saved_work_integration.py::test_dtf_hp_05_forced_reset_saves_everything_and_one_command_brings_it_back",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T13:39:30Z",
+          "finished": "2026-12-24T13:39:33Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_dtf_hp_05_forced_reset_saves_everything_and_one_command_brings_it_back __",
+            "tests/test_dtf_saved_work_integration.py:240: in test_dtf_hp_05_forced_reset_saves_everything_and_one_command_brings_it_back",
+            "    assert f\"saved: {prefix}\" in out",
+            "E   AssertionError: assert 'saved: refs/d3nexus/saved/demo_epic/task_02_x/' in 'Slot 1 reset to idle at epic/demo-epic\\n'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dtf_saved_work_integration.py::test_dtf_hp_05_forced_reset_saves_everything_and_one_command_brings_it_back",
+            "1 failed in 2.41s"
+          ],
+          "output_sha256": "8e839809daa07a37b4ab83ba26a13338ebb724ebeb90a31eaf403c16689543a5",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "89278b52b20728822ce61baa3d71a2cd587d8964",
+      "tree": "1d4cd220cc18e03c92f9f98c8b32a5e6563d6c7e",
+      "patch_id": "93660ff79c6221ec93f753c366ca413be9de7047",
+      "started": "2026-12-24T13:51:47Z",
+      "finished": "2026-12-24T13:58:58Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtf_saved_work_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T13:51:47Z",
+          "finished": "2026-12-24T13:51:58Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 10.57s"
+          ],
+          "output_sha256": "c9223e24755aae2687ac33b752531fbeb129d5d8fc650244faeb0d25a747d6dc",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_pool_slug_and_observations_integration.py tests/test_awso_worktree_gc_and_disk_guard.py tests/test_lfwh_runner_worktree_and_release_integration.py tests/test_vint_reports_and_briefs_integration.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_lifecycle_runner.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T13:51:58Z",
+          "finished": "2026-12-24T13:54:16Z",
+          "output_tail": [
+            "........................................................................ [ 43%]",
+            "........................................................................ [ 87%]",
+            ".....................                                                    [100%]",
+            "165 passed in 137.20s (0:02:17)"
+          ],
+          "output_sha256": "7e162afad959ae3bb394be61356ac16de0e2530b838118769fd29b8259dd7c55",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_manage_worker_pool.py tests/test_dwpc_worker_pool_codegen_and_cleanup.py tests/test_ohk_worktree_and_pool.py tests/test_phase1b_pool_and_envelopes.py tests/test_plq_worker_pool_polyglot.py tests/test_trc_worker_pool_triage.py tests/test_v142_pool_and_rust_cache.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T13:54:16Z",
+          "finished": "2026-12-24T13:57:07Z",
+          "output_tail": [
+            "...................................................................      [100%]",
+            "67 passed in 170.88s (0:02:50)"
+          ],
+          "output_sha256": "66023254d473e9d13ee34193725dad6a569fec4e36099a18ab5a5316f4f92902",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T13:57:07Z",
+          "finished": "2026-12-24T13:58:31Z",
+          "output_tail": [
+            ".......................................                                  [100%]",
+            "39 passed in 83.91s (0:01:23)"
+          ],
+          "output_sha256": "13f0e300f3a94d5adbe6096904f09de6cdc5c57990b11e767d02e4fdef4e75e6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/_slot_snapshot.py scripts/resume_context.py skills/dev-implementation/resources/scripts/manage_worker_pool.py tests/test_dtf_saved_work_integration.py && ruff format --check scripts/_slot_snapshot.py scripts/resume_context.py skills/dev-implementation/resources/scripts/manage_worker_pool.py tests/test_dtf_saved_work_integration.py && mypy scripts/_slot_snapshot.py scripts/resume_context.py skills/dev-implementation/resources/scripts/manage_worker_pool.py tests/test_dtf_saved_work_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T13:58:31Z",
+          "finished": "2026-12-24T13:58:31Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 4 source files"
+          ],
+          "output_sha256": "ca22f238bb26b683368f63c3d679af0d21dfb839ea49d44654d17f5c36e93e69",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dtf-task-05.xml tests/test_dtf_saved_work_integration.py",
+          "expect": "exit 0; results build/test-results/dtf-task-05.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T13:58:31Z",
+          "finished": "2026-12-24T13:58:56Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 15.55s"
+          ],
+          "output_sha256": "d398d38964d5b3897b7bdd67963703f7c14fc5eed15421410b923e84b0ea23f9",
+          "test_state_wait_seconds": 9.662,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dtf-task-05.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dtf_hp_05_forced_reset_saves_everything_and_one_command_brings_it_back",
+                  "classname": "tests.test_dtf_saved_work_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_ec_05_clean_slot_saves_nothing_and_ignored_files_and_caches_are_left_out",
+                  "classname": "tests.test_dtf_saved_work_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_st_05_next_brief_names_the_newest_saved_work",
+                  "classname": "tests.test_dtf_saved_work_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_ar_05_saved_work_stays_local_and_both_halt_messages_name_the_way_out",
+                  "classname": "tests.test_dtf_saved_work_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_fr_05_work_that_cannot_be_saved_is_not_wiped",
+                  "classname": "tests.test_dtf_saved_work_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/_slot_snapshot.py",
+            "scripts/resume_context.py",
+            "skills/dev-implementation/resources/scripts/manage_worker_pool.py",
+            "tests/test_dtf_saved_work_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-24T13:39:33Z",
+      "red_seq": 1
+    }
+  }
+}

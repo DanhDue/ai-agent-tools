@@ -1726,6 +1726,73 @@ def mark_gate4_complete_on_receipt(
     }
 
 
+def receipt_reuse_failure(
+    repo_root: Path,
+    *,
+    profile: str,
+    base_ref: str,
+    since: datetime,
+    sha: str = "",
+) -> str | None:
+    """Why `gate4_receipt.json` cannot stand in for a run, or None when it can; reads the receipt, never writes it.
+
+    Repeats the checks of `mark_gate4_complete_on_receipt` and adds the age and the profile.
+    """
+    root = repo_root.resolve()
+    try:
+        receipt = json.loads(
+            (root / "build" / "quality" / "gate4_receipt.json").read_text(
+                encoding="utf-8"
+            )
+        )
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return "missing_receipt"
+    if not isinstance(receipt, dict):
+        return "missing_receipt"
+    if receipt.get("status") != "PASS":
+        return "receipt_status_not_pass"
+    stamp = receipt.get("timestamp")
+    # `>=` and not `<`: a timestamp that is NaN is older than any time
+    if not (isinstance(stamp, (int, float)) and stamp >= since.timestamp()):
+        return "receipt_older_than_requested"
+    if receipt.get("profile") != profile:
+        return "receipt_profile_mismatch"
+
+    head_sha = _get_git_head(root)
+    req_sha = (sha or "").strip()
+    if (
+        not head_sha
+        or receipt.get("repository_sha") != head_sha
+        or (req_sha and req_sha != "0" * 40 and req_sha != head_sha)
+    ):
+        return "receipt_sha_mismatch"
+
+    _maybe_restore_ide_title_noise(root)
+    if not _check_clean_working_tree(root)[0]:
+        return "dirty_working_tree"
+
+    cur_base_sha, cur_mb_sha = _resolve_base_and_merge_base(root, base_ref, head_sha)
+    recorded_base = (
+        str(receipt.get("base_sha") or "").strip(),
+        str(receipt.get("merge_base_sha") or "").strip(),
+    )
+    if (
+        not cur_base_sha
+        or not cur_mb_sha
+        or recorded_base != (cur_base_sha, cur_mb_sha)
+    ):
+        return "base_binding_mismatch"
+
+    rec_code_tree = str(receipt.get("code_tree_sha") or "").strip()
+    try:
+        cur_code_tree = compute_code_tree_fingerprint(root, head_sha)
+    except (RuntimeError, OSError):
+        return "code_tree_sha_mismatch"
+    if not rec_code_tree or rec_code_tree != cur_code_tree:
+        return "code_tree_sha_mismatch"
+    return None
+
+
 def rebind_gate4_receipt_if_code_unchanged(
     repo_root: Path,
     *,
@@ -4392,6 +4459,20 @@ def format_compact_output(
     return "\n".join(lines)
 
 
+def _time_with_offset(text: str) -> datetime:
+    """An ISO 8601 time with an offset; a final `Z` counts as `+00:00`, which Python 3.9 does not read."""
+    raw = text.strip()
+    if raw[-1:] in ("Z", "z"):
+        raw = f"{raw[:-1]}+00:00"
+    try:
+        stamp = datetime.fromisoformat(raw)
+    except ValueError:
+        stamp = None
+    if stamp is None or stamp.utcoffset() is None:
+        raise argparse.ArgumentTypeError("expects an ISO 8601 time with an offset")
+    return stamp
+
+
 def _resolve_cli_repo_root(registry_file: str) -> Path:
     default_rel = ".agents/quality/check_quality.json"
     candidate = Path(registry_file)
@@ -4504,6 +4585,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Re-bind a complete gate4_receipt.json to HEAD when only allowed metadata files changed",
     )
+    mode_group.add_argument(
+        "--reuse-receipt-since",
+        type=_time_with_offset,
+        metavar="TIME",
+        help="End at once with the recorded pass when gate4_receipt.json is not older than TIME (ISO 8601 with an offset) and fits the profile, the commit, the base, the code tree and a clean working tree; otherwise run as usual",
+    )
 
     args = parser.parse_args(argv)
     if args.mark_gate4_complete:
@@ -4550,6 +4637,34 @@ def main(argv: list[str] | None = None) -> int:
     reg_path = Path(args.registry_file).resolve()
     repo_root = _resolve_repo_root(reg_path)
     data = json.loads(reg_path.read_text(encoding="utf-8"))
+
+    if args.reuse_receipt_since is not None:
+        reuse_base, _ = resolve_default_base_ref(repo_root, data, args.base_ref)
+        refusal = receipt_reuse_failure(
+            repo_root,
+            profile=args.profile,
+            base_ref=reuse_base or "",
+            since=args.reuse_receipt_since,
+            sha=args.sha,
+        )
+        if refusal is None:
+            head_sha = _get_git_head(repo_root)
+            if args.compact:
+                print(f"GATE_PASS: reused receipt of {head_sha[:12]}")
+            else:
+                print(
+                    json.dumps(
+                        {
+                            "status": "PASS",
+                            "reused_receipt": True,
+                            "profile": args.profile,
+                            "repository_sha": head_sha,
+                        },
+                        indent=2,
+                    )
+                )
+            return 0
+        sys.stderr.write(f"receipt not reused: {refusal}\n")
 
     if args.plan:
         res = plan_polyglot_execution(

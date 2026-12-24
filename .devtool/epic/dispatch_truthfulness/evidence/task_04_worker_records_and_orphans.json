@@ -1,0 +1,269 @@
+{
+  "schema": 1,
+  "task": "task_04_worker_records_and_orphans",
+  "runs": {
+    "red": {
+      "head": "89278b52b20728822ce61baa3d71a2cd587d8964",
+      "tree": "a0011be40c8d077f4bc5952a723b2af4ad1c2220",
+      "patch_id": "9acfb3d9e61c284503b7eee16e775777ab44bbb0",
+      "started": "2026-12-24T13:40:19Z",
+      "finished": "2026-12-24T13:40:30Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtf_worker_records_integration.py::test_dtf_st_04_orphan_of_a_killed_supervisor_is_ended_by_the_next_dispatch",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T13:40:19Z",
+          "finished": "2026-12-24T13:40:29Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "__ test_dtf_st_04_orphan_of_a_killed_supervisor_is_ended_by_the_next_dispatch __",
+            "tests/test_dtf_worker_records_integration.py:428: in test_dtf_st_04_orphan_of_a_killed_supervisor_is_ended_by_the_next_dispatch",
+            "    assert _wait_for(lambda: len(_record_files(workers)) == 1, 10), (",
+            "E   AssertionError: no worker record appeared while the first stub ran",
+            "E   assert False",
+            "E    +  where False = _wait_for(<function test_dtf_st_04_orphan_of_a_killed_supervisor_is_ended_by_the_next_dispatch.<locals>.<lambda> at 0x108f5b740>, 10)",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dtf_worker_records_integration.py::test_dtf_st_04_orphan_of_a_killed_supervisor_is_ended_by_the_next_dispatch",
+            "1 failed in 10.54s"
+          ],
+          "output_sha256": "a935efd52aa1904a6bbd4004390e6bb7e44410538202a5558213fbf8a0a94314",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 2
+    },
+    "verify": {
+      "head": "89278b52b20728822ce61baa3d71a2cd587d8964",
+      "tree": "201e2f2173ce7e4c2a0dace776e61e321975c852",
+      "patch_id": "5d7c769d9c55e91d241dd9ad01f3e40f3efd42a2",
+      "started": "2026-12-24T14:19:27Z",
+      "finished": "2026-12-24T14:24:55Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtf_worker_records_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T14:19:27Z",
+          "finished": "2026-12-24T14:19:36Z",
+          "output_tail": [
+            "...............                                                          [100%]",
+            "15 passed in 9.14s"
+          ],
+          "output_sha256": "d581c1b780dae70f1af21eaa616bcf3dcdcc13f1fd5fdb83091c33f724646745",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_agy_dispatch.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py tests/test_pwd_dispatch_wave.py tests/test_lte_headless_flags.py tests/test_v142_task_contract_and_dispatch.py tests/test_urc_dev_config_cli.py tests/test_awso_subprocess_env_isolation.py tests/test_dwpc_clean_tree_and_headless_env.py tests/test_fpg_set_provider_model_profile.py tests/test_lte_token_report.py tests/test_phase2b_cli_and_stage4.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T14:19:36Z",
+          "finished": "2026-12-24T14:21:23Z",
+          "output_tail": [
+            "........................................................................ [ 25%]",
+            "........................................................................ [ 51%]",
+            "........................................................................ [ 77%]",
+            "................................................................         [100%]",
+            "280 passed in 106.49s (0:01:46)"
+          ],
+          "output_sha256": "3e5f9b051920f727861537f8b52a8e64b3cbdcf1296f5af6a22c96c3a74c52e2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lifecycle_runner.py tests/test_fpg_runner_personas.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_lfwh_runner_worktree_and_release_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T14:21:23Z",
+          "finished": "2026-12-24T14:23:18Z",
+          "output_tail": [
+            "........................................................................ [ 61%]",
+            ".............................................                            [100%]",
+            "117 passed in 114.76s (0:01:54)"
+          ],
+          "output_sha256": "a5cd35467ff5f7b0f2cf06713961a0e8c8a564e6e6e163b6f0da8c77fa401a41",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T14:23:18Z",
+          "finished": "2026-12-24T14:24:34Z",
+          "output_tail": [
+            ".......................................                                  [100%]",
+            "39 passed in 75.66s (0:01:15)"
+          ],
+          "output_sha256": "dab17ffceab7c76d33d2c4d4822377e614089df77257c05e27868a7798e53748",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m unittest tests/test_lifecycle_runner.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T14:24:34Z",
+          "finished": "2026-12-24T14:24:44Z",
+          "output_tail": [
+            "Automatic merge failed; fix conflicts and then commit the result.",
+            "......",
+            "----------------------------------------------------------------------",
+            "Ran 28 tests in 9.654s",
+            "OK",
+            "AUTO_PASS_CLEAN: 0 findings",
+            "AUTO_PASS_FINAL_MINOR_SWEEP: 0 Critical and 0 Important findings",
+            "AUTO_PASS_CLEAN: 0 findings. Finalizing Gate 4...",
+            "🛑 CIRCUIT_BREAKER_HALT (SHARED_CONTRACT_CONFLICT)",
+            "🛑 CIRCUIT_BREAKER_HALT (FIX_LOOP)",
+            "🛑 FIX_PLAN_ESCALATE (CRITICAL_CONFLICT)",
+            "BACK_PRESSURE: status=ok awaiting=0 limit=3 tier=none epics=none release=none",
+            "# Executive Review Report",
+            "======================================================================",
+            "🏁 Stage 3 completed. All tasks verified and Gate 4 PASS bound to candidate SHA.",
+            "Candidate readiness for Gate 5 recorded in .devtool/state/<epic>.pipeline.json.",
+            "Proceed to /finishing-a-development-branch to merge to local base branch.",
+            "======================================================================",
+            "AUTO_PASS_CLEAN: 0 findings",
+            "AUTO_PASS_CLEAN: 0 findings. Finalizing Gate 4...",
+            "AUTO_PASS_CLEAN: 0 findings. Finalizing Gate 4...",
+            "AUTO_PASS_CLEAN: 0 findings. Finalizing Gate 4...",
+            "🛑 FIX_PLAN_ESCALATE (SHARED_CONTRACT_CONFLICT)",
+            "AUTO_PASS_CLEAN: 0 findings. Finalizing Gate 4...",
+            "AUTO_PASS_CLEAN: 0 findings. Finalizing Gate 4..."
+          ],
+          "output_sha256": "778e03b103a76fce9ee98b291321f9a4924c7d09d44990aac2344e91c2dcdb89",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/_worker_records.py scripts/agy_dispatch.py scripts/dev_config.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_lifecycle_runner.py tests/test_dtf_worker_records_integration.py && ruff format --check scripts/_worker_records.py scripts/dev_config.py tests/test_lifecycle_runner.py tests/test_dtf_worker_records_integration.py && mypy scripts/_worker_records.py scripts/agy_dispatch.py scripts/dev_config.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_lifecycle_runner.py tests/test_dtf_worker_records_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T14:24:44Z",
+          "finished": "2026-12-24T14:24:44Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 6 source files"
+          ],
+          "output_sha256": "8ad2c4d3ea52926a70a3d54932e28cf08202d32c125d81cc19535c7412c99034",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dtf-task-04.xml tests/test_dtf_worker_records_integration.py",
+          "expect": "exit 0; results build/test-results/dtf-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T14:24:44Z",
+          "finished": "2026-12-24T14:24:54Z",
+          "output_tail": [
+            "...............                                                          [100%]",
+            "15 passed in 9.51s"
+          ],
+          "output_sha256": "8ff7a772056eb7341b6be3b0b92a6c35dbee1e200d25c7a517a33b0cc9b85716",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dtf-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dtf_hp_04_a_running_worker_has_one_record_and_a_finished_one_has_none",
+                  "classname": "tests.test_dtf_worker_records_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_ec_04_only_a_recorded_worker_with_a_matching_start_time_and_a_dead_supervisor_is_ended",
+                  "classname": "tests.test_dtf_worker_records_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_st_04_orphan_of_a_killed_supervisor_is_ended_by_the_next_dispatch",
+                  "classname": "tests.test_dtf_worker_records_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_ar_04_the_runner_and_the_dispatch_command_share_one_lock_per_checkout",
+                  "classname": "tests.test_dtf_worker_records_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_fr_04_an_orphan_that_cannot_be_ended_stops_the_dispatch",
+                  "classname": "tests.test_dtf_worker_records_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/_worker_records.py",
+            "scripts/agy_dispatch.py",
+            "scripts/dev_config.py",
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/test_dtf_worker_records_integration.py",
+            "tests/test_lifecycle_runner.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-24T13:40:30Z",
+      "red_seq": 2
+    }
+  }
+}

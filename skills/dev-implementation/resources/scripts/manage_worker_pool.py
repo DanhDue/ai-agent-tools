@@ -44,6 +44,8 @@ from _stack_lifecycle_registry import (  # noqa: E402
     TriageSurfaceRegistry,
     _strip_command_wrappers,
 )
+import _slot_snapshot as _ss  # noqa: E402
+import _worker_records as _wr  # noqa: E402
 import _worktree_storage as _ws  # noqa: E402
 
 _STATE_ENVELOPE: Any | None = None
@@ -1095,6 +1097,31 @@ def _resolve_integration_target(
     return "HEAD"
 
 
+@contextlib.contextmanager
+def _slot_guard(slot_path: Path, slot: int, real_home: Path | None) -> Iterator[None]:
+    """Hold the write lock of a slot checkout and end its orphan workers; a slot in use is `SLOT_BUSY`."""
+    try:
+        with _wr.checkout_guard(slot_path, real_home=real_home):
+            yield
+    except _wr.CheckoutBusy as exc:
+        raise PoolError(f"SLOT_BUSY: slot {slot}: {exc}", code="SLOT_BUSY") from exc
+
+
+def sweep_slot_orphans(
+    repo_root: Path,
+    epic_dir: str,
+    pool_size: int,
+    *,
+    real_home: Path | None = None,
+) -> None:
+    """End the orphan workers of every existing slot folder, or raise `SLOT_BUSY` for a slot in use."""
+    for slot in range(1, pool_size + 1):
+        slot_path = get_slot_path(repo_root, epic_dir, slot)
+        if slot_path.is_dir():
+            with _slot_guard(slot_path, slot, real_home):
+                pass
+
+
 def init_slots(
     root: Path,
     epic_dir: str,
@@ -1104,8 +1131,13 @@ def init_slots(
     epic_worktree_root: Path | None = None,
     *,
     active_wave: int | None = None,
+    real_home: Path | None = None,
 ) -> list[Path]:
-    """Create isolated worktrees for worker pool slots, link caches, and seed heartbeat."""
+    """Create isolated worktrees for worker pool slots, link caches, and seed heartbeat.
+
+    The write lock of every slot, also of one that does not exist yet, is held from the block check
+    to the last heartbeat; a slot in use is `SLOT_BUSY`, and no slot is changed then.
+    """
     repo_root, default_wt = resolve_pool_roots(root, epic_dir)
     main_wt = epic_worktree_root if epic_worktree_root is not None else default_wt
 
@@ -1118,6 +1150,33 @@ def init_slots(
     _ws.ensure_worktrees_spotlight_noindex(repo_root / ".worktrees")
     _ws.ensure_worktree_hub_bridges(repo_root)
 
+    with contextlib.ExitStack() as slot_locks:
+        for slot in range(1, pool_size + 1):
+            slot_path = get_slot_path(repo_root, epic_dir, slot)
+            slot_locks.enter_context(_slot_guard(slot_path, slot, real_home))
+        return _init_locked_slots(
+            root,
+            repo_root,
+            main_wt,
+            epic_dir,
+            epic_slug,
+            pool_size,
+            base_ref,
+            active_wave,
+        )
+
+
+def _init_locked_slots(
+    root: Path,
+    repo_root: Path,
+    main_wt: Path,
+    epic_dir: str,
+    epic_slug: str,
+    pool_size: int,
+    base_ref: str | None,
+    active_wave: int | None,
+) -> list[Path]:
+    """The steps of `init_slots` that run while the caller holds the write lock of every slot."""
     target_base = base_ref or f"epic/{epic_slug}"
     created_paths: list[Path] = []
     init_slot_updates: dict[str, dict[str, Any]] = {}
@@ -1145,7 +1204,8 @@ def init_slots(
             if block is not None:
                 raise PoolError(
                     f"SLOT_PRESERVED_FAILED: slot {slot} at {slot_path} {block}; inspect it, "
-                    f"then run `sync --slot {slot} --status idle --force-reset` to wipe it before init",
+                    f"then run `sync --slot {slot} --status idle --force-reset`, which saves the "
+                    "work first under refs/d3nexus/saved/, before init",
                     code="SLOT_PRESERVED_FAILED",
                 )
         _ws.sweep_ghost_worktrees(
@@ -1380,6 +1440,49 @@ def _preserved_slot_block_reason(
     return reason
 
 
+def _save_work_before_reset(
+    repo_root: Path,
+    epic_dir: str,
+    epic_slug: str,
+    slot: int,
+    slot_path: Path,
+    target_ref: str,
+    *,
+    main_wt: Path,
+) -> None:
+    """Store the work a reset of `slot_path` would drop under a saved ref, or raise before the reset.
+
+    The caller has checked that `slot_path` is its own worktree. The window title that the IDE writes
+    into `.vscode/settings.json` is not work. The work is filed under the task of the slot's heartbeat
+    entry, else under no task (`unknown`): never under the task that is about to start.
+    """
+    _ws.restore_ide_title_noise(slot_path)
+    if not _slot_has_dirty_or_unmerged_work(slot_path, target_ref, main_wt=main_wt):
+        return
+    with _pool_state_lock(repo_root):
+        slots = _active_tasks_from_heartbeat(repo_root, epic_slug)
+    entry = slots.get(f"slot-{slot}") or slots.get(str(slot))
+    held_task = entry.get("task_id") if isinstance(entry, Mapping) else None
+    try:
+        ref = _ss.save_work(
+            slot_path,
+            epic=epic_dir,
+            task=str(held_task or ""),
+            exclude=_get_excluded_mounts(main_wt, slot_path),
+        )
+    except (RuntimeError, OSError) as exc:
+        raise PoolError(
+            f"SLOT_SAVE_FAILED: slot {slot}: {exc}; nothing was reset",
+            code="SLOT_SAVE_FAILED",
+        ) from exc
+    print(f"saved: {ref}", file=sys.stderr)
+    print(
+        f"bring it back with: git merge --squash {ref} (drop it with: git update-ref -d {ref})",
+        file=sys.stderr,
+    )
+    print("files that git ignores were not saved", file=sys.stderr)
+
+
 def sync_slot(
     root: Path,
     epic_dir: str,
@@ -1395,6 +1498,7 @@ def sync_slot(
     force_rebaseline: bool = False,
     force_reset: bool = False,
     runner_pid: int | None = None,
+    real_home: Path | None = None,
 ) -> bool:
     """Sync slot state, enforce review/fix hard caps, and capture Pass 1 tree snapshot."""
     normalized_status = status.strip().lower()
@@ -1426,46 +1530,60 @@ def sync_slot(
             )
 
     slot_key = f"slot-{slot}"
-    if normalized_status in ("working", "idle") and reset_worktree and not force_reset:
-        with _pool_state_lock(repo_root):
-            pre_slots = _active_tasks_from_heartbeat(repo_root, epic_slug)
-        block = _preserved_slot_block_reason(
-            pre_slots.get(slot_key) or pre_slots.get(str(slot)),
-            slot_path,
-            base_ref or f"epic/{epic_slug}",
-            main_wt=main_wt,
-        )
-        if block is not None:
-            raise PoolError(
-                f"SLOT_PRESERVED_FAILED: slot {block}; inspect or pass --force-reset to wipe",
-                code="SLOT_PRESERVED_FAILED",
+    resets = normalized_status in ("working", "idle") and reset_worktree
+    with (
+        _slot_guard(slot_path, slot, real_home) if resets else contextlib.nullcontext()
+    ):
+        if resets and not force_reset:
+            with _pool_state_lock(repo_root):
+                pre_slots = _active_tasks_from_heartbeat(repo_root, epic_slug)
+            block = _preserved_slot_block_reason(
+                pre_slots.get(slot_key) or pre_slots.get(str(slot)),
+                slot_path,
+                base_ref or f"epic/{epic_slug}",
+                main_wt=main_wt,
             )
+            if block is not None:
+                raise PoolError(
+                    f"SLOT_PRESERVED_FAILED: slot {block}; inspect it or pass --force-reset, "
+                    "which saves the work first under refs/d3nexus/saved/",
+                    code="SLOT_PRESERVED_FAILED",
+                )
 
-    if normalized_status in ("working", "idle") and reset_worktree:
-        _require_own_worktree(slot_path)
-        target_ref = base_ref or f"epic/{epic_slug}"
-        subprocess.run(
-            ["git", "fetch", ".", f"{target_ref}:{target_ref}"],
-            cwd=slot_path,
-            capture_output=True,
-            check=False,
-        )
-        res = subprocess.run(
-            ["git", "reset", "--hard", target_ref],
-            cwd=slot_path,
-            capture_output=True,
-            check=False,
-        )
-        if res.returncode != 0:
-            return False
+        if resets:
+            _require_own_worktree(slot_path)
+            target_ref = base_ref or f"epic/{epic_slug}"
+            _save_work_before_reset(
+                repo_root,
+                epic_dir,
+                epic_slug,
+                slot,
+                slot_path,
+                target_ref,
+                main_wt=main_wt,
+            )
+            subprocess.run(
+                ["git", "fetch", ".", f"{target_ref}:{target_ref}"],
+                cwd=slot_path,
+                capture_output=True,
+                check=False,
+            )
+            res = subprocess.run(
+                ["git", "reset", "--hard", target_ref],
+                cwd=slot_path,
+                capture_output=True,
+                check=False,
+            )
+            if res.returncode != 0:
+                return False
 
-        excluded_mounts = _get_excluded_mounts(main_wt, slot_path)
-        clean_cmd = ["git", "clean", "-fd"]
-        for rel in excluded_mounts:
-            clean_cmd.extend(["-e", f"/{rel}"])
-        subprocess.run(clean_cmd, cwd=slot_path, capture_output=True, check=False)
-        if main_wt.is_dir():
-            link_shared_caches(main_wt, slot_path)
+            excluded_mounts = _get_excluded_mounts(main_wt, slot_path)
+            clean_cmd = ["git", "clean", "-fd"]
+            for rel in excluded_mounts:
+                clean_cmd.extend(["-e", f"/{rel}"])
+            subprocess.run(clean_cmd, cwd=slot_path, capture_output=True, check=False)
+            if main_wt.is_dir():
+                link_shared_caches(main_wt, slot_path)
 
     with _pool_state_lock(repo_root):
         existing_slots = _active_tasks_from_heartbeat(repo_root, epic_slug)
@@ -4181,7 +4299,7 @@ def _resolve_cli_epic(
 
     cwd = Path.cwd()
     repo_root = resolve_repo_root(cwd)
-    epic_dir = args.epic_dir or _positional_epic_dir(cwd, repo_root, raw_epic)
+    epic_dir = args.epic_dir or _positional_epic_dir(cwd, repo_root, raw_epic or "")
     meta_slug = _discover_epic_slug_from_metadata(cwd, repo_root, epic_dir)
     branch_slug = _discover_epic_slug_from_branch(repo_root, epic_dir)
 
@@ -4325,7 +4443,7 @@ def main(argv: list[str] | None = None) -> int:
         "--force-reset",
         action="store_true",
         default=False,
-        help="Allow resetting a preserved failed slot worktree with uncommitted or unmerged work",
+        help="Allow resetting a preserved failed slot worktree with uncommitted or unmerged work; the work is saved first under refs/d3nexus/saved/",
     )
 
     # triage-fix

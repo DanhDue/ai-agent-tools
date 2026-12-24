@@ -1,13 +1,13 @@
 ---
 id: "task_04_worker_records_and_orphans"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_truthfulness"
 dueDate: null
 created: "2026-12-24T09:00:00Z"
-modified: "2026-12-24T09:00:00Z"
-completedAt: null
+modified: "2026-12-24T14:28:57Z"
+completedAt: "2026-12-24T14:28:57Z"
 labels: ["feature", "concurrency"]
 order: "a04"
 review_tier: "full"
@@ -122,9 +122,9 @@ Then it returns 1, prints "status" equal to "slot_busy" and a "reason" that cont
   - `class CheckoutBusy(RuntimeError)`; its text is the reason that a caller prints.
   - `records_dir(real_home: Path | str | None) -> Path`: the value of `D3NEXUS_WORKER_DIR` when set and not empty, else `<real home>/.d3nexus/workers`.
   - `process_start_time(pid: int) -> str`: `/bin/ps -o lstart= -p <pid>` with `stdin=subprocess.DEVNULL`, a timeout of 5 seconds and the environment `LC_ALL=C`, `TZ=UTC0`; inner spaces reduced to one; `""` when the process does not exist or the command fails.
-  - `write_record(pid: object, *, cwd: Path, owner: Mapping[str, Any], real_home) -> Path | None`: returns `None` for a pid that is not an `int` above 1 (a mocked process) and when the start time is empty. The folder is created with mode `0o700`. The file `<pid>.json` is written to a temporary name and moved into place. Its keys are `cwd` (`os.path.realpath`), `epic`, `pid`, `slot`, `started`, `supervisor_pid` (`os.getpid()`), `supervisor_started` and `task`. An `OSError` gives one line `warning: worker record not written: <error>` on stderr and `None`; a worker is never stopped because its record failed.
+  - `write_record(pid: object, *, cwd: Path, owner: Mapping[str, Any], real_home) -> Path | None`: returns `None` for a pid that is not an `int` above 1 (a mocked process) and when the start time is empty. The folder is created with mode `0o700`. The file `<pid>.json` is written to a temporary name and moved into place. Its keys are `cwd` (`os.path.realpath`), `epic`, `pid`, `slot`, `started`, `supervisor_pid` (`os.getpid()`), `supervisor_started` and `task`. Every ordinary error (`Exception`) gives one line `warning: worker record not written: <error>` on stderr and `None`; a worker is never stopped because its record failed. `KeyboardInterrupt` and `SystemExit` pass through.
   - `remove_record(path: Path | None) -> None`: ignores a missing file.
-  - `end_orphans(cwd: Path, *, real_home) -> list[int]`: goes through `*.json` in sorted order. An unreadable record gives one warning and is skipped. A record of another checkout is skipped. A supervisor whose current start time equals `supervisor_started` is alive, and the record is skipped. When the current start time of the worker is empty, the record is removed. When it differs from `started`, the record is removed too, and stderr gets `warning: dropped worker record <pid>: start time changed`. No process is touched in either case. Else `_process_safety.terminate_process_tree(pid)` runs. With `surviving_pids` it raises `CheckoutBusy("orphan worker <pid> could not be ended")` and keeps the record; otherwise the record is removed and stderr gets `ended orphan worker <pid> (epic=<epic> task=<task> slot=<slot>)`.
+  - `end_orphans(cwd: Path, *, real_home) -> list[int]`: goes through `*.json` in sorted order. An unreadable record gives one warning and is skipped. A record of another checkout is skipped. A supervisor whose current start time equals `supervisor_started` is alive, and the record is skipped. An empty start time alone proves nothing (`SE-12`): a process counts as gone only when `os.kill(pid, 0)` also raises `ProcessLookupError`. When the supervisor exists and its start time cannot be read, the record is skipped. When the worker is gone, the record is removed; when it exists and its start time cannot be read, the record stays and stderr gets `warning: kept worker record <pid>: its start time could not be read`. When the start time of the worker differs from `started`, the record is removed too, and stderr gets `warning: dropped worker record <pid>: start time changed`. No process is touched in any of these cases. Else `_process_safety.terminate_process_tree(pid)` runs. With `surviving_pids` it raises `CheckoutBusy("orphan worker <pid> could not be ended")` and keeps the record; otherwise the record is removed and stderr gets `ended orphan worker <pid> (epic=<epic> task=<task> slot=<slot>)`.
   - `checkout_guard(cwd: Path, *, real_home)`: a context manager. It opens `dispatch-write-<key>.lock` in `persona_config.resolve_persona_lock_dir(real_home)`, where `<key>` is the first 16 characters of the SHA-256 of the real path, exactly as `_acquire_cwd_write_lock` does, takes a non-blocking `flock`, calls `end_orphans`, yields, and closes the file. A held lock raises `CheckoutBusy("another write-mode dispatch holds this checkout")`.
 - **Source (`scripts/dev_config.py:2343-2385`, `:2401-2419`)**: in write mode `cmd_dispatch` runs inside `checkout_guard`; `CheckoutBusy` prints today's JSON with `str(exc)` as `reason` and returns `1`. `_acquire_cwd_write_lock` is removed, because nothing else uses it.
 - **Source (`scripts/agy_dispatch.py:1220-1323`, `:1543-1544`)**: `_execute_launch` gains `worker_owner: Mapping[str, Any] | None = None`. When it is not `None`, `write_record(proc.pid, ...)` is the first statement of the `try` block after the spawn, and the `finally` block calls `remove_record`. When it is `None` nothing is written, so `test_obs2319_dispatch_subprocesses_detach_stdin_with_devnull_when_not_feeding_prompt` stays as it is. `run_on_pool` passes its `owner` (an empty mapping when `owner` is a text) through `_dispatch_direct_non_pool`, `_dispatch_direct_agy_locked` and `_run_leased_attempt`. A call with a `launcher` starts no process and writes no record.
@@ -134,15 +134,15 @@ Then it returns 1, prints "status" equal to "slot_busy" and a "reason" that cont
 
 ## Definition of Done
 
-- [ ] A record exists while a worker runs, holds no profile name, and is gone afterwards (V2)
-- [ ] An orphan is ended only with a dead supervisor, a matching start time and the same checkout, and a record dropped for another start time gives a warning (V2)
-- [ ] The next write dispatch ends the worker of a killed supervisor before it starts its own (V2)
-- [ ] An orphan that cannot be ended gives `slot_busy`, and no worker starts (V2)
-- [ ] The runner and `dispatch` share one lock per checkout; read-only runs take none (V2)
-- [ ] `tests/test_lifecycle_runner.py` passes under `unittest` without touching the lock folder of the host (V5)
-- [ ] The suites of the callers pass (V3, V4, V5, V6)
-- [ ] The static checks pass on the files of this task (V7)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-04.xml` (V8)
+- [x] A record exists while a worker runs, holds no profile name, and is gone afterwards (V2) — exit 0, 15 passed (DTF-HP-04)
+- [x] An orphan is ended only with a dead supervisor, a matching start time and the same checkout, and a record dropped for another start time gives a warning (V2) — exit 0, 15 passed (DTF-EC-04)
+- [x] The next write dispatch ends the worker of a killed supervisor before it starts its own (V2) — exit 0, 15 passed (DTF-ST-04)
+- [x] An orphan that cannot be ended gives `slot_busy`, and no worker starts (V2) — exit 0, 15 passed (DTF-FR-04)
+- [x] The runner and `dispatch` share one lock per checkout; read-only runs take none (V2) — exit 0, 15 passed (DTF-AR-04)
+- [x] `tests/test_lifecycle_runner.py` passes under `unittest` without touching the lock folder of the host (V6) — `python3 -m unittest` exit 0, 28 tests OK
+- [x] The suites of the callers pass (V3, V4, V5, V6) — V3, V4, V5, V6 exit 0
+- [x] The static checks pass on the files of this task (V7) — exit 0 (ruff check, ruff format --check, mypy: no issues in 6 files)
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-04.xml` (V8) — exit 0, 15 passed (the 5 scenarios and 10 fix-pass tests), report written
 
 ## Dependencies & Blockers
 

@@ -14,7 +14,7 @@
 ## Status
 
 - **Packaged**: 2026-12-24
-- **Design commit**: `680444db` — `HEAD` before the packaging commit, or `uncommitted` when `auto_commit` is false
+- **Design commit**: `83622d88`
 - **Base branch**: `main`
 - **PIC / Assigned Profile**: `danhdue` (e.g. `danhdue`, `buivantrong8901`, `huynhminhtien0510`)
 - **Gates passed**: 1 (spec), 2 (HLD and task breakdown)
@@ -70,12 +70,18 @@ None
 ## Revisions
 
 - **2026-12-24 (`680444db`)**: Initial Stage 2 packaging
+- **2026-12-24 (`680444db` -> `a052c1c5`)**: SE-11: DTF-ST-02 names the candidates log; two wording corrections in Task 01
+- **2026-12-24 (`a052c1c5` -> `babe5055`)**: SE-12: an unreadable start time proves nothing; Task 04 contract sentences corrected
+- **2026-12-24 (`babe5055` -> `c88a1113`)**: Task 09 reaction list: slot_busy inside a writer, kept worker records, saved refs are never pushed
+- **2026-12-24 (`c88a1113` -> `e290b7e3`)**: SE-13: work of a slot without a task is saved as unknown; Task 09 names the real suite list fields
+- **2026-12-24 (`e290b7e3` -> `1b06d08a`)**: Record SE-14 after cross-model review round 1
+- **2026-12-24 (`1b06d08a` -> `83622d88`)**: Record SE-15 after cross-model review round 2
 
 ## Rules for the Receiving Agent
 
 - Do not re-run `dev-brainstorming` or `dev-designer`. Raise a wrong or missing document at Gate 3.
 - Gate 3 computes wave-parallel execution automatically via `compute_execution_order.py dispatch_truthfulness --parallel`, estimates wave heartbeat via `estimate_heartbeat.py`, dispatches independent wave tasks across isolated slots (`manage_worker_pool.py init|sync|triage-fix|finalize-slot|merge|cleanup` / `workspace:"share"` subagents — pass `--task <task_id> [--wave <k>] --status working|review` on `sync` or use `sync_task_status.py task <task_id> in-progress|review` in single-worktree mode before dispatch/review, enforce the 2-pass task review cap and 1 fix pass, then finalize via `finalize-slot` or `done` + commit in slot before `merge`), and pauses via `resume_context.py --pending-decision` only on Choice A gates or `CRITICAL_CONFLICT`.
-- Unless the design commit is `uncommitted`: if `git log 680444db..main -- .devtool/epic/dispatch_truthfulness` lists any commit besides the `Package epic for handoff` commit, the documents changed after packaging. The documents win, and this file may be stale. Comparing against the base branch keeps the epic branch's own task commits out of the check.
+- Unless the design commit is `uncommitted`: if `git log 83622d88..main -- .devtool/epic/dispatch_truthfulness` lists any commit besides the `Package epic for handoff` commit, the documents changed after packaging. The documents win, and this file may be stale. Comparing against the base branch keeps the epic branch's own task commits out of the check.
 - This file is updated only by `package_epic.py --revise`, which records each re-anchoring under `## Revisions` and clears any pending revision decision for this epic.
 - Never edit a task's Verification table, Definition of Done, Allowed files or a protected path; stop and report.
 - On a missing CLI, failed authentication or exhausted quota there is no automatic fallback and no retry: write `--checkpoint model_unavailable`, record a blocker with the fallback command, and stop. In low-quota mode finish the wave in flight, write `--checkpoint low_quota_stop`, print `--emit-prompt implement`, and stop.

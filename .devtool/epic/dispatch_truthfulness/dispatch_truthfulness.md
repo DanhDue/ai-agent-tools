@@ -23,7 +23,7 @@
 ## Meta Data
 
 - **Epic name**: `dispatch_truthfulness`
-- **Status**: Packaged (2026-12-24)
+- **Status**: Done
 - **PIC**: `danhdue`
 - **Target release**: `d3nexus` `v1.48.0`
 - **Platform**: Python 3.9+ stdlib CLI and Bash (`ai-agent-tools`)
@@ -307,3 +307,8 @@ The 45 adversarial scenarios live in [bdd_scenarios.md](bdd_scenarios.md) with t
 - **[SE-08] A record ends with the root process of the worker**: Spec section "Unit 7". The spec removes the record when the whole process tree is gone. The kit cannot see children that left the tree, so the record is removed when the root process has ended and the dispatcher has cleaned up its tree, as it does today.
 - **[SE-09] Work is saved before every reset that would drop it**: Spec section "Unit 6". The spec saves for `--force-reset`. A reset without that option also drops work when the recorded status of the slot allows it, so the save has one condition only: the slot holds work.
 - **[SE-10] The reason for an unchecked run has its own field**: Spec section "Unit 8". `scope: "not_checked"` comes with `scope_note`, so a caller does not have to search the report.
+- **[SE-11] The entry of a refused reviewer is in the candidates log**: Scenario `DTF-ST-02`. The runner prints its list of tried candidates to stderr only when all of them are exhausted (`DTF-FR-02`). When a later candidate answers, the list is in the `*.candidates.log` file under `build/reviews/`. The scenario named stderr; no output of the runner changes.
+- **[SE-12] An unreadable start time proves nothing**: Spec section "Unit 7". The kit reads a start time with `ps`, and that command can fail while the process runs. A supervisor or a worker counts as gone only when the system also reports that its process id does not exist. Otherwise the record stays and no process is ended.
+- **[SE-13] Work of a slot without a task is saved as `unknown`**: Spec section "Unit 6". Task 05 first filed such work under the task that was about to start, and the brief of that task then named it as an unfinished attempt of its own. The ref now holds the task of the slot's heartbeat entry, else `unknown`; the `saved:` line still names it.
+- **[SE-14] Two contract sentences changed by cross-model review round 1**: `task_01` and `task_04`. A fenced `json` block ends only at a fence that starts its own line, so a string value may hold three backticks; a block written on one line is not a summary any more. `write_record` gives its one warning when the start time of a running worker, or of the dispatcher, cannot be read; it stays silent when the worker has already ended.
+- **[SE-15] The pool start keeps the slot locks until it has finished**: `task_07`, found by cross-model review round 2. `init_slots` entered and left the lock of each existing slot before its own work, so a worker could start while the caches were linked. It now holds the lock of every slot, also of a slot it is about to create, from the block check to the last heartbeat. `sweep_slot_orphans` stays for the runner's early check.

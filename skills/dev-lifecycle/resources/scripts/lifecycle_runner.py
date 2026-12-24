@@ -351,6 +351,10 @@ def _state_envelope() -> Any:
     return _load_kit_module("_state_envelope", "scripts/_state_envelope.py")
 
 
+def _dispatch_answer() -> Any:
+    return _load_kit_module("_dispatch_answer", "scripts/_dispatch_answer.py")
+
+
 def _resume_context() -> Any:
     return _load_kit_module("resume_context", "scripts/resume_context.py")
 
@@ -381,6 +385,27 @@ def _worktree_storage() -> Any:
 
 def _process_safety() -> Any:
     return _load_kit_module("_process_safety", "scripts/_process_safety.py")
+
+
+def _worker_records() -> Any:
+    return _load_kit_module("_worker_records", "scripts/_worker_records.py")
+
+
+def _wave_disk() -> Any:
+    return _load_kit_module(
+        "wave_disk", "skills/dev-implementation/resources/scripts/wave_disk.py"
+    )
+
+
+def _accepts_keyword(func: Any, name: str) -> bool:
+    """True when `func` takes the keyword `name`, by name or through `**kwargs`; a stand-in that cannot be inspected does not."""
+    try:
+        params = inspect.signature(func).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    return any(
+        p.name == name or p.kind == inspect.Parameter.VAR_KEYWORD for p in params
+    )
 
 
 def _load_full_auto_module() -> Any:
@@ -1004,6 +1029,13 @@ def _append_line(text: str, line: str) -> str:
     return f"{text.rstrip()}\n{line}" if text.strip() else line
 
 
+def _mode_from_args(args: Sequence[str]) -> str:
+    """`read-only` when the launch arguments ask for a sandbox or plan mode, else `write`."""
+    if "--sandbox" in args or "plan" in args or "read-only" in args:
+        return "read-only"
+    return "write"
+
+
 class ModelDispatcher:
     """Supervises and dispatches headless model processes in isolated process groups."""
 
@@ -1076,11 +1108,7 @@ class ModelDispatcher:
                 explicit_log,
             )
         pc = _persona_config()
-        mode = (
-            "read-only"
-            if ("--sandbox" in args or "plan" in args or "read-only" in args)
-            else "write"
-        )
+        mode = _mode_from_args(args)
         model_id = (
             args[args.index("--model") + 1]
             if "--model" in args and args.index("--model") + 1 < len(args)
@@ -1317,8 +1345,82 @@ class ModelDispatcher:
             pass
 
     def dispatch(self, cli: str, args: list[str], prompt: str) -> tuple[int, str, str]:
+        """Dispatch a headless process; a write-mode run holds the checkout lock, which ends orphans first."""
+        records = _worker_records()
+        ctx = getattr(self._ctx_local, "context", None)
+        mode = (
+            str(ctx["mode"])
+            if isinstance(ctx, dict) and "mode" in ctx
+            else _mode_from_args(args)
+        )
+        try:
+            if mode == "write":
+                with records.checkout_guard(
+                    self.worktree_dir, real_home=self.real_home
+                ):
+                    return self._dispatch_scoped(cli, args, prompt)
+            return self._dispatch_judged(cli, args, prompt)
+        except records.CheckoutBusy as exc:
+            return 1, "", f"slot_busy: {exc}"
+        finally:
+            records.remove_ended_record(getattr(self._ctx_local, "record", None))
+            self._ctx_local.record = None
+
+    def _dispatch_scoped(
+        self, cli: str, args: list[str], prompt: str
+    ) -> tuple[int, str, str]:
+        """Run a write-mode launch between two tree snapshots and hold the changes to the task's Allowed files.
+
+        A pool result was checked by `run_on_pool`; nothing is reverted here either.
+        """
+        agy = _agy_dispatch()
+        ctx = getattr(self._ctx_local, "context", None)
+        ctx = ctx if isinstance(ctx, dict) else {}
+        plan, note = agy.plan_scope_check(
+            Path(self.worktree_dir), ctx.get("owner"), (), ctx.get("log_path")
+        )
+        rc, stdout, stderr = self._dispatch_judged(cli, args, prompt)
+        if getattr(self._ctx_local, "last_result", None) is not None:
+            return rc, stdout, stderr
+        scope, note, outside = agy.judge_scope(plan, note)
+        if scope == "not_checked":
+            print(f"[lifecycle-runner] scope not checked: {note}", file=sys.stderr)
+        if scope != "violation":
+            return rc, stdout, stderr
+        earlier = stderr.rstrip().splitlines() if stderr.strip() else []
+        report = agy.scope_report(outside, earlier, run_failed=rc != 0)
+        return (rc or 1), stdout, "\n".join(report)
+
+    def _dispatch_judged(
+        self, cli: str, args: list[str], prompt: str
+    ) -> tuple[int, str, str]:
+        """Run the launch, and fail one that exited 0 without an answer (a pool result is already judged)."""
+        rc, stdout, stderr = self._dispatch_direct(cli, args, prompt)
+        if rc != 0 or getattr(self._ctx_local, "last_result", None) is not None:
+            return rc, stdout, stderr
+        answer = _dispatch_answer()
+        status, reason = answer.classify_answer(stdout, stderr)
+        if reason is None:
+            return rc, stdout, stderr
+        report = answer.failure_report(status, reason, f"{stdout}\n{stderr}")
+        return 1, stdout, "\n".join(report)
+
+    def _record_worker(self, proc: Any, ctx: object) -> None:
+        """Write the record of a started worker; `dispatch` removes it. Called inside the `try` that ends the tree."""
+        owner = ctx.get("owner") if isinstance(ctx, dict) else None
+        self._ctx_local.record = _worker_records().write_record(
+            proc.pid,
+            cwd=self.worktree_dir,
+            owner=owner if isinstance(owner, Mapping) else {},
+            real_home=self.real_home,
+        )
+
+    def _dispatch_direct(
+        self, cli: str, args: list[str], prompt: str
+    ) -> tuple[int, str, str]:
         """Dispatch headless process with pool routing, dispatch env, process group isolation, and timeout supervision."""
         self._ctx_local.last_result = None
+        self._ctx_local.record = None
         self.last_dispatch_result = None
 
         pc = _persona_config()
@@ -1400,6 +1502,8 @@ class ModelDispatcher:
         )
         if is_mock_proc or eff_idle is None:
             try:
+                if not is_mock_proc:
+                    self._record_worker(proc, ctx)
                 stdout, stderr = proc.communicate(
                     input=prompt, timeout=self.timeout_seconds
                 )
@@ -1453,6 +1557,7 @@ class ModelDispatcher:
         err_chunks: list[str] = []
         readers: list[threading.Thread] = []
         try:
+            self._record_worker(proc, ctx)
             if proc.stdin is not None:
                 with contextlib.suppress(BrokenPipeError, OSError):
                     if prompt:
@@ -2152,9 +2257,17 @@ class LifecycleRunner:
         )
 
     def _check_disk_budget_stop(
-        self, *, wave: int | None = None, context: str = "before worker pool init"
+        self,
+        *,
+        wave: int | None = None,
+        context: str = "before worker pool init",
+        slots: Sequence[Path] = (),
     ) -> bool:
-        budget = _worktree_storage().check_disk_budget(self.root)
+        budget = (
+            _wave_disk().check_wave_disk(slots)
+            if slots
+            else _worktree_storage().check_disk_budget(self.root)
+        )
         if budget.status == "WARN":
             print(f"⚠️ {budget.message}")
             return False
@@ -2243,6 +2356,8 @@ class LifecycleRunner:
                     and res_status in ("model_unavailable", "preflight_failed")
                 ) or (
                     dispatch_res is None
+                    # A scope violation is a task failure, whatever the earlier stderr says.
+                    and not stderr.startswith("scope_violation: ")
                     and pc.classify_dispatch_failure(exit_code, stdout, stderr)
                     == "model_unavailable"
                 )
@@ -3109,9 +3224,7 @@ class LifecycleRunner:
             "",
         )
         agy_plan_guard = (
-            "- Headless agy plan-mode rule (HARD PROHIBITION): NEVER invoke shell/command tools "
-            "(run_command, bash, git, python3, etc.) under `agy --sandbox --mode plan` — any shell "
-            "command is auto-denied by jetski with empty output. Inspect ONLY the attached REVIEW "
+            f"- {_dispatch_answer().AGY_READ_ONLY_RULE} Inspect ONLY the attached REVIEW "
             "DELTA, `.devtool/epic/*/evidence/<task_id>.json`, and files via read_file/grep.\n"
             if reviewer_cli == "agy"
             else ""
@@ -3300,8 +3413,8 @@ class LifecycleRunner:
             else _tail_lines(rev_err or rev_out, 10)
         )
         combined_raw = f"{rev_out or ''}\n{rev_err or ''}"
-        permission_denied_plan_mode = (
-            rev_summary is None and "jetski: no output produced" in combined_raw
+        permission_denied_plan_mode = rev_summary is None and bool(
+            _dispatch_answer().refusal_line(rev_out or "", rev_err or "")
         )
         if permission_denied_plan_mode:
             retry_note = (
@@ -3324,6 +3437,7 @@ class LifecycleRunner:
             "coerced": coerced,
             "permission_denied_plan_mode": permission_denied_plan_mode,
             "retry_note": retry_note,
+            "usable": rev_summary is not None,
         }
 
     def _finalize_task_done(
@@ -3539,23 +3653,42 @@ class LifecycleRunner:
                 deviations=deviations or None,
                 pre_task_sha=pre_task_sha,
             )
-            rev_code, rev_out, rev_err, rev_disp_ok = self._dispatch_persona(
-                "ai_architect_reviewer",
-                "read-only",
-                rev_prompt,
-                brief_role="task-reviewer",
-                task_id=task_slug,
-                slot=slot,
-                wave=wave,
-                dispatcher=dispatcher,
-                log_path=log_dir / f"{task_slug}.review.log",
-            )
-            if not rev_disp_ok:
-                return False
+            retry_log = log_dir / f"{task_slug}.review.retry.log"
+            for rev_log in (log_dir / f"{task_slug}.review.log", retry_log):
+                rev_code, rev_out, rev_err, rev_disp_ok = self._dispatch_persona(
+                    "ai_architect_reviewer",
+                    "read-only",
+                    rev_prompt,
+                    brief_role="task-reviewer",
+                    task_id=task_slug,
+                    slot=slot,
+                    wave=wave,
+                    dispatcher=dispatcher,
+                    log_path=rev_log,
+                )
+                if not rev_disp_ok:
+                    return False
 
-            eval_res = self._evaluate_task_reviewer_output(
-                task_slug, impl_head_sha, rev_code, rev_out, rev_err
-            )
+                eval_res = self._evaluate_task_reviewer_output(
+                    task_slug, impl_head_sha, rev_code, rev_out, rev_err
+                )
+                if eval_res["usable"]:
+                    break
+                if rev_log == retry_log:
+                    if not self._halted_by_stop:
+                        self.state.last_error = (
+                            f"Task {task_slug} failed Architect task-reviewer verification: "
+                            f"{eval_res['retry_note']}"
+                        )
+                    return False
+                why = (
+                    "permission_denied_plan_mode"
+                    if eval_res["permission_denied_plan_mode"]
+                    else "no JSON verdict"
+                )
+                print(
+                    f"[lifecycle-runner] {task_slug}: task-reviewer gave no usable review ({why}); asking it again"
+                )
             mechanical_ok = bool(eval_res["mechanical_ok"])
             rev_verdict = str(eval_res["verdict"])
             blockers: list[dict[str, Any]] = eval_res["blockers"]
@@ -4783,6 +4916,8 @@ class LifecycleRunner:
             kwargs["reset_worktree"] = reset_worktree
             if task_id is not None:
                 kwargs["task_id"] = task_id
+        if _accepts_keyword(pool_mod.sync_slot, "real_home"):
+            kwargs["real_home"] = self.config.real_home
         pool_mod.sync_slot(
             repo_root,
             self.epic_slug,
@@ -4912,14 +5047,25 @@ class LifecycleRunner:
         epic_branch: str,
         pool_size: int,
     ) -> bool:
-        """Initialise pool slots unless one holds work to preserve; return False after recording why."""
-        preserved = self._find_preserved_failed_slot(
-            pool_mod, repo_root, epic_branch, pool_size
-        )
-        if preserved is not None:
-            self._halt_on_preserved_failed_slot(*preserved)
-            return False
+        """Initialise pool slots unless one holds work to preserve or is in use; return False after recording why."""
         try:
+            sweep = getattr(pool_mod, "sweep_slot_orphans", None)
+            if callable(sweep):
+                sweep(
+                    repo_root,
+                    self.epic_slug,
+                    pool_size,
+                    real_home=self.config.real_home,
+                )
+            preserved = self._find_preserved_failed_slot(
+                pool_mod, repo_root, epic_branch, pool_size
+            )
+            if preserved is not None:
+                self._halt_on_preserved_failed_slot(*preserved)
+                return False
+            init_kwargs: dict[str, Any] = {}
+            if _accepts_keyword(pool_mod.init_slots, "real_home"):
+                init_kwargs["real_home"] = self.config.real_home
             pool_mod.init_slots(
                 repo_root,
                 self.epic_slug,
@@ -4927,12 +5073,13 @@ class LifecycleRunner:
                 pool_size=pool_size,
                 base_ref=epic_branch,
                 epic_worktree_root=epic_wt,
+                **init_kwargs,
             )
         except _worktree_storage().DiskBudgetError as exc:
             self._halt_low_disk(exc.budget, context="during worker pool init")
             return False
         except RuntimeError as exc:
-            if getattr(exc, "code", None) != "SLOT_PRESERVED_FAILED":
+            if getattr(exc, "code", None) not in ("SLOT_PRESERVED_FAILED", "SLOT_BUSY"):
                 raise
             prior = (self.state.last_error or "").strip()
             self.state.last_error = f"{prior}; {exc}" if prior else str(exc)
@@ -4998,6 +5145,8 @@ class LifecycleRunner:
             accepts_pid = False
         if accepts_pid:
             kwargs["runner_pid"] = os.getpid()
+        if _accepts_keyword(pool_mod.sync_slot, "real_home"):
+            kwargs["real_home"] = self.config.real_home
         return pool_mod.sync_slot(repo_root, self.epic_slug, self.epic_slug, **kwargs)
 
     def _run_task_in_slot(
@@ -5291,7 +5440,14 @@ class LifecycleRunner:
                         if (
                             self._check_full_auto_ttl_or_halt()
                             or self._check_disk_budget_stop(
-                                wave=cand_wave, context=f"before wave {cand_wave}"
+                                wave=cand_wave,
+                                context=f"before wave {cand_wave}",
+                                slots=[
+                                    pool_mod.get_slot_path(
+                                        repo_root, self.epic_slug, slot_idx
+                                    )
+                                    for slot_idx, _tid in ready_batch
+                                ],
                             )
                             or self._check_low_quota_stop(
                                 wave=cand_wave, context=f"before wave {cand_wave}"
@@ -5607,7 +5763,12 @@ class LifecycleRunner:
                 if self._check_full_auto_ttl_or_halt():
                     return False
                 if self._check_disk_budget_stop(
-                    wave=wave_num, context=f"before wave {wave_num}"
+                    wave=wave_num,
+                    context=f"before wave {wave_num}",
+                    slots=[
+                        pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
+                        for slot_idx in range(1, len(pending_batch) + 1)
+                    ],
                 ):
                     return False
                 if self._check_low_quota_stop(

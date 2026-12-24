@@ -1,13 +1,13 @@
 ---
 id: "task_05_save_work_before_reset"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_truthfulness"
 dueDate: null
 created: "2026-12-24T09:00:00Z"
-modified: "2026-12-24T09:00:00Z"
-completedAt: null
+modified: "2026-12-24T14:29:01Z"
+completedAt: "2026-12-24T14:29:01Z"
 labels: ["feature", "architecture"]
 order: "a05"
 review_tier: "full"
@@ -117,7 +117,7 @@ Then it returns 1, stderr contains "SLOT_SAVE_FAILED" and "disk full", "e.txt" i
   - `save_work(slot: Path, *, epic: str, task: str, exclude: Sequence[str] = ()) -> str`: `git commit-tree <tree> -p HEAD` with the author and committer `d3nexus <d3nexus@example.invalid>` and the message `Saved work of <task> from <slot folder>`, then `git update-ref <ref> <sha> ""`, which refuses to overwrite a ref. It returns the ref `refs/d3nexus/saved/<epic>/<task>/<YYYYmmddTHHMMSSffffffZ>`. Each part is reduced to letters, digits and `_` (so `-` becomes `_`); an empty part is `unknown`.
   - `saved_refs(repo: Path, *, epic: str, task: str) -> list[str]`: the refs of the epic whose task part equals the given task, or extends it, or is extended by it at a `_`; newest first.
 - **Source (`manage_worker_pool.py:47`)**: import the module by name, `import _slot_snapshot as _ss`, beside `import _worktree_storage as _ws`. Loading it by file path breaks the tests that copy a part of the kit; the prototype showed this.
-- **Source (`manage_worker_pool.py:1444-1468`)**: directly after `_require_own_worktree(slot_path)` and before the fetch: when `_slot_has_dirty_or_unmerged_work(slot_path, target_ref, main_wt=main_wt)` is true, `save_work` runs with `epic=epic_dir`, `exclude=_get_excluded_mounts(main_wt, slot_path)` and as task the `task_id` of the slot's heartbeat entry, else the `task_id` argument. `RuntimeError` and `OSError` become `PoolError(f"SLOT_SAVE_FAILED: slot {slot}: {exc}; nothing was reset", code="SLOT_SAVE_FAILED")`. On success three lines go to stderr: `saved: <ref>`, `bring it back with: git merge --squash <ref> (drop it with: git update-ref -d <ref>)`, and `files that git ignores were not saved`.
+- **Source (`manage_worker_pool.py:1444-1468`)**: directly after `_require_own_worktree(slot_path)` and before the fetch: when `_slot_has_dirty_or_unmerged_work(slot_path, target_ref, main_wt=main_wt)` is true, `save_work` runs with `epic=epic_dir`, `exclude=_get_excluded_mounts(main_wt, slot_path)` and as task the `task_id` of the slot's heartbeat entry, else an empty task, which gives `unknown` (`SE-13`). A change of `.vscode/settings.json` that holds only the window title is restored first and is no work. `RuntimeError` and `OSError` become `PoolError(f"SLOT_SAVE_FAILED: slot {slot}: {exc}; nothing was reset", code="SLOT_SAVE_FAILED")`. On success three lines go to stderr: `saved: <ref>`, `bring it back with: git merge --squash <ref> (drop it with: git update-ref -d <ref>)`, and `files that git ignores were not saved`.
 - **Source (`manage_worker_pool.py:1144-1150`, `:1438-1442`)**: the first message ends with `` then run `sync --slot {slot} --status idle --force-reset`, which saves the work first under refs/d3nexus/saved/, before init ``; the second is `SLOT_PRESERVED_FAILED: slot {block}; inspect it or pass --force-reset, which saves the work first under refs/d3nexus/saved/`. The code `SLOT_PRESERVED_FAILED` and the reason text stay. The help of `--force-reset` says the same.
 - **Source (`manage_worker_pool.py:4184`)**: `mypy` reports one old error here. The third argument becomes `raw_epic or ""`. The behaviour stays, because the guard above ends the command when both names are missing.
 - **Source (`resume_context.py:4097-4290`)**: only for the role `task-implementer`, a block is added to `extra_block` when `saved_refs(project_root, epic=target_dir, task=resolved_task_id)` is not empty. Its first line is `SAVED WORK OF AN EARLIER ATTEMPT:`; it names the first ref only, says to inspect it with `git show --stat <ref>`, to bring it back with `git merge --squash <ref>` or to reuse parts of it, and to `do not assume that it works`. The module is imported inside this branch, and any exception means no block: a brief never fails because of saved work.
@@ -125,15 +125,15 @@ Then it returns 1, stderr contains "SLOT_SAVE_FAILED" and "disk full", "e.txt" i
 
 ## Definition of Done
 
-- [ ] A reset that would drop work first stores commits, staged, unstaged, deleted and new files under one ref (V2)
-- [ ] `git merge --squash <ref>` in the slot brings every change back (V2)
-- [ ] A clean slot saves nothing; ignored files and shared caches are left out and the output says so (V2)
-- [ ] The next implementer brief names the newest ref of its task, and no other brief does (V2)
-- [ ] Both halt messages name the way out, and a normal push publishes no saved ref (V2)
-- [ ] A failed save stops the reset with `SLOT_SAVE_FAILED` and leaves the slot as it was (V2)
-- [ ] The suites of the callers pass (V3, V4, V5)
-- [ ] The static checks pass on the files of this task (V6)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-05.xml` (V7)
+- [x] A reset that would drop work first stores commits, staged, unstaged, deleted and new files under one ref (V2) — exit 0, 5 passed (DTF-HP-05)
+- [x] `git merge --squash <ref>` in the slot brings every change back (V2) — exit 0, 5 passed (DTF-HP-05: A a/e, M b/c, D d with content)
+- [x] A clean slot saves nothing; ignored files and shared caches are left out and the output says so (V2) — exit 0, 5 passed (DTF-EC-05)
+- [x] The next implementer brief names the newest ref of its task, and no other brief does (V2) — exit 0, 5 passed (DTF-ST-05)
+- [x] Both halt messages name the way out, and a normal push publishes no saved ref (V2) — exit 0, 5 passed (DTF-AR-05)
+- [x] A failed save stops the reset with `SLOT_SAVE_FAILED` and leaves the slot as it was (V2) — exit 0, 5 passed (DTF-FR-05)
+- [x] The suites of the callers pass (V3, V4, V5) — exit 0 each; per-file runs 165 + 67 + 39 passed
+- [x] The static checks pass on the files of this task (V6) — ruff check, ruff format --check, mypy: exit 0
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-05.xml` (V7) — exit 0, 5 passed, 0 failed, report fresh
 
 ## Dependencies & Blockers
 

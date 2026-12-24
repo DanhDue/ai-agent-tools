@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 import contextlib
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
@@ -69,6 +69,8 @@ _state_envelope = _load_module_by_path(
     "_state_envelope", _SCRIPTS_DIR / "_state_envelope.py"
 )
 _ps = _load_module_by_path("_process_safety", _SCRIPTS_DIR / "_process_safety.py")
+_da = _load_module_by_path("_dispatch_answer", _SCRIPTS_DIR / "_dispatch_answer.py")
+_wr = _load_module_by_path("_worker_records", _SCRIPTS_DIR / "_worker_records.py")
 
 
 _WORKTREE_STORAGE_LOCK = threading.Lock()
@@ -215,10 +217,28 @@ class DispatchResult:
     report: list[str]
     queued_seconds: float = 0.0
     exec_intervals: tuple[tuple[str, str], ...] = ()
+    scope: str | None = None
+    scope_note: str | None = None
 
 
 def _is_quota_stderr(stderr: str) -> bool:
     return any(pattern.search(stderr) for pattern in _QUOTA_STDERR_PATTERNS)
+
+
+def _judge_answer(
+    out: str, err: str, *, require_json: bool, teardown_warnings: list[str]
+) -> tuple[str, str | None, list[str]]:
+    """`(status, reason, report)` of a run that exited 0: `ok`, unless the answer is blank or lacks the JSON that was asked for."""
+    status, reason = _da.classify_answer(out, err, require_json=require_json)
+    if reason is None:
+        return status, None, list(teardown_warnings)
+    if reason == "permission_denied":
+        # The refusal line is the one line of either stream that explains it.
+        quoted = out if _da.refusal_line(out) else _da.refusal_line(err)
+    else:
+        quoted = err  # the reply itself is in the log
+    report = _da.failure_report(status, reason, quoted)
+    return status, reason, [*report, *teardown_warnings]
 
 
 def _repo_relative_log_path(cwd: Path, ignore_log: Path | None) -> str | None:
@@ -1236,6 +1256,7 @@ def _execute_launch(
     real_home: Path | str | None = None,
     teardown_warnings: list[str] | None = None,
     abort_reason_out: list[str] | None = None,
+    worker_owner: Mapping[str, Any] | None = None,
 ) -> tuple[int, str, str]:
     if launcher is not None:
         raw = launcher(
@@ -1323,7 +1344,12 @@ def _execute_launch(
         return 1, "", err_msg
 
     # Every statement after the spawn runs in this try, so no failure here outlives the tree.
+    record_path: Path | None = None
     try:
+        if worker_owner is not None:
+            record_path = _wr.write_record(
+                proc.pid, cwd=cwd, owner=worker_owner, real_home=real_home
+            )
         if use_stdin_pipe:
             stdin_thread = _start_stdin_writer(proc.stdin, stdin_text)
         out_thread = _start_pipe_reader(
@@ -1541,6 +1567,7 @@ def _execute_launch(
             _join_threads((stdin_thread, 0.5), (out_thread, 1.0), (err_thread, 1.0))
         raise
     finally:
+        _wr.remove_ended_record(record_path)
         active_proc_holder[0] = None
 
 
@@ -1710,6 +1737,8 @@ def _dispatch_direct_non_pool(
     disk_check_interval: float = DEFAULT_DISK_WATCHDOG_INTERVAL_SECONDS,
     liveness_poll_interval: float = DEFAULT_LIVENESS_POLL_INTERVAL_SECONDS,
     queued_seconds: float = 0.0,
+    require_json: bool = False,
+    worker_owner: Mapping[str, Any] | None = None,
 ) -> DispatchResult:
     headless_flags = (
         _pc.resolve_headless_flags(
@@ -1761,6 +1790,7 @@ def _dispatch_direct_non_pool(
                 real_home=real_home,
                 teardown_warnings=teardown_warnings,
                 abort_reason_out=abort_reasons,
+                worker_owner=worker_owner,
             )
         finally:
             attempt_end_iso = datetime.now(timezone.utc).isoformat()
@@ -1804,13 +1834,16 @@ def _dispatch_direct_non_pool(
             exec_intervals=exec_ivs,
         )
     if rc == 0:
+        answer_status, answer_reason, answer_report = _judge_answer(
+            out, err, require_json=require_json, teardown_warnings=teardown_warnings
+        )
         return DispatchResult(
-            status="ok",
+            status=answer_status,
             profile_used=profile_label,
             attempts=1,
-            exit_code=0,
-            reason=None,
-            report=list(teardown_warnings),
+            exit_code=0 if answer_reason is None else 1,
+            reason=answer_reason,
+            report=answer_report,
             queued_seconds=q_sec,
             exec_intervals=exec_ivs,
         )
@@ -1882,6 +1915,8 @@ def _run_leased_attempt(
     min_free_disk_gb: float | None = None,
     disk_check_interval: float = DEFAULT_DISK_WATCHDOG_INTERVAL_SECONDS,
     liveness_poll_interval: float = DEFAULT_LIVENESS_POLL_INTERVAL_SECONDS,
+    require_json: bool = False,
+    worker_owner: Mapping[str, Any] | None = None,
 ) -> tuple[DispatchResult | None, int, bool, str | None, tuple[str, str] | None]:
     """Execute one leased attempt and return `(result_or_none, exit_code, preflight_ok, rotate_kind, interval)`."""
     active_proc: list[subprocess.Popen[str] | None] = [None]
@@ -1964,6 +1999,7 @@ def _run_leased_attempt(
                         real_home=resolved_real_home,
                         teardown_warnings=teardown_warnings,
                         abort_reason_out=abort_reasons,
+                        worker_owner=worker_owner,
                     ),
                 )
             finally:
@@ -2032,16 +2068,23 @@ def _run_leased_attempt(
             )
 
         if rc == 0:
+            answer_status, answer_reason, answer_report = _judge_answer(
+                out,
+                err,
+                require_json=require_json,
+                teardown_warnings=teardown_warnings,
+            )
+            answer_rc = 0 if answer_reason is None else 1
             return (
                 DispatchResult(
-                    status="ok",
+                    status=answer_status,
                     profile_used=profile,
                     attempts=attempt_num,
-                    exit_code=0,
-                    reason=None,
-                    report=list(teardown_warnings),
+                    exit_code=answer_rc,
+                    reason=answer_reason,
+                    report=answer_report,
                 ),
-                0,
+                answer_rc,
                 preflight_passed,
                 None,
                 interval,
@@ -2224,6 +2267,8 @@ def _dispatch_direct_agy_locked(
     min_free_disk_gb: float | None,
     disk_check_interval: float,
     liveness_poll_interval: float,
+    require_json: bool = False,
+    worker_owner: Mapping[str, Any] | None = None,
 ) -> DispatchResult:
     """Serialize empty-pool direct `agy` runs on an `O_CLOEXEC` per-host flock with nested fast-fail."""
     host_label = (
@@ -2328,6 +2373,8 @@ def _dispatch_direct_agy_locked(
             disk_check_interval=disk_check_interval,
             liveness_poll_interval=liveness_poll_interval,
             queued_seconds=lock_wait,
+            require_json=require_json,
+            worker_owner=worker_owner,
         )
     finally:
         if acquired:
@@ -2417,6 +2464,22 @@ def _attach_review_delta(prompt_text: str, cwd_path: Path) -> str:
     return f"{prompt_text[: match.end()]}\n{section}{prompt_text[match.end() :]}"
 
 
+def _resume_note(intervals: Sequence[tuple[str, str]], log_path: Path) -> str:
+    """The paragraph that opens the prompt of the attempt after a quota rotation.
+
+    The dispatcher rotates only when the git snapshot is unchanged, so the note can say that no
+    tracked file changed. It holds no profile name. The times are the texts of `exec_intervals`.
+    """
+    start, end = intervals[0][0], intervals[-1][1]
+    return (
+        f"RESUME NOTE: an earlier attempt of this task ran from {start} to {end} and stopped at "
+        f"a quota limit. It changed no tracked file. Its output is in {log_path}. Results recorded "
+        f"since {start} for the current commit count, and every step without such a result must "
+        f"run. The quality runner takes --reuse-receipt-since {start}: it ends at once with the "
+        f"recorded pass when that receipt fits the profile, the commit, the base and the code tree."
+    )
+
+
 def _ledgered(func: Callable[..., DispatchResult]) -> Callable[..., DispatchResult]:
     """Record every dispatch that returns through `func` in its epic's dispatch ledger."""
 
@@ -2430,7 +2493,133 @@ def _ledgered(func: Callable[..., DispatchResult]) -> Callable[..., DispatchResu
     return wrapper
 
 
+_SCOPE_LOCK = threading.Lock()
+_SCOPE_IGNORED_PATHS = (".vscode/settings.json",)
+
+
+def _load_dispatch_scope() -> ModuleType:
+    with _SCOPE_LOCK:
+        return _load_module_by_path(
+            "dispatch_scope",
+            _KIT_ROOT
+            / "skills"
+            / "dev-implementation"
+            / "resources"
+            / "scripts"
+            / "dispatch_scope.py",
+        )
+
+
+def _scope_error_note(exc: Exception) -> str:
+    """One line for a check that failed: the type of the error and the first line of its text."""
+    lines = [line.strip() for line in str(exc).splitlines() if line.strip()]
+    return f"{type(exc).__name__}: {lines[0]}" if lines else type(exc).__name__
+
+
+def plan_scope_check(
+    cwd: Path,
+    owner: Mapping[str, Any] | str | None,
+    allowed: Sequence[str],
+    log: Path | str | None,
+) -> tuple[Any, str | None]:
+    """Snapshot `cwd` before a write run: `(plan, None)`, or `(None, note)` when no check can run. Never raises.
+
+    The list comes from `allowed`, else from the task file that the epic and task of `owner` name.
+    The snapshot leaves out `.vscode/settings.json` and the log file, which the run itself writes.
+    """
+    epic, task = "", ""
+    if isinstance(owner, Mapping):
+        epic, task = str(owner.get("epic") or ""), str(owner.get("task") or "")
+    ignore = list(_SCOPE_IGNORED_PATHS)
+    log_rel = _repo_relative_log_path(cwd, Path(log)) if log is not None else None
+    if log_rel is not None:
+        ignore.append(log_rel)
+    try:
+        return _load_dispatch_scope().plan_scope(
+            cwd, epic=epic, task=task, allowed=tuple(allowed), ignore=ignore
+        )
+    except Exception as exc:  # a check that cannot run must not change a dispatch
+        return None, _scope_error_note(exc)
+
+
+def judge_scope(plan: Any, note: str | None) -> tuple[str, str | None, list[str]]:
+    """After a write run: `(scope, scope_note, paths outside the list)`. Never raises.
+
+    `scope` is `ok`, `violation` or `not_checked`; the note is set for `not_checked` only.
+    """
+    if plan is None:
+        return "not_checked", note, []
+    try:
+        outside: list[str] = _load_dispatch_scope().check_scope(plan)
+    except Exception as exc:  # a snapshot that fails must not change a dispatch
+        return "not_checked", _scope_error_note(exc), []
+    return ("violation" if outside else "ok"), None, outside
+
+
+def scope_report(
+    outside: Sequence[str], earlier: Sequence[str], *, run_failed: bool
+) -> list[str]:
+    """The report of a run with paths outside the list.
+
+    A run that failed keeps its lines and gets the paths after them. A run that would have been `ok`
+    starts with `scope_violation: <n> paths outside Allowed files`, then the paths, then its lines.
+    """
+    lines = [f"outside Allowed files: {path}" for path in outside]
+    if run_failed:
+        return [*earlier, *lines]
+    heading = f"scope_violation: {len(outside)} paths outside Allowed files"
+    return [heading, *lines, *earlier]
+
+
+def _with_scope(
+    result: DispatchResult, scope: str, note: str | None, outside: Sequence[str]
+) -> DispatchResult:
+    if result.attempts == 0:
+        # No worker ran, so there is no run to compare the tree with.
+        return replace(result, scope="not_checked", scope_note="no worker started")
+    if scope != "violation":
+        return replace(result, scope=scope, scope_note=note)
+    failed = result.status != "ok"
+    report = scope_report(outside, result.report, run_failed=failed)
+    if failed:
+        return replace(result, scope=scope, report=report)
+    return replace(
+        result,
+        status="scope_violation",
+        exit_code=1,
+        reason="outside_allowed_files",
+        scope=scope,
+        report=report,
+    )
+
+
+def _scope_checked(
+    func: Callable[..., DispatchResult],
+) -> Callable[..., DispatchResult]:
+    """Compare the tree before and after a write dispatch with the Allowed files of its task.
+
+    Sits under `_ledgered`, so the ledger and the caller see one final status. Nothing is reverted.
+    """
+
+    @functools.wraps(func)
+    def wrapper(binding: PersonaBinding, mode: str, **kwargs: Any) -> DispatchResult:
+        cwd = kwargs.get("cwd")
+        if mode != "write" or cwd is None:
+            return func(binding, mode, **kwargs)
+        plan, note = plan_scope_check(
+            Path(cwd),
+            kwargs.get("owner"),
+            kwargs.get("allowed") or (),
+            kwargs.get("log"),
+        )
+        result = func(binding, mode, **kwargs)
+        return _with_scope(result, *judge_scope(plan, note))
+
+    return wrapper
+
+
 @_ledgered
+@_scope_checked
 def run_on_pool(
     binding: PersonaBinding,
     mode: str,
@@ -2456,8 +2645,14 @@ def run_on_pool(
     min_free_disk_gb: float | None = None,
     disk_check_interval: float = DEFAULT_DISK_WATCHDOG_INTERVAL_SECONDS,
     liveness_poll_interval: float = DEFAULT_LIVENESS_POLL_INTERVAL_SECONDS,
+    require_json: bool = False,
+    allowed: Sequence[str] = (),
 ) -> DispatchResult:
-    """Acquire an agy profile lease, run preflight/launch with heartbeat, and rotate on clean quota/entitlement errors."""
+    """Acquire an agy profile lease, run preflight/launch with heartbeat, and rotate on clean quota/entitlement errors.
+
+    `allowed` is read by `_scope_checked`: in write mode it replaces the list of the task file.
+    """
+    worker_owner: Mapping[str, Any] = owner if isinstance(owner, Mapping) else {}
     prompt_path = Path(prompt_file)
     prompt_text = prompt_path.read_text(encoding="utf-8")
     cwd_path = Path(cwd)
@@ -2582,6 +2777,8 @@ def run_on_pool(
             min_free_disk_gb=launch_min_disk,
             disk_check_interval=disk_check_interval,
             liveness_poll_interval=liveness_poll_interval,
+            require_json=require_json,
+            worker_owner=worker_owner,
         )
 
     resolved_real_home = _pc.get_real_home(real_home)
@@ -2610,6 +2807,8 @@ def run_on_pool(
             min_free_disk_gb=launch_min_disk,
             disk_check_interval=disk_check_interval,
             liveness_poll_interval=liveness_poll_interval,
+            require_json=require_json,
+            worker_owner=worker_owner,
         )
 
     active_thresholds = (
@@ -2629,6 +2828,7 @@ def run_on_pool(
     runtime_quota_skips: list[str] = []
     queued_seconds = 0.0
     exec_intervals: list[tuple[str, str]] = []
+    brief = prompt_text
 
     while True:
         acq_start = time.monotonic()
@@ -2753,6 +2953,8 @@ def run_on_pool(
                 min_free_disk_gb=launch_min_disk,
                 disk_check_interval=disk_check_interval,
                 liveness_poll_interval=liveness_poll_interval,
+                require_json=require_json,
+                worker_owner=worker_owner,
             )
         )
         if attempt_interval is not None:
@@ -2781,3 +2983,5 @@ def run_on_pool(
             )
         else:
             runtime_quota_skips.append(profile)
+            if mode == "write" and exec_intervals:
+                prompt_text = f"{_resume_note(exec_intervals, log_path)}\n\n{brief}"

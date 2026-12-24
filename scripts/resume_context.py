@@ -3684,6 +3684,28 @@ def _review_delta_line(epic_dir: str, base: str, fallback_files: str) -> str:
     )
 
 
+def _saved_work_block(project_root: Path, epic_dir: str, task_id: str) -> str:
+    """Name the newest saved ref of the task; empty when there is none, and never an error."""
+    if task_id == "<task_id>":
+        return ""
+    try:
+        import _slot_snapshot
+
+        refs = _slot_snapshot.saved_refs(project_root, epic=epic_dir, task=task_id)
+    except Exception:
+        return ""
+    if not refs:
+        return ""
+    return (
+        "\n\nSAVED WORK OF AN EARLIER ATTEMPT:\n"
+        f"- A reset of the slot saved unfinished work of this task under `{refs[0]}`.\n"
+        f"- Inspect it with `git show --stat {refs[0]}`; bring it back with "
+        f"`git merge --squash {refs[0]}` or reuse parts of it.\n"
+        "- That attempt did not finish, so do not assume that it works: read it and run the "
+        "Verification rows before you rely on it."
+    )
+
+
 _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
     "task-implementer": (
         "Implement assigned Kanban task in isolated slot worktree using strict Red-Green-Refactor TDD, "
@@ -4062,7 +4084,7 @@ MANDATORY TASKS & RULES:
 2. Read `{handoff_rel}` and English SSOT epic docs ({docs_summary}) first (author all internal orchestration, plans, code comments, and commits strictly in English).
 3. Orchestrator boundary: NEVER read/edit `src/` or `tests/`, and NEVER run test suites or `run_task_checks.py` in the main session.
 4. Compute waves via `python3 {skills_prefix}/dev-implementation/resources/scripts/compute_execution_order.py {epic_slug} --parallel`, monitor `{hb_cmd}`, and own every `manage_worker_pool.py` call (`init`, `sync --slot <1|2> --task <task_id> [--wave <k>] --status working|review`, `triage-fix`, `finalize-slot`, `merge`, `cleanup`).
-5. Dispatch Role 2.3 Programmer subagents (`task-implementer`, `gate4-verifier`) via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}` (resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}), dispatching a two-task wave with ONE `python3 {scripts_prefix}/dev_config.py dispatch-wave --persona programmer --mode write --jobs-file <wave.json> --epic {epic_slug} --wave <k>` so both run concurrently, and Role 2.1 AI Architect & Reviewer (`task-reviewer`) via `python3 {scripts_prefix}/dev_config.py dispatch --persona ai_architect_reviewer --mode read-only --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}` (resolved: {arch_binding.cli}, model: {arch_binding.model_id}, effort: {arch_binding.effort}) using briefs from `python3 {scripts_prefix}/resume_context.py --emit-prompt brief --brief-role <role> --epic {epic_slug}`, verify gating/SHAs independently, then run Cross-Model Review.{prompt_note}""")
+5. Dispatch Role 2.3 Programmer subagents (`task-implementer`, `gate4-verifier`) via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug} --task <task_id> --slot <n> --require-json` (resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}; a `gate4-verifier` runs without `--task` and `--slot`), dispatching a two-task wave with ONE `python3 {scripts_prefix}/dev_config.py dispatch-wave --persona programmer --mode write --jobs-file <wave.json> --epic {epic_slug} --wave <k> --require-json` so both run concurrently, and Role 2.1 AI Architect & Reviewer (`task-reviewer`) via `python3 {scripts_prefix}/dev_config.py dispatch --persona ai_architect_reviewer --mode read-only --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug} --require-json` (resolved: {arch_binding.cli}, model: {arch_binding.model_id}, effort: {arch_binding.effort}) using briefs from `python3 {scripts_prefix}/resume_context.py --emit-prompt brief --brief-role <role> --epic {epic_slug}`, verify gating/SHAs independently, then run Cross-Model Review.{prompt_note}""")
     elif mode == "cross-review":
         print(f"""{orch_banner}
 You are acting as Role 2.2 Orchestrator (Model: {orch_binding.model_id}, Thinking/Effort: {orch_binding.effort}).
@@ -4072,7 +4094,7 @@ python3 {scripts_prefix}/resume_context.py --role orchestrator --epic {epic_slug
 MANDATORY TASKS & RULES:
 1. Gate 4 has PASSED. Activate `d3nexus:cross-model-review` following `{skills_prefix}/dev-lifecycle/references/orchestration-roles.md`.
 2. Run external review (`run_external_review.py run`, priority `Claude -> Codex -> Kiro -> Argon`, max 3 rounds) and `triage`. NEVER read/edit `src/` or `tests/` in the main session.
-3. Choose `fast-track` (Role 2.3 `review-fixer` via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}`, resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}) or high-risk `fix-planner` (Role 2.1 AI Architect & Reviewer via `python3 {scripts_prefix}/dev_config.py dispatch --persona ai_architect_reviewer --mode read-only --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}`, resolved: {arch_binding.cli}, model: {arch_binding.model_id}, effort: {arch_binding.effort} -> `apply-plan` via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}`) using `--emit-prompt brief --brief-role <role>`, scope-check `git diff --name-only`, and dispatch a fresh `gate4-verifier` on convergence.{prompt_note}""")
+3. Choose `fast-track` (Role 2.3 `review-fixer` via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug} --allowed <glob> --require-json`, resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}) or high-risk `fix-planner` (Role 2.1 AI Architect & Reviewer via `python3 {scripts_prefix}/dev_config.py dispatch --persona ai_architect_reviewer --mode read-only --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug} --require-json`, resolved: {arch_binding.cli}, model: {arch_binding.model_id}, effort: {arch_binding.effort} -> `apply-plan` via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug} --allowed <glob> --require-json`; repeat `--allowed` for each file of the findings or of the plan) using `--emit-prompt brief --brief-role <role>`, scope-check `git diff --name-only`, and dispatch a fresh `gate4-verifier` on convergence.{prompt_note}""")
     elif mode == "finish":
         print(f"""{orch_banner}
 You are acting as Role 2.2 Orchestrator (Model: {orch_binding.model_id}, Thinking/Effort: {orch_binding.effort}).
@@ -4082,7 +4104,7 @@ python3 {scripts_prefix}/resume_context.py --role orchestrator --epic {epic_slug
 MANDATORY TASKS & RULES:
 1. Activate `d3nexus:finishing-a-development-branch` for the `{epic_slug}` epic, following `{skills_prefix}/dev-lifecycle/references/orchestration-roles.md`.
 2. Execute Pre-Finish Hook: `python3 {scripts_prefix}/resume_context.py --complete {epic_slug} "<milestone_summary>"`.
-3. Dispatch Role 2.3 (`--brief-role stage4-integrator`) via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug}` (resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}; `--emit-prompt brief --brief-role <role>`) if rebase/conflict resolution/`verify-tier` is needed, then land and clean up the worktree.
+3. Dispatch Role 2.3 (`--brief-role stage4-integrator`) via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug} --require-json` (resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}; `--emit-prompt brief --brief-role <role>`) if rebase/conflict resolution/`verify-tier` is needed, then land and clean up the worktree.
 4. After the integrator returns `LANDED`, run `d3nexus obs-close-epic {target_dir} --base <base_branch>` from the primary checkout and relay its output; on `READY_FOR_PR`, print that command for Role 1.0.{prompt_note}""")
     elif mode == "assistant":
         print(f"""{arch_banner}
@@ -4241,6 +4263,9 @@ MANDATORY TASKS & RULES:
                     "`category` so Role 2.2 can compute structural `pivot_key` without reading "
                     "`src/` or `tests/`."
                 )
+
+        if role_key == "task-implementer":
+            extra_block += _saved_work_block(project_root, target_dir, resolved_task_id)
 
         if dispatch_mode == "write":
             extra_block += (

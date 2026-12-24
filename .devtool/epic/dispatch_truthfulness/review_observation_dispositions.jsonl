@@ -1,0 +1,68 @@
+{"note_id": "task_01_answers_and_empty_replies:p1:2", "disposition": "FIX_NOW", "rationale": "RecursionError counts as no JSON object.", "ref": "5578bf9e", "ts": "2026-12-24T18:02:20+00:00"}
+{"note_id": "task_01_answers_and_empty_replies:p1:3", "disposition": "FIX_NOW", "rationale": "Only stderr is quoted unless the reason is permission_denied.", "ref": "5578bf9e", "ts": "2026-12-24T18:02:21+00:00"}
+{"note_id": "task_01_answers_and_empty_replies:p1:5", "disposition": "FIX_NOW", "rationale": "The task text names both stubs.", "ref": "a052c1c5", "ts": "2026-12-24T18:02:21+00:00"}
+{"note_id": "task_02_external_review_refusal:p1:1", "disposition": "FIX_NOW", "rationale": "The refusal reading applies to agy only.", "ref": "5578bf9e", "ts": "2026-12-24T18:02:22+00:00"}
+{"note_id": "task_04_worker_records_and_orphans:p1:1", "disposition": "FIX_NOW", "rationale": "A record file of another user is skipped.", "ref": "0da9bbd3", "ts": "2026-12-24T18:02:22+00:00"}
+{"note_id": "task_04_worker_records_and_orphans:p1:5", "disposition": "FIX_NOW", "rationale": "The reaction list says when waiting for slot_busy does not help.", "ref": "b318d6e9", "ts": "2026-12-24T18:02:22+00:00"}
+{"note_id": "task_04_worker_records_and_orphans:p1:6", "disposition": "FIX_NOW", "rationale": "The record is written inside the block that ends the tree.", "ref": "1763d5cf", "ts": "2026-12-24T18:02:23+00:00"}
+{"note_id": "task_04_worker_records_and_orphans:p1:8", "disposition": "FIX_NOW", "rationale": "The record stays while the worker may still run.", "ref": "01570f3b", "ts": "2026-12-24T18:02:23+00:00"}
+{"note_id": "task_04_worker_records_and_orphans:p1:9", "disposition": "FIX_NOW", "rationale": "The cleanup forgets the process id once the stub has ended.", "ref": "1763d5cf", "ts": "2026-12-24T18:02:23+00:00"}
+{"note_id": "task_04_worker_records_and_orphans:p1:10", "disposition": "FIX_NOW", "rationale": "An error of the teardown becomes slot_busy.", "ref": "0da9bbd3", "ts": "2026-12-24T18:02:23+00:00"}
+{"note_id": "task_04_worker_records_and_orphans:p2:4", "disposition": "FIX_NOW", "rationale": "An id that no process can have counts as gone.", "ref": "0da9bbd3", "ts": "2026-12-24T18:02:24+00:00"}
+{"note_id": "task_04_worker_records_and_orphans:p2:5", "disposition": "FIX_NOW", "rationale": "The contract sentence names every ordinary error.", "ref": "babe5055", "ts": "2026-12-24T18:02:24+00:00"}
+{"note_id": "task_05_save_work_before_reset:p1:3", "disposition": "FIX_NOW", "rationale": "Work of a slot without a task is saved as unknown (SE-13).", "ref": "2590ebe9", "ts": "2026-12-24T18:02:25+00:00"}
+{"note_id": "task_05_save_work_before_reset:p1:4", "disposition": "FIX_NOW", "rationale": "Task 07 runs a reset under the checkout lock, which ends orphans first.", "ref": "edcfad93", "ts": "2026-12-24T18:02:25+00:00"}
+{"note_id": "task_05_save_work_before_reset:p1:6", "disposition": "FIX_NOW", "rationale": "The reaction list warns that saved refs can hold secrets and must not be pushed.", "ref": "b318d6e9", "ts": "2026-12-24T18:02:25+00:00"}
+{"note_id": "task_06_allowed_files_check:p1:0", "disposition": "FIX_NOW", "rationale": "A scope violation is never classified as a missing model.", "ref": "2590ebe9", "ts": "2026-12-24T18:02:25+00:00"}
+{"note_id": "task_06_allowed_files_check:p1:2", "disposition": "FIX_NOW", "rationale": "A run without an attempt reports not_checked.", "ref": "2590ebe9", "ts": "2026-12-24T18:02:26+00:00"}
+{"note_id": "task_06_allowed_files_check:p1:5", "disposition": "FIX_NOW", "rationale": "The pattern is passed as one argument.", "ref": "2590ebe9", "ts": "2026-12-24T18:02:26+00:00"}
+{"note_id": "task_07_wave_start_and_end:p1:0", "disposition": "FIX_NOW", "rationale": "One call measures each epic worktree once.", "ref": "e75693f4", "ts": "2026-12-24T18:02:26+00:00"}
+{"note_id": "task_07_wave_start_and_end:p1:1", "disposition": "FIX_NOW", "rationale": "One call prints one warning.", "ref": "e75693f4", "ts": "2026-12-24T18:02:26+00:00"}
+{"note_id": "task_07_wave_start_and_end:p1:2", "disposition": "FIX_NOW", "rationale": "Any ordinary error becomes the existing warning.", "ref": "e75693f4", "ts": "2026-12-24T18:02:26+00:00"}
+{"note_id": "task_07_wave_start_and_end:p1:3", "disposition": "FIX_NOW", "rationale": "Two tests fail when the sweep of the runner is removed or moved.", "ref": "e75693f4", "ts": "2026-12-24T18:02:27+00:00"}
+{"note_id": "task_07_wave_start_and_end:p1:4", "disposition": "FIX_NOW", "rationale": "The tests set both disk floors to 0.", "ref": "e75693f4", "ts": "2026-12-24T18:02:27+00:00"}
+{"note_id": "task_09_skill_texts_and_acceptance:p1:0", "disposition": "FIX_NOW", "rationale": "Each named status exits 1.", "ref": "b318d6e9", "ts": "2026-12-24T18:02:28+00:00"}
+{"note_id": "task_09_skill_texts_and_acceptance:p1:1", "disposition": "FIX_NOW", "rationale": "The rule covers every read-only role.", "ref": "b318d6e9", "ts": "2026-12-24T18:02:28+00:00"}
+{"note_id": "task_09_skill_texts_and_acceptance:p1:3", "disposition": "FIX_NOW", "rationale": "The cleanup reads the pid file again.", "ref": "b318d6e9", "ts": "2026-12-24T18:02:28+00:00"}
+{"note_id": "task_09_skill_texts_and_acceptance:p1:4", "disposition": "FIX_NOW", "rationale": "The registered suites are compared exactly.", "ref": "b318d6e9", "ts": "2026-12-24T18:02:28+00:00"}
+{"note_id": "task_01_answers_and_empty_replies:p1:0", "disposition": "DISMISS", "rationale": "The tests now use their own lock folder; the semaphore and state-lock suites passed in the Pre-Review Gate at 345b8f14.", "ref": null, "ts": "2026-12-24T18:02:44+00:00"}
+{"note_id": "task_01_answers_and_empty_replies:p1:1", "disposition": "DISMISS", "rationale": "Verified by the reviewer: the thread-local check is equivalent.", "ref": null, "ts": "2026-12-24T18:02:44+00:00"}
+{"note_id": "task_01_answers_and_empty_replies:p1:4", "disposition": "DISMISS", "rationale": "The specification keeps the exit code of the CLI in the log trailer.", "ref": null, "ts": "2026-12-24T18:02:44+00:00"}
+{"note_id": "task_01_answers_and_empty_replies:p1:6", "disposition": "DISMISS", "rationale": "Verified by the reviewer: a superset of the tracked files.", "ref": null, "ts": "2026-12-24T18:02:44+00:00"}
+{"note_id": "task_01_answers_and_empty_replies:p1:7", "disposition": "DISMISS", "rationale": "Verified by the reviewer: nothing rotates or retries.", "ref": null, "ts": "2026-12-24T18:02:44+00:00"}
+{"note_id": "task_01_answers_and_empty_replies:p1:8", "disposition": "DISMISS", "rationale": "All CLIs share one branch, and status, reason and exit code are asserted for each.", "ref": null, "ts": "2026-12-24T18:02:44+00:00"}
+{"note_id": "task_01_answers_and_empty_replies:p1:9", "disposition": "DISMISS", "rationale": "Review state of the pool, written by the orchestrator.", "ref": null, "ts": "2026-12-24T18:02:44+00:00"}
+{"note_id": "task_02_external_review_refusal:p1:0", "disposition": "DISMISS", "rationale": "Only the marker decides, and the shortened line holds it.", "ref": null, "ts": "2026-12-24T18:02:44+00:00"}
+{"note_id": "task_02_external_review_refusal:p1:2", "disposition": "DEFER", "rationale": "Backlog: a refusal does not depend on the profile, so the next provider should follow at once.", "ref": null, "ts": "2026-12-24T18:02:45+00:00"}
+{"note_id": "task_02_external_review_refusal:p1:3", "disposition": "DISMISS", "rationale": "The scenario names the candidates log since SE-11.", "ref": null, "ts": "2026-12-24T18:02:45+00:00"}
+{"note_id": "task_04_worker_records_and_orphans:p1:0", "disposition": "DISMISS", "rationale": "Accepted under LCD-3.", "ref": null, "ts": "2026-12-24T18:02:45+00:00"}
+{"note_id": "task_04_worker_records_and_orphans:p1:2", "disposition": "DISMISS", "rationale": "The safe direction: a zombie supervisor reads as alive and no process is ended.", "ref": null, "ts": "2026-12-24T18:02:45+00:00"}
+{"note_id": "task_04_worker_records_and_orphans:p1:3", "disposition": "DISMISS", "rationale": "The safe direction: the record is dropped with a warning and no process is ended.", "ref": null, "ts": "2026-12-24T18:02:45+00:00"}
+{"note_id": "task_04_worker_records_and_orphans:p1:4", "disposition": "DISMISS", "rationale": "Correct behaviour: each child holds its own lock and record.", "ref": null, "ts": "2026-12-24T18:02:45+00:00"}
+{"note_id": "task_04_worker_records_and_orphans:p1:7", "disposition": "DISMISS", "rationale": "The assignment cannot raise; removal in finally covers every exit.", "ref": null, "ts": "2026-12-24T18:02:45+00:00"}
+{"note_id": "task_04_worker_records_and_orphans:p1:11", "disposition": "DISMISS", "rationale": "Verified by the reviewer; the evidence pointer was corrected in babe5055.", "ref": null, "ts": "2026-12-24T18:02:45+00:00"}
+{"note_id": "task_04_worker_records_and_orphans:p2:0", "disposition": "DISMISS", "rationale": "Verified: the blocker is resolved.", "ref": null, "ts": "2026-12-24T18:02:46+00:00"}
+{"note_id": "task_04_worker_records_and_orphans:p2:1", "disposition": "DISMISS", "rationale": "Verified; the remaining window leaves a file that the next write dispatch drops.", "ref": null, "ts": "2026-12-24T18:02:46+00:00"}
+{"note_id": "task_04_worker_records_and_orphans:p2:2", "disposition": "DISMISS", "rationale": "Verified by the reviewer.", "ref": null, "ts": "2026-12-24T18:02:46+00:00"}
+{"note_id": "task_04_worker_records_and_orphans:p2:3", "disposition": "DISMISS", "rationale": "Verified by the reviewer.", "ref": null, "ts": "2026-12-24T18:02:46+00:00"}
+{"note_id": "task_05_save_work_before_reset:p1:0", "disposition": "DISMISS", "rationale": "Verified: every kind of work is saved.", "ref": null, "ts": "2026-12-24T18:02:46+00:00"}
+{"note_id": "task_05_save_work_before_reset:p1:1", "disposition": "DISMISS", "rationale": "Verified: the slot is not touched by a save.", "ref": null, "ts": "2026-12-24T18:02:46+00:00"}
+{"note_id": "task_05_save_work_before_reset:p1:2", "disposition": "DISMISS", "rationale": "Verified: a clean or merged slot creates no ref.", "ref": null, "ts": "2026-12-24T18:02:46+00:00"}
+{"note_id": "task_05_save_work_before_reset:p1:5", "disposition": "DEFER", "rationale": "Backlog: a tracked symlink at a mount path is left out of the saved tree.", "ref": null, "ts": "2026-12-24T18:02:46+00:00"}
+{"note_id": "task_05_save_work_before_reset:p1:7", "disposition": "DEFER", "rationale": "Backlog: the discard_unmerged teardown removes work without a save.", "ref": null, "ts": "2026-12-24T18:02:47+00:00"}
+{"note_id": "task_05_save_work_before_reset:p1:8", "disposition": "DEFER", "rationale": "Backlog: in-process tests keep the GIT_* variables of the caller.", "ref": null, "ts": "2026-12-24T18:02:47+00:00"}
+{"note_id": "task_05_save_work_before_reset:p1:9", "disposition": "DISMISS", "rationale": "Verified by the reviewer.", "ref": null, "ts": "2026-12-24T18:02:47+00:00"}
+{"note_id": "task_06_allowed_files_check:p1:1", "disposition": "DEFER", "rationale": "Backlog: the runner takes one snapshot that the pool path does not use.", "ref": null, "ts": "2026-12-24T18:02:47+00:00"}
+{"note_id": "task_06_allowed_files_check:p1:3", "disposition": "DEFER", "rationale": "Backlog: the list of paths in the report has no limit.", "ref": null, "ts": "2026-12-24T18:02:47+00:00"}
+{"note_id": "task_06_allowed_files_check:p1:4", "disposition": "DEFER", "rationale": "Backlog: an ambiguous task name reads as a missing file.", "ref": null, "ts": "2026-12-24T18:02:47+00:00"}
+{"note_id": "task_06_allowed_files_check:p1:6", "disposition": "DEFER", "rationale": "Backlog: a file hidden by .git/info/exclude is in neither snapshot.", "ref": null, "ts": "2026-12-24T18:02:47+00:00"}
+{"note_id": "task_07_wave_start_and_end:p1:5", "disposition": "DISMISS", "rationale": "As pinned: init resets no existing slot.", "ref": null, "ts": "2026-12-24T18:02:47+00:00"}
+{"note_id": "task_07_wave_start_and_end:p1:6", "disposition": "DISMISS", "rationale": "The marker is written first, so the stub workers exit.", "ref": null, "ts": "2026-12-24T18:02:48+00:00"}
+{"note_id": "task_07_wave_start_and_end:p1:7", "disposition": "DISMISS", "rationale": "The child is the kit's own dispatch command, whose statuses hold no newline.", "ref": null, "ts": "2026-12-24T18:02:48+00:00"}
+{"note_id": "task_08_resume_note_and_receipt_reuse:p1:0", "disposition": "DISMISS", "rationale": "Matches the contract and only widens the window.", "ref": null, "ts": "2026-12-24T18:02:48+00:00"}
+{"note_id": "task_08_resume_note_and_receipt_reuse:p1:1", "disposition": "DEFER", "rationale": "Backlog: a PASS receipt can be earned on a dirty tree (older than this epic).", "ref": null, "ts": "2026-12-24T18:02:48+00:00"}
+{"note_id": "task_08_resume_note_and_receipt_reuse:p1:2", "disposition": "DISMISS", "rationale": "Two consecutive reads of HEAD; only the printed text could differ.", "ref": null, "ts": "2026-12-24T18:02:48+00:00"}
+{"note_id": "task_08_resume_note_and_receipt_reuse:p1:3", "disposition": "DISMISS", "rationale": "The same behaviour as the scenario asks for.", "ref": null, "ts": "2026-12-24T18:02:48+00:00"}
+{"note_id": "task_08_resume_note_and_receipt_reuse:p1:4", "disposition": "DEFER", "rationale": "Backlog: the log that the note names holds pool profile names.", "ref": null, "ts": "2026-12-24T18:02:48+00:00"}
+{"note_id": "task_08_resume_note_and_receipt_reuse:p1:5", "disposition": "DISMISS", "rationale": "Verified by the reviewer.", "ref": null, "ts": "2026-12-24T18:02:48+00:00"}
+{"note_id": "task_09_skill_texts_and_acceptance:p1:2", "disposition": "DISMISS", "rationale": "The scenario asks for the statement.", "ref": null, "ts": "2026-12-24T18:02:49+00:00"}

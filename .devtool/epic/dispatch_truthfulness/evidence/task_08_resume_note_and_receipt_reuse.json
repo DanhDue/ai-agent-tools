@@ -1,0 +1,225 @@
+{
+  "schema": 1,
+  "task": "task_08_resume_note_and_receipt_reuse",
+  "runs": {
+    "red": {
+      "head": "5f2440cff70ff72e5182fb678676f71df2ab67a9",
+      "tree": "6cc1659a90d09bf3aafd45efb591af655900d241",
+      "patch_id": "ca7822dc9ccdfd0d92b029cdf2368435838b2437",
+      "started": "2026-12-24T15:06:50Z",
+      "finished": "2026-12-24T15:06:51Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtf_receipt_reuse_integration.py::test_dtf_hp_08_next_profile_is_told_what_the_earlier_attempt_did",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T15:06:50Z",
+          "finished": "2026-12-24T15:06:50Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_______ test_dtf_hp_08_next_profile_is_told_what_the_earlier_attempt_did _______",
+            "tests/test_dtf_receipt_reuse_integration.py:210: in test_dtf_hp_08_next_profile_is_told_what_the_earlier_attempt_did",
+            "    assert second.startswith(NOTE_MARKER)",
+            "E   AssertionError: assert False",
+            "E    +  where False = <built-in method startswith of str object at 0x1073b8cb0>('RESUME NOTE')",
+            "E    +    where <built-in method startswith of str object at 0x1073b8cb0> = 'Verify the epic.'.startswith",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dtf_receipt_reuse_integration.py::test_dtf_hp_08_next_profile_is_told_what_the_earlier_attempt_did",
+            "1 failed in 0.41s"
+          ],
+          "output_sha256": "862cebb9791f517922d0942b98278dac4150ebc660bac80a6d4cd363ace27894",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "5f2440cff70ff72e5182fb678676f71df2ab67a9",
+      "tree": "7c7589a09e81d0c37eaef04018d6cba536fd0e49",
+      "patch_id": "2de78766ccf0acc9f5a5821fd677d4025a280a0f",
+      "started": "2026-12-24T15:14:31Z",
+      "finished": "2026-12-24T15:19:12Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtf_receipt_reuse_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T15:14:31Z",
+          "finished": "2026-12-24T15:14:37Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 5.32s"
+          ],
+          "output_sha256": "0f4a9d1a87dccc464a5a4747934d57483f2cb76bebdeb24973fbf9b64543016e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_agy_dispatch.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py tests/test_pwd_dispatch_wave.py tests/test_lte_headless_flags.py tests/test_v142_task_contract_and_dispatch.py tests/test_urc_dev_config_cli.py tests/test_awso_subprocess_env_isolation.py tests/test_dwpc_clean_tree_and_headless_env.py tests/test_fpg_set_provider_model_profile.py tests/test_lte_token_report.py tests/test_phase2b_cli_and_stage4.py tests/test_phase3_watchdog_se12_and_c7.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T15:14:37Z",
+          "finished": "2026-12-24T15:16:25Z",
+          "output_tail": [
+            "........................................................................ [ 25%]",
+            "........................................................................ [ 50%]",
+            "........................................................................ [ 76%]",
+            "...................................................................      [100%]",
+            "283 passed in 107.83s (0:01:47)"
+          ],
+          "output_sha256": "5c4b0772b919d5bede88f88970ceff6dc329af8774f2b20b65960e1bb67a90d6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vlh_rebind_critic_metadata_integration.py tests/test_vint_gate4_binding_integration.py tests/test_vint_e2e_acceptance.py tests/test_gfhs_fast_path_and_runner.py tests/test_g4t_pre_review_gate.py tests/test_v142_review_contracts_and_title.py tests/test_qgcch_polyglot_runner_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T15:16:25Z",
+          "finished": "2026-12-24T15:17:42Z",
+          "output_tail": [
+            "........................................................................ [ 53%]",
+            "...............................................................          [100%]",
+            "135 passed in 77.61s (0:01:17)"
+          ],
+          "output_sha256": "f213cde78d6346df35e3b12038c469bea6e0c14a903a768ac0cfd417dfa4022c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T15:17:42Z",
+          "finished": "2026-12-24T15:19:04Z",
+          "output_tail": [
+            ".......................................                                  [100%]",
+            "39 passed in 80.93s (0:01:20)"
+          ],
+          "output_sha256": "0bf5711fdab09ac517ce1d5576c9c248697e0b97d829db5cd07e2d155258bf6d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/agy_dispatch.py skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_dtf_receipt_reuse_integration.py && ruff format --check skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_dtf_receipt_reuse_integration.py && mypy scripts/agy_dispatch.py skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_dtf_receipt_reuse_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T15:19:04Z",
+          "finished": "2026-12-24T15:19:04Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "46b28232d40ead0747be9bc87608202d977e32c249a05e41093c0883d905c38a",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dtf-task-08.xml tests/test_dtf_receipt_reuse_integration.py",
+          "expect": "exit 0; results build/test-results/dtf-task-08.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T15:19:04Z",
+          "finished": "2026-12-24T15:19:11Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 6.45s"
+          ],
+          "output_sha256": "37c098e07f22e1efe1b85b9924391916538eded3f7217f7032a5c4e99537a649",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dtf-task-08.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dtf_hp_08_next_profile_is_told_what_the_earlier_attempt_did",
+                  "classname": "tests.test_dtf_receipt_reuse_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_ec_08_a_receipt_is_reused_only_when_every_part_matches",
+                  "classname": "tests.test_dtf_receipt_reuse_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_st_08_a_reused_receipt_ends_the_run_at_once_and_is_left_as_it_was",
+                  "classname": "tests.test_dtf_receipt_reuse_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_ar_08_only_a_write_attempt_after_a_quota_limit_gets_the_note",
+                  "classname": "tests.test_dtf_receipt_reuse_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_fr_08_a_time_that_cannot_be_read_is_refused_before_anything_runs",
+                  "classname": "tests.test_dtf_receipt_reuse_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/agy_dispatch.py",
+            "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+            "tests/test_dtf_receipt_reuse_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-24T15:06:51Z",
+      "red_seq": 1
+    }
+  }
+}

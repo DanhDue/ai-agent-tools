@@ -1,6 +1,6 @@
 # Worker Execution Rules
 
-Read when: you are a Role 2.3 `task-implementer`, or you dispatch one, and need the test-health rules, the Tri-Persona model or the anti-rationalization table.
+Read when: you are a Role 2.3 `task-implementer`, or you dispatch one, and need the test-health rules, the Tri-Persona model, the anti-rationalization table or the reaction to a dispatch result.
 
 ## Mechanical Verification vs. LLM Review & Tiered Execution
 
@@ -70,8 +70,20 @@ For any multi-step state-changing shell sequence (git add/commit chains, pool tr
 - **Hub vs. Satellite `shared-contracts/`**: In Satellite Mode (`shared-contracts/` is a symlink), all paths under `shared-contracts/` are strictly read-only. In Hub Mode (`shared-contracts/` is a physical non-symlink directory), Role 2.3 may edit paths under `shared-contracts/` only when explicitly listed in the active task's `Allowed files`.
 - **Pool Recovery (`--resume-merge`, `status=failed`, `sweep-observations`)**:
   - When a `finalize-slot` run crashes before or after `git merge`, re-run `manage_worker_pool.py finalize-slot ... --resume-merge` to finish merging (if still ahead), flush deduplicated Pass 1 + Pass 2 observations from the crash-safe `.devtool/state/pool_review_state/` journal into `review_audit_notes.jsonl`, and reset the slot idempotently.
-  - Failed tasks emit `sync --status failed --no-reset`; dirty or unmerged `failed` slots are guarded against destructive resets (`SLOT_PRESERVED_FAILED`) until inspected or explicitly cleared with `--force-reset`.
+  - Failed tasks emit `sync --status failed --no-reset`; dirty or unmerged `failed` slots are guarded against destructive resets (`SLOT_PRESERVED_FAILED`) until inspected or explicitly cleared with `--force-reset`. `--force-reset` saves the work first ([Saved work](#reacting-to-a-dispatch-result)).
   - Before Gate 4/5, sweep every logged task review observation via `manage_worker_pool.py sweep-observations --epic-dir <epic_dir> --list` and `--record <note_id> --disposition <FIX_NOW|DEFER|DISMISS> --rationale "<text>" [--ref <sha>]` (`DEFER` is refused on fail-open verification findings; `audit_epic.py` flags unswept observations via `HUMAN_READ_REQUIRED: yes reasons=unswept-task-observations`).
+
+## Reacting to a Dispatch Result
+
+`dev_config.py dispatch` and `dispatch-wave` print the `status` of each worker; a run that did not succeed exits `1` (`2` for quota). Read `status`, then `reason`, then `scope` and `scope_note`, and never judge a worker by its exit code alone.
+
+- **`no_output` of a read-only role** (`task-reviewer`, `fix-planner`): dispatch that role once more with the same brief; never the implementer. A second `no_output` is a blocker.
+- **`no_output` of a worker in write mode**: inspect the slot; no automatic retry, because the worker may have changed files.
+- **`no_summary`** (a `--require-json` dispatch whose answer holds no JSON object): read the report in the log and judge from it; do not run the worker again for the missing JSON alone.
+- **`scope_violation`**: the report names the paths outside `Allowed files` and nothing is reverted. Decide for each path: undo it in the slot, or report the task as blocked so that Role 2.1 amends `Allowed files`. `scope: "not_checked"` means no check ran, and `scope_note` says why.
+- **`slot_busy` and `SLOT_BUSY`**: another writer holds the checkout; wait for it, never remove the lock file. Waiting does not help when the caller itself runs inside that writer: a write worker that dispatches a second writer into its own checkout, or a runner started inside a write dispatch. Start it in another checkout.
+- **`warning: kept worker record <pid>`**: the kit could not read the start time of that process, so it ended nothing. Look at the process before the next write dispatch into that checkout.
+- **Saved work**: `manage_worker_pool.py sync --force-reset` saves the commits, changes and new files of the slot under `refs/d3nexus/saved/<epic>/<task>/<time>` and prints `saved: <ref>`; `git merge --squash <ref>` brings them back, and the next brief of the task names the newest ref. A saved ref also holds untracked files that are not ignored, which can include secrets: never push these refs, and never use `git push --mirror` in such a repository.
 
 ## Mid-Stage-3 Amendment Resume
 

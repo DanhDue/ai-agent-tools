@@ -915,6 +915,18 @@ SUITES = [
     ("63", "pytest", "tests/test_aeh_host_email_and_fixtures_integration.py", 20, True),
     ("63", "pytest", "tests/test_aeh_check_exposure_integration.py", 20, True),
     ("63", "pytest", "tests/test_aeh_review_record_and_acceptance_integration.py", 20, True),
+
+    # 64. Dispatch Truthfulness suites
+    ("64", "pytest", "tests/test_dtf_answers_integration.py", 20, False),
+    ("64", "pytest", "tests/test_dtf_external_review_refusal_integration.py", 20, False),
+    ("64", "pytest", "tests/test_dtf_reviewer_asked_again_integration.py", 20, False),
+    ("64", "pytest", "tests/test_dtf_worker_records_integration.py", 25, False),
+    ("64", "pytest", "tests/test_dtf_saved_work_integration.py", 20, False),
+    ("64", "pytest", "tests/test_dtf_scope_integration.py", 25, False),
+    ("64", "pytest", "tests/test_dtf_wave_integration.py", 25, False),
+    ("64", "pytest", "tests/test_dtf_receipt_reuse_integration.py", 25, False),
+    ("64", "pytest", "tests/test_dtf_end_to_end_integration.py", 25, True),
+    ("64", "pytest", "tests/test_dtf_review_fixes_integration.py", 25, False),
 ]
 
 active_suites = [
@@ -932,6 +944,9 @@ TIMING_SENSITIVE_SUITES = frozenset(
         "tests/test_cehm_e2e_cdp.py",
         "tests/test_erif_runner_isolation_and_preflight_integration.py",
         "tests/test_check_tasks_kanban_and_telemetry_fixes.py",
+        "tests/test_dtf_worker_records_integration.py",
+        "tests/test_dtf_wave_integration.py",
+        "tests/test_dtf_end_to_end_integration.py",
         # Keep the VLH path split across adjacent string literals so static
         # literal scans (VLH-HP-07) see its SUITES entry exactly once while
         # Python folds it to the exact suite path at parse/runtime.

@@ -65,6 +65,7 @@ def _load_module_by_path(
 _pc = _load_module_by_path("persona_config", _SCRIPTS_DIR / "persona_config.py")
 _pool = _load_module_by_path("agy_profile_pool", _SCRIPTS_DIR / "agy_profile_pool.py")
 _dispatch = _load_module_by_path("agy_dispatch", _SCRIPTS_DIR / "agy_dispatch.py")
+_wr = _load_module_by_path("_worker_records", _SCRIPTS_DIR / "_worker_records.py")
 PERSONAS: tuple[str, ...] = _pc.PERSONAS
 ALLOWED_CLIS: frozenset[str] = _pc.ALLOWED_CLIS
 PersonaConfigError = _pc.PersonaConfigError
@@ -147,6 +148,20 @@ def _load_external_review_module() -> ModuleType:
         "run_external_review",
         review_path,
         extra_sys_path=review_path.parent,
+    )
+
+
+def _load_wave_disk_module() -> ModuleType:
+    wave_disk_path = (
+        _SCRIPTS_DIR.parent
+        / "skills"
+        / "dev-implementation"
+        / "resources"
+        / "scripts"
+        / "wave_disk.py"
+    )
+    return _load_module_by_path(
+        "wave_disk", wave_disk_path, extra_sys_path=wave_disk_path.parent
     )
 
 
@@ -2333,6 +2348,8 @@ def cmd_dispatch(
     launcher: Callable[..., Any] | None = None,
     preflight: Callable[[], int | bool] | None = None,
     extra_env: Mapping[str, str] | None = None,
+    require_json: bool = False,
+    allowed: Sequence[str] = (),
 ) -> int:
     """Resolve persona binding, dispatch through agy pool (or directly for other CLIs), and print JSON."""
     _validate_dispatch_options(persona, mode, role, wait)
@@ -2342,47 +2359,49 @@ def cmd_dispatch(
         raise AgyPoolError(f"Working directory does not exist: {cwd}")
 
     binding = _pc.resolve_persona(persona, project_root, real_home=real_home)
-    write_lock = None
-    if mode == "write":
-        write_lock = _acquire_cwd_write_lock(cwd, real_home)
-        if write_lock is None:
-            print(
-                json.dumps(
-                    {
-                        "status": "slot_busy",
-                        "cwd": str(cwd.resolve()),
-                        "reason": "another write-mode dispatch holds this checkout",
-                    },
-                    indent=2,
-                )
-            )
-            return 1
+    guard = (
+        _wr.checkout_guard(cwd, real_home=real_home)
+        if mode == "write"
+        else contextlib.nullcontext()
+    )
     try:
-        log.parent.mkdir(parents=True, exist_ok=True)
-        return _run_dispatch(
-            binding,
-            mode,
-            prompt_file=prompt_file,
-            cwd=cwd,
-            log=log,
-            epic=epic,
-            task=task,
-            slot=slot,
-            role=role,
-            wait=wait,
-            timeout_seconds=timeout_seconds,
-            idle_timeout_seconds=idle_timeout_seconds,
-            min_free_disk_gb=min_free_disk_gb,
-            real_home=real_home,
-            fetcher=fetcher,
-            resident_probe=resident_probe,
-            launcher=launcher,
-            preflight=preflight,
-            extra_env=extra_env,
+        with guard:
+            log.parent.mkdir(parents=True, exist_ok=True)
+            return _run_dispatch(
+                binding,
+                mode,
+                prompt_file=prompt_file,
+                cwd=cwd,
+                log=log,
+                epic=epic,
+                task=task,
+                slot=slot,
+                role=role,
+                wait=wait,
+                timeout_seconds=timeout_seconds,
+                idle_timeout_seconds=idle_timeout_seconds,
+                min_free_disk_gb=min_free_disk_gb,
+                real_home=real_home,
+                fetcher=fetcher,
+                resident_probe=resident_probe,
+                launcher=launcher,
+                preflight=preflight,
+                extra_env=extra_env,
+                require_json=require_json,
+                allowed=allowed,
+            )
+    except _wr.CheckoutBusy as exc:
+        print(
+            json.dumps(
+                {
+                    "status": "slot_busy",
+                    "cwd": str(cwd.resolve()),
+                    "reason": str(exc),
+                },
+                indent=2,
+            )
         )
-    finally:
-        if write_lock is not None:
-            write_lock.close()
+        return 1
 
 
 def cmd_dispatch_print_env(cwd: Path, env_format: str = "json") -> int:
@@ -2396,27 +2415,6 @@ def cmd_dispatch_print_env(cwd: Path, env_format: str = "json") -> int:
     else:
         print(json.dumps(env, indent=2, sort_keys=True))
     return 0
-
-
-def _acquire_cwd_write_lock(cwd: Path, real_home: Path | None) -> Any | None:
-    """Hold a non-blocking host lock for one write-mode worker per checkout (obs #2049).
-
-    The lock lives under REAL_HOME, never inside `cwd`, so it cannot dirty the worktree.
-    Returns the open lock file, or None when another writer already holds it.
-    """
-    import fcntl
-    import hashlib
-
-    key = hashlib.sha256(os.path.realpath(cwd).encode("utf-8")).hexdigest()[:16]
-    lock_dir = _pc.resolve_persona_lock_dir(real_home)
-    # Kept open past return: closing the handle is what releases the lock.
-    fh = open(lock_dir / f"dispatch-write-{key}.lock", "a+", encoding="utf-8")  # noqa: SIM115
-    try:
-        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        fh.close()
-        return None
-    return fh
 
 
 def _run_dispatch(
@@ -2440,6 +2438,8 @@ def _run_dispatch(
     launcher: Callable[..., Any] | None,
     preflight: Callable[[], int | bool] | None,
     extra_env: Mapping[str, str] | None,
+    require_json: bool = False,
+    allowed: Sequence[str] = (),
 ) -> int:
     owner = {
         "repo": cwd.resolve().name,
@@ -2467,6 +2467,8 @@ def _run_dispatch(
         fetcher=fetcher,
         resident_probe=resident_probe,
         preflight=preflight,
+        require_json=require_json,
+        allowed=allowed,
     )
     print(json.dumps(asdict(res), indent=2))
     if res.status == "ok":
@@ -2494,6 +2496,7 @@ class _WaveChild:
     job: _WaveJob
     proc: Any = None
     started_at: str | None = None
+    started_mono: float = 0.0
     ended_at: str | None = None
     exit_code: int | None = None
     stdout: str = ""
@@ -2571,6 +2574,8 @@ def _wave_child_argv(
     timeout_seconds: float | None = None,
     idle_timeout_seconds: float | None = None,
     min_free_disk_gb: float | None = None,
+    require_json: bool = False,
+    allowed: Sequence[str] = (),
 ) -> list[str]:
     """Build the argv of the existing `dispatch` subcommand for one job.
 
@@ -2611,6 +2616,10 @@ def _wave_child_argv(
         argv += ["--idle-timeout", str(idle_timeout_seconds)]
     if min_free_disk_gb is not None:
         argv += ["--min-free-disk", str(min_free_disk_gb)]
+    if require_json:
+        argv.append("--require-json")
+    for pattern in allowed:
+        argv.append(f"--allowed={pattern}")  # one argument: a leading `-` is no option
     return argv
 
 
@@ -2654,6 +2663,26 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _announce_wave_child(child: _WaveChild) -> None:
+    """Write the one line that says a slot's worker has ended, so the caller can act before the wave does.
+
+    The line is advisory: a stderr that cannot be written to never fails the wave.
+    """
+    status = "launch_failed"
+    if child.proc is not None:
+        result = _parse_child_result(child.stdout)
+        raw = result.get("status") if result else None
+        status = raw if isinstance(raw, str) and raw else "unknown"
+    elapsed = int(time.monotonic() - child.started_mono)
+    line = (
+        f"[dispatch-wave] slot={child.job.slot} task={child.job.task} "
+        f"exit={child.exit_code} status={status} elapsed={elapsed}s log={child.job.log}\n"
+    )
+    with contextlib.suppress(OSError, ValueError):
+        sys.stderr.write(line)
+        sys.stderr.flush()
+
+
 def _start_wave_child(
     child: _WaveChild,
     argv: Sequence[str],
@@ -2661,12 +2690,14 @@ def _start_wave_child(
     stop: threading.Event,
 ) -> None:
     child.started_at = _utc_now()
+    child.started_mono = time.monotonic()
     try:
         child.proc = spawn(argv)
     except OSError as exc:
         child.ended_at = _utc_now()
         child.exit_code = 1
         child.stderr = f"Failed to launch dispatch: {exc}"
+        _announce_wave_child(child)
         return
     if stop.is_set():  # a signal landed while this child was being spawned
         child.proc.terminate()
@@ -2679,6 +2710,7 @@ def _reap_wave_child(child: _WaveChild) -> None:
     child.ended_at = _utc_now()
     child.exit_code = int(child.proc.returncode or 0)
     child.stdout, child.stderr = str(out or ""), str(err or "")
+    _announce_wave_child(child)
 
 
 @contextlib.contextmanager
@@ -2778,6 +2810,8 @@ def cmd_dispatch_wave(
     min_free_disk_gb: float | None = None,
     real_home: Path | None = None,
     spawn: Callable[[Sequence[str]], Any] | None = None,
+    require_json: bool = False,
+    allowed: Sequence[str] = (),
 ) -> int:
     """Run the jobs of one wave as child `dispatch` processes at the same time and print one JSON report.
 
@@ -2788,6 +2822,24 @@ def cmd_dispatch_wave(
     _validate_dispatch_options(persona, mode, role, wait)
     jobs = _load_wave_jobs(jobs_file)
     concurrency, reason = _wave_concurrency(project_root, jobs, persona, real_home)
+    if mode == "write":
+        disk = _load_wave_disk_module().check_wave_disk([Path(job.cwd) for job in jobs])
+        if disk.status == "BLOCK":
+            print(
+                json.dumps(
+                    {
+                        "epic": epic,
+                        "wave": wave,
+                        "status": "low_disk",
+                        "reason": disk.message,
+                        "results": [],
+                    },
+                    indent=2,
+                )
+            )
+            return 1
+        if disk.status == "WARN":
+            print(disk.message, file=sys.stderr)
 
     children = [_WaveChild(job) for job in jobs]
     started = time.monotonic()
@@ -2804,6 +2856,8 @@ def cmd_dispatch_wave(
             timeout_seconds=timeout_seconds,
             idle_timeout_seconds=idle_timeout_seconds,
             min_free_disk_gb=min_free_disk_gb,
+            require_json=require_json,
+            allowed=allowed,
         ),
         parallel=concurrency == "parallel",
         spawn=spawn or _spawn_wave_child,
@@ -3159,6 +3213,20 @@ def _build_parser() -> _DevConfigParser:
             "execution (0 disables; defaults to D3NEXUS_DISPATCH_MIN_FREE_DISK_GB)."
         ),
     )
+    p_disp.add_argument(
+        "--require-json",
+        action="store_true",
+        help="An answer without a JSON object is reported as `no_summary`.",
+    )
+    p_disp.add_argument(
+        "--allowed",
+        action="append",
+        metavar="GLOB",
+        help=(
+            "A path or glob that a write-mode worker may change; repeat it for more. "
+            "It replaces the Allowed files of the task file."
+        ),
+    )
 
     p_wave = sub.add_parser(
         "dispatch-wave",
@@ -3207,6 +3275,20 @@ def _build_parser() -> _DevConfigParser:
         help=(
             "Minimum free disk space in GiB forwarded to each child dispatch "
             "(0 disables; defaults to D3NEXUS_DISPATCH_MIN_FREE_DISK_GB)."
+        ),
+    )
+    p_wave.add_argument(
+        "--require-json",
+        action="store_true",
+        help="An answer without a JSON object is reported as `no_summary`.",
+    )
+    p_wave.add_argument(
+        "--allowed",
+        action="append",
+        metavar="GLOB",
+        help=(
+            "A path or glob that a write-mode worker may change; repeat it for more. "
+            "It replaces the Allowed files of the task file."
         ),
     )
 
@@ -3437,6 +3519,8 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
             timeout_seconds=args.timeout_seconds,
             idle_timeout_seconds=args.idle_timeout_seconds,
             min_free_disk_gb=args.min_free_disk_gb,
+            require_json=args.require_json,
+            allowed=tuple(args.allowed or ()),
         )
     if cmd == "dispatch-wave":
         return cmd_dispatch_wave(
@@ -3451,6 +3535,8 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
             timeout_seconds=args.timeout_seconds,
             idle_timeout_seconds=args.idle_timeout_seconds,
             min_free_disk_gb=args.min_free_disk_gb,
+            require_json=args.require_json,
+            allowed=tuple(args.allowed or ()),
         )
     raise PersonaConfigError(f"Unknown command '{cmd}'")
 

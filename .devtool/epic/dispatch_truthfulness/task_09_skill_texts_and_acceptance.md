@@ -1,13 +1,13 @@
 ---
 id: "task_09_skill_texts_and_acceptance"
-status: "todo"
+status: "done"
 priority: "medium"
 assignee: null
 epic: "dispatch_truthfulness"
 dueDate: null
 created: "2026-12-24T09:00:00Z"
-modified: "2026-12-24T09:00:00Z"
-completedAt: null
+modified: "2026-12-24T16:34:59Z"
+completedAt: "2026-12-24T16:34:59Z"
 labels: ["feature", "docs"]
 order: "a09"
 review_tier: "full"
@@ -124,33 +124,34 @@ Then the result has "attempts" equal to 2, "status" equal to "scope_violation", 
 ## Decisions Already Made
 
 - **New contract (reaction to each result, in `worker-execution-rules.md`, linked from `skills/dev-implementation/SKILL.md`)**:
-  - `no_output` of a reviewer: dispatch the reviewer once more with the same brief; never the implementer. A second one is a blocker.
+  - `no_output` of a read-only role (`task-reviewer`, `fix-planner`): dispatch that role once more with the same brief; never the implementer. A second one is a blocker.
   - `no_output` of a worker in write mode: inspect the slot; no automatic retry, because the worker may have changed files.
   - `no_summary`: read the report in the log and judge from it; do not run the worker again for the missing JSON alone.
   - `scope_violation`: the report names the paths and nothing is reverted. Decide for each path: undo it in the slot, or report the task as blocked so that Role 2.1 amends `Allowed files`.
-  - `slot_busy` and `SLOT_BUSY`: another writer holds the checkout; wait for it, never remove the lock file.
-  - Saved work: `sync --force-reset` saves under `refs/d3nexus/saved/` and `git merge --squash <ref>` brings it back.
+  - `slot_busy` and `SLOT_BUSY`: another writer holds the checkout; wait for it, never remove the lock file. Waiting does not help when the caller itself runs inside that writer: a write worker that dispatches a second writer into its own checkout, or a runner started inside a write dispatch. Start it in another checkout.
+  - `warning: kept worker record <pid>`: the kit could not read the start time of that process, so it ended nothing. Look at the process before the next write dispatch into that checkout.
+  - Saved work: `sync --force-reset` saves under `refs/d3nexus/saved/` and `git merge --squash <ref>` brings it back. A saved ref also holds untracked files that are not ignored, which can include secrets: never push these refs, and never use `git push --mirror` in such a repository.
 - **Source (`skills/dev-implementation/SKILL.md:138`, `:144-145`)**: the dispatch commands end with `--require-json`; one sentence says that a line `[dispatch-wave] slot=<n> ...` on stderr marks the end of a slot and that its review starts then, while the rule against finalizing or merging beside a working slot stays.
 - **Source (`skills/dev-config/SKILL.md:50-54`)**: the rows name `--require-json` and `--allowed GLOB`; the exit code paragraph lists `no_output`, `no_summary` and `scope_violation` under `1` and names `D3NEXUS_DISK_SLOT_GB` (GiB for one slot, `0` turns the estimate off) and `D3NEXUS_WORKER_DIR`.
 - **Source (`orchestration-roles.md:37-45`)**: the dispatch command ends with `--require-json`, and the text of exit code `1` names the three statuses and links the reaction list.
 - **Source (`skills/cross-model-review/SKILL.md:60-73`, `:91`)**: one sentence: a refused agy reviewer is recorded as `permission_denied_plan_mode`, and under `--auto-quota` the next candidate runs. The fixer dispatch ends with `--require-json` and names `--allowed <glob>` for the files of the findings.
 - **Source (`resume_context.py:4065`, `:4075`, `:4085`)**: ` --require-json` is appended to the dispatch and `dispatch-wave` commands of these three prompts, after `--epic ...` and, for the wave, after `--wave <k>`. The write command of `implement` also gets ` --task <task_id> --slot <n>` before it, with the words that a `gate4-verifier` runs without these two. Both write commands of `cross-review` (`review-fixer` and `apply-plan`) also get ` --allowed <glob>`, with the words that the option is repeated for each file of the findings or of the plan. Without them the scope check of `task_06` reports `not_checked` for each command that is copied from a prompt. No other text changes.
-- **Source (`scripts/verify.sh:917`)**: nine tuples `("64", "pytest", "tests/test_dtf_<name>_integration.py", <timeout>, <serial>)` after the last tuple of section `63`. The suites that start real processes (`worker_records`, `wave`, `end_to_end`) are serial (`True`).
+- **Source (`scripts/verify.sh:917`)**: nine tuples `("64", "pytest", "tests/test_dtf_<name>_integration.py", <priority weight>, <affects doc only>)` after the last tuple of section `63`. The last field is `True` only for `end_to_end`, which reads the skill texts. The suites that start real processes (`worker_records`, `wave`, `end_to_end`) run alone, because their paths are in `TIMING_SENSITIVE_SUITES`.
 - **New contract (check before Gate 5, by Role 2.1 and not by the worker of this task)**: `_dispatch_answer.classify_answer(text, "")` runs, read-only, over every file under the projects folder of the host that starts with `dispatch-profile:` and holds `agy-exit=0`. `text` is the file without the `dispatch-profile:` line and the `agy-*` lines. Only counts are reported, for each CLI, and no text, path or profile name. Expected: each run that is `no_output` did no work. A run that finished its work with a blank answer is the stop condition of `LCD-1`. A log mixes stdout and stderr without a marker, so a run with a blank stdout and text on stderr counts as answered, and the number is a lower bound. Role 2.1 therefore also starts one short read-only dispatch for each CLI that has quota with the code of the epic branch, and expects `ok`. The Gate 5 text names both results and each CLI that could not be tried.
 - **New contract (`CHANGELOG.md`)**: entries under `Added`, `Changed` and `Fixed` of `## Unreleased` in the style of the entries there. `After updating` says that a dispatch without an answer now exits `1`, and that a `Allowed files` list with a gap now shows at dispatch.
 - **New contract (tests)**: Each test function carries its scenario id in its name (`test_dtf_hp_0N_...`) and in its docstring (`[DTF-HP-0N]`), and each scenario id is on exactly one test function. The module under test is imported inside the test function or a fixture, never at the top of the test file, so a missing module or function makes the test fail (exit `1`) and not the collection. Every test sets `REAL_HOME` and `HOME` to a folder under `tmp_path` with `monkeypatch`. No test starts a real agent CLI, reads `~/.d3nexus/` of the host, or opens a keychain. A process that a test starts is ended by that test through its own process id, also when an assertion fails. No test file holds an address outside the reserved domains (`example.com`, `example.net`, `example.org`, `.example`, `.invalid`, `.test`). `DTF-HP-09` and `DTF-ST-09` run the commands with `subprocess` in a temporary repository with an epic worktree and slots; the stub `claude` chooses its behaviour from a word in the prompt.
 
 ## Definition of Done
 
-- [ ] Each of the five skill files names the rules that `DTF-EC-09` lists, and `skills/dev-implementation/SKILL.md` holds at most 4470 words (V2)
-- [ ] The three prompts of `resume_context.py` pass `--require-json`; the implementer's command names its task and slot, and both fixer commands name `--allowed` (V2)
-- [ ] The nine suites are registered in section `64`, and the change log names every change (V2, V3)
-- [ ] One wave reports `ok`, `no_output` and `scope_violation` for three workers (V2)
-- [ ] The work of a lost worker is saved, named in the next brief and readable (V2)
-- [ ] A takeover after a quota limit is checked against the list and leaves no lease and no record (V2)
-- [ ] The suites of the callers pass (V3, V4)
-- [ ] The static checks pass on the files of this task (V5)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-09.xml` (V6)
+- [x] Each of the five skill files names the rules that `DTF-EC-09` lists, and `skills/dev-implementation/SKILL.md` holds at most 4470 words (V2) — exit 0, 5 passed; SKILL.md 4330 words
+- [x] The three prompts of `resume_context.py` pass `--require-json`; the implementer's command names its task and slot, and both fixer commands name `--allowed` (V2) — exit 0, 5 passed
+- [x] The nine suites are registered in section `64`, and the change log names every change (V2, V3) — exit 0, 5 passed; V3 203 passed
+- [x] One wave reports `ok`, `no_output` and `scope_violation` for three workers (V2) — exit 0, 5 passed
+- [x] The work of a lost worker is saved, named in the next brief and readable (V2) — exit 0, 5 passed
+- [x] A takeover after a quota limit is checked against the list and leaves no lease and no record (V2) — exit 0, 5 passed
+- [x] The suites of the callers pass (V3, V4) — exit 0; V3 203 passed, V4 52 passed
+- [x] The static checks pass on the files of this task (V5) — exit 0; ruff, format, mypy, bash -n, check_document 0 findings
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-09.xml` (V6) — exit 0, 5 passed, 0 failures
 - [ ] The answer rule was run over the dispatch logs of the host and in one live dispatch for each CLI with quota, and no run that finished its work is reported as `no_output` (Gate 5)
 
 ## Dependencies & Blockers

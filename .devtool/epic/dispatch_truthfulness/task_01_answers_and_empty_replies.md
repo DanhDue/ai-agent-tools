@@ -1,13 +1,13 @@
 ---
 id: "task_01_answers_and_empty_replies"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_truthfulness"
 dueDate: null
 created: "2026-12-24T09:00:00Z"
-modified: "2026-12-24T09:00:00Z"
-completedAt: null
+modified: "2026-12-24T13:07:43Z"
+completedAt: "2026-12-24T13:07:43Z"
 labels: ["feature", "architecture"]
 order: "a01"
 review_tier: "full"
@@ -38,7 +38,7 @@ Allowed files:
 - `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`
 - `tests/conftest.py` (amend) — the shared fixture gains `D3NEXUS_LOCK_DIR` and `D3NEXUS_WORKER_DIR`
 - `tests/test_dspf_dispatch_supervision_and_telemetry_integration.py` (amend) — two stubs print one line, because a silent run no longer counts as `ok`; two tests that look for locks in their own home remove `D3NEXUS_LOCK_DIR`
-- `tests/test_fpg_agy_dispatch.py` (amend) — one stub prints one line, because a silent run no longer counts as `ok`
+- `tests/test_fpg_agy_dispatch.py` (amend) — both stubs of one test print one line, because a silent run no longer counts as `ok`
 - `tests/test_dtf_answers_integration.py` (new)
 
 Read-only context:
@@ -133,7 +133,7 @@ Then the first call returns exit code 1 and a stderr that starts with "no_output
 - **Source (`scripts/agy_dispatch.py:1806-1816`, `:2034-2049`)**: both `if rc == 0` branches call `classify_answer(out, err, require_json=require_json)`. For `ok` the result is unchanged. Else `status` and `reason` are the returned pair, `exit_code` is `1`, and `report` is `[*failure_report(...), *teardown_warnings]`. In `_run_leased_attempt` the returned tuple keeps `None` as its rotate kind and `1` as its exit code, so nothing rotates.
 - **New contract (`run_on_pool`)**: a keyword parameter `require_json: bool = False`, passed to `_dispatch_direct_non_pool`, `_dispatch_direct_agy_locked` and `_run_leased_attempt`, each with the same default. `_run_single_attempt` keeps its signature.
 - **New contract (`scripts/dev_config.py`)**: `--require-json` (`store_true`) on `dispatch` and `dispatch-wave`; `cmd_dispatch`, `_run_dispatch`, `cmd_dispatch_wave` and `_wave_child_argv` take `require_json: bool = False`; the wave passes the flag to each child. `_run_dispatch` returns `1` for both new statuses, as its last line does today. The help text says: an answer without a JSON object is reported as `no_summary`.
-- **New contract (`ModelDispatcher.dispatch`)**: today's body becomes `_dispatch_direct(self, cli, args, prompt)`, and `dispatch` calls it. When `_dispatch_direct` returned exit code `0`, no pool result was stored (`self.last_dispatch_result is None`) and `classify_answer(stdout, stderr)` is not `ok`, `dispatch` returns `(1, stdout, "\n".join(failure_report(...)))`. A result of the pool is left alone, because `run_on_pool` has judged it. `require_json` is not used by the runner. The mode and owner of a launch come from `self._ctx_local.context`; `_resolve_pool_metadata` must not be called for a CLI other than `agy`, because it raises `PersonaConfigError` for a call without context.
+- **New contract (`ModelDispatcher.dispatch`)**: today's body becomes `_dispatch_direct(self, cli, args, prompt)`, and `dispatch` calls it. When `_dispatch_direct` returned exit code `0`, no pool result was stored in this thread (`self._ctx_local.last_result is None`; the shared attribute can be changed by another pool thread) and `classify_answer(stdout, stderr)` is not `ok`, `dispatch` returns `(1, stdout, "\n".join(failure_report(...)))`. A result of the pool is left alone, because `run_on_pool` has judged it. `require_json` is not used by the runner. The mode and owner of a launch come from `self._ctx_local.context`; `_resolve_pool_metadata` must not be called for a CLI other than `agy`, because it raises `PersonaConfigError` for a call without context.
 - **Source (`lifecycle_runner.py:3111-3118`, `:3302-3305`)**: `agy_plan_guard` becomes `"- " + AGY_READ_ONLY_RULE` followed by today's sentence ``Inspect ONLY the attached REVIEW DELTA, `.devtool/epic/*/evidence/<task_id>.json`, and files via read_file/grep.`` and a line end for an `agy` reviewer; that sentence belongs to this prompt and not to the shared rule; the test for the refusal text becomes `rev_summary is None and bool(refusal_line(rev_out or "", rev_err or ""))`. The key `permission_denied_plan_mode` and the retry note stay.
 - **Source (`tests/conftest.py:109-117`)**: the fixture also sets `D3NEXUS_LOCK_DIR` and `D3NEXUS_WORKER_DIR` to the folders `locks` and `workers` of a folder that is unique for the test, beside the quota state folder. Neither folder is created. `D3NEXUS_WORKER_DIR` has no reader before `task_04`.
 - **Amended tests**: `test_explicit_zero_disk_floor_stays_off_for_the_whole_run_despite_the_environment_floor` (three cases), `test_running_worker_survives_a_single_failed_disk_check` and `test_fpg_hp_12_profiles_cli_and_dispatch_with_stub_clis`: the stub prints one line. `test_dspf_st_03_direct_agy_cloexec_host_lock_and_nested_fast_fail` and `test_dspf_st_03_direct_agy_lock_timeout_and_dead_pid_marker_ignored`: `monkeypatch.delenv("D3NEXUS_LOCK_DIR", raising=False)`. No assertion changes.
@@ -141,15 +141,15 @@ Then the first call returns exit code 1 and a stderr that starts with "no_output
 
 ## Definition of Done
 
-- [ ] A blank answer is `no_output` with exit code `1` and the right reason for all four CLIs, direct and leased (V2)
-- [ ] `--require-json` turns an answer without a JSON object into `no_summary`; without the flag prose stays `ok` (V2)
-- [ ] The runner's own launch path reports a blank answer as a failure with the reason (V2)
-- [ ] The refusal text occurs in one non-test Python file, and the reviewer prompt uses the shared rule (V2)
-- [ ] Every test under `tests/` has its own lock folder and worker folder (V2)
-- [ ] The amended tests pass with their assertions unchanged (V3, V4)
-- [ ] The suites of the callers pass (V3, V4, V5)
-- [ ] The static checks pass on the files of this task (V6)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-01.xml` (V7)
+- [x] A blank answer is `no_output` with exit code `1` and the right reason for all four CLIs, direct and leased (V2) — V2 exit 0, 5 passed (`test_dtf_ec_01`, `test_dtf_st_01`)
+- [x] `--require-json` turns an answer without a JSON object into `no_summary`; without the flag prose stays `ok` (V2) — V2 exit 0, 5 passed (`test_dtf_hp_01`, `test_dtf_fr_01`)
+- [x] The runner's own launch path reports a blank answer as a failure with the reason (V2) — V2 exit 0, 5 passed (`test_dtf_fr_01`)
+- [x] The refusal text occurs in one non-test Python file, and the reviewer prompt uses the shared rule (V2) — V2 exit 0, 5 passed (`test_dtf_ar_01`)
+- [x] Every test under `tests/` has its own lock folder and worker folder (V2) — V2 exit 0, 5 passed (`test_dtf_ar_01`; fixture in `tests/conftest.py`)
+- [x] The amended tests pass with their assertions unchanged (V3, V4) — V3 exit 0, V4 exit 0 (fpg 17 passed, dspf 39 passed, no assertion edited)
+- [x] The suites of the callers pass (V3, V4, V5) — V3 exit 0, V4 exit 0, V5 exit 0 (`verify` run: PASS)
+- [x] The static checks pass on the files of this task (V6) — V6 exit 0 (ruff check, ruff format --check, mypy: no issues in 8 files)
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-01.xml` (V7) — V7 exit 0, 5 tests 0 failures; build/test-results/dtf-task-01.xml
 
 ## Dependencies & Blockers
 
