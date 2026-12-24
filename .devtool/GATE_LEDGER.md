@@ -236,3 +236,4 @@
 | 2026-12-24T10:15:31.999010+00:00 | account_exposure_hardening | 4 | 14c6f5e5 | Gate 4 PASS (14c6f5e552ba7a559628ee55c128c87936766375) |  | developer |
 | 2026-12-24T10:34:52.200256+00:00 | account_exposure_hardening | 5 | 14c6f5e5 | Role 1.0 approved: merge into main locally, no push |  | developer |
 | 2026-12-24T10:56:52.422910+00:00 | dispatch_truthfulness | 1 | 2bdb4ccb | Spec approved: D1=3 (force-reset saves work under a git ref), D2=1 (next dispatch or resume ends recorded orphans), D3=2 (refuse below one slot, warn below all slots) |  | developer |
+| 2026-12-24T11:52:56.174365+00:00 | dispatch_truthfulness | 2 | 432cc3b6 | Nine tasks and SE-01..SE-10 approved; automatic implementation; reviewer order agy, codex, claude, kiro |  | developer |
