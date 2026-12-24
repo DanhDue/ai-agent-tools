@@ -372,6 +372,39 @@ def test_a_record_is_removed_unless_the_root_process_of_the_worker_still_runs(
         _end_process(sleeper)
 
 
+def test_a_record_is_kept_while_the_worker_exists_and_its_start_time_cannot_be_read(
+    tmp_path: Path, real_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed `ps` proves nothing: the record goes only for a worker that is gone or has another start."""
+    wr = _worker_records()
+    sleeper = _spawn_sleeper()
+    try:
+        path = wr.write_record(
+            sleeper.pid, cwd=tmp_path, owner={"task": "t1"}, real_home=real_home
+        )
+        assert path is not None
+        monkeypatch.setattr(wr, "process_start_time", lambda _pid: "")
+
+        wr.remove_ended_record(path)
+        assert path.is_file()
+
+        _end_process(sleeper)
+        wr.remove_ended_record(path)
+        assert not path.exists()
+
+        # A record that cannot be read, or names no process that could be a worker, is removed.
+        path.write_text("{not json", encoding="utf-8")
+        wr.remove_ended_record(path)
+        assert not path.exists()
+        no_process = _write_raw_record(
+            wr.records_dir(real_home), pid=0, started="Mon Jan  1 00:00:00 2001"
+        )
+        wr.remove_ended_record(no_process)
+        assert not no_process.exists()
+    finally:
+        _end_process(sleeper)
+
+
 def test_the_agy_launch_keeps_the_record_of_a_worker_that_its_teardown_could_not_end(
     tmp_path: Path, real_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

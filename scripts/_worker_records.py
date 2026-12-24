@@ -131,21 +131,35 @@ def remove_record(path: Path | None) -> None:
         path.unlink()
 
 
-def remove_ended_record(path: Path | None) -> None:
-    """Remove a record unless the root process of its worker still runs with the recorded start time.
+def _worker_may_run(data: Mapping[str, Any]) -> bool:
+    """True when the root process of a record's worker runs with the recorded start time.
 
-    A worker that outlived its teardown keeps the record, so that `end_orphans` can find it later. A
-    record that cannot be read, or whose worker has ended or has another start time, is removed.
+    A process that exists while its start time cannot be read counts as running: an unreadable start
+    time proves nothing. A record that names no process that could be a worker does not.
+    """
+    started, pid = data["started"], data["pid"]
+    if not isinstance(started, str) or not started:
+        return False
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 1:
+        return False
+    current = process_start_time(pid)
+    return current == started or (not current and not _is_gone(pid))
+
+
+def remove_ended_record(path: Path | None) -> None:
+    """Remove a record unless the root process of its worker may still run.
+
+    A worker that outlived its teardown keeps the record, so that `end_orphans` can find it later.
+    A record that cannot be read, or whose worker is gone or has another start time, is removed. A
+    worker that exists while its start time cannot be read keeps the record.
     """
     if path is None:
         return
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        started = data["started"]
-        still_runs = bool(started) and process_start_time(data["pid"]) == started
+        may_run = _worker_may_run(json.loads(path.read_text(encoding="utf-8")))
     except (OSError, ValueError, KeyError, TypeError):
-        still_runs = False
-    if not still_runs:
+        may_run = False
+    if not may_run:
         remove_record(path)
 
 
