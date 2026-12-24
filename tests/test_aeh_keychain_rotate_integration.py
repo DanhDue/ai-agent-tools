@@ -490,3 +490,26 @@ def test_success_with_the_variable_set_prints_the_note(
     )
     assert pass_file.read_text(encoding="utf-8") == NEW_SECRET + "\n"
     assert stat.S_IMODE(pass_file.stat().st_mode) == 0o600
+
+
+@pytest.mark.parametrize("step", ["fsync", "replace"])
+def test_interrupt_while_replacing_the_file_leaves_no_temporary_file(
+    step: str, aeh_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ctrl-C while the password file is written removes the temporary file and still propagates."""
+    rotate = load_rotate()
+    make_keychains(aeh_home, ["prof_a", "prof_b", "prof_c"])
+    pass_file = write_pass_file(aeh_home, OLD_SECRET)
+    monkeypatch.setattr(rotate, "prompt_password", prompts(NEW_SECRET, NEW_SECRET))
+    monkeypatch.setattr(subprocess, "run", SecurityRecorder(lambda _sub, _path: 0))
+
+    def interrupt(*_args: Any, **_kwargs: Any) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(os, step, interrupt)
+
+    with pytest.raises(KeyboardInterrupt):
+        rotate.main(["--apply"])
+
+    assert sorted(p.name for p in pass_file.parent.iterdir()) == ["keychain_pass"]
+    assert pass_file.read_text(encoding="utf-8") == OLD_SECRET + "\n"

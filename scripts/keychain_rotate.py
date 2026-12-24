@@ -11,6 +11,7 @@ ever printed.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
 import os
 from pathlib import Path
@@ -92,8 +93,9 @@ def _replace_pass_file(new: str) -> Path:
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(tmp, target)
-    except OSError:
-        tmp.unlink(missing_ok=True)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
         raise
     return target
 
