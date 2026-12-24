@@ -1,0 +1,210 @@
+{
+  "schema": 1,
+  "task": "task_09_skill_texts_and_acceptance",
+  "runs": {
+    "red": {
+      "head": "1f23853c9dee59e2f9a6195911dbb6248a0baf54",
+      "tree": "5badec896480f023be268e70a3dbd548db1e75b8",
+      "patch_id": "041cb9b1fb0dcd648ff7ae6f504b929e736f05c1",
+      "started": "2026-12-24T15:43:51Z",
+      "finished": "2026-12-24T15:43:52Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtf_end_to_end_integration.py::test_dtf_ec_09_skill_texts_state_the_new_rules_within_their_limits",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T15:43:51Z",
+          "finished": "2026-12-24T15:43:51Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______ test_dtf_ec_09_skill_texts_state_the_new_rules_within_their_limits ______",
+            "tests/test_dtf_end_to_end_integration.py:340: in test_dtf_ec_09_skill_texts_state_the_new_rules_within_their_limits",
+            "    assert token in texts[name], f\"{name} does not name {token!r}\"",
+            "E   AssertionError: skills/dev-implementation/SKILL.md does not name '[dispatch-wave] slot='",
+            "E   assert '[dispatch-wave] slot=' in '---\\nname: dev-implementation\\ndescription: Use when an epic already has an approved HLD and Kanban task files (`.dev...elopment-branch** — completes epic branch.\\n- **d3nexus:copy_secure_configurations** — copies configuration secrets.\\n'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dtf_end_to_end_integration.py::test_dtf_ec_09_skill_texts_state_the_new_rules_within_their_limits",
+            "1 failed in 0.03s"
+          ],
+          "output_sha256": "192c1ac1bc92eac6d8ef6fbd97760af1718f4a5049a06b1f45c5ccd6f00e8fa0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "1f23853c9dee59e2f9a6195911dbb6248a0baf54",
+      "tree": "0af7e6a7e9ba4791d40d0754dd71c682d78b5d94",
+      "patch_id": "0ee2510de726e3f1165698d6f0f65256ab73a037",
+      "started": "2026-12-24T16:31:50Z",
+      "finished": "2026-12-24T16:34:01Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtf_end_to_end_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T16:31:50Z",
+          "finished": "2026-12-24T16:31:56Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 5.08s"
+          ],
+          "output_sha256": "f5ce8f80ed3427584c5c1e6dd88215c2c3195b682929faaed5f56ca7076e45fa",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_verify_flags.py tests/test_vint_reports_and_briefs_integration.py tests/test_fpg_acceptance.py tests/test_assistant_orchestrator_handoff.py tests/test_fpg_governance_text.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_dtrp_docs_contract_integration.py tests/test_erif_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T16:31:56Z",
+          "finished": "2026-12-24T16:32:57Z",
+          "output_tail": [
+            "........................................................................ [ 35%]",
+            ".................................................................... [ 68%]",
+            "...............................................................          [100%]",
+            "203 passed, 4 subtests passed in 60.67s (0:01:00)"
+          ],
+          "output_sha256": "6d9ee46dfc87f15ebc86f35eed1607dcfff41bbe357942b5b6f532e3eff7809a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtf_answers_integration.py tests/test_dtf_reviewer_asked_again_integration.py tests/test_dtf_worker_records_integration.py tests/test_dtf_saved_work_integration.py tests/test_dtf_scope_integration.py tests/test_dtf_wave_integration.py tests/test_dtf_receipt_reuse_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T16:32:57Z",
+          "finished": "2026-12-24T16:33:53Z",
+          "output_tail": [
+            "....................................................                     [100%]",
+            "52 passed in 56.74s"
+          ],
+          "output_sha256": "bd64914130776043152ef7b79153c1661fb7ed7c826b59d0a6f910cd16fe2234",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/resume_context.py tests/test_dtf_end_to_end_integration.py && ruff format --check scripts/resume_context.py tests/test_dtf_end_to_end_integration.py && mypy scripts/resume_context.py tests/test_dtf_end_to_end_integration.py --ignore-missing-imports --follow-imports=silent && bash -n scripts/verify.sh && python3 skills/doc_quality_check/resources/scripts/check_document.py CHANGELOG.md skills/dev-implementation/SKILL.md skills/dev-implementation/references/worker-execution-rules.md skills/dev-config/SKILL.md skills/dev-lifecycle/references/orchestration-roles.md skills/cross-model-review/SKILL.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T16:33:53Z",
+          "finished": "2026-12-24T16:33:54Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files",
+            "  checked 6 documents, 0 findings"
+          ],
+          "output_sha256": "3de5448784b364804d73ed972a4ffe1e67343dbf3c77fd3038861355c1521e6e",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dtf-task-09.xml tests/test_dtf_end_to_end_integration.py",
+          "expect": "exit 0; results build/test-results/dtf-task-09.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T16:33:54Z",
+          "finished": "2026-12-24T16:33:59Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 5.13s"
+          ],
+          "output_sha256": "557dc28bf530cc1417ff84d5135ee2fa41fce2c875e8d24f37df01070636738c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dtf-task-09.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dtf_hp_09_one_wave_shows_a_finished_an_empty_and_an_out_of_scope_worker_as_three_different_results",
+                  "classname": "tests.test_dtf_end_to_end_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_ec_09_skill_texts_state_the_new_rules_within_their_limits",
+                  "classname": "tests.test_dtf_end_to_end_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_st_09_a_lost_workers_work_is_saved_and_handed_to_the_next_worker",
+                  "classname": "tests.test_dtf_end_to_end_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_ar_09_the_new_suites_are_registered_and_the_change_log_names_every_change",
+                  "classname": "tests.test_dtf_end_to_end_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_fr_09_a_takeover_after_a_quota_limit_is_still_checked_against_the_list",
+                  "classname": "tests.test_dtf_end_to_end_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "CHANGELOG.md",
+            "scripts/resume_context.py",
+            "scripts/verify.sh",
+            "skills/cross-model-review/SKILL.md",
+            "skills/dev-config/SKILL.md",
+            "skills/dev-implementation/SKILL.md",
+            "skills/dev-implementation/references/worker-execution-rules.md",
+            "skills/dev-lifecycle/references/orchestration-roles.md",
+            "tests/test_dtf_end_to_end_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-24T15:43:52Z",
+      "red_seq": 1
+    }
+  }
+}

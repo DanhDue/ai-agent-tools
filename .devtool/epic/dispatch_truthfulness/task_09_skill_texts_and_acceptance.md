@@ -1,13 +1,13 @@
 ---
 id: "task_09_skill_texts_and_acceptance"
-status: "todo"
+status: "done"
 priority: "medium"
 assignee: null
 epic: "dispatch_truthfulness"
 dueDate: null
 created: "2026-12-24T09:00:00Z"
-modified: "2026-12-24T09:00:00Z"
-completedAt: null
+modified: "2026-12-24T16:34:59Z"
+completedAt: "2026-12-24T16:34:59Z"
 labels: ["feature", "docs"]
 order: "a09"
 review_tier: "full"
@@ -143,15 +143,15 @@ Then the result has "attempts" equal to 2, "status" equal to "scope_violation", 
 
 ## Definition of Done
 
-- [ ] Each of the five skill files names the rules that `DTF-EC-09` lists, and `skills/dev-implementation/SKILL.md` holds at most 4470 words (V2)
-- [ ] The three prompts of `resume_context.py` pass `--require-json`; the implementer's command names its task and slot, and both fixer commands name `--allowed` (V2)
-- [ ] The nine suites are registered in section `64`, and the change log names every change (V2, V3)
-- [ ] One wave reports `ok`, `no_output` and `scope_violation` for three workers (V2)
-- [ ] The work of a lost worker is saved, named in the next brief and readable (V2)
-- [ ] A takeover after a quota limit is checked against the list and leaves no lease and no record (V2)
-- [ ] The suites of the callers pass (V3, V4)
-- [ ] The static checks pass on the files of this task (V5)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-09.xml` (V6)
+- [x] Each of the five skill files names the rules that `DTF-EC-09` lists, and `skills/dev-implementation/SKILL.md` holds at most 4470 words (V2) — exit 0, 5 passed; SKILL.md 4330 words
+- [x] The three prompts of `resume_context.py` pass `--require-json`; the implementer's command names its task and slot, and both fixer commands name `--allowed` (V2) — exit 0, 5 passed
+- [x] The nine suites are registered in section `64`, and the change log names every change (V2, V3) — exit 0, 5 passed; V3 203 passed
+- [x] One wave reports `ok`, `no_output` and `scope_violation` for three workers (V2) — exit 0, 5 passed
+- [x] The work of a lost worker is saved, named in the next brief and readable (V2) — exit 0, 5 passed
+- [x] A takeover after a quota limit is checked against the list and leaves no lease and no record (V2) — exit 0, 5 passed
+- [x] The suites of the callers pass (V3, V4) — exit 0; V3 203 passed, V4 52 passed
+- [x] The static checks pass on the files of this task (V5) — exit 0; ruff, format, mypy, bash -n, check_document 0 findings
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-09.xml` (V6) — exit 0, 5 passed, 0 failures
 - [ ] The answer rule was run over the dispatch logs of the host and in one live dispatch for each CLI with quota, and no run that finished its work is reported as `no_output` (Gate 5)
 
 ## Dependencies & Blockers
