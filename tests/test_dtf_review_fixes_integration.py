@@ -1169,3 +1169,151 @@ def test_a_worker_that_has_ended_needs_no_record_and_gives_no_warning(
 
     assert path is None
     assert capsys.readouterr().err == ""
+
+
+# --- Cross-model review, round 2 -----------------------------------------------------------------
+
+
+def _pool_box(tmp_path: Path, home: Path, *, existing: bool) -> Any:
+    """A repo with an epic worktree; when `existing`, a first pool start has made two slots."""
+    import test_dtf_saved_work_integration as saved
+
+    pool = _pool_module()
+    repo, main_wt = saved._make_repo(tmp_path, home)
+    box = SimpleNamespace(
+        pool=pool,
+        wr=_worker_records(),
+        repo=repo,
+        epic=saved.EPIC_DIR,
+        slug=saved.EPIC_SLUG,
+        home=home,
+        slots=[pool.get_slot_path(repo, saved.EPIC_DIR, n) for n in (1, 2)],
+    )
+    if existing:
+        _start_pool(box)
+    return box
+
+
+def _start_pool(box: Any) -> list[Path]:
+    return box.pool.init_slots(
+        box.repo, box.epic, box.slug, pool_size=2, real_home=box.home
+    )
+
+
+def _refused_locks(box: Any) -> tuple[bool, ...]:
+    """For each slot: whether another holder is refused its write lock at this moment."""
+    refused: list[bool] = []
+    for slot in box.slots:
+        try:
+            with box.wr.checkout_guard(slot, real_home=box.home):
+                refused.append(False)
+        except box.wr.CheckoutBusy:
+            refused.append(True)
+    return tuple(refused)
+
+
+def _probe_pool_start(
+    box: Any, monkeypatch: pytest.MonkeyPatch
+) -> list[tuple[str, tuple[bool, ...]]]:
+    """Start the pool and record, at each step after the early sweep, which slot locks are refused."""
+    pool = box.pool
+    probes: list[tuple[str, tuple[bool, ...]]] = []
+
+    def probing(owner: Any, name: str, label: Any) -> None:
+        real = getattr(owner, name)
+
+        def probe(*args: Any, **kwargs: Any) -> Any:
+            found = label(*args, **kwargs)
+            if found:
+                probes.append((found, _refused_locks(box)))
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(owner, name, probe)
+
+    probing(pool._ws, "sweep_ghost_worktrees", lambda *a, **k: "ghost sweep")
+    probing(pool, "_emit_pool_heartbeat", lambda *a, **k: k.get("last_event"))
+    probing(pool, "link_shared_caches", lambda main, slot: f"link {slot.name}")
+    probing(
+        pool.subprocess,
+        "run",
+        lambda cmd, **k: (
+            f"add {Path(cmd[3]).name}"
+            if list(cmd[:3]) == ["git", "worktree", "add"]
+            else None
+        ),
+    )
+    _start_pool(box)
+    return probes
+
+
+@pytest.mark.parametrize("existing", [False, True], ids=["new-slots", "existing-slots"])
+def test_every_slot_stays_locked_from_the_block_check_to_the_last_heartbeat(
+    tmp_path: Path, real_home: Path, monkeypatch: pytest.MonkeyPatch, existing: bool
+) -> None:
+    """The pool start holds the write lock of all slots, also of a slot that it is about to create.
+
+    Each step is probed from the inside, so a worker that starts in the gap between two steps, on
+    its own slot or on a slot that has not been linked yet, finds the lock held.
+    """
+    box = _pool_box(tmp_path, real_home, existing=existing)
+
+    probes = _probe_pool_start(box, monkeypatch)
+
+    steps = {label for label, _ in probes}
+    expected = {
+        "ghost sweep",
+        "Initializing 2 worker slots",
+        "link demo_epic-slot-1",
+        "link demo_epic-slot-2",
+        "Initialized 2 worker slots",
+    }
+    if not existing:
+        expected |= {"add demo_epic-slot-1", "add demo_epic-slot-2"}
+    assert steps == expected
+    assert [(label, held) for label, held in probes if not all(held)] == []
+
+
+@pytest.mark.parametrize("existing", [False, True], ids=["new-slots", "existing-slots"])
+def test_a_pool_start_that_finds_a_slot_in_use_changes_no_slot_and_frees_the_others(
+    tmp_path: Path, real_home: Path, monkeypatch: pytest.MonkeyPatch, existing: bool
+) -> None:
+    box = _pool_box(tmp_path, real_home, existing=existing)
+    touched: list[str] = []
+    for owner, name in (
+        (box.pool, "_emit_pool_heartbeat"),
+        (box.pool, "link_shared_caches"),
+    ):
+        monkeypatch.setattr(
+            owner, name, lambda *a, _name=name, **k: touched.append(_name)
+        )
+
+    with (
+        box.wr.checkout_guard(box.slots[1], real_home=real_home),
+        pytest.raises(box.pool.PoolError) as refused,
+    ):
+        _start_pool(box)
+
+    assert refused.value.code == "SLOT_BUSY"
+    assert str(refused.value).startswith("SLOT_BUSY: slot 2: ")
+    assert touched == []
+    assert box.slots[0].is_dir() is existing
+    assert _refused_locks(box) == (False, False)
+
+
+@pytest.mark.parametrize("link_raises", [False, True], ids=["normal-run", "link-fails"])
+def test_no_slot_stays_locked_after_the_pool_start(
+    tmp_path: Path, real_home: Path, monkeypatch: pytest.MonkeyPatch, link_raises: bool
+) -> None:
+    box = _pool_box(tmp_path, real_home, existing=False)
+    if link_raises:
+
+        def boom(main: Path, slot: Path) -> list[str]:
+            raise RuntimeError("link failed")
+
+        monkeypatch.setattr(box.pool, "link_shared_caches", boom)
+        with pytest.raises(RuntimeError, match="link failed"):
+            _start_pool(box)
+    else:
+        _start_pool(box)
+
+    assert _refused_locks(box) == (False, False)

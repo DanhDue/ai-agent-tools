@@ -1133,7 +1133,11 @@ def init_slots(
     active_wave: int | None = None,
     real_home: Path | None = None,
 ) -> list[Path]:
-    """Create isolated worktrees for worker pool slots, link caches, and seed heartbeat."""
+    """Create isolated worktrees for worker pool slots, link caches, and seed heartbeat.
+
+    The write lock of every slot, also of one that does not exist yet, is held from the block check
+    to the last heartbeat; a slot in use is `SLOT_BUSY`, and no slot is changed then.
+    """
     repo_root, default_wt = resolve_pool_roots(root, epic_dir)
     main_wt = epic_worktree_root if epic_worktree_root is not None else default_wt
 
@@ -1146,6 +1150,33 @@ def init_slots(
     _ws.ensure_worktrees_spotlight_noindex(repo_root / ".worktrees")
     _ws.ensure_worktree_hub_bridges(repo_root)
 
+    with contextlib.ExitStack() as slot_locks:
+        for slot in range(1, pool_size + 1):
+            slot_path = get_slot_path(repo_root, epic_dir, slot)
+            slot_locks.enter_context(_slot_guard(slot_path, slot, real_home))
+        return _init_locked_slots(
+            root,
+            repo_root,
+            main_wt,
+            epic_dir,
+            epic_slug,
+            pool_size,
+            base_ref,
+            active_wave,
+        )
+
+
+def _init_locked_slots(
+    root: Path,
+    repo_root: Path,
+    main_wt: Path,
+    epic_dir: str,
+    epic_slug: str,
+    pool_size: int,
+    base_ref: str | None,
+    active_wave: int | None,
+) -> list[Path]:
+    """The steps of `init_slots` that run while the caller holds the write lock of every slot."""
     target_base = base_ref or f"epic/{epic_slug}"
     created_paths: list[Path] = []
     init_slot_updates: dict[str, dict[str, Any]] = {}
@@ -1160,7 +1191,6 @@ def init_slots(
             **_default_slot_counters(),
         }
 
-    sweep_slot_orphans(repo_root, epic_dir, pool_size, real_home=real_home)
     with _pool_state_lock(repo_root):
         existing_slots = _active_tasks_from_heartbeat(repo_root, epic_slug)
         for slot in range(1, pool_size + 1):
