@@ -1,13 +1,13 @@
 ---
 id: "task_04_worker_records_and_orphans"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_truthfulness"
 dueDate: null
 created: "2026-12-24T09:00:00Z"
-modified: "2026-12-24T09:00:00Z"
-completedAt: null
+modified: "2026-12-24T14:28:57Z"
+completedAt: "2026-12-24T14:28:57Z"
 labels: ["feature", "concurrency"]
 order: "a04"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 04: Worker Records, Orphans and One Lock
 
-Epic: [dispatch_truthfulness](../epic/dispatch_truthfulness/dispatch_truthfulness.md)
+Epic: [dispatch_truthfulness](../../epic/dispatch_truthfulness/dispatch_truthfulness.md)
 
 ## Requirement Analysis
 
@@ -134,23 +134,23 @@ Then it returns 1, prints "status" equal to "slot_busy" and a "reason" that cont
 
 ## Definition of Done
 
-- [ ] A record exists while a worker runs, holds no profile name, and is gone afterwards (V2)
-- [ ] An orphan is ended only with a dead supervisor, a matching start time and the same checkout, and a record dropped for another start time gives a warning (V2)
-- [ ] The next write dispatch ends the worker of a killed supervisor before it starts its own (V2)
-- [ ] An orphan that cannot be ended gives `slot_busy`, and no worker starts (V2)
-- [ ] The runner and `dispatch` share one lock per checkout; read-only runs take none (V2)
-- [ ] `tests/test_lifecycle_runner.py` passes under `unittest` without touching the lock folder of the host (V5)
-- [ ] The suites of the callers pass (V3, V4, V5, V6)
-- [ ] The static checks pass on the files of this task (V7)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-04.xml` (V8)
+- [x] A record exists while a worker runs, holds no profile name, and is gone afterwards (V2) — exit 0, 15 passed (DTF-HP-04)
+- [x] An orphan is ended only with a dead supervisor, a matching start time and the same checkout, and a record dropped for another start time gives a warning (V2) — exit 0, 15 passed (DTF-EC-04)
+- [x] The next write dispatch ends the worker of a killed supervisor before it starts its own (V2) — exit 0, 15 passed (DTF-ST-04)
+- [x] An orphan that cannot be ended gives `slot_busy`, and no worker starts (V2) — exit 0, 15 passed (DTF-FR-04)
+- [x] The runner and `dispatch` share one lock per checkout; read-only runs take none (V2) — exit 0, 15 passed (DTF-AR-04)
+- [x] `tests/test_lifecycle_runner.py` passes under `unittest` without touching the lock folder of the host (V5) — V6 `python3 -m unittest` exit 0, 28 tests OK; V5 exit 0
+- [x] The suites of the callers pass (V3, V4, V5, V6) — V3, V4, V5, V6 exit 0
+- [x] The static checks pass on the files of this task (V7) — exit 0 (ruff check, ruff format --check, mypy: no issues in 6 files)
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-04.xml` (V8) — exit 0, 15 passed (the 5 scenarios and 10 fix-pass tests), report written
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 01](../epic/dispatch_truthfulness/task_01_answers_and_empty_replies.md)
-- Blocked by: [Task 03](../epic/dispatch_truthfulness/task_03_runner_asks_the_reviewer_again.md)
+- Blocked by: [Task 01](../../epic/dispatch_truthfulness/task_01_answers_and_empty_replies.md)
+- Blocked by: [Task 03](../../epic/dispatch_truthfulness/task_03_runner_asks_the_reviewer_again.md)
 
 ## References & Rollback
 
-- Reference HLD: [dispatch_truthfulness.md](../epic/dispatch_truthfulness/dispatch_truthfulness.md)
-- Reference BDD: [bdd_scenarios.md](../epic/dispatch_truthfulness/bdd_scenarios.md)
+- Reference HLD: [dispatch_truthfulness.md](../../epic/dispatch_truthfulness/dispatch_truthfulness.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/dispatch_truthfulness/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its modules; no data migration is needed.

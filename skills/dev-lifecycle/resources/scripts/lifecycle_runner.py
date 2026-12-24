@@ -387,6 +387,10 @@ def _process_safety() -> Any:
     return _load_kit_module("_process_safety", "scripts/_process_safety.py")
 
 
+def _worker_records() -> Any:
+    return _load_kit_module("_worker_records", "scripts/_worker_records.py")
+
+
 def _load_full_auto_module() -> Any:
     return _load_kit_module("full_auto_mode", "scripts/full_auto_mode.py")
 
@@ -1008,6 +1012,13 @@ def _append_line(text: str, line: str) -> str:
     return f"{text.rstrip()}\n{line}" if text.strip() else line
 
 
+def _mode_from_args(args: Sequence[str]) -> str:
+    """`read-only` when the launch arguments ask for a sandbox or plan mode, else `write`."""
+    if "--sandbox" in args or "plan" in args or "read-only" in args:
+        return "read-only"
+    return "write"
+
+
 class ModelDispatcher:
     """Supervises and dispatches headless model processes in isolated process groups."""
 
@@ -1080,11 +1091,7 @@ class ModelDispatcher:
                 explicit_log,
             )
         pc = _persona_config()
-        mode = (
-            "read-only"
-            if ("--sandbox" in args or "plan" in args or "read-only" in args)
-            else "write"
-        )
+        mode = _mode_from_args(args)
         model_id = (
             args[args.index("--model") + 1]
             if "--model" in args and args.index("--model") + 1 < len(args)
@@ -1321,7 +1328,31 @@ class ModelDispatcher:
             pass
 
     def dispatch(self, cli: str, args: list[str], prompt: str) -> tuple[int, str, str]:
-        """Dispatch headless process, and fail a launch that exited 0 without an answer (a pool result is already judged)."""
+        """Dispatch a headless process; a write-mode run holds the checkout lock, which ends orphans first."""
+        records = _worker_records()
+        ctx = getattr(self._ctx_local, "context", None)
+        mode = (
+            str(ctx["mode"])
+            if isinstance(ctx, dict) and "mode" in ctx
+            else _mode_from_args(args)
+        )
+        try:
+            if mode == "write":
+                with records.checkout_guard(
+                    self.worktree_dir, real_home=self.real_home
+                ):
+                    return self._dispatch_judged(cli, args, prompt)
+            return self._dispatch_judged(cli, args, prompt)
+        except records.CheckoutBusy as exc:
+            return 1, "", f"slot_busy: {exc}"
+        finally:
+            records.remove_record(getattr(self._ctx_local, "record", None))
+            self._ctx_local.record = None
+
+    def _dispatch_judged(
+        self, cli: str, args: list[str], prompt: str
+    ) -> tuple[int, str, str]:
+        """Run the launch, and fail one that exited 0 without an answer (a pool result is already judged)."""
         rc, stdout, stderr = self._dispatch_direct(cli, args, prompt)
         if rc != 0 or getattr(self._ctx_local, "last_result", None) is not None:
             return rc, stdout, stderr
@@ -1332,11 +1363,22 @@ class ModelDispatcher:
         report = answer.failure_report(status, reason, f"{stdout}\n{stderr}")
         return 1, stdout, "\n".join(report)
 
+    def _record_worker(self, proc: Any, ctx: object) -> None:
+        """Write the record of a started worker; `dispatch` removes it. Called inside the `try` that ends the tree."""
+        owner = ctx.get("owner") if isinstance(ctx, dict) else None
+        self._ctx_local.record = _worker_records().write_record(
+            proc.pid,
+            cwd=self.worktree_dir,
+            owner=owner if isinstance(owner, Mapping) else {},
+            real_home=self.real_home,
+        )
+
     def _dispatch_direct(
         self, cli: str, args: list[str], prompt: str
     ) -> tuple[int, str, str]:
         """Dispatch headless process with pool routing, dispatch env, process group isolation, and timeout supervision."""
         self._ctx_local.last_result = None
+        self._ctx_local.record = None
         self.last_dispatch_result = None
 
         pc = _persona_config()
@@ -1418,6 +1460,8 @@ class ModelDispatcher:
         )
         if is_mock_proc or eff_idle is None:
             try:
+                if not is_mock_proc:
+                    self._record_worker(proc, ctx)
                 stdout, stderr = proc.communicate(
                     input=prompt, timeout=self.timeout_seconds
                 )
@@ -1471,6 +1515,7 @@ class ModelDispatcher:
         err_chunks: list[str] = []
         readers: list[threading.Thread] = []
         try:
+            self._record_worker(proc, ctx)
             if proc.stdin is not None:
                 with contextlib.suppress(BrokenPipeError, OSError):
                     if prompt:

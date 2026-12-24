@@ -123,6 +123,30 @@ def _isolate_host_env(request: pytest.FixtureRequest) -> Iterator[Path | None]:
         yield fake_home
 
 
+_STATE_FOLDER_VARS = ("D3NEXUS_LOCK_DIR", "D3NEXUS_WORKER_DIR")
+_module_state: dict[str, Any] = {}
+
+
+def setUpModule() -> None:
+    """Give the lock and worker folders a temporary home: `unittest` does not load the shared fixture."""
+    folder = tempfile.TemporaryDirectory(
+        prefix="lifecycle_runner_state_", ignore_cleanup_errors=True
+    )
+    _module_state["folder"] = folder
+    _module_state["saved"] = {name: os.environ.get(name) for name in _STATE_FOLDER_VARS}
+    os.environ["D3NEXUS_LOCK_DIR"] = str(Path(folder.name) / "locks")
+    os.environ["D3NEXUS_WORKER_DIR"] = str(Path(folder.name) / "workers")
+
+
+def tearDownModule() -> None:
+    for name, value in _module_state["saved"].items():
+        if value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = value
+    _module_state["folder"].cleanup()
+
+
 class TestHostIsolation(_HostIsolatedTestCase):
     """The isolation applies once, under both unittest and pytest."""
 

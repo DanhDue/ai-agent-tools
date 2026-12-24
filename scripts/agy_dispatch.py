@@ -70,6 +70,7 @@ _state_envelope = _load_module_by_path(
 )
 _ps = _load_module_by_path("_process_safety", _SCRIPTS_DIR / "_process_safety.py")
 _da = _load_module_by_path("_dispatch_answer", _SCRIPTS_DIR / "_dispatch_answer.py")
+_wr = _load_module_by_path("_worker_records", _SCRIPTS_DIR / "_worker_records.py")
 
 
 _WORKTREE_STORAGE_LOCK = threading.Lock()
@@ -1248,6 +1249,7 @@ def _execute_launch(
     real_home: Path | str | None = None,
     teardown_warnings: list[str] | None = None,
     abort_reason_out: list[str] | None = None,
+    worker_owner: Mapping[str, Any] | None = None,
 ) -> tuple[int, str, str]:
     if launcher is not None:
         raw = launcher(
@@ -1335,7 +1337,12 @@ def _execute_launch(
         return 1, "", err_msg
 
     # Every statement after the spawn runs in this try, so no failure here outlives the tree.
+    record_path: Path | None = None
     try:
+        if worker_owner is not None:
+            record_path = _wr.write_record(
+                proc.pid, cwd=cwd, owner=worker_owner, real_home=real_home
+            )
         if use_stdin_pipe:
             stdin_thread = _start_stdin_writer(proc.stdin, stdin_text)
         out_thread = _start_pipe_reader(
@@ -1553,6 +1560,7 @@ def _execute_launch(
             _join_threads((stdin_thread, 0.5), (out_thread, 1.0), (err_thread, 1.0))
         raise
     finally:
+        _wr.remove_record(record_path)
         active_proc_holder[0] = None
 
 
@@ -1723,6 +1731,7 @@ def _dispatch_direct_non_pool(
     liveness_poll_interval: float = DEFAULT_LIVENESS_POLL_INTERVAL_SECONDS,
     queued_seconds: float = 0.0,
     require_json: bool = False,
+    worker_owner: Mapping[str, Any] | None = None,
 ) -> DispatchResult:
     headless_flags = (
         _pc.resolve_headless_flags(
@@ -1774,6 +1783,7 @@ def _dispatch_direct_non_pool(
                 real_home=real_home,
                 teardown_warnings=teardown_warnings,
                 abort_reason_out=abort_reasons,
+                worker_owner=worker_owner,
             )
         finally:
             attempt_end_iso = datetime.now(timezone.utc).isoformat()
@@ -1899,6 +1909,7 @@ def _run_leased_attempt(
     disk_check_interval: float = DEFAULT_DISK_WATCHDOG_INTERVAL_SECONDS,
     liveness_poll_interval: float = DEFAULT_LIVENESS_POLL_INTERVAL_SECONDS,
     require_json: bool = False,
+    worker_owner: Mapping[str, Any] | None = None,
 ) -> tuple[DispatchResult | None, int, bool, str | None, tuple[str, str] | None]:
     """Execute one leased attempt and return `(result_or_none, exit_code, preflight_ok, rotate_kind, interval)`."""
     active_proc: list[subprocess.Popen[str] | None] = [None]
@@ -1981,6 +1992,7 @@ def _run_leased_attempt(
                         real_home=resolved_real_home,
                         teardown_warnings=teardown_warnings,
                         abort_reason_out=abort_reasons,
+                        worker_owner=worker_owner,
                     ),
                 )
             finally:
@@ -2249,6 +2261,7 @@ def _dispatch_direct_agy_locked(
     disk_check_interval: float,
     liveness_poll_interval: float,
     require_json: bool = False,
+    worker_owner: Mapping[str, Any] | None = None,
 ) -> DispatchResult:
     """Serialize empty-pool direct `agy` runs on an `O_CLOEXEC` per-host flock with nested fast-fail."""
     host_label = (
@@ -2354,6 +2367,7 @@ def _dispatch_direct_agy_locked(
             liveness_poll_interval=liveness_poll_interval,
             queued_seconds=lock_wait,
             require_json=require_json,
+            worker_owner=worker_owner,
         )
     finally:
         if acquired:
@@ -2485,6 +2499,7 @@ def run_on_pool(
     require_json: bool = False,
 ) -> DispatchResult:
     """Acquire an agy profile lease, run preflight/launch with heartbeat, and rotate on clean quota/entitlement errors."""
+    worker_owner: Mapping[str, Any] = owner if isinstance(owner, Mapping) else {}
     prompt_path = Path(prompt_file)
     prompt_text = prompt_path.read_text(encoding="utf-8")
     cwd_path = Path(cwd)
@@ -2610,6 +2625,7 @@ def run_on_pool(
             disk_check_interval=disk_check_interval,
             liveness_poll_interval=liveness_poll_interval,
             require_json=require_json,
+            worker_owner=worker_owner,
         )
 
     resolved_real_home = _pc.get_real_home(real_home)
@@ -2639,6 +2655,7 @@ def run_on_pool(
             disk_check_interval=disk_check_interval,
             liveness_poll_interval=liveness_poll_interval,
             require_json=require_json,
+            worker_owner=worker_owner,
         )
 
     active_thresholds = (
@@ -2783,6 +2800,7 @@ def run_on_pool(
                 disk_check_interval=disk_check_interval,
                 liveness_poll_interval=liveness_poll_interval,
                 require_json=require_json,
+                worker_owner=worker_owner,
             )
         )
         if attempt_interval is not None:

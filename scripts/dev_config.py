@@ -65,6 +65,7 @@ def _load_module_by_path(
 _pc = _load_module_by_path("persona_config", _SCRIPTS_DIR / "persona_config.py")
 _pool = _load_module_by_path("agy_profile_pool", _SCRIPTS_DIR / "agy_profile_pool.py")
 _dispatch = _load_module_by_path("agy_dispatch", _SCRIPTS_DIR / "agy_dispatch.py")
+_wr = _load_module_by_path("_worker_records", _SCRIPTS_DIR / "_worker_records.py")
 PERSONAS: tuple[str, ...] = _pc.PERSONAS
 ALLOWED_CLIS: frozenset[str] = _pc.ALLOWED_CLIS
 PersonaConfigError = _pc.PersonaConfigError
@@ -2343,48 +2344,48 @@ def cmd_dispatch(
         raise AgyPoolError(f"Working directory does not exist: {cwd}")
 
     binding = _pc.resolve_persona(persona, project_root, real_home=real_home)
-    write_lock = None
-    if mode == "write":
-        write_lock = _acquire_cwd_write_lock(cwd, real_home)
-        if write_lock is None:
-            print(
-                json.dumps(
-                    {
-                        "status": "slot_busy",
-                        "cwd": str(cwd.resolve()),
-                        "reason": "another write-mode dispatch holds this checkout",
-                    },
-                    indent=2,
-                )
-            )
-            return 1
+    guard = (
+        _wr.checkout_guard(cwd, real_home=real_home)
+        if mode == "write"
+        else contextlib.nullcontext()
+    )
     try:
-        log.parent.mkdir(parents=True, exist_ok=True)
-        return _run_dispatch(
-            binding,
-            mode,
-            prompt_file=prompt_file,
-            cwd=cwd,
-            log=log,
-            epic=epic,
-            task=task,
-            slot=slot,
-            role=role,
-            wait=wait,
-            timeout_seconds=timeout_seconds,
-            idle_timeout_seconds=idle_timeout_seconds,
-            min_free_disk_gb=min_free_disk_gb,
-            real_home=real_home,
-            fetcher=fetcher,
-            resident_probe=resident_probe,
-            launcher=launcher,
-            preflight=preflight,
-            extra_env=extra_env,
-            require_json=require_json,
+        with guard:
+            log.parent.mkdir(parents=True, exist_ok=True)
+            return _run_dispatch(
+                binding,
+                mode,
+                prompt_file=prompt_file,
+                cwd=cwd,
+                log=log,
+                epic=epic,
+                task=task,
+                slot=slot,
+                role=role,
+                wait=wait,
+                timeout_seconds=timeout_seconds,
+                idle_timeout_seconds=idle_timeout_seconds,
+                min_free_disk_gb=min_free_disk_gb,
+                real_home=real_home,
+                fetcher=fetcher,
+                resident_probe=resident_probe,
+                launcher=launcher,
+                preflight=preflight,
+                extra_env=extra_env,
+                require_json=require_json,
+            )
+    except _wr.CheckoutBusy as exc:
+        print(
+            json.dumps(
+                {
+                    "status": "slot_busy",
+                    "cwd": str(cwd.resolve()),
+                    "reason": str(exc),
+                },
+                indent=2,
+            )
         )
-    finally:
-        if write_lock is not None:
-            write_lock.close()
+        return 1
 
 
 def cmd_dispatch_print_env(cwd: Path, env_format: str = "json") -> int:
@@ -2398,27 +2399,6 @@ def cmd_dispatch_print_env(cwd: Path, env_format: str = "json") -> int:
     else:
         print(json.dumps(env, indent=2, sort_keys=True))
     return 0
-
-
-def _acquire_cwd_write_lock(cwd: Path, real_home: Path | None) -> Any | None:
-    """Hold a non-blocking host lock for one write-mode worker per checkout (obs #2049).
-
-    The lock lives under REAL_HOME, never inside `cwd`, so it cannot dirty the worktree.
-    Returns the open lock file, or None when another writer already holds it.
-    """
-    import fcntl
-    import hashlib
-
-    key = hashlib.sha256(os.path.realpath(cwd).encode("utf-8")).hexdigest()[:16]
-    lock_dir = _pc.resolve_persona_lock_dir(real_home)
-    # Kept open past return: closing the handle is what releases the lock.
-    fh = open(lock_dir / f"dispatch-write-{key}.lock", "a+", encoding="utf-8")  # noqa: SIM115
-    try:
-        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        fh.close()
-        return None
-    return fh
 
 
 def _run_dispatch(
