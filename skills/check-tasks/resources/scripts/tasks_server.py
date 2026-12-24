@@ -247,24 +247,27 @@ def update_agy_profile_priority(
     )
 
 
-def _find_quota_dashboard_html(workspace_root: Path | None = None) -> Path | None:
+def _find_quota_dashboard_html(
+    workspace_root: Path | None = None,
+    *,
+    real_home: Path | str | None = None,
+) -> Path | None:
     """Locate the rendered quota_dashboard.html in the quota state folder."""
     del workspace_root
     override = os.environ.get("D3NEXUS_QUOTA_STATE_DIR")
-    state_dir = (
-        Path(override)
-        if override
-        else Path(get_real_home()) / ".d3nexus" / "quota_dashboard"
-    )
+    r_home = Path(real_home) if real_home is not None else Path(get_real_home())
+    state_dir = Path(override) if override else r_home / ".d3nexus" / "quota_dashboard"
     cand = state_dir / "quota_dashboard.html"
     return cand if cand.is_file() else None
 
 
 def _load_cached_quota_profiles_map(
     workspace_root: Path | None = None,
+    *,
+    real_home: Path | str | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Read PROFILES_DATA JSON from quota_dashboard.html without network calls or side effects."""
-    html_path = _find_quota_dashboard_html(workspace_root)
+    html_path = _find_quota_dashboard_html(workspace_root, real_home=real_home)
     if html_path is None:
         return {}
     try:
@@ -306,7 +309,7 @@ def discover_agy_pool_candidates(
     cfg = pool_mod.load_pool_config(real_home=r_home)
     in_pool_set = {str(entry.get("profile") or "") for entry in cfg.get("pool", [])}
     host_profile = pool_mod.detect_host_profile()
-    cached_map = _load_cached_quota_profiles_map(workspace_root)
+    cached_map = _load_cached_quota_profiles_map(workspace_root, real_home=r_home)
 
     profiles_out: list[dict[str, Any]] = []
     available: list[str] = []
@@ -366,7 +369,7 @@ def add_agy_pool_profile(
     except pool_mod.AgyPoolError as exc:
         raise ValueError(str(exc)) from exc
 
-    cached_map = _load_cached_quota_profiles_map(workspace_root)
+    cached_map = _load_cached_quota_profiles_map(workspace_root, real_home=real_home)
     cached_entry = cached_map.get(clean_profile)
     if isinstance(cached_entry, dict) and hasattr(pool_mod, "sync_cached_quota"):
         with contextlib.suppress(Exception):
@@ -3298,7 +3301,7 @@ class TasksServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
             r_home / ".codex" / "models_cache.json",
             r_home / ".claude" / "settings.json",
             repo_dir / ".agents" / "config" / "personas.json",
-            _find_quota_dashboard_html(self.workspace_root),
+            _find_quota_dashboard_html(self.workspace_root, real_home=r_home),
         ]
         sig: list[tuple[int, int] | None] = []
         for target in targets:

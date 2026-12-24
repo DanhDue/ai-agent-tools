@@ -21,7 +21,7 @@ import re
 import stat
 import subprocess
 import sys
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -427,3 +427,101 @@ def test_existing_state_folder_keeps_its_mode(env: QuotaEnv) -> None:
     assert _mode(state) == 0o755
     assert _mode(state / "profiles.json") == 0o600
     assert _mode(state / "quota_dashboard.html") == 0o600
+
+
+def _seed_page(state: Path, profiles: dict[str, Any]) -> Path:
+    """Write the template with `profiles` in its data line into the state folder `state`."""
+    state.mkdir(parents=True, exist_ok=True)
+    page = state / "quota_dashboard.html"
+    payload = json.dumps(profiles, indent=2)
+    page.write_text(
+        TEMPLATE.read_text(encoding="utf-8").replace(
+            EMPTY_DATA_LINE, "const PROFILES_DATA = " + payload + ";"
+        ),
+        encoding="utf-8",
+    )
+    return page
+
+
+def test_model_discovery_cache_readers_follow_an_explicit_home(
+    env: QuotaEnv, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An explicit home picks the page of that home for the default scan profile and the model list; the state variable still comes first."""
+    assert "D3NEXUS_QUOTA_STATE_DIR" not in os.environ
+    other = tmp_path / "other_home"
+    for name in ("prof_a", "prof_b"):
+        (other / "antigravity_homes" / name / ".gemini").mkdir(parents=True)
+    active = {"status": "ACTIVE", "availableModels": ["gemini-4-carbon-medium"]}
+    ambient_page = _seed_page(env.home / STATE_REL, {"prof_a": active})
+    other_page = _seed_page(other / STATE_REL, {"prof_b": active})
+    model_discovery = importlib.import_module("model_discovery")
+
+    assert model_discovery._quota_dashboard_html_path(other) == other_page
+    assert model_discovery._quota_dashboard_html_path() == ambient_page
+    assert set(model_discovery.read_cached_quota_profiles(other)) == {"prof_b"}
+    assert set(model_discovery.read_cached_quota_profiles()) == {"prof_a"}
+    names = ["prof_a", "prof_b"]
+    assert (
+        model_discovery.choose_default_agy_profile(other, available_profiles=names)
+        == "prof_b"
+    )
+    assert (
+        model_discovery.choose_default_agy_profile(available_profiles=names) == "prof_a"
+    )
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    found = model_discovery.discover_available_models(repo, real_home=other)
+    assert found["agy_profile"] == "prof_b"
+
+    outside = tmp_path / "outside" / "state"
+    _seed_page(outside, {"prof_o": active})
+    monkeypatch.setenv("D3NEXUS_QUOTA_STATE_DIR", str(outside))
+    assert set(model_discovery.read_cached_quota_profiles(other)) == {"prof_o"}
+
+
+def test_tasks_server_cache_readers_follow_an_explicit_home(
+    env: QuotaEnv, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An explicit home picks the page of that home for the pool scan, the pool seed and the models cache; the state variable still comes first."""
+    assert "D3NEXUS_QUOTA_STATE_DIR" not in os.environ
+    other = tmp_path / "other_home"
+    other_entry = {"status": "ACTIVE", "tier": "PRO"}
+    ambient_page = _seed_page(env.home / STATE_REL, {"prof_a": {"status": "ACTIVE"}})
+    other_page = _seed_page(other / STATE_REL, {"prof_b": other_entry})
+    tasks_server = _import_check_tasks(monkeypatch)
+
+    assert tasks_server._find_quota_dashboard_html(real_home=other) == other_page
+    assert tasks_server._find_quota_dashboard_html() == ambient_page
+    assert set(tasks_server._load_cached_quota_profiles_map(real_home=other)) == {
+        "prof_b"
+    }
+    assert set(tasks_server._load_cached_quota_profiles_map()) == {"prof_a"}
+
+    seeded: list[tuple[str, dict[str, Any]]] = []
+    pool = SimpleNamespace(
+        load_pool_config=lambda **_k: {"pool": []},
+        detect_host_profile=lambda: None,
+        add_profile=lambda *_a, **_k: {"pool": []},
+        AgyPoolError=RuntimeError,
+        sync_cached_quota=lambda name, entry, **_k: seeded.append((name, entry)),
+    )
+    monkeypatch.setattr(tasks_server, "_load_agy_profile_pool", lambda: pool)
+    monkeypatch.setattr(
+        tasks_server, "discover_antigravity_profiles", lambda *_a: ["prof_b"]
+    )
+    found = tasks_server.discover_agy_pool_candidates(real_home=other)
+    assert [p["tier"] for p in found["profiles"]] == ["PRO"]
+    tasks_server.add_agy_pool_profile("prof_b", real_home=other)
+    assert seeded == [("prof_b", other_entry)]
+
+    server = SimpleNamespace(agy_pool_real_home=other, workspace_root=tmp_path)
+    signature = tasks_server.TasksServer._models_state_fingerprint(server, tmp_path)
+    st = other_page.stat()
+    assert signature[-1] == (st.st_mtime_ns, st.st_size)
+
+    outside = tmp_path / "outside" / "state"
+    _seed_page(outside, {"prof_o": {"status": "ACTIVE"}})
+    monkeypatch.setenv("D3NEXUS_QUOTA_STATE_DIR", str(outside))
+    assert set(tasks_server._load_cached_quota_profiles_map(real_home=other)) == {
+        "prof_o"
+    }
