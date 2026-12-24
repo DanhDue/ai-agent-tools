@@ -15,7 +15,11 @@ AGY_READ_ONLY_RULE = (
     "The tools that work are read_file and grep."
 )
 
-_FENCED_JSON_RE = re.compile(r"```json\s*\n?(.*?)\n?```", re.DOTALL | re.IGNORECASE)
+# A closing fence counts only at the start of its own line (indentation allowed), so a string value
+# may hold three backticks. `(?<=[\r\n])` covers `\n` and `\r\n` line ends.
+_FENCED_JSON_RE = re.compile(
+    r"```json\s*(.*?)(?<=[\r\n])[ \t]*```", re.DOTALL | re.IGNORECASE
+)
 _REPORT_TAIL_LINES = 10
 
 

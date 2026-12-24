@@ -1041,3 +1041,131 @@ def test_the_runner_reports_a_slot_in_use_before_it_judges_the_slot(
     assert ok is False
     assert "SLOT_BUSY" in (runner.state.last_error or "")
     assert "SLOT_PRESERVED_FAILED" not in (runner.state.last_error or "")
+
+
+# --- Cross-model review, round 1 -----------------------------------------------------------------
+
+
+def _fenced(body: str) -> str:
+    return f"```json\n{body}\n```"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _fenced('{"summary": "wrap code in ``` fences", "ok": true}'),
+        'Here is my answer:\n\n```json\n{"summary": "``` inside", "n": 1}\n```\nDone.',
+        '```json\r\n{"summary": "``` inside"}\r\n```\r\n',
+        _fenced('[1, "```"]') + "\nand then\n" + _fenced('{"ok": true}'),
+    ],
+    ids=[
+        "fence-in-a-value",
+        "after-prose",
+        "crlf-line-ends",
+        "second-block-is-the-object",
+    ],
+)
+def test_a_fenced_json_block_ends_at_a_fence_that_starts_its_own_line(
+    text: str,
+) -> None:
+    """Three backticks inside a string value do not cut the block short."""
+    answer = _answer()
+
+    assert answer.has_json_object(text) is True
+    assert answer.classify_answer(text, "", require_json=True) == ("ok", None)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '   ```json\n   {"ok": true}\n   ```\n',
+        '```json\r\n{"ok": true}\r\n```\r\n',
+        '```json {"ok": true}\n```',
+        '```JSON\n{"ok": true}\n   ```',
+    ],
+    ids=[
+        "indented-fence",
+        "crlf-line-ends",
+        "object-on-the-fence-line",
+        "indented-closing-fence",
+    ],
+)
+def test_an_indented_fence_and_crlf_line_ends_are_still_accepted(text: str) -> None:
+    assert _answer().has_json_object(text) is True
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '```json\n{"ok": true}\n',
+        '```json\n{"summary": "``` inside"}\n',
+        _fenced("[1, 2]") + "\nand then\n" + _fenced('"text"'),
+    ],
+    ids=["unclosed", "unclosed-with-a-fence-in-a-value", "no-block-is-an-object"],
+)
+def test_a_block_without_a_closing_fence_of_its_own_line_or_an_object_is_no_summary(
+    text: str,
+) -> None:
+    answer = _answer()
+
+    assert answer.has_json_object(text) is False
+    assert answer.classify_answer(text, "", require_json=True) == (
+        "no_summary",
+        "no_json_object",
+    )
+
+
+def _blank_start_time_for(
+    wr: ModuleType, monkeypatch: pytest.MonkeyPatch, pid: int
+) -> None:
+    real = wr.process_start_time
+    monkeypatch.setattr(
+        wr, "process_start_time", lambda target: "" if target == pid else real(target)
+    )
+
+
+@pytest.mark.parametrize("unreadable", ["worker", "this-process"])
+def test_a_running_worker_whose_record_cannot_be_made_gives_one_warning(
+    tmp_path: Path,
+    real_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    unreadable: str,
+) -> None:
+    """With no start time to record, orphan protection is off for a worker that runs: say so."""
+    wr = _worker_records()
+    sleeper = _spawn_sleeper()
+    whose = f"worker {sleeper.pid}" if unreadable == "worker" else "this process"
+    try:
+        _blank_start_time_for(
+            wr, monkeypatch, sleeper.pid if unreadable == "worker" else os.getpid()
+        )
+        capsys.readouterr()
+
+        path = wr.write_record(
+            sleeper.pid, cwd=tmp_path, owner={"epic": "demo_epic"}, real_home=real_home
+        )
+
+        lines = capsys.readouterr().err.splitlines()
+        assert path is None
+        assert len(lines) == 1
+        assert lines[0].startswith("warning: worker record not written: ")
+        assert lines[0].endswith(f"the start time of {whose} could not be read")
+        assert not any(wr.records_dir(real_home).glob("*.json"))
+    finally:
+        _end_process(sleeper)
+
+
+def test_a_worker_that_has_ended_needs_no_record_and_gives_no_warning(
+    tmp_path: Path, real_home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    wr = _worker_records()
+    pid, _started = _dead_pid_and_start(wr)
+    capsys.readouterr()
+
+    path = wr.write_record(
+        pid, cwd=tmp_path, owner={"epic": "demo_epic"}, real_home=real_home
+    )
+
+    assert path is None
+    assert capsys.readouterr().err == ""

@@ -73,10 +73,11 @@ def write_record(
 ) -> Path | None:
     """Write `<pid>.json` for a worker just started by this process; `None` when no usable record can be made.
 
-    A pid that is not an int above 1 (a mocked process) and a process whose start time cannot be read
-    give `None`. So does every ordinary error, such as an unwritable folder or a folder that cannot
-    be expanded, with one line on stderr; `KeyboardInterrupt` and `SystemExit` still pass. A worker
-    is never stopped because its record failed.
+    A pid that is not an int above 1 (a mocked process) and a worker that has ended give `None`. So
+    does every ordinary error, such as an unwritable folder, a folder that cannot be expanded, or a
+    start time that cannot be read for a worker that runs, with one line on stderr;
+    `KeyboardInterrupt` and `SystemExit` still pass. A worker is never stopped because its record
+    failed.
     """
     if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 1:
         return None
@@ -97,7 +98,10 @@ def _write_record(
     started = process_start_time(pid)
     supervisor_started = process_start_time(os.getpid())
     if not started or not supervisor_started:
-        return None
+        if _is_gone(pid):
+            return None  # a worker that has ended needs no record
+        whose = f"worker {pid}" if not started else "this process"
+        raise RuntimeError(f"the start time of {whose} could not be read")
     slot = owner.get("slot")
     record = {
         "cwd": os.path.realpath(cwd),
