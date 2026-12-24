@@ -1,13 +1,13 @@
 ---
 id: "task_06_allowed_files_check"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_truthfulness"
 dueDate: null
 created: "2026-12-24T09:00:00Z"
-modified: "2026-12-24T09:00:00Z"
-completedAt: null
+modified: "2026-12-24T15:02:01Z"
+completedAt: "2026-12-24T15:02:01Z"
 labels: ["feature", "architecture"]
 order: "a06"
 review_tier: "full"
@@ -127,15 +127,15 @@ Then each exits 0 with "status" equal to "ok" and "scope" equal to "not_checked"
 
 ## Definition of Done
 
-- [ ] Committed, staged, unstaged, deleted and new files outside the list give `scope_violation` and exit code `1`, and nothing is reverted (V2)
-- [ ] Changes from before the run, ignored files, `.devtool/` files and evidence files are not reported; a protected path is (V2)
-- [ ] All three launch paths check, and `--allowed` replaces the task file's list (V2)
-- [ ] `no_output` stays the status when both apply, and the report names the paths (V2)
-- [ ] Without a list or a repository the result says `not_checked` with the reason (V2)
-- [ ] The dispatch ledger records the final status (V2)
-- [ ] The suites of the callers pass (V3, V4, V5)
-- [ ] The static checks pass on the files of this task (V6)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-06.xml` (V7)
+- [x] Committed, staged, unstaged, deleted and new files outside the list give `scope_violation` and exit code `1`, and nothing is reverted (V2) — exit 0, 5 passed (DTF-ST-06: five paths, HEAD unchanged; DTF-EC-06)
+- [x] Changes from before the run, ignored files, `.devtool/` files and evidence files are not reported; a protected path is (V2) — exit 0, 5 passed (DTF-HP-06, DTF-EC-06)
+- [x] All three launch paths check, and `--allowed` replaces the task file's list (V2) — exit 0, 5 passed (DTF-AR-06)
+- [x] `no_output` stays the status when both apply, and the report names the paths (V2) — exit 0, 5 passed (DTF-ST-06)
+- [x] Without a list or a repository the result says `not_checked` with the reason (V2) — exit 0, 5 passed (DTF-FR-06)
+- [x] The dispatch ledger records the final status (V2) — exit 0, 5 passed (DTF-ST-06: scope_violation, no_output)
+- [x] The suites of the callers pass (V3, V4, V5) — exit 0 each in verify; per-file runs 283 + 100 + 39 passed
+- [x] The static checks pass on the files of this task (V6) — ruff check, ruff format --check, mypy: exit 0
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-06.xml` (V7) — exit 0, 5 passed, 0 failed, report fresh
 
 ## Dependencies & Blockers
 

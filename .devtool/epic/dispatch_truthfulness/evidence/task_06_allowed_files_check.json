@@ -1,0 +1,226 @@
+{
+  "schema": 1,
+  "task": "task_06_allowed_files_check",
+  "runs": {
+    "red": {
+      "head": "4d18c987eede1a6ce21ef78e2388ca11cc968c03",
+      "tree": "c6c094d48c00917186c6b8f512d6e4616435f901",
+      "patch_id": "f2d42f08471cfd0e30c1e28161b9057827f3dcd2",
+      "started": "2026-12-24T14:35:59Z",
+      "finished": "2026-12-24T14:36:04Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtf_scope_integration.py::test_dtf_st_06_committed_change_outside_the_list_is_reported",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T14:35:59Z",
+          "finished": "2026-12-24T14:36:03Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_________ test_dtf_st_06_committed_change_outside_the_list_is_reported _________",
+            "tests/test_dtf_scope_integration.py:358: in test_dtf_st_06_committed_change_outside_the_list_is_reported",
+            "    assert code == 1, first",
+            "E   AssertionError: {'status': 'ok', 'profile_used': None, 'attempts': 1, 'exit_code': 0, ...}",
+            "E   assert 0 == 1",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dtf_scope_integration.py::test_dtf_st_06_committed_change_outside_the_list_is_reported",
+            "1 failed in 2.75s"
+          ],
+          "output_sha256": "f1afc6569acbd87bac601042170029b9e5583bca67222dd1c1a21e9842d02c3b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "4d18c987eede1a6ce21ef78e2388ca11cc968c03",
+      "tree": "bde7d2fac0f8e600dfb1df396d0fbceb5c0dbd4d",
+      "patch_id": "f56367fa13ff86e06ca8f91f0b5a49d53722c952",
+      "started": "2026-12-24T14:46:50Z",
+      "finished": "2026-12-24T14:53:52Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtf_scope_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T14:46:50Z",
+          "finished": "2026-12-24T14:47:59Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 9.67s"
+          ],
+          "output_sha256": "961451b73adaacd0de2d8ce09ecec07fd9134e36e375f3239d7ebb57f47a6392",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 58.948
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_agy_dispatch.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py tests/test_pwd_dispatch_wave.py tests/test_lte_headless_flags.py tests/test_v142_task_contract_and_dispatch.py tests/test_urc_dev_config_cli.py tests/test_awso_subprocess_env_isolation.py tests/test_dwpc_clean_tree_and_headless_env.py tests/test_fpg_set_provider_model_profile.py tests/test_lte_token_report.py tests/test_phase2b_cli_and_stage4.py tests/test_phase3_watchdog_se12_and_c7.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T14:47:59Z",
+          "finished": "2026-12-24T14:49:53Z",
+          "output_tail": [
+            "........................................................................ [ 25%]",
+            "........................................................................ [ 50%]",
+            "........................................................................ [ 76%]",
+            "...................................................................      [100%]",
+            "283 passed in 113.50s (0:01:53)"
+          ],
+          "output_sha256": "cd95011aefeca362cbc44434f827f1321a9818883efed7baa683c387a0a90b50",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lifecycle_runner.py tests/test_fpg_runner_personas.py tests/test_trc_runner_and_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T14:49:53Z",
+          "finished": "2026-12-24T14:52:22Z",
+          "output_tail": [
+            "........................................................................ [ 72%]",
+            "............................                                             [100%]",
+            "100 passed in 149.42s (0:02:29)"
+          ],
+          "output_sha256": "9405218190b5c198a42955c4f35439f5db1e0c1479e9d929c856b12fcda3bb30",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T14:52:22Z",
+          "finished": "2026-12-24T14:53:42Z",
+          "output_tail": [
+            ".......................................                                  [100%]",
+            "39 passed in 79.03s (0:01:19)"
+          ],
+          "output_sha256": "53a84024205a3a6a6cc7882fa86cfb4b133ab6ab935b6945cc3fdb173d3ab5a0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/dispatch_scope.py scripts/agy_dispatch.py scripts/dev_config.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_dtf_scope_integration.py && ruff format --check skills/dev-implementation/resources/scripts/dispatch_scope.py scripts/dev_config.py tests/test_dtf_scope_integration.py && mypy skills/dev-implementation/resources/scripts/dispatch_scope.py scripts/agy_dispatch.py scripts/dev_config.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_dtf_scope_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T14:53:42Z",
+          "finished": "2026-12-24T14:53:42Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 5 source files"
+          ],
+          "output_sha256": "31124f71bee355a5d216055bf94825a181f43a906afeee0197736cfbe795a1a7",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dtf-task-06.xml tests/test_dtf_scope_integration.py",
+          "expect": "exit 0; results build/test-results/dtf-task-06.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T14:53:42Z",
+          "finished": "2026-12-24T14:53:51Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 8.32s"
+          ],
+          "output_sha256": "339fabe80b1a91be0cdeb23dc28d03526db2f6a8aa49eca5184c67adc0f3f0e3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dtf-task-06.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dtf_hp_06_changes_inside_the_allowed_files_pass_however_they_were_made",
+                  "classname": "tests.test_dtf_scope_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_ec_06_earlier_changes_do_not_count_and_deletions_and_protected_files_do",
+                  "classname": "tests.test_dtf_scope_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_st_06_committed_change_outside_the_list_is_reported",
+                  "classname": "tests.test_dtf_scope_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_ar_06_every_launch_path_checks_the_list_and_a_caller_can_pass_it",
+                  "classname": "tests.test_dtf_scope_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_fr_06_a_check_that_did_not_run_is_never_claimed",
+                  "classname": "tests.test_dtf_scope_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/agy_dispatch.py",
+            "scripts/dev_config.py",
+            "skills/dev-implementation/resources/scripts/dispatch_scope.py",
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/test_dtf_scope_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-24T14:36:04Z",
+      "red_seq": 1
+    }
+  }
+}

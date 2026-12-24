@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 import contextlib
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
@@ -217,6 +217,8 @@ class DispatchResult:
     report: list[str]
     queued_seconds: float = 0.0
     exec_intervals: tuple[tuple[str, str], ...] = ()
+    scope: str | None = None
+    scope_note: str | None = None
 
 
 def _is_quota_stderr(stderr: str) -> bool:
@@ -2470,7 +2472,130 @@ def _ledgered(func: Callable[..., DispatchResult]) -> Callable[..., DispatchResu
     return wrapper
 
 
+_SCOPE_LOCK = threading.Lock()
+_SCOPE_IGNORED_PATHS = (".vscode/settings.json",)
+
+
+def _load_dispatch_scope() -> ModuleType:
+    with _SCOPE_LOCK:
+        return _load_module_by_path(
+            "dispatch_scope",
+            _KIT_ROOT
+            / "skills"
+            / "dev-implementation"
+            / "resources"
+            / "scripts"
+            / "dispatch_scope.py",
+        )
+
+
+def _scope_error_note(exc: Exception) -> str:
+    """One line for a check that failed: the type of the error and the first line of its text."""
+    lines = [line.strip() for line in str(exc).splitlines() if line.strip()]
+    return f"{type(exc).__name__}: {lines[0]}" if lines else type(exc).__name__
+
+
+def plan_scope_check(
+    cwd: Path,
+    owner: Mapping[str, Any] | str | None,
+    allowed: Sequence[str],
+    log: Path | str | None,
+) -> tuple[Any, str | None]:
+    """Snapshot `cwd` before a write run: `(plan, None)`, or `(None, note)` when no check can run. Never raises.
+
+    The list comes from `allowed`, else from the task file that the epic and task of `owner` name.
+    The snapshot leaves out `.vscode/settings.json` and the log file, which the run itself writes.
+    """
+    epic, task = "", ""
+    if isinstance(owner, Mapping):
+        epic, task = str(owner.get("epic") or ""), str(owner.get("task") or "")
+    ignore = list(_SCOPE_IGNORED_PATHS)
+    log_rel = _repo_relative_log_path(cwd, Path(log)) if log is not None else None
+    if log_rel is not None:
+        ignore.append(log_rel)
+    try:
+        return _load_dispatch_scope().plan_scope(
+            cwd, epic=epic, task=task, allowed=tuple(allowed), ignore=ignore
+        )
+    except Exception as exc:  # a check that cannot run must not change a dispatch
+        return None, _scope_error_note(exc)
+
+
+def judge_scope(plan: Any, note: str | None) -> tuple[str, str | None, list[str]]:
+    """After a write run: `(scope, scope_note, paths outside the list)`. Never raises.
+
+    `scope` is `ok`, `violation` or `not_checked`; the note is set for `not_checked` only.
+    """
+    if plan is None:
+        return "not_checked", note, []
+    try:
+        outside: list[str] = _load_dispatch_scope().check_scope(plan)
+    except Exception as exc:  # a snapshot that fails must not change a dispatch
+        return "not_checked", _scope_error_note(exc), []
+    return ("violation" if outside else "ok"), None, outside
+
+
+def scope_report(
+    outside: Sequence[str], earlier: Sequence[str], *, run_failed: bool
+) -> list[str]:
+    """The report of a run with paths outside the list.
+
+    A run that failed keeps its lines and gets the paths after them. A run that would have been `ok`
+    starts with `scope_violation: <n> paths outside Allowed files`, then the paths, then its lines.
+    """
+    lines = [f"outside Allowed files: {path}" for path in outside]
+    if run_failed:
+        return [*earlier, *lines]
+    heading = f"scope_violation: {len(outside)} paths outside Allowed files"
+    return [heading, *lines, *earlier]
+
+
+def _with_scope(
+    result: DispatchResult, scope: str, note: str | None, outside: Sequence[str]
+) -> DispatchResult:
+    if scope != "violation":
+        return replace(result, scope=scope, scope_note=note)
+    failed = result.status != "ok"
+    report = scope_report(outside, result.report, run_failed=failed)
+    if failed:
+        return replace(result, scope=scope, report=report)
+    return replace(
+        result,
+        status="scope_violation",
+        exit_code=1,
+        reason="outside_allowed_files",
+        scope=scope,
+        report=report,
+    )
+
+
+def _scope_checked(
+    func: Callable[..., DispatchResult],
+) -> Callable[..., DispatchResult]:
+    """Compare the tree before and after a write dispatch with the Allowed files of its task.
+
+    Sits under `_ledgered`, so the ledger and the caller see one final status. Nothing is reverted.
+    """
+
+    @functools.wraps(func)
+    def wrapper(binding: PersonaBinding, mode: str, **kwargs: Any) -> DispatchResult:
+        cwd = kwargs.get("cwd")
+        if mode != "write" or cwd is None:
+            return func(binding, mode, **kwargs)
+        plan, note = plan_scope_check(
+            Path(cwd),
+            kwargs.get("owner"),
+            kwargs.get("allowed") or (),
+            kwargs.get("log"),
+        )
+        result = func(binding, mode, **kwargs)
+        return _with_scope(result, *judge_scope(plan, note))
+
+    return wrapper
+
+
 @_ledgered
+@_scope_checked
 def run_on_pool(
     binding: PersonaBinding,
     mode: str,
@@ -2497,8 +2622,12 @@ def run_on_pool(
     disk_check_interval: float = DEFAULT_DISK_WATCHDOG_INTERVAL_SECONDS,
     liveness_poll_interval: float = DEFAULT_LIVENESS_POLL_INTERVAL_SECONDS,
     require_json: bool = False,
+    allowed: Sequence[str] = (),
 ) -> DispatchResult:
-    """Acquire an agy profile lease, run preflight/launch with heartbeat, and rotate on clean quota/entitlement errors."""
+    """Acquire an agy profile lease, run preflight/launch with heartbeat, and rotate on clean quota/entitlement errors.
+
+    `allowed` is read by `_scope_checked`: in write mode it replaces the list of the task file.
+    """
     worker_owner: Mapping[str, Any] = owner if isinstance(owner, Mapping) else {}
     prompt_path = Path(prompt_file)
     prompt_text = prompt_path.read_text(encoding="utf-8")

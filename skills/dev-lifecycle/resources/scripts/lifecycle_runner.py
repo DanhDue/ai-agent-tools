@@ -1341,13 +1341,38 @@ class ModelDispatcher:
                 with records.checkout_guard(
                     self.worktree_dir, real_home=self.real_home
                 ):
-                    return self._dispatch_judged(cli, args, prompt)
+                    return self._dispatch_scoped(cli, args, prompt)
             return self._dispatch_judged(cli, args, prompt)
         except records.CheckoutBusy as exc:
             return 1, "", f"slot_busy: {exc}"
         finally:
             records.remove_record(getattr(self._ctx_local, "record", None))
             self._ctx_local.record = None
+
+    def _dispatch_scoped(
+        self, cli: str, args: list[str], prompt: str
+    ) -> tuple[int, str, str]:
+        """Run a write-mode launch between two tree snapshots and hold the changes to the task's Allowed files.
+
+        A pool result was checked by `run_on_pool`; nothing is reverted here either.
+        """
+        agy = _agy_dispatch()
+        ctx = getattr(self._ctx_local, "context", None)
+        ctx = ctx if isinstance(ctx, dict) else {}
+        plan, note = agy.plan_scope_check(
+            Path(self.worktree_dir), ctx.get("owner"), (), ctx.get("log_path")
+        )
+        rc, stdout, stderr = self._dispatch_judged(cli, args, prompt)
+        if getattr(self._ctx_local, "last_result", None) is not None:
+            return rc, stdout, stderr
+        scope, note, outside = agy.judge_scope(plan, note)
+        if scope == "not_checked":
+            print(f"[lifecycle-runner] scope not checked: {note}", file=sys.stderr)
+        if scope != "violation":
+            return rc, stdout, stderr
+        earlier = stderr.rstrip().splitlines() if stderr.strip() else []
+        report = agy.scope_report(outside, earlier, run_failed=rc != 0)
+        return (rc or 1), stdout, "\n".join(report)
 
     def _dispatch_judged(
         self, cli: str, args: list[str], prompt: str
