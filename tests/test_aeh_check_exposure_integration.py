@@ -95,6 +95,24 @@ def _run_check(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
+def _tracked_text_file_count(root: Path) -> int:
+    """Tracked files of `root` that HLD Module Contracts 8 reads: no NUL byte in the first 8000 bytes."""
+    out = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=True
+    ).stdout
+    count = 0
+    for name in out.split(b"\0"):
+        if not name:
+            continue
+        try:
+            with (root / os.fsdecode(name)).open("rb") as handle:
+                if b"\0" not in handle.read(8000):
+                    count += 1
+        except OSError:
+            continue
+    return count
+
+
 def _quoted(text: str) -> str:
     return '"' + text + '"'
 
@@ -234,9 +252,11 @@ def test_aeh_st_05_profile_name_warns_address_fails_and_fix_clears(
 def test_aeh_ar_05_kit_passes_own_check_command_and_allowlist_agreed() -> None:
     """[AEH-AR-05] the kit passes its own check, the command is registered and the allowlist holds the agreed entries."""
     proc = _run_check(cwd=REPO_ROOT)
+    expected = _tracked_text_file_count(REPO_ROOT)
 
     assert proc.returncode == 0, proc.stdout[-2000:] + proc.stderr[-2000:]
-    assert proc.stdout.splitlines()[-1].startswith("check-exposure: ok")
+    assert expected > 0
+    assert proc.stdout.splitlines()[-1] == f"check-exposure: ok ({expected} files)"
 
     loader = SourceFileLoader("d3nexus_bin_aeh", str(D3NEXUS_BIN))
     spec = spec_from_loader(loader.name, loader)
