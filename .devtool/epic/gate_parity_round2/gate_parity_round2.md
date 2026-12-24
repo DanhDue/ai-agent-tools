@@ -82,7 +82,7 @@ The bullet grammar of `Allowed files` knows `(new)` and `(amend)`. A deleted fil
 
 ### Finding 5: What the Existing Tests Pin
 
-Five test files hold assertions that contradict the approved design. The list is `[SE-06]`. Other failures of the sweep also occur on the unchanged `main` of a clean clone: `tests/test_execution_infra_acceptance.py`, `tests/test_fpg_english_only_and_ownership.py`, `tests/test_check_tasks_server.py` and `test_refresh_session.py`. No Verification row of this epic runs these four.
+Five test files hold assertions that contradict the approved design. The list is `[SE-06]`. Other failures of the sweep also occur on the unchanged `main` of a clean clone: `tests/test_execution_infra_acceptance.py`, `tests/test_fpg_english_only_and_ownership.py`, `tests/test_check_tasks_server.py` and `test_refresh_session.py`. No Verification row of this epic runs these four. The `REGRESSION` rows of all tasks ran once on a clean clone of `main` at `a908fbb3`, without the suites that this epic adds. They pass, with one exception: a test of `tests/test_fam_runner_arbiter.py` fails when another runner suite runs before it in the same process, so that file has a row of its own.
 
 ## Architecture and Technical Design
 

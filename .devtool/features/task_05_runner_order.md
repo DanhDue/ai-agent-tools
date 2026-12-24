@@ -62,7 +62,7 @@ Read-only context:
   - `tests/test_g4t_pre_review_gate.py`: `_runner_run` (`L406-L492`), `test_g4t_hp_11_runner_runs_profile_pr_before_review_and_profile_epic_once_after` (`L495-L511`), `test_g4t_st_07_pre_review_gate_is_a_state_update_and_gate_4_is_recorded_once` (`L514-L524`), `test_g4t_fr_06_failing_gate_4_after_convergence_does_not_finish_the_stage` (`L527-L541`).
   - `tests/test_dtrp_runner_critic_and_reports_integration.py`: `test_dtrp_st_09_a_production_fix_inside_the_gate_4_retry_loop_refreshes_the_critic_before_the_next_attempt` (`L151-L173`), `test_dtrp_st_09_only_the_pre_review_prompt_carries_critic_not_due` (`L176-L190`), `test_dtrp_st_09_the_gate4_verifier_brief_names_the_flag_for_the_pre_review_gate` (`L193-L221`).
   - `tests/test_pcb_runner_integration.py`: `test_pcb_fr_12_a_gate_4_that_cannot_be_recorded_halts_the_runner` (`L579-L604`).
-- **Downstream Callers**: `run_gate4()` without an argument keeps its meaning for `_complete_post_review_gate4` and for the calls in `tests/test_vint_reports_and_briefs_integration.py`, `tests/test_fpg_runner_personas.py`, `tests/test_gfhs_fast_path_and_runner.py`, `tests/test_lifecycle_runner.py` and `tests/test_urc_lifecycle_runner_review_config.py`. Suites: the ones in the rows V3 to V5. Suites that name a changed symbol: `tests/test_fam_runner_arbiter.py`, `tests/test_lfwh_runner_worktree_and_release_integration.py`.
+- **Downstream Callers**: `run_gate4()` without an argument keeps its meaning for `_complete_post_review_gate4` and for the calls in `tests/test_vint_reports_and_briefs_integration.py`, `tests/test_fpg_runner_personas.py`, `tests/test_gfhs_fast_path_and_runner.py`, `tests/test_lifecycle_runner.py` and `tests/test_urc_lifecycle_runner_review_config.py`. Suites: the ones in the rows V3 to V6. `tests/test_fam_runner_arbiter.py` has a row of its own: on `main` one of its tests fails when another runner suite runs before it in the same process. Suites that name a changed symbol: `tests/test_fam_runner_arbiter.py`, `tests/test_lfwh_runner_worktree_and_release_integration.py`.
 - **Cross-Platform Bridges**: none.
 
 ### BDD SCENARIOS
@@ -108,10 +108,11 @@ Then it returns 1, only verifier briefs with "--critic-not-due" were sent, no re
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_runner_order_integration.py::test_gpr_hp_05_a_review_without_code_changes_needs_no_second_gate` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_runner_order_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_pre_review_gate.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_pcb_runner_integration.py tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py tests/test_vint_reports_and_briefs_integration.py tests/test_fpg_checkpoint_and_briefs.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_slqr_receipt_coverage_and_scaffolder.py tests/test_urc_lifecycle_runner_review_config.py tests/test_lfwh_runner_worktree_and_release_integration.py` | exit 0; contains "passed" | — |
-| V4 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_runner_personas.py tests/test_trc_runner_and_acceptance.py tests/test_fam_runner_arbiter.py` | exit 0; contains "passed" | — |
-| V5 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py` | exit 0; contains "passed" | — |
-| V6 | TIER-B | `ruff check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/resume_context.py tests/test_g4t_pre_review_gate.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_pcb_runner_integration.py tests/test_gpr_runner_order_integration.py && ruff format --check scripts/resume_context.py tests/test_g4t_pre_review_gate.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_pcb_runner_integration.py tests/test_gpr_runner_order_integration.py && mypy skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/resume_context.py tests/test_g4t_pre_review_gate.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_pcb_runner_integration.py tests/test_gpr_runner_order_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
-| V7 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gpr-task-05.xml tests/test_gpr_runner_order_integration.py` | exit 0; results build/test-results/gpr-task-05.xml | — |
+| V4 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_runner_personas.py tests/test_trc_runner_and_acceptance.py` | exit 0; contains "passed" | — |
+| V5 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_runner_arbiter.py` | exit 0; contains "passed" | — |
+| V6 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py` | exit 0; contains "passed" | — |
+| V7 | TIER-B | `ruff check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/resume_context.py tests/test_g4t_pre_review_gate.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_pcb_runner_integration.py tests/test_gpr_runner_order_integration.py && ruff format --check scripts/resume_context.py tests/test_g4t_pre_review_gate.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_pcb_runner_integration.py tests/test_gpr_runner_order_integration.py && mypy skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/resume_context.py tests/test_g4t_pre_review_gate.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_pcb_runner_integration.py tests/test_gpr_runner_order_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
+| V8 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gpr-task-05.xml tests/test_gpr_runner_order_integration.py` | exit 0; results build/test-results/gpr-task-05.xml | — |
 
 ## Stop and Report If
 
@@ -145,9 +146,9 @@ Then it returns 1, only verifier briefs with "--critic-not-due" were sent, no re
 - [ ] A base that cannot be read is reported and does not stop the runner (V2)
 - [ ] A gate whose receipt cannot be marked starts no review (V2)
 - [ ] The brief of `resume_context.py` names both marks (V3)
-- [ ] The suites of the runner pass with the amended tests (V3, V4, V5)
-- [ ] The static checks pass on the files of this task, and `lifecycle_runner.py` is not reformatted (V6)
-- [ ] The six assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-05.xml` (V7)
+- [ ] The suites of the runner pass with the amended tests (V3, V4, V5, V6)
+- [ ] The static checks pass on the files of this task, and `lifecycle_runner.py` is not reformatted (V7)
+- [ ] The six assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-05.xml` (V8)
 
 ## Dependencies & Blockers
 
