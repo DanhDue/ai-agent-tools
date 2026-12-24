@@ -4,8 +4,8 @@
 - **PIC**: danhdue
 - **Epic name**: `dispatch_truthfulness`
 - **Scope**: Make the result of a worker dispatch say what really happened, before, during and after the run.
-- **Source**: Epic B in section 4 of [the kit open-work checklist](../../reports/2026-12-23-kit-open-work-checklist.md); observations 2495, 2494, 2459, 2455 and 2499; backlog cards [task_03](../../../.devtool/features/task_03_recover_unfinished_work_in_preserved_slot.md) and [task_04](../../../.devtool/features/task_04_orphan_workers_after_supervisor_sigkill.md); the decision of 2026-12-23 on the agy permission flag in section 2 of the checklist.
-- **Status**: Waiting for Gate 1
+- **Source**: Epic B in section 4 of [the kit open-work checklist](../../../docs/reports/2026-12-23-kit-open-work-checklist.md); observations 2495, 2494, 2459, 2455 and 2499; backlog cards [task_03](../../features/task_03_recover_unfinished_work_in_preserved_slot.md) and [task_04](../../features/task_04_orphan_workers_after_supervisor_sigkill.md); the decision of 2026-12-23 on the agy permission flag in section 2 of the checklist.
+- **Status**: Approved at Gate 1 on 2026-12-24 with D1 = 3, D2 = 1, D3 = 2
 
 ## Table of Contents
 
@@ -59,7 +59,9 @@ An eighth gap comes from the decision to keep `--dangerously-skip-permissions` f
 
 ## Decisions for Role 1.0 at Gate 1
 
-| # | Question | Options | Recommendation |
+Role 1.0 approved the recommendation in each row on 2026-12-24.
+
+| # | Question | Options | Recommendation (approved) |
 |---|---|---|---|
 | D1 | Card 03: what happens to unfinished work in a preserved slot? | (1) Document how to save it by hand before `--force-reset`. (2) `--resume` continues inside the preserved slot. (3) `--force-reset` saves the work first, and the next worker on that task is told where it is. | **3**. It keeps the runner contract of option 1 and recovers the work as option 2 does, without starting a worker in a slot whose content may be broken. |
 | D2 | Card 04: what happens to a worker whose supervisor is gone? | (1) The next dispatch or `--resume` finds it and ends it. (2) Each worker gets a watchdog that ends it at once. | **1**. It needs no extra process, and covers the collision, which is the main harm. The kit ends only a worker that it recorded, whose process id and start time both match, and whose supervisor is dead. |
@@ -200,7 +202,7 @@ The rule of Unit 1 was tried on a scratch clone against the 21 test files that t
 
 The assertions of these tests stay as they are. Only the stubs change, and each change needs an `(amend)` entry in its task.
 
-The other units were checked by searching the tests, not by a trial. No test pins the plan-mode note, the text of the halt message or the reason for a missing verdict line. Two files use `--force-reset`: `tests/test_dspf_pool_slug_and_observations_integration.py` and `tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py`. The reset still empties the slot, so they are expected to pass. The design stage must confirm this for each unit.
+The other units were checked by searching the tests, not by a trial. No test pins the plan-mode note, the text of the halt message or the reason for a missing verdict line. Two files use `--force-reset`: `tests/test_dspf_pool_slug_and_observations_integration.py` and `tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py`. The reset still empties the slot, so they are expected to pass. The design stage must confirm this for each unit. It did, on a scratch prototype; the full list of tests that change is in the Spec Errata of the [HLD](dispatch_truthfulness.md#spec-errata).
 
 ## Observations Addressed
 
@@ -231,7 +233,7 @@ None. The repository has no `shared-contracts/` directory.
 
 - No off switch for the agy permission flag. The decision of 2026-12-23 keeps it.
 - No detection of writes outside the slot. Other sessions and the owner edit the main checkout at the same time, so a comparison there would raise false alarms.
-- No resume inside a preserved slot, and no watchdog process, unless D1 or D2 says otherwise.
+- No resume inside a preserved slot, and no watchdog process (D1 and D2).
 - No project-specific host checks before a wave (observation 2551), and no detection of a worker that waits on a login error (observation 2522).
 - No change to the `SCOPE` row of `run_task_checks.py`.
 - No change to `--min-free-disk`, which stays optional.
