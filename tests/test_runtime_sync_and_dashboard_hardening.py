@@ -64,6 +64,18 @@ from test_check_epic_readiness import build_ready_epic  # type: ignore[import-no
 import check_tasks  # type: ignore[import-not-found]  # noqa: E402
 import tasks_server  # type: ignore[import-not-found]  # noqa: E402
 
+
+@pytest.fixture(autouse=True)
+def _isolated_host_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Point HOME and REAL_HOME at a temporary directory and drop profile variables."""
+    home = tmp_path / "isolated_home"
+    home.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("REAL_HOME", str(home))
+    monkeypatch.delenv("AGY_PROFILE", raising=False)
+    monkeypatch.delenv("ANTIGRAVITY_PROFILE", raising=False)
+
+
 ISOLATED_GIT_ENV = {
     "GIT_CONFIG_GLOBAL": os.devnull,
     "GIT_CONFIG_NOSYSTEM": "1",
@@ -540,6 +552,11 @@ def _build_multi_worktree_workspace(tmp_path: Path) -> dict[str, Any]:
         "if __name__ == '__main__':\n"
         "    raise SystemExit(run())\n",
         encoding="utf-8",
+    )
+
+    # Pin V3's lint rules: no host ruff config, no drift in ruff's defaults
+    (repo / "ruff.toml").write_text(
+        '[lint]\nselect = ["E4", "E7", "E9", "F"]\n', encoding="utf-8"
     )
 
     # Declare a (new) file on task_1 so Stage 3 --revise ownership is exercised

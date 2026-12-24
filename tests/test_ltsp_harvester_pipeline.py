@@ -17,6 +17,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 CHECK_TASKS_DIR = REPO_ROOT / "skills" / "check-tasks" / "resources" / "scripts"
@@ -27,6 +29,17 @@ for _p in (SCRIPTS_DIR, CHECK_TASKS_DIR):
 import _state_envelope  # noqa: E402
 import check_tasks  # type: ignore[import-not-found]  # noqa: E402
 import resume_context  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _isolated_host_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Point HOME and REAL_HOME at a temporary directory and drop profile variables."""
+    home = tmp_path / "isolated_home"
+    home.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("REAL_HOME", str(home))
+    monkeypatch.delenv("AGY_PROFILE", raising=False)
+    monkeypatch.delenv("ANTIGRAVITY_PROFILE", raising=False)
 
 
 def _init_git_repo(root: Path) -> str:
