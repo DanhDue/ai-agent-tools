@@ -662,9 +662,8 @@ def test_trc_fr_03_unparseable_reviewer_output_fails_closed(tmp_path: Path) -> N
             ok = runner._execute_single_task("task_01")
 
         assert not ok
-        assert len(impl_prompts) == 2
+        assert len(impl_prompts) == 1
         assert len(rev_prompts) == 2
-        assert "verdict=UNPARSEABLE" in impl_prompts[1]
         assert (
             runner.state.last_error and "verdict=UNPARSEABLE" in runner.state.last_error
         )

@@ -3340,6 +3340,7 @@ class LifecycleRunner:
             "coerced": coerced,
             "permission_denied_plan_mode": permission_denied_plan_mode,
             "retry_note": retry_note,
+            "usable": rev_summary is not None,
         }
 
     def _finalize_task_done(
@@ -3555,23 +3556,42 @@ class LifecycleRunner:
                 deviations=deviations or None,
                 pre_task_sha=pre_task_sha,
             )
-            rev_code, rev_out, rev_err, rev_disp_ok = self._dispatch_persona(
-                "ai_architect_reviewer",
-                "read-only",
-                rev_prompt,
-                brief_role="task-reviewer",
-                task_id=task_slug,
-                slot=slot,
-                wave=wave,
-                dispatcher=dispatcher,
-                log_path=log_dir / f"{task_slug}.review.log",
-            )
-            if not rev_disp_ok:
-                return False
+            retry_log = log_dir / f"{task_slug}.review.retry.log"
+            for rev_log in (log_dir / f"{task_slug}.review.log", retry_log):
+                rev_code, rev_out, rev_err, rev_disp_ok = self._dispatch_persona(
+                    "ai_architect_reviewer",
+                    "read-only",
+                    rev_prompt,
+                    brief_role="task-reviewer",
+                    task_id=task_slug,
+                    slot=slot,
+                    wave=wave,
+                    dispatcher=dispatcher,
+                    log_path=rev_log,
+                )
+                if not rev_disp_ok:
+                    return False
 
-            eval_res = self._evaluate_task_reviewer_output(
-                task_slug, impl_head_sha, rev_code, rev_out, rev_err
-            )
+                eval_res = self._evaluate_task_reviewer_output(
+                    task_slug, impl_head_sha, rev_code, rev_out, rev_err
+                )
+                if eval_res["usable"]:
+                    break
+                if rev_log == retry_log:
+                    if not self._halted_by_stop:
+                        self.state.last_error = (
+                            f"Task {task_slug} failed Architect task-reviewer verification: "
+                            f"{eval_res['retry_note']}"
+                        )
+                    return False
+                why = (
+                    "permission_denied_plan_mode"
+                    if eval_res["permission_denied_plan_mode"]
+                    else "no JSON verdict"
+                )
+                print(
+                    f"[lifecycle-runner] {task_slug}: task-reviewer gave no usable review ({why}); asking it again"
+                )
             mechanical_ok = bool(eval_res["mechanical_ok"])
             rev_verdict = str(eval_res["verdict"])
             blockers: list[dict[str, Any]] = eval_res["blockers"]

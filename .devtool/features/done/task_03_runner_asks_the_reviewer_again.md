@@ -1,13 +1,13 @@
 ---
 id: "task_03_runner_asks_the_reviewer_again"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_truthfulness"
 dueDate: null
 created: "2026-12-24T09:00:00Z"
-modified: "2026-12-24T09:00:00Z"
-completedAt: null
+modified: "2026-12-24T13:24:32Z"
+completedAt: "2026-12-24T13:24:32Z"
 labels: ["feature"]
 order: "a03"
 review_tier: "standard"
@@ -15,7 +15,7 @@ review_tier: "standard"
 
 # Task 03: The Runner Asks the Reviewer Again
 
-Epic: [dispatch_truthfulness](../epic/dispatch_truthfulness/dispatch_truthfulness.md)
+Epic: [dispatch_truthfulness](../../epic/dispatch_truthfulness/dispatch_truthfulness.md)
 
 ## Requirement Analysis
 
@@ -119,21 +119,21 @@ Then both return False; the first sent one implementer prompt and two reviewer p
 
 ## Definition of Done
 
-- [ ] A reply without JSON leads to one more reviewer dispatch with an equal prompt and no implementer dispatch (V2)
-- [ ] The second dispatch uses no review pass (V2)
-- [ ] A second reply without JSON stops the task, and `last_error` names the reason (V2)
-- [ ] A reply with JSON is handled as before, and a halted dispatch is not repeated (V2, V3)
-- [ ] Both replies are kept in separate log files (V2)
-- [ ] The suites of the callers pass (V3, V4, V5)
-- [ ] The static checks pass on the files of this task (V6)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-03.xml` (V7)
+- [x] A reply without JSON leads to one more reviewer dispatch with an equal prompt and no implementer dispatch (V2) — V2 exit 0, 5 passed; DTF-HP-03: 1 implementer prompt, 2 equal reviewer prompts
+- [x] The second dispatch uses no review pass (V2) — V2 exit 0, 5 passed; DTF-ST-03: 2 implementer prompts, 3 reviewer prompts, second and third equal with "Pass 2"
+- [x] A second reply without JSON stops the task, and `last_error` names the reason (V2) — V2 exit 0, 5 passed; DTF-FR-03: returns False, `last_error` holds permission_denied_plan_mode; TRC-FR-03 keeps verdict=UNPARSEABLE
+- [x] A reply with JSON is handled as before, and a halted dispatch is not repeated (V2, V3) — V2 exit 0, V3 exit 0; DTF-EC-03 two implementer and two reviewer prompts; DTF-FR-03 halt: 1 reviewer prompt, QUOTA_LOW
+- [x] Both replies are kept in separate log files (V2) — V2 exit 0, 5 passed; DTF-AR-03: review.log holds "first reply", review.retry.log holds APPROVED
+- [x] The suites of the callers pass (V3, V4, V5) — V3 exit 0, V4 exit 0, V5 exit 0
+- [x] The static checks pass on the files of this task (V6) — V6 exit 0: ruff check, ruff format --check, mypy (3 source files)
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-03.xml` (V7) — V7 exit 0, 5 passed, report written
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 01](../epic/dispatch_truthfulness/task_01_answers_and_empty_replies.md)
+- Blocked by: [Task 01](../../epic/dispatch_truthfulness/task_01_answers_and_empty_replies.md)
 
 ## References & Rollback
 
-- Reference HLD: [dispatch_truthfulness.md](../epic/dispatch_truthfulness/dispatch_truthfulness.md)
-- Reference BDD: [bdd_scenarios.md](../epic/dispatch_truthfulness/bdd_scenarios.md)
+- Reference HLD: [dispatch_truthfulness.md](../../epic/dispatch_truthfulness/dispatch_truthfulness.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/dispatch_truthfulness/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its modules; no data migration is needed.
