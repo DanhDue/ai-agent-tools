@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import importlib
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -285,3 +286,144 @@ def test_aeh_fr_03_broken_template_broken_cache_unwritable_folder_reported(
         )
 
     assert TEMPLATE.read_bytes() == template_before
+
+
+def test_dashboard_state_never_raises_and_names_the_failed_stage(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The state write names the stage that failed on stderr and never raises, whatever the template or the data."""
+    template_before = TEMPLATE.read_bytes()
+    not_utf8 = tmp_path / "not_utf8.html"
+    not_utf8.write_bytes(b"\xff" + template_before)
+    missing = tmp_path / "missing.html"
+    profiles = {"prof_a": {"email": ADDRESS}}
+
+    for name, template_path in (("home_a", not_utf8), ("home_b", missing)):
+        with monkeypatch.context() as case:
+            env = _make_env(tmp_path / name, case)
+            case.setattr(
+                env.quota, "dashboard_template_path", lambda t=template_path: t
+            )
+            capsys.readouterr()
+            assert env.quota._write_dashboard_state(profiles) is None
+            state = env.home / STATE_REL
+            err_lines = capsys.readouterr().err.splitlines()
+            assert json.loads((state / "profiles.json").read_text("utf-8")) == profiles
+            assert any(
+                line.startswith("warning: quota dashboard page not rendered")
+                for line in err_lines
+            ), err_lines
+            assert not (state / "quota_dashboard.html").exists()
+
+    unwritable = {
+        "home_c": {"prof_a": {"when": object()}},
+        "home_d": {"prof_a": {"note": "\ud800"}},
+    }
+    for name, data in unwritable.items():
+        with monkeypatch.context() as case:
+            env = _make_env(tmp_path / name, case)
+            capsys.readouterr()
+            assert env.quota._write_dashboard_state(data) is None
+            err_lines = capsys.readouterr().err.splitlines()
+            assert any(
+                line.startswith("warning: quota dashboard state not written")
+                for line in err_lines
+            ), err_lines
+            assert not (env.home / STATE_REL / "profiles.json").exists()
+
+    assert TEMPLATE.read_bytes() == template_before
+
+
+def _recording_page_handler(quota: Any) -> tuple[Any, list[tuple[Any, ...]]]:
+    """A handler for `GET /` that records what it would send instead of writing to a socket."""
+    calls: list[tuple[Any, ...]] = []
+    handler = quota.QuotaDashboardHandler.__new__(quota.QuotaDashboardHandler)
+    handler.path = "/"
+    handler.wfile = io.BytesIO()
+    handler.send_error = lambda *a: calls.append(("send_error", *a))
+    handler.send_response = lambda *a: calls.append(("send_response", *a))
+    handler.send_header = lambda *a: calls.append(("send_header", *a))
+    handler.end_headers = lambda: calls.append(("end_headers",))
+    handler._maybe_trigger_hot_reload = lambda: None
+    return handler, calls
+
+
+def test_page_route_answers_404_for_a_missing_broken_or_undecodable_template(
+    env: QuotaEnv, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page route answers 404 once, and sends no page, for a template that is missing, has no data line or is not UTF-8."""
+    no_data_line = tmp_path / "no_data_line.html"
+    no_data_line.write_text("<html></html>\n", encoding="utf-8")
+    not_utf8 = tmp_path / "not_utf8.html"
+    not_utf8.write_bytes(b"\xff" + TEMPLATE.read_bytes())
+    missing = tmp_path / "missing.html"
+
+    for template_path in (missing, no_data_line, not_utf8):
+        monkeypatch.setattr(
+            env.quota, "dashboard_template_path", lambda t=template_path: t
+        )
+        handler, calls = _recording_page_handler(env.quota)
+
+        handler.do_GET()
+
+        assert calls == [("send_error", 404, "Dashboard HTML not found")], template_path
+        assert handler.wfile.getvalue() == b""
+
+
+def test_rendered_data_block_holds_no_angle_bracket(env: QuotaEnv) -> None:
+    """Data that opens a comment and a script reaches the page without a single < in the data block."""
+    entry = {"note": "<!--" + "<script>" + "x"}
+
+    env.quota.update_cached_profile("prof_a", entry)
+
+    page = (env.home / STATE_REL / "quota_dashboard.html").read_text(encoding="utf-8")
+    block = _data_block(page)
+    assert "<" not in block
+    assert json.loads(block)["prof_a"] == entry
+    assert page.count("</script>") == TEMPLATE.read_text(encoding="utf-8").count(
+        "</script>"
+    )
+
+
+def test_render_dashboard_target_writes_state_and_prints_the_path(
+    env: QuotaEnv,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """--render-dashboard writes the page from the cache and prints its path; --static also opens it."""
+    state = env.home / STATE_REL
+    state.mkdir(parents=True)
+    (state / "profiles.json").write_text(
+        json.dumps({"prof_a": {"email": ADDRESS}}), encoding="utf-8"
+    )
+    page = state / "quota_dashboard.html"
+
+    monkeypatch.setattr(sys, "argv", ["agy_quota.py", "--render-dashboard"])
+    env.quota.main()
+
+    out_lines = capsys.readouterr().out.splitlines()
+    assert out_lines == [os.path.abspath(env.quota.get_dashboard_html_path())]
+    assert ADDRESS in page.read_text(encoding="utf-8")
+    assert env.commands == []
+
+    page.unlink()
+    monkeypatch.setattr(sys, "argv", ["agy_quota.py", "--ui", "--static"])
+    env.quota.main()
+
+    assert env.commands == [["open", str(page)]]
+    assert ADDRESS in page.read_text(encoding="utf-8")
+
+
+def test_existing_state_folder_keeps_its_mode(env: QuotaEnv) -> None:
+    """A state folder that already exists keeps its mode; the two files in it are private."""
+    state = env.home / STATE_REL
+    state.mkdir(parents=True)
+    state.chmod(0o755)
+
+    env.quota.update_cached_profile("prof_a", {"email": ADDRESS})
+
+    assert _mode(state) == 0o755
+    assert _mode(state / "profiles.json") == 0o600
+    assert _mode(state / "quota_dashboard.html") == 0o600

@@ -2374,7 +2374,7 @@ def render_dashboard_html(profiles: dict) -> str:
     template = path.read_text(encoding="utf-8")
     if template.count(DASHBOARD_EMPTY_DATA_LINE) != 1:
         raise RuntimeError(f"PROFILES_DATA line not found exactly once in {path}")
-    payload = json.dumps(profiles, indent=2, ensure_ascii=False).replace("</", "<\\/")
+    payload = json.dumps(profiles, indent=2, ensure_ascii=False).replace("<", "\\u003c")
     return template.replace(DASHBOARD_EMPTY_DATA_LINE, "const PROFILES_DATA = " + payload + ";")
 
 
@@ -2400,10 +2400,17 @@ def _write_dashboard_state(profiles: dict) -> None:
     try:
         os.makedirs(folder, mode=0o700, exist_ok=True)
         _write_private_file(cache_path, json.dumps(profiles, indent=2, ensure_ascii=False))
-        _write_private_file(html_path, render_dashboard_html(profiles))
-    except RuntimeError as exc:
+    except (OSError, TypeError, ValueError) as exc:
+        sys.stderr.write(f"warning: quota dashboard state not written: {exc}\n")
+        return
+    try:
+        page = render_dashboard_html(profiles)
+    except (OSError, RuntimeError, ValueError) as exc:
         sys.stderr.write(f"warning: quota dashboard page not rendered: {exc}\n")
-    except OSError as exc:
+        return
+    try:
+        _write_private_file(html_path, page)
+    except (OSError, ValueError) as exc:
         sys.stderr.write(f"warning: quota dashboard state not written: {exc}\n")
 
 
@@ -5958,7 +5965,7 @@ class QuotaDashboardHandler(http.server.BaseHTTPRequestHandler):
         if path in ("/", "/index.html", "/quota_dashboard.html"):
             try:
                 content = render_dashboard_html(CACHED_PROFILES_DATA or read_dashboard_cache()).encode("utf-8")
-            except (OSError, RuntimeError):
+            except (OSError, RuntimeError, ValueError):
                 self.send_error(404, "Dashboard HTML not found")
             else:
                 self.send_response(200)

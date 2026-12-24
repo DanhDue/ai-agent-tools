@@ -1464,8 +1464,8 @@ const { sandbox, doc } = createQuotaDomHarness({
 
 // Inject one fixture base entry, then seed 1 PRO account and 1 FREE account from it via VM context lexical binding
 vm.runInContext(`
-  PROFILES_DATA.brother = {
-    displayName: 'brother',
+  PROFILES_DATA.base_fixture = {
+    displayName: 'base_fixture',
     tier: 'PRO',
     status: 'ACTIVE',
     priority: 10,
@@ -1477,7 +1477,7 @@ vm.runInContext(`
     claudeWeekly: { name: 'Claude Weekly', pct: 100, countdown: '6d 23h', fraction: 1.0, color: 'green' },
     argonWeekly: { name: 'Argon 7D', pct: 100, countdown: '6d 23h', fraction: 1.0, color: 'green', unavailable: false },
   };
-  const baseTpl = JSON.parse(JSON.stringify(PROFILES_DATA.brother));
+  const baseTpl = JSON.parse(JSON.stringify(PROFILES_DATA.base_fixture));
   PROFILES_DATA.pro_test = {
     ...JSON.parse(JSON.stringify(baseTpl)),
     displayName: 'pro_test',
