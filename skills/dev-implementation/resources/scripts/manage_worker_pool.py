@@ -1419,12 +1419,14 @@ def _save_work_before_reset(
     target_ref: str,
     *,
     main_wt: Path,
-    task_id: str | None,
 ) -> None:
     """Store the work a reset of `slot_path` would drop under a saved ref, or raise before the reset.
 
-    The work is filed under the task of the slot's heartbeat entry, else under `task_id`.
+    The caller has checked that `slot_path` is its own worktree. The window title that the IDE writes
+    into `.vscode/settings.json` is not work. The work is filed under the task of the slot's heartbeat
+    entry, else under no task (`unknown`): never under the task that is about to start.
     """
+    _ws.restore_ide_title_noise(slot_path)
     if not _slot_has_dirty_or_unmerged_work(slot_path, target_ref, main_wt=main_wt):
         return
     with _pool_state_lock(repo_root):
@@ -1435,7 +1437,7 @@ def _save_work_before_reset(
         ref = _ss.save_work(
             slot_path,
             epic=epic_dir,
-            task=str(held_task or task_id or ""),
+            task=str(held_task or ""),
             exclude=_get_excluded_mounts(main_wt, slot_path),
         )
     except (RuntimeError, OSError) as exc:
@@ -1529,7 +1531,6 @@ def sync_slot(
                 slot_path,
                 target_ref,
                 main_wt=main_wt,
-                task_id=task_id,
             )
             subprocess.run(
                 ["git", "fetch", ".", f"{target_ref}:{target_ref}"],

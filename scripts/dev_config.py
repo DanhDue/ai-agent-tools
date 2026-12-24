@@ -2619,7 +2619,7 @@ def _wave_child_argv(
     if require_json:
         argv.append("--require-json")
     for pattern in allowed:
-        argv += ["--allowed", pattern]
+        argv.append(f"--allowed={pattern}")  # one argument: a leading `-` is no option
     return argv
 
 

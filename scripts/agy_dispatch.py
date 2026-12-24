@@ -2574,6 +2574,9 @@ def scope_report(
 def _with_scope(
     result: DispatchResult, scope: str, note: str | None, outside: Sequence[str]
 ) -> DispatchResult:
+    if result.attempts == 0:
+        # No worker ran, so there is no run to compare the tree with.
+        return replace(result, scope="not_checked", scope_note="no worker started")
     if scope != "violation":
         return replace(result, scope=scope, scope_note=note)
     failed = result.status != "ok"

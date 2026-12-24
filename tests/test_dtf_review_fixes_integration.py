@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 import contextlib
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -590,3 +591,249 @@ def test_a_process_id_that_no_process_can_have_is_gone(
 
     assert wr.end_orphans(checkout, real_home=real_home) == []
     assert not record.exists()
+
+
+# --- Saved work of a slot (F-05) ---------------------------------------------------------------
+
+SAVED_PREFIX = "refs/d3nexus/saved/"
+NEXT_TASK = "task_03_next"
+IDE_SETTINGS = ".vscode/settings.json"
+
+
+def _saved_work_repo(base: Path, home: Path, *, track_settings: bool = False) -> Any:
+    """A repo with an epic worktree and one pool slot from `init`; its heartbeat entry names no task.
+
+    The settings of the IDE are tracked in the epic branch when `track_settings` is set.
+    """
+    import test_dtf_saved_work_integration as saved
+
+    repo, main_wt = saved._make_repo(base, home)
+    if track_settings:
+        settings = main_wt / IDE_SETTINGS
+        settings.parent.mkdir(parents=True)
+        settings.write_text(
+            json.dumps({"editor.tabSize": 2, "window.title": "plain"}, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        saved._git(main_wt, "add", IDE_SETTINGS, home=home)
+        saved._git(main_wt, "commit", "-q", "-m", "Track IDE settings", home=home)
+    assert saved._pool(main_wt, home, "init", "--pool-size", "1").returncode == 0
+    slot = _pool_module().get_slot_path(repo, saved.EPIC_DIR, 1)
+    return SimpleNamespace(
+        saved=saved, repo=repo, main_wt=main_wt, slot=slot, home=home
+    )
+
+
+def _reset_for(box: Any, task: str) -> subprocess.CompletedProcess[str]:
+    return box.saved._pool(box.main_wt, box.home, "sync", "--slot", "1", "--task", task)
+
+
+def test_work_in_a_slot_without_a_task_is_not_filed_under_the_task_that_starts(
+    tmp_path: Path, real_home: Path
+) -> None:
+    """The brief of the next task must not say that its own earlier attempt did not finish."""
+    box = _saved_work_repo(tmp_path, real_home)
+    (box.slot / "e.txt").write_text("left by nobody we know\n", encoding="utf-8")
+
+    done = _reset_for(box, NEXT_TASK)
+
+    assert done.returncode == 0, done.stderr
+    refs = box.saved._saved_refs(box.repo, real_home)
+    assert len(refs) == 1
+    assert refs[0].startswith(f"{SAVED_PREFIX}{box.saved.EPIC_DIR}/unknown/")
+    brief = box.saved._emit_brief(box.repo, real_home, NEXT_TASK, "task-implementer")
+    assert brief.returncode == 0, brief.stderr
+    assert "SAVED WORK OF AN EARLIER ATTEMPT" not in brief.stdout
+    assert "That attempt did not finish" not in brief.stdout
+
+
+def test_work_is_filed_under_the_task_of_the_heartbeat_entry(
+    tmp_path: Path, real_home: Path
+) -> None:
+    """A slot whose entry names a task still files its work under that task."""
+    box = _saved_work_repo(tmp_path, real_home)
+    assert _reset_for(box, box.saved.TASK).returncode == 0
+    (box.slot / "e.txt").write_text("half done\n", encoding="utf-8")
+
+    done = _reset_for(box, NEXT_TASK)
+
+    assert done.returncode == 0, done.stderr
+    refs = box.saved._saved_refs(box.repo, real_home)
+    assert len(refs) == 1
+    assert refs[0].startswith(f"{SAVED_PREFIX}{box.saved.EPIC_DIR}/{box.saved.TASK}/")
+
+
+def _title_noise(slot: Path) -> None:
+    """What the IDE does to the settings of a window: it writes its title."""
+    path = slot / IDE_SETTINGS
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["window.title"] = "written by the IDE"
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def test_a_slot_whose_only_change_is_the_ide_title_saves_nothing(
+    tmp_path: Path, real_home: Path
+) -> None:
+    """The title that the IDE writes is no work: no saved ref at the reset."""
+    box = _saved_work_repo(tmp_path, real_home, track_settings=True)
+    _title_noise(box.slot)
+    assert box.saved._git(box.slot, "status", "--porcelain", home=real_home) != ""
+
+    done = _reset_for(box, NEXT_TASK)
+
+    assert done.returncode == 0, done.stderr
+    assert box.saved._saved_refs(box.repo, real_home) == []
+    assert "saved:" not in done.stdout + done.stderr
+
+
+def test_any_other_change_of_the_ide_settings_is_still_saved(
+    tmp_path: Path, real_home: Path
+) -> None:
+    """Only the title and the managed colours are noise: another key of the file is work."""
+    box = _saved_work_repo(tmp_path, real_home, track_settings=True)
+    path = box.slot / IDE_SETTINGS
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["editor.tabSize"] = 8
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    done = _reset_for(box, NEXT_TASK)
+
+    assert done.returncode == 0, done.stderr
+    refs = box.saved._saved_refs(box.repo, real_home)
+    assert len(refs) == 1
+    kept = box.saved._git(box.repo, "show", f"{refs[0]}:{IDE_SETTINGS}", home=real_home)
+    assert json.loads(kept)["editor.tabSize"] == 8
+
+
+def test_work_next_to_the_ide_title_is_saved_without_the_title(
+    tmp_path: Path, real_home: Path
+) -> None:
+    """A slot with real work and the title noise saves the work, and the saved file has no title."""
+    box = _saved_work_repo(tmp_path, real_home, track_settings=True)
+    _title_noise(box.slot)
+    (box.slot / "e.txt").write_text("real work\n", encoding="utf-8")
+
+    done = _reset_for(box, NEXT_TASK)
+
+    assert done.returncode == 0, done.stderr
+    refs = box.saved._saved_refs(box.repo, real_home)
+    assert len(refs) == 1
+    files = box.saved._git(
+        box.repo, "ls-tree", "-r", "--name-only", refs[0], home=real_home
+    ).splitlines()
+    assert "e.txt" in files
+    kept = box.saved._git(box.repo, "show", f"{refs[0]}:{IDE_SETTINGS}", home=real_home)
+    assert json.loads(kept)["window.title"] == "plain"
+
+
+# --- The scope check of a dispatch (F-06) -------------------------------------------------------
+
+
+class _ScriptedDispatcher:
+    """A dispatcher that answers every call with one canned failure."""
+
+    def __init__(self, stderr: str) -> None:
+        self.stderr = stderr
+
+    def dispatch(self, cli: str, args: list[str], prompt: str) -> tuple[int, str, str]:
+        return 1, "", self.stderr
+
+
+def _runner_after_one_dispatch(tmp_path: Path, stderr: str) -> tuple[Any, int]:
+    """Run `_dispatch_persona` once against a dispatcher that fails with `stderr`; return the runner and the exit code."""
+    runner_module = _lifecycle_runner()
+    repo = tmp_path / "repo"
+    repo.mkdir(parents=True)
+    runner = runner_module.LifecycleRunner(root=repo, epic_slug="demo_epic")
+    runner.state.active_stage = runner_module.StageName.IMPLEMENTATION.value
+    runner.checkpoint_writer = lambda _root, _epic, checkpoint: checkpoint
+    exit_code, _out, _err, _ok = runner._dispatch_persona(
+        "programmer",
+        "write",
+        "probe",
+        brief_role="task-implementer",
+        task_id="task_02",
+        wave=1,
+        dispatcher=_ScriptedDispatcher(stderr),
+    )
+    return runner, int(exit_code)
+
+
+def test_a_scope_violation_is_a_task_failure_even_when_the_earlier_stderr_names_a_limit(
+    tmp_path: Path,
+) -> None:
+    """The stderr of the successful run comes back after a scope violation; it must not halt the run."""
+    earlier = "You have reached your usage limit"
+    report = (
+        "scope_violation: 1 paths outside Allowed files\n"
+        "outside Allowed files: src/b.py\n"
+        f"{earlier}"
+    )
+
+    runner, exit_code = _runner_after_one_dispatch(tmp_path / "violation", report)
+    assert exit_code == 1
+    assert runner.state.halt_reason is None
+
+    # The same lines without the heading are a model that has run out of quota.
+    halted, _code = _runner_after_one_dispatch(tmp_path / "limit", earlier)
+    assert halted.state.halt_reason == "MODEL_UNAVAILABLE"
+
+
+def test_a_result_without_a_worker_reports_the_scope_as_not_checked() -> None:
+    """With no attempt no worker ran: the scope is `not_checked`, whatever the tree says."""
+    agy = _agy_dispatch()
+    idle = agy.DispatchResult(
+        status="no_profile",
+        profile_used=None,
+        attempts=0,
+        exit_code=2,
+        reason="pool_exhausted",
+        report=["pool empty"],
+    )
+
+    for scope, outside in (("ok", []), ("violation", ["src/b.py"])):
+        scoped = agy._with_scope(idle, scope, None, outside)
+        assert (scoped.scope, scoped.scope_note) == (
+            "not_checked",
+            "no worker started",
+        )
+        assert (scoped.status, scoped.exit_code, scoped.reason, scoped.report) == (
+            "no_profile",
+            2,
+            "pool_exhausted",
+            ["pool empty"],
+        )
+
+    ran = agy._with_scope(replace(idle, attempts=1), "ok", None, [])
+    assert (ran.scope, ran.scope_note) == ("ok", None)
+
+
+def test_a_pattern_that_starts_with_a_dash_reaches_the_wave_child_as_one_argument(
+    tmp_path: Path,
+) -> None:
+    """`--allowed=<pattern>` is one argument, so the child reads the pattern and not an option."""
+    dev_config = _dev_config()
+    job = dev_config._WaveJob(
+        slot=1,
+        task="task_01_a",
+        prompt_file=str(tmp_path / "prompt.md"),
+        cwd=str(tmp_path),
+        log=str(tmp_path / "slot1.log"),
+    )
+
+    argv = dev_config._wave_child_argv(
+        None,
+        job,
+        persona="programmer",
+        mode="write",
+        epic=None,
+        role="runner",
+        wait=0.0,
+        allowed=("-lead.py", "src/*.py"),
+    )
+
+    assert "--allowed=-lead.py" in argv
+    assert "--allowed=src/*.py" in argv
+    assert "--allowed" not in argv
+    parsed = dev_config._build_parser().parse_args(argv[2:])
+    assert parsed.allowed == ["-lead.py", "src/*.py"]

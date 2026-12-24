@@ -2356,6 +2356,8 @@ class LifecycleRunner:
                     and res_status in ("model_unavailable", "preflight_failed")
                 ) or (
                     dispatch_res is None
+                    # A scope violation is a task failure, whatever the earlier stderr says.
+                    and not stderr.startswith("scope_violation: ")
                     and pc.classify_dispatch_failure(exit_code, stdout, stderr)
                     == "model_unavailable"
                 )
