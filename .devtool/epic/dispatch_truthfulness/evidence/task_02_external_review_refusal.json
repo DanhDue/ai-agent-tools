@@ -1,0 +1,204 @@
+{
+  "schema": 1,
+  "task": "task_02_external_review_refusal",
+  "runs": {
+    "red": {
+      "head": "07f3fc1dc1f2385f2e141fc93ad526eda63a5c30",
+      "tree": "e4388ee52549575bfe20c84a2104068607453e2d",
+      "patch_id": "ea5b880f9ecf77a960a28e219cf4914fbb535782",
+      "started": "2026-12-24T13:10:33Z",
+      "finished": "2026-12-24T13:10:34Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtf_external_review_refusal_integration.py::test_dtf_ec_02_refusal_counts_only_without_a_verdict",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T13:10:33Z",
+          "finished": "2026-12-24T13:10:33Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____________ test_dtf_ec_02_refusal_counts_only_without_a_verdict _____________",
+            "tests/test_dtf_external_review_refusal_integration.py:149: in test_dtf_ec_02_refusal_counts_only_without_a_verdict",
+            "    assert [r.kind for r in results] == [",
+            "E   AssertionError: assert ['bad_review'... 'bad_review'] == ['permission_... 'bad_review']",
+            "E     ",
+            "E     At index 0 diff: 'bad_review' != 'permission_denied_plan_mode'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dtf_external_review_refusal_integration.py::test_dtf_ec_02_refusal_counts_only_without_a_verdict",
+            "1 failed in 0.54s"
+          ],
+          "output_sha256": "92280bf6f7ddf9cac94979638c40fd2fe333864c8b3afc7f6a8fc5145230fd54",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "07f3fc1dc1f2385f2e141fc93ad526eda63a5c30",
+      "tree": "7d4ecbd8ad3475e1ee94a9c987b1d02a60d0c12a",
+      "patch_id": "98ff4b54b67b5d3952ebd36025da325c31268130",
+      "started": "2026-12-24T13:19:22Z",
+      "finished": "2026-12-24T13:27:49Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtf_external_review_refusal_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T13:19:22Z",
+          "finished": "2026-12-24T13:23:49Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 5.94s"
+          ],
+          "output_sha256": "08256b1971fd4ac21a8a26bc619d513a112a220167e53d730400c7094ec7d193",
+          "test_state_wait_seconds": 260.805,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpe_review_exhaustion.py tests/test_mrtr_cross_family_routing_integration.py tests/test_mrtr_prompts_and_symmetry_integration.py tests/test_erif_runner_isolation_and_preflight_integration.py tests/test_erif_scope_and_revision_integration.py tests/test_erif_e2e_acceptance_integration.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_phase1a_review_and_streaming.py tests/test_obs2491_2492_reviewer_plan_mode_and_fallback.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T13:23:49Z",
+          "finished": "2026-12-24T13:26:22Z",
+          "output_tail": [
+            "........................................................................ [ 59%]",
+            ".................................................                        [100%]",
+            "121 passed in 143.46s (0:02:23)"
+          ],
+          "output_sha256": "0e58c73823002a28bbb1f9dcc5995f3163b5fcef6dc01e4f43fc9e1735f2c766",
+          "test_state_wait_seconds": 8.863,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_external_review.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T13:26:22Z",
+          "finished": "2026-12-24T13:27:40Z",
+          "output_tail": [
+            "..................................................................... [ 93%]",
+            ".....                                                                    [100%]",
+            "74 passed, 3 subtests passed in 77.65s (0:01:17)"
+          ],
+          "output_sha256": "e08aa84b4fbd303ddc5c1fa6a54034cdf74062d0981e36c09658a51242561691",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/run_external_review.py tests/test_dtf_external_review_refusal_integration.py && ruff format --check tests/test_dtf_external_review_refusal_integration.py && mypy skills/dev-implementation/resources/scripts/run_external_review.py tests/test_dtf_external_review_refusal_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T13:27:40Z",
+          "finished": "2026-12-24T13:27:40Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "ac6d536e1dab7c2a33fc9a0a1c69c3192d2f37ddb459b78e53334861c3dccf91",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dtf-task-02.xml tests/test_dtf_external_review_refusal_integration.py",
+          "expect": "exit 0; results build/test-results/dtf-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T13:27:40Z",
+          "finished": "2026-12-24T13:27:48Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 7.67s"
+          ],
+          "output_sha256": "486c75d6da88e7564500a9182bc1d8c7f28cac0ec11b4f5eea7e0b76baf1ef56",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dtf-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dtf_hp_02_agy_prompt_starts_with_the_tool_prohibition_and_others_do_not",
+                  "classname": "tests.test_dtf_external_review_refusal_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_ec_02_refusal_counts_only_without_a_verdict",
+                  "classname": "tests.test_dtf_external_review_refusal_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_st_02_refused_reviewer_is_followed_by_the_next_candidate",
+                  "classname": "tests.test_dtf_external_review_refusal_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_ar_02_critic_reports_the_refusal_and_keeps_a_reply_that_parses",
+                  "classname": "tests.test_dtf_external_review_refusal_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_fr_02_refused_candidates_never_write_a_round",
+                  "classname": "tests.test_dtf_external_review_refusal_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "tests/test_dtf_external_review_refusal_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-24T13:10:34Z",
+      "red_seq": 1
+    }
+  }
+}
