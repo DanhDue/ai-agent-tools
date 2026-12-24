@@ -521,14 +521,10 @@ def _resolve_darwin_dirs(real_home: str | Path | None = None) -> tuple[Path, Pat
 
 
 def _default_dashboard_html_candidates() -> list[Path]:
-    """Return candidate paths to quota_dashboard.html in priority order."""
-    script_dir = Path(__file__).resolve()
-    candidates = [
-        script_dir.parents[3] / "check-quota" / "resources" / "dashboard" / "quota_dashboard.html",
-        REAL_HOME_DIR / ".gemini" / "config" / "plugins" / "d3nexus" / "skills" / "check-quota" / "resources" / "dashboard" / "quota_dashboard.html",
-        REAL_HOME_DIR / "Projects" / "ai-agent-tools" / "skills" / "check-quota" / "resources" / "dashboard" / "quota_dashboard.html",
-    ]
-    return candidates
+    """Return the rendered quota_dashboard.html of the quota state folder."""
+    override = os.environ.get("D3NEXUS_QUOTA_STATE_DIR")
+    state_dir = Path(override) if override else REAL_HOME_DIR / ".d3nexus" / "quota_dashboard"
+    return [state_dir / "quota_dashboard.html"]
 
 
 REAL_HOME_DIR = Path(_derive_real_home())
@@ -536,7 +532,7 @@ DARWIN_LABEL = "com.d3nexus.refresh-session"
 DARWIN_PLIST_DIR, LOG_DIR = _resolve_darwin_dirs(REAL_HOME_DIR)
 DARWIN_PLIST_PATH = DARWIN_PLIST_DIR / f"{DARWIN_LABEL}.plist"
 SESSION_DB_PATH = REAL_HOME_DIR / ".gemini" / "antigravity" / ".session_store.db"
-_DASHBOARD_HTML_CANDIDATES = _default_dashboard_html_candidates()
+_DASHBOARD_HTML_CANDIDATES: list[Path] | None = None
 CRON_START_MARKER = "# BEGIN d3nexus-refresh-session"
 CRON_END_MARKER = "# END d3nexus-refresh-session"
 
@@ -1337,7 +1333,12 @@ def _get_cached_profile_argon_mode(profile: str) -> str:
     """Inspect cached dashboard PROFILES_DATA and return 'separate', 'shared_gemini', 'none', or 'missing'."""
     decoder = json.JSONDecoder()
     marker = "const PROFILES_DATA ="
-    for raw_candidate in _DASHBOARD_HTML_CANDIDATES:
+    candidates = (
+        _DASHBOARD_HTML_CANDIDATES
+        if _DASHBOARD_HTML_CANDIDATES is not None
+        else _default_dashboard_html_candidates()
+    )
+    for raw_candidate in candidates:
         try:
             cand_path = Path(raw_candidate)
             if not cand_path.is_file():

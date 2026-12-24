@@ -1971,14 +1971,13 @@ def test_e2e_chrome_cdp_quota_provider_tiers_modal_and_sort(
     safe_profiles_js = json.dumps(profiles, ensure_ascii=False, indent=2).replace(
         "</", "<\\/"
     )
-    seeded_html, count = re.subn(
-        r"const PROFILES_DATA = \{.*?\n\};",
-        f"const PROFILES_DATA = {safe_profiles_js}\n;",
-        raw_html,
-        count=1,
-        flags=re.DOTALL,
+    empty_data_line = "const PROFILES_DATA = {};"
+    assert raw_html.count(empty_data_line) == 1, (
+        "Failed to seed PROFILES_DATA into isolated quota_dashboard.html"
     )
-    assert count == 1, "Failed to seed PROFILES_DATA into isolated quota_dashboard.html"
+    seeded_html = raw_html.replace(
+        empty_data_line, f"const PROFILES_DATA = {safe_profiles_js}\n;"
+    )
 
     html_bytes = seeded_html.encode("utf-8")
     status_bytes = json.dumps(

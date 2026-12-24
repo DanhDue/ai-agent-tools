@@ -19,9 +19,9 @@ Displays an executive, interactive Dark Mode dashboard and terminal status cards
 ### 1. In AI Agent Chat (Skill Invocations)
 
 When this skill is invoked via `/check-quota` or natural language (e.g., *"check quota"*, *"hiển thị dashboard quota"*), the AI assistant will:
-1. Render the interactive Dark Mode Visual Companion HTML dashboard inline (resolve `<skill_dir>` to the absolute path of this `check-quota` skill directory):
+1. Render the interactive Dark Mode Visual Companion HTML dashboard inline. Run `check-quota --render-dashboard`, which builds the page from the template and the cached profile data and prints the absolute path of the rendered page (`<home>/.d3nexus/quota_dashboard/quota_dashboard.html`), then embed `file://` followed by that printed path:
    ```html
-   <agent-embed src="file://<skill_dir>/resources/dashboard/quota_dashboard.html"></agent-embed>
+   <agent-embed src="file://<printed_path>"></agent-embed>
    ```
 2. Present a brief summary of the active profile quota state.
 
@@ -37,6 +37,7 @@ The `check-quota` executable CLI is available globally in PATH:
 | `check-quota refresh <profile>` | Instant pre-warm ping / token refresh to synchronize session quota (supports Antigravity profiles, Claude, Codex, and Kiro) |
 | `check-quota --ui` or `check-quota --web` | Open the interactive Dark Mode HTML dashboard in default browser as a detached daemon (can safely close Terminal) |
 | `check-quota --ui -f` | Run Quota Dashboard in foreground terminal mode (useful for debugging) |
+| `check-quota --render-dashboard` | Write the dashboard page under `~/.d3nexus/quota_dashboard/` from the template and the cache, and print its absolute path (no network call) |
 | `check-quota --stop` | Stop the running background Quota Dashboard web server |
 | `check-quota --status` | Check running state, PID, URL, and log path of the Quota Web Server |
 | `check-quota -h` | Display help and usage options |

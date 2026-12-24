@@ -1,13 +1,13 @@
 ---
 id: "task_03_dashboard_state_outside_the_repository"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "account_exposure_hardening"
 dueDate: null
 created: "2026-12-24T02:10:00+07:00"
-modified: "2026-12-24T02:10:00+07:00"
-completedAt: null
+modified: "2026-12-24T00:52:53Z"
+completedAt: "2026-12-24T00:52:53Z"
 labels: ["feature", "security", "architecture"]
 order: "a03"
 review_tier: "full"
@@ -163,14 +163,14 @@ Then the first call raises "RuntimeError" with a message that contains "PROFILES
 
 ## Definition of Done
 
-- [ ] The tracked page is a template with one empty data line and no address, and no code path writes it (V2)
-- [ ] A cache update writes `profiles.json` and the rendered page with mode `600` into a folder with mode `700` under the home folder or under `D3NEXUS_QUOTA_STATE_DIR`, and never a plugin copy (V2)
-- [ ] The served page and `check-quota --render-dashboard` come from the template and the cache; a broken template, a broken cache and an unwritable folder are reported without an exception (V2)
-- [ ] The three other readers return the same data from the rendered page, and the session refresh script honours a state folder that is set after its import (V2, V8, V9)
-- [ ] `ALWAYS_EXEMPT` holds `.devtool/state` only, and the two skills describe the new place (V2, V8)
-- [ ] The quota and dashboard suites pass; test edits are limited to seeding and to the exemption cases (V3, V4, V5, V6, V7, V8, V9)
-- [ ] The document check passes; `ruff check` and `mypy` pass on every Allowed Python file, and `ruff format --check` on the files that passed it before this task (V10)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/aeh-task-03.xml` (V11)
+- [x] The tracked page is a template with one empty data line and no address, and no code path writes it (V2) — V2 exit 0, 5 passed; page data line count 1, address tokens 0
+- [x] A cache update writes `profiles.json` and the rendered page with mode `600` into a folder with mode `700` under the home folder or under `D3NEXUS_QUOTA_STATE_DIR`, and never a plugin copy (V2) — V2 exit 0, 5 passed
+- [x] The served page and `check-quota --render-dashboard` come from the template and the cache; a broken template, a broken cache and an unwritable folder are reported without an exception (V2) — V2 exit 0, 5 passed
+- [x] The three other readers return the same data from the rendered page, and the session refresh script honours a state folder that is set after its import (V2, V8, V9) — V2 exit 0, 5 passed; V8 exit 0, 87 passed; V9 exit 0 (48 + 32 + 12 tests OK)
+- [x] `ALWAYS_EXEMPT` holds `.devtool/state` only, and the two skills describe the new place (V2, V8) — V2 exit 0, 5 passed; V8 exit 0, 87 passed
+- [x] The quota and dashboard suites pass; test edits are limited to seeding and to the exemption cases (V3, V4, V5, V6, V7, V8, V9) — V3-V9 exit 0 in verify rerun (11 passed, 0 failed)
+- [x] The document check passes; `ruff check` and `mypy` pass on every Allowed Python file, and `ruff format --check` on the files that passed it before this task (V10) — V10 exit 0 (doc check 0 findings, ruff check, ruff format --check, mypy clean)
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/aeh-task-03.xml` (V11) — V11 exit 0, 5 passed, build/test-results/aeh-task-03.xml written
 
 ## Dependencies & Blockers
 

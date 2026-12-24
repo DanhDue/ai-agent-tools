@@ -248,32 +248,16 @@ def update_agy_profile_priority(
 
 
 def _find_quota_dashboard_html(workspace_root: Path | None = None) -> Path | None:
-    """Locate skills/check-quota/resources/dashboard/quota_dashboard.html cleanly."""
-    candidates: list[Path] = []
-    for parent in [SCRIPT_DIR, *SCRIPT_DIR.parents]:
-        candidates.append(
-            parent
-            / "skills"
-            / "check-quota"
-            / "resources"
-            / "dashboard"
-            / "quota_dashboard.html"
-        )
-    if workspace_root is not None:
-        q_script = find_quota_script(workspace_root)
-        if q_script is not None:
-            candidates.append(
-                q_script.parent.parent
-                / "skills"
-                / "check-quota"
-                / "resources"
-                / "dashboard"
-                / "quota_dashboard.html"
-            )
-    for cand in candidates:
-        if cand.is_file():
-            return cand
-    return None
+    """Locate the rendered quota_dashboard.html in the quota state folder."""
+    del workspace_root
+    override = os.environ.get("D3NEXUS_QUOTA_STATE_DIR")
+    state_dir = (
+        Path(override)
+        if override
+        else Path(get_real_home()) / ".d3nexus" / "quota_dashboard"
+    )
+    cand = state_dir / "quota_dashboard.html"
+    return cand if cand.is_file() else None
 
 
 def _load_cached_quota_profiles_map(

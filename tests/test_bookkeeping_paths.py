@@ -77,7 +77,7 @@ def repo(tmp_path: Path) -> Path:
     ("rel_path", "active_epic", "expected"),
     [
         (".devtool/state/demo.md", None, True),
-        (DASHBOARD, None, True),
+        (DASHBOARD, None, False),
         (".devtool/epic/sibling/principal_review.md", "active", True),
         (".devtool/epic/sibling/", "active", True),
         (".devtool/epic/active/review_results.md", "active", False),
@@ -92,19 +92,21 @@ def test_is_bookkeeping_path(
     assert bk.is_bookkeeping_path(rel_path, active_epic) is expected
 
 
-def test_review_status_ignores_sibling_epic_and_dashboard_but_not_active_epic(
+def test_review_status_ignores_sibling_epic_but_counts_dashboard_and_active_epic(
     repo: Path,
 ) -> None:
     (repo / ".devtool/epic/sibling/principal_review.md").write_text(
         "# p2\n", encoding="utf-8"
     )
-    (repo / DASHBOARD).write_text("<html>live</html>\n", encoding="utf-8")
     assert rer.status_lines(repo, "active") == []
+    (repo / DASHBOARD).write_text("<html>changed</html>\n", encoding="utf-8")
+    assert rer.status_lines(repo, "active") == [f" M {DASHBOARD}"]
     (repo / ".devtool/epic/active/review_results.md").write_text(
         "# r2\n", encoding="utf-8"
     )
     assert rer.status_lines(repo, "active") == [
-        " M .devtool/epic/active/review_results.md"
+        " M .devtool/epic/active/review_results.md",
+        f" M {DASHBOARD}",
     ]
 
 

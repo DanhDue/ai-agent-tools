@@ -592,15 +592,12 @@ def quota_cdp_harness(tmp_path_factory: pytest.TempPathFactory) -> Iterator[CdpH
     safe_profiles_js = json.dumps(profiles, ensure_ascii=False, indent=2).replace(
         "</", "<\\/"
     )
-    injected_html, count = re.subn(
-        r"const PROFILES_DATA = \{.*?\n\};",
-        f"const PROFILES_DATA = {safe_profiles_js}\n;",
-        raw_html,
-        count=1,
-        flags=re.DOTALL,
-    )
-    assert count == 1, (
+    empty_data_line = "const PROFILES_DATA = {};"
+    assert raw_html.count(empty_data_line) == 1, (
         "Failed to inject PROFILES_DATA into isolated quota_dashboard.html copy"
+    )
+    injected_html = raw_html.replace(
+        empty_data_line, f"const PROFILES_DATA = {safe_profiles_js}\n;"
     )
     isolated_html_path = tmp_dir / "quota_dashboard.html"
     isolated_html_path.write_text(injected_html, encoding="utf-8")

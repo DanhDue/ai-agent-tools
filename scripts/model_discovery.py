@@ -135,14 +135,13 @@ def save_dashboard_prefs(
 
 
 def _quota_dashboard_html_path() -> Path | None:
-    cand = (
-        _SCRIPTS_DIR.parent
-        / "skills"
-        / "check-quota"
-        / "resources"
-        / "dashboard"
-        / "quota_dashboard.html"
+    override = os.environ.get("D3NEXUS_QUOTA_STATE_DIR")
+    state_dir = (
+        Path(override)
+        if override
+        else _pc.get_real_home(None) / ".d3nexus" / "quota_dashboard"
     )
+    cand = state_dir / "quota_dashboard.html"
     return cand if cand.is_file() else None
 
 
