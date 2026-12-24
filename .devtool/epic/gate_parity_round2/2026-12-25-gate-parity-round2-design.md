@@ -5,7 +5,7 @@
 - **Epic name**: `gate_parity_round2`
 - **Scope**: Find before the review what the final gate would find, and close the gaps where an earlier check says yes and a later one says no.
 - **Source**: Epic C in section 4 of [the kit open-work checklist](../../../docs/reports/2026-12-23-kit-open-work-checklist.md); observations 2504, 2474, 2496, 2503, 2502, 2493, 2489, 2456, 2497, 2498 and 2500; the open parts of 2117 and 2470
-- **Status**: Waiting for Gate 1
+- **Status**: Approved at Gate 1 on 2026-12-25 with D1 = 3, D2 = 1, D3 = 2
 
 ## Table of Contents
 
@@ -42,7 +42,7 @@ Checked on 2026-12-25 at `7e0e9477`. "Read" means the code was read; "run" means
 | A contract acknowledgement between RED and verify breaks the evidence (2497) | True, read | `_is_devtool_only_ancestor` in `task_contract.py` accepts only commits that touch `.devtool/`. |
 | No role is told how a new `(amend)` bullet reaches a fixer (2456) | True, read | `worker-execution-rules.md` says only that Role 2.1 adds it. The audit prints no line ranges. |
 | No rule covers a review blocker that contradicts a frozen fact (2498) | True, read | Searched in the dev-implementation, cross-model-review and dev-lifecycle texts. |
-| New browser tests are accepted after one run (2502) | True, read | Two texts recommend `--repeat-each 3`. No script checks it. |
+| New browser tests are accepted after one run (2502) | True, read | Three texts recommend `--repeat-each 3`. No script checks it. |
 
 ### Gate History
 
@@ -73,7 +73,9 @@ The lifecycle has several gates, and each one checks less than the next. A failu
 
 ## Decisions for Role 1.0 at Gate 1
 
-| # | Question | Options | Recommendation |
+Role 1.0 approved the recommendation in each row on 2026-12-25.
+
+| # | Question | Options | Recommendation (approved) |
 |---|---|---|---|
 | D1 | When is the base branch tested? | (1) At the start of Stage 3, in the new epic worktree, before Wave 1. (2) During design, before Gate 2, in a worktree of its own. (3) At Gate 2, look up a stored result for the same code; at the start of Stage 3, run it only when none exists. | **3**. The look-up is free and warns while the design can still change. The run happens at most once a week per state of the base, and landing an epic stores a result for the next one. |
 | D2 | How much runs before the review? | (1) The full final gate. After a review without code changes, its receipt is rebound in seconds. (2) Keep the smaller profile, and have each project list extra checks in `run_before_review`. (3) Only advise it in text. | **1**. The history above shows the cost of the smaller profile. Option 2 exists since 22 December, but it helps only a project that has listed the right checks, and none has. This reverses a choice of the epic `gate4_throughput`. |
@@ -114,6 +116,7 @@ Scenario: a change lowers the coverage of one package below its floor.
 | New folder `d3nexus/base-gate/` in the git common directory | Holds one small JSON file per tested state of the code. |
 | New readiness rule `R11` in `check_epic_readiness.py` | Reports the stored result at Gate 2. |
 | New HLD line `Base gate owner:` | Names the task that repairs a red check of the base. |
+| New marker `(delete)` in `Allowed files` | Says that a task only deletes a file. |
 
 No new job, queue, service or background process is added.
 
@@ -136,10 +139,11 @@ flowchart TD
 ### Unit 1: The Base Branch Is Tested First
 
 - **Key.** The result belongs to a state of the code: the existing code-tree fingerprint, with all of `.devtool/**` left out. The design commits of an epic therefore do not change the key.
-- **Run.** `base-gate run --base <ref>` runs the `epic` profile without fail-fast, so that every red check is listed. It runs in the new epic worktree, and only when the code there equals the code of the base. It is a script and needs no model. Role 2.2 may call it, as a named exception to the rule that the orchestrator runs no tests.
-- **Result.** The file holds the key, the base commit, the time, the kit version, the verdict, and for each red check its provider, its name and at most ten lines of output. It expires after seven days, because a dependency scan can turn red without a code change.
+- **Run.** `base-gate run --base <ref>` runs the `epic` profile without fail-fast, so that every red check is listed. It runs only in a checkout whose code equals the code of the base. At the start of Stage 3 that is the new epic worktree. It is a script and needs no model. Role 2.2 may call it, as a named exception to the rule that the orchestrator runs no tests.
+- **Result.** The file holds the key, the base commit, the time, the kit version, the verdict, and for each red check its provider, its name and at most ten lines of output. It counts as `UNKNOWN` after seven days, because a dependency scan can turn red without a code change, and when its kit version is not the version of the running kit.
+- **Rerun.** `base-gate run --force` ignores the stored result, runs the checks again for the same key and overwrites the file. It is meant for a red result that came from a flaky check. It also works before Gate 2, under the same condition on the checkout.
 - **Red check.** Each red check needs an owner. Either the base is repaired first, or the HLD holds `Base gate owner: <provider>:<capability> -> task_NN` with a task of this epic. A note that the failure is known is not accepted, because the final gate would still stop on it. Without an owner, Stage 3 records a pending decision and stops before Wave 1.
-- **Gate 2.** Rule `R11` prints `BASE_GATE: PASS`, `RED` with the names, or `UNKNOWN`. `RED` without an owner fails readiness. `UNKNOWN` does not.
+- **Gate 2.** Rule `R11` prints `BASE_GATE: PASS`, `RED` with the names, or `UNKNOWN`. `RED` without an owner fails readiness. `UNKNOWN` does not. Whatever the result, each `Base gate owner:` line must name a task that exists in the epic's task list. A missing or deleted task fails readiness, and Stage 3 applies the same rule before Wave 1.
 - **Landing.** After `land`, a complete receipt whose code matches the landed commit is stored as the result of the new base. The next epic then starts without a run.
 - **Limit.** The result is an early warning. No gate accepts it as evidence.
 
@@ -166,11 +170,13 @@ The done gate of a task applies the rule the final gate applies: one ID on two d
 
 ### Unit 5: A New Browser Test Must Pass Three Times
 
-`check_task_contract.py --design` looks at each task whose `Allowed files` hold a Playwright spec. At least one `GREEN` or `TIER-C` row must run that spec with `--repeat-each` of 3 or more. The finding names the spec and shows the flag to add. Tasks of epics that are already past Gate 2 are not checked again.
+`check_task_contract.py --design` looks at each task that adds or changes a Playwright spec in its `Allowed files`. At least one `GREEN` or `TIER-C` row must run that spec with `--repeat-each` of 3 or more. The check reads the whole command, so `--repeat-each 3` and `--repeat-each=3` both count, also behind a wrapper such as `run_web_e2e.py`. The finding names the spec and shows the flag to add. Tasks of epics that are already past Gate 2 are not checked again.
+
+A spec that the task only deletes is exempt. The list cannot say that today, so the marker `(delete)` joins `(new)` and `(amend)`. The done gate refuses a task whose `(delete)` file still exists, so the marker cannot be used to skip the check.
 
 ### Unit 6: A New Package Grounds Its Own Files
 
-When a `(new)` file is grounded, its parent folder counts as planned, so files deeper in that folder are grounded too. Two ungrounded files still cannot vouch for each other, and a grounded folder does not ground a distant sibling. Existing tests hold both rules.
+When a `(new)` file is grounded and its parent folder does not exist on disk, as with `crates/nc/` for a new crate, that folder counts as planned, so files deeper in it are grounded too. A `(new)` file in a folder that already exists, the repository root included, grounds nothing but itself. Two ungrounded files still cannot vouch for each other, and a grounded folder does not ground a distant sibling. Existing tests hold both rules.
 
 ### Unit 7: Three Missing Routes in Stage 3
 
@@ -188,18 +194,19 @@ The result gains `base_behind`, the number of commits on the base that the branc
 |---|---|
 | The host is too busy for the base run | The result is `not evaluated`. It is not stored. Stage 3 goes on and prints one warning. |
 | The project has no quality registry | `base-gate` prints that nothing is configured and exits 0. |
-| The stored result is unreadable or expired | It counts as `UNKNOWN`, and the next Stage 3 runs the check again. |
+| The stored result is unreadable, expired or from another kit version | It counts as `UNKNOWN`, and the next Stage 3 runs the check again. |
 | The epic worktree already holds code changes, as after a resume | No run. A stored result is used when there is one, and otherwise the state is `UNKNOWN`. |
 | Storing the result after landing fails | The landing stays valid. One warning is printed. |
-| The base run is stopped halfway | Nothing is stored, because the file is written in one step at the end. |
+| The base run is stopped halfway | Nothing is stored, and an earlier result stays, because the file is written in one step at the end. This holds for a forced run too. |
 | The pre-review pass cannot mark the receipt complete | The pass fails with the reason that `--mark-gate4-complete` gives today. |
 
 ## Testing
 
 - Each unit gets failing tests first. The three probes that confirmed 2493, 2500 and 2503 become the first tests of their units.
-- Unit 1 uses small temporary repositories with a registry whose checks are stub commands. Cases: green, red, red with an owner, busy host, expired result, a base that moved, and a landing that stores a result.
+- Unit 1 uses small temporary repositories with a registry whose checks are stub commands. Cases: green, red, red with an owner, an owner line that names a missing task, busy host, expired result, a result from another kit version, a forced rerun, a base that moved, and a landing that stores a result.
 - Unit 2 drives the runner with a stub verifier. It checks the order of the briefs, that a clean review leads to a rebind and no second gate, and that a review fix leads to a full gate.
-- Unit 5 includes a repeated Playwright report, to prove that Unit 4 does not count the repeats as duplicates.
+- Unit 5 covers both forms of the flag, the wrapper and a deleted spec. It also includes a repeated Playwright report, to prove that Unit 4 does not count the repeats as duplicates.
+- Unit 6 checks that a `(new)` file in an existing folder, and one in the repository root, do not ground deeper files.
 - Every test sets `HOME` and `REAL_HOME` to a temporary folder. None may read the host's `~/.d3nexus/` or profile folders, and none starts a real agent.
 
 ## Existing Tests That Change
@@ -252,7 +259,8 @@ None. The repository has no `shared-contracts/` directory.
 - No change to the `pr` profile, to `run_before_review` or to any project's manifest.
 - No automatic repair of a red base branch.
 - No list of known failures that the final gate would accept.
-- No detection of flaky tests outside Playwright.
+- No detection of flaky tests outside Playwright specs. Browser tests written in pytest are not checked either.
+- No change to how `(new)` files of an earlier task ground the files of a later one. That path is looser than Unit 6: such a file already grounds everything under its top-level folder.
 - No script that judges whether a workspace-wide check fits its task, or whether an experiment is fair.
 - No change to the number of review rounds.
 
