@@ -5,10 +5,18 @@ from __future__ import annotations
 from collections.abc import Iterator
 import os
 from pathlib import Path
+import sys
+import uuid
 
 import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
+
+_AGY_QUOTA_SIBLING_MODULES: tuple[str, ...] = (
+    "agy_profile_pool",
+    "_process_safety",
+    "d3nexus_refresh_session",
+)
 
 FULL_SUITE_SPAWNING_TESTS: tuple[str, ...] = (
     "tests/test_ohk_docs_and_acceptance.py",
@@ -96,3 +104,26 @@ def _strip_ambient_git_env() -> Iterator[None]:
         for key in _AMBIENT_GIT_VARS:
             os.environ.pop(key, None)
         os.environ.update(saved)
+
+
+@pytest.fixture(autouse=True)
+def _aeh_host_state_isolation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """Give every test a fixture keychain password and host address and its own quota state folder, so none touches the state of the host."""
+    monkeypatch.setenv("AGY_KEYCHAIN_PASS", "fixture-keychain-secret")
+    monkeypatch.setenv("AGY_HOST_EMAIL", "owner@example.com")
+    state_dir = tmp_path_factory.getbasetemp() / "quota_state" / uuid.uuid4().hex
+    monkeypatch.setenv("D3NEXUS_QUOTA_STATE_DIR", str(state_dir))
+
+
+@pytest.fixture(autouse=True)
+def _restore_agy_quota_sibling_modules() -> Iterator[None]:
+    """Put back the helper modules `agy_quota._load_sibling_module` registers over the ones already in `sys.modules`.
+
+    A test that reaches it leaves a fresh `agy_profile_pool` behind, so a later test that imported
+    the module at collection time and patches it no longer patches the module production code calls.
+    """
+    saved = {n: sys.modules[n] for n in _AGY_QUOTA_SIBLING_MODULES if n in sys.modules}
+    yield
+    sys.modules.update(saved)

@@ -6,6 +6,7 @@ import argparse
 import importlib.util
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -46,6 +47,22 @@ REQUIRED_FINDING_LINE = (
     "[Critical|Important|Minor] <artefact>:<location> — <problem>. Proposed: <edit>"
 )
 LEGACY_FINDING_LINE = "[Critical|Important|Minor] <artefact>:<location> — <problem>"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _restore_run_external_review_module() -> Iterator[None]:
+    """Put back the `run_external_review` entry of `sys.modules` that `review_mod` replaces.
+
+    A test in a later file that imported the module at collection time and patches it by name,
+    such as `mock.patch("run_external_review.run_gate")`, would otherwise patch this file's copy
+    and not the one it calls.
+    """
+    previous = sys.modules.get("run_external_review")
+    yield
+    if previous is None:
+        sys.modules.pop("run_external_review", None)
+    else:
+        sys.modules["run_external_review"] = previous
 
 
 @pytest.fixture(scope="module")

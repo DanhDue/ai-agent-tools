@@ -552,6 +552,7 @@ export async function launchHeadlessChromeCdp(chromeBin) {
       }
     }, 3000);
     await exitPromise;
+    chrome.stderr.destroy();
     clearTimeout(forceTimer);
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }

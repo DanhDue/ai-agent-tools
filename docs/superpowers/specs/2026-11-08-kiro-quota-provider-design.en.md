@@ -100,7 +100,7 @@ The returned dictionary matches the standard provider schema consumed by both te
     "providerType": "kiro",
     "tier": "KIRO STUDENT",
     "priority": 90,
-    "email": "Elenor.Zulaufell001@mymdc.net",
+    "email": "user06@example.com",
     "status": "ACTIVE",
     "isSessionActive": True,
     "resetTime": "2026-12-01T00:00:00Z",
@@ -139,7 +139,7 @@ The returned dictionary matches the standard provider schema consumed by both te
   ```text
   ┌────────────────────────────────────────────────────────────────────────┐
   │  Kiro CLI  [◆ KIRO STUDENT]                            Active  Priority: 90  │
-  │  Elenor.Zulaufell001@mymdc.net                                         │
+  │  user06@example.com                                         │
   ├────────────────────────────────────────────────────────────────────────┤
   │  Monthly Credits Pool                                                  │
   │  [████████████████████████████████████████████████░]  99.3% remaining  │

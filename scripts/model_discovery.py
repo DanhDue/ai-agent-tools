@@ -134,21 +134,22 @@ def save_dashboard_prefs(
     return path
 
 
-def _quota_dashboard_html_path() -> Path | None:
-    cand = (
-        _SCRIPTS_DIR.parent
-        / "skills"
-        / "check-quota"
-        / "resources"
-        / "dashboard"
-        / "quota_dashboard.html"
+def _quota_dashboard_html_path(real_home: Path | str | None = None) -> Path | None:
+    override = os.environ.get("D3NEXUS_QUOTA_STATE_DIR")
+    state_dir = (
+        Path(override)
+        if override
+        else _pc.get_real_home(real_home) / ".d3nexus" / "quota_dashboard"
     )
+    cand = state_dir / "quota_dashboard.html"
     return cand if cand.is_file() else None
 
 
-def read_cached_quota_profiles() -> dict[str, dict[str, Any]]:
+def read_cached_quota_profiles(
+    real_home: Path | str | None = None,
+) -> dict[str, dict[str, Any]]:
     """Read PROFILES_DATA JSON from quota_dashboard.html without network calls or mutations."""
-    html_path = _quota_dashboard_html_path()
+    html_path = _quota_dashboard_html_path(real_home)
     if html_path is None:
         return {}
     try:
@@ -223,7 +224,9 @@ def choose_default_agy_profile(
         return saved
 
     cache = (
-        cached_profiles if cached_profiles is not None else read_cached_quota_profiles()
+        cached_profiles
+        if cached_profiles is not None
+        else read_cached_quota_profiles(real_home)
     )
     pool_names: set[str] = set()
     with contextlib.suppress(Exception):
@@ -323,6 +326,13 @@ def _default_agy_scanner(
             if not quota_mod.check_profile_auth_token(profile):
                 raise RuntimeError(
                     f"Profile '{profile}' is not authenticated for live agy models scan"
+                )
+            kc = Path(profile_dir) / "Library" / "Keychains" / f"{profile}.keychain-db"
+            secret_mod = quota_mod.keychain_secret
+            if kc.is_file() and not secret_mod.unlock_profile_keychain(kc):
+                raise RuntimeError(
+                    f"Profile '{profile}' keychain is locked "
+                    f"({secret_mod.lock_reason()}); skipping live scan"
                 )
             quota_mod.wait_for_launch_lock()
             env = quota_mod.build_profile_cli_env(profile)
@@ -665,7 +675,7 @@ def discover_available_models(
     cache = (
         dict(cached_profiles)
         if cached_profiles is not None
-        else read_cached_quota_profiles()
+        else read_cached_quota_profiles(real_home)
     )
 
     chosen_profile = (agy_profile or "").strip()

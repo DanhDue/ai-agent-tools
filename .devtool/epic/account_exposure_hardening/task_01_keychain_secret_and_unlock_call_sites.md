@@ -1,13 +1,13 @@
 ---
 id: "task_01_keychain_secret_and_unlock_call_sites"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "account_exposure_hardening"
 dueDate: null
 created: "2026-12-24T02:10:00+07:00"
-modified: "2026-12-24T02:10:00+07:00"
-completedAt: null
+modified: "2026-12-23T21:00:43Z"
+completedAt: "2026-12-23T21:00:43Z"
 labels: ["feature", "security"]
 order: "a01"
 review_tier: "full"
@@ -161,13 +161,13 @@ Then in both cases no recorded command contains both "find-generic-password" and
 
 ## Definition of Done
 
-- [ ] `scripts/keychain_secret.py` reads the variable, then the private file, and refuses a link, a foreign owner and an open mode with one warning line each (V2)
-- [ ] The nine call sites use the helper; a keychain that stays locked is not read with `-w` or `-g` and its profile is not handed to the `agy` CLI (V2, V3, V4, V5)
-- [ ] The model scan raises with the reason for a keychain that stays locked and runs no `agy` command; the three older suites pass under `pytest`, and `tests/test_agy_quota.py` and `tests/test_kiro_quota.py` pass under `unittest` with no password in the environment (V2, V3, V4, V5, V7)
-- [ ] No constant, inline literal or quoted value of the password remains in the four scripts and the reference document (V2)
-- [ ] The older suites pass with the fixture password and without a change to their assertions, other than the one named for `tests/test_asdl_account_block_and_companion_integration.py` (V3, V4, V5, V6, V7)
-- [ ] The document check passes; `ruff check` and `mypy` pass on every Allowed Python file, and `ruff format --check` on the files that passed it before this task (V8)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/aeh-task-01.xml` (V9)
+- [x] `scripts/keychain_secret.py` reads the variable, then the private file, and refuses a link, a foreign owner and an open mode with one warning line each (V2) — V2 exit 0, 6 passed
+- [x] The nine call sites use the helper; a keychain that stays locked is not read with `-w` or `-g` and its profile is not handed to the `agy` CLI (V2, V3, V4, V5) — V2 exit 0, 6 passed; V3 75 passed; V4 30 passed; V5 102 passed
+- [x] The model scan raises with the reason for a keychain that stays locked and runs no `agy` command; the three older suites pass under `pytest`, and `tests/test_agy_quota.py` and `tests/test_kiro_quota.py` pass under `unittest` with no password in the environment (V2, V3, V4, V5, V7) — V2 6 passed; V3 75 passed; V4 30 passed; V5 102 passed; V7 exit 0
+- [x] No constant, inline literal or quoted value of the password remains in the four scripts and the reference document (V2) — V2 exit 0, AEH-AR-01 passed; by-value scan of the working tree: 0 files hold it
+- [x] The older suites pass with the fixture password and without a change to their assertions, other than the one named for `tests/test_asdl_account_block_and_companion_integration.py` (V3, V4, V5, V6, V7) — V3 75 passed; V4 30 passed; V5 102 passed; V6 exit 0; V7 exit 0
+- [x] The document check passes; `ruff check` and `mypy` pass on every Allowed Python file, and `ruff format --check` on the files that passed it before this task (V8) — V8 exit 0, document check 0 findings, ruff and mypy clean on 14 files
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/aeh-task-01.xml` (V9) — V9 exit 0, 6 passed (five scenarios, AEH-FR-01 in two cases), report written
 
 ## Dependencies & Blockers
 

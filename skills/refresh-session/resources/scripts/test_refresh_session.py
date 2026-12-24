@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -13,6 +16,35 @@ from unittest.mock import MagicMock, patch
 sys.path.insert(0, str(Path(__file__).parent))
 
 import refresh_session
+
+_AEH_FIXTURE_SECRET = "fixture-keychain-secret"
+_AEH_PREVIOUS: str | None = None
+_AEH_PREVIOUS_STATE_DIR: str | None = None
+_AEH_STATE_DIR: str | None = None
+
+
+def setUpModule() -> None:
+    """Run with a fixture password and a temporary quota state folder so no test reads the state of the host."""
+    global _AEH_PREVIOUS, _AEH_PREVIOUS_STATE_DIR, _AEH_STATE_DIR
+    _AEH_PREVIOUS = os.environ.get("AGY_KEYCHAIN_PASS")
+    os.environ["AGY_KEYCHAIN_PASS"] = _AEH_FIXTURE_SECRET
+    _AEH_PREVIOUS_STATE_DIR = os.environ.get("D3NEXUS_QUOTA_STATE_DIR")
+    _AEH_STATE_DIR = tempfile.mkdtemp()
+    os.environ["D3NEXUS_QUOTA_STATE_DIR"] = _AEH_STATE_DIR
+
+
+def tearDownModule() -> None:
+    """Restore both variables to their state before the module and remove the state folder."""
+    if _AEH_PREVIOUS is None:
+        os.environ.pop("AGY_KEYCHAIN_PASS", None)
+    else:
+        os.environ["AGY_KEYCHAIN_PASS"] = _AEH_PREVIOUS
+    if _AEH_PREVIOUS_STATE_DIR is None:
+        os.environ.pop("D3NEXUS_QUOTA_STATE_DIR", None)
+    else:
+        os.environ["D3NEXUS_QUOTA_STATE_DIR"] = _AEH_PREVIOUS_STATE_DIR
+    if _AEH_STATE_DIR is not None:
+        shutil.rmtree(_AEH_STATE_DIR, ignore_errors=True)
 
 
 class TestRefreshSession(unittest.TestCase):
@@ -732,23 +764,23 @@ class TestMultiScheduleAndAntigravityPing(unittest.TestCase):
             m.__enter__.return_value = m
             return m
 
-        with tempfile.TemporaryDirectory() as tmpdir:
-            with (
-                patch.object(refresh_session, "REAL_HOME", tmpdir),
-                patch.object(refresh_session, "REAL_HOME_DIR", Path(tmpdir)),
-                patch.dict(os.environ, {"CLAUDE_CODE_OAUTH_TOKEN": "tok-test"}, clear=False),
-                patch.object(
-                    urllib.request,
-                    "urlopen",
-                    side_effect=[make_resp(idle_payload), make_resp(active_payload)],
-                ),
-            ):
-                is_act_idle, _ = refresh_session.is_target_session_active("claude")
-                self.assertFalse(is_act_idle)
+        with (
+            tempfile.TemporaryDirectory() as tmpdir,
+            patch.object(refresh_session, "REAL_HOME", tmpdir),
+            patch.object(refresh_session, "REAL_HOME_DIR", Path(tmpdir)),
+            patch.dict(os.environ, {"CLAUDE_CODE_OAUTH_TOKEN": "tok-test"}, clear=False),
+            patch.object(
+                urllib.request,
+                "urlopen",
+                side_effect=[make_resp(idle_payload), make_resp(active_payload)],
+            ),
+        ):
+            is_act_idle, _ = refresh_session.is_target_session_active("claude")
+            self.assertFalse(is_act_idle)
 
-                is_act_running, msg = refresh_session.is_target_session_active("claude")
-                self.assertTrue(is_act_running)
-                self.assertIn("Session active", msg)
+            is_act_running, msg = refresh_session.is_target_session_active("claude")
+            self.assertTrue(is_act_running)
+            self.assertIn("Session active", msg)
 
     def test_is_target_session_active_codex_uses_live_api_and_falls_back_to_sqlite(self) -> None:
         """is_target_session_active('codex') prefers live wham/usage over SQLite and skips ticking 0% 5H."""

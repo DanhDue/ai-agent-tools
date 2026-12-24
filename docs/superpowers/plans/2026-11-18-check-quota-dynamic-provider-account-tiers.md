@@ -91,7 +91,7 @@ Create `tests/test_check_quota_dynamic_provider_tiers.py` with module-scoped `ag
    - Offline fallback with valid synthetic base64url JWT in `~/.codex/auth.json` (`{"email": "dev@example.com", "https://api.openai.com/auth": {"chatgpt_plan_type": "pro"}}`) -> decodes `email == "dev@example.com"`, `tier == "CHATGPT PRO"`, `priority == 98` without network calls and without exposing the JWT string in the returned dict.
 5. `test_kiro_tier_matrix_and_offline_cache_preservation` (`@pytest.mark.parametrize`):
    - `KIRO POWER` (`10000` credits) -> `94`; `KIRO PRO+` (`2000` credits) -> `92`; `KIRO STUDENT` (`1000` credits) -> `90`; `KIRO FREE` (`50` credits) -> `30`.
-   - Offline fallback preserves cached `tier="KIRO STUDENT"`, `email="Elenor.Zulaufell001@mymdc.net"`, `creditsPool.used=988.32`, `creditsPool.limit=1000.0`.
+   - Offline fallback preserves cached `tier="KIRO STUDENT"`, `email="user06@example.com"`, `creditsPool.used=988.32`, `creditsPool.limit=1000.0`.
 6. `test_types_file_declares_account_meta`:
    - `scripts/types/quota_dashboard.types.ts` declares `export interface AccountMeta` and `accountMeta?: AccountMeta`.
 

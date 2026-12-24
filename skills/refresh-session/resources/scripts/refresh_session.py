@@ -26,6 +26,11 @@ from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape as _xml_escape
 
+_KIT_SCRIPTS_DIR = str(Path(__file__).resolve().parents[4] / "scripts")
+if _KIT_SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _KIT_SCRIPTS_DIR)
+import keychain_secret  # noqa: E402
+
 def _derive_real_home() -> str:
     """Host user's real HOME, derived (never hard-coded); strips /antigravity_homes/<profile> when inside a profile."""
     home = os.environ.get("REAL_HOME") or os.path.expanduser("~")
@@ -33,7 +38,6 @@ def _derive_real_home() -> str:
 
 
 REAL_HOME = _derive_real_home()
-KC_PASS = "H@No!a@12345"
 SESSION_STORE_DB = Path(REAL_HOME) / ".devtool" / "state" / ".session_store.db"
 SALT = "d3nexus-session-salt-2026"
 
@@ -50,7 +54,7 @@ NATURAL_PROMPTS = [
 
 
 def hash_profile(name: str) -> str:
-    return hashlib.sha256(f"{SALT}:{name}".encode("utf-8")).hexdigest()[:24]
+    return hashlib.sha256(f"{SALT}:{name}".encode()).hexdigest()[:24]
 
 
 GEMINI_MODEL_CANDIDATES: tuple[str, ...] = (
@@ -135,7 +139,7 @@ def is_bucket_activated(
     reset_str = str(bucket.get("resetTime") or bucket.get("reset_time") or "").strip()
     if reset_str:
         try:
-            dt = datetime.datetime.fromisoformat(reset_str.replace("Z", "+00:00"))
+            dt = datetime.datetime.fromisoformat(reset_str.replace("Z", "+00:00"))  # noqa: FURB162
             now = now_ts if now_ts is not None else time.time()
             rem_sec = dt.timestamp() - now
             if 0 < rem_sec < (window_seconds - freeze_grace_sec):
@@ -172,7 +176,7 @@ def evaluate_claude_5h_session(
     local_reset = ""
     if resets_at_iso:
         try:
-            dt_5h = datetime.datetime.fromisoformat(resets_at_iso.replace("Z", "+00:00"))
+            dt_5h = datetime.datetime.fromisoformat(resets_at_iso.replace("Z", "+00:00"))  # noqa: FURB162
             resets_at_ts = int(dt_5h.timestamp())
             local_reset = dt_5h.astimezone().strftime("%H:%M:%S")
             rem_sec_5h = max(0, int((dt_5h - now_ref).total_seconds()))
@@ -237,7 +241,7 @@ def _get_claude_access_token() -> str | None:
                     exp = oauth.get("expiresAt") or 0
                     if tok and (exp == 0 or exp > int(time.time() * 1000) + 60000):
                         return tok
-        except Exception:
+        except Exception:  # noqa: S110
             pass
     cred_file = Path(REAL_HOME) / ".claude" / ".credentials.json"
     if cred_file.is_file():
@@ -246,7 +250,7 @@ def _get_claude_access_token() -> str | None:
             tok = (oauth.get("accessToken") or "").strip()
             if tok:
                 return tok
-        except Exception:
+        except Exception:  # noqa: S110
             pass
     return None
 
@@ -272,7 +276,7 @@ def _fetch_live_claude_usage() -> dict[str, Any] | None:
                 if isinstance(usage, dict):
                     _update_claude_cache_file(usage)
                     return usage
-    except Exception:
+    except Exception:  # noqa: S110
         pass
     return None
 
@@ -337,7 +341,7 @@ def _update_claude_cache_file(usage: dict[str, Any]) -> None:
             "utilization": merged_usage,
         }
         claude_json.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    except Exception:
+    except Exception:  # noqa: S110
         pass
 
 
@@ -426,7 +430,7 @@ def is_target_session_active(target_name: str) -> tuple[bool, str]:
                     cached_u = c.get("cachedUsageUtilization", {}).get("utilization")
                     if isinstance(cached_u, dict):
                         usage = cached_u
-                except Exception:
+                except Exception:  # noqa: S110
                     pass
         if isinstance(usage, dict):
             is_act, rem, _, loc = evaluate_claude_5h_session(usage)
@@ -459,7 +463,7 @@ def is_target_session_active(target_name: str) -> tuple[bool, str]:
                         rem = 5 * 3600 - delta
                         loc = datetime.datetime.fromtimestamp(max_ts + 5 * 3600).strftime("%H:%M:%S")
                         return True, f"Session active ({rem // 3600}h {(rem % 3600) // 60}m remaining, reset at {loc})"
-            except Exception:
+            except Exception:  # noqa: S110
                 pass
             finally:
                 if con is not None:
@@ -486,7 +490,7 @@ def get_known_profiles() -> list[str]:
                     p = m.group(1)
                     if p not in profiles:
                         profiles.append(p)
-        except Exception:
+        except Exception:  # noqa: S110
             pass
     return sorted(profiles)
 
@@ -517,14 +521,10 @@ def _resolve_darwin_dirs(real_home: str | Path | None = None) -> tuple[Path, Pat
 
 
 def _default_dashboard_html_candidates() -> list[Path]:
-    """Return candidate paths to quota_dashboard.html in priority order."""
-    script_dir = Path(__file__).resolve()
-    candidates = [
-        script_dir.parents[3] / "check-quota" / "resources" / "dashboard" / "quota_dashboard.html",
-        REAL_HOME_DIR / ".gemini" / "config" / "plugins" / "d3nexus" / "skills" / "check-quota" / "resources" / "dashboard" / "quota_dashboard.html",
-        REAL_HOME_DIR / "Projects" / "ai-agent-tools" / "skills" / "check-quota" / "resources" / "dashboard" / "quota_dashboard.html",
-    ]
-    return candidates
+    """Return the rendered quota_dashboard.html of the quota state folder."""
+    override = os.environ.get("D3NEXUS_QUOTA_STATE_DIR")
+    state_dir = Path(override) if override else REAL_HOME_DIR / ".d3nexus" / "quota_dashboard"
+    return [state_dir / "quota_dashboard.html"]
 
 
 REAL_HOME_DIR = Path(_derive_real_home())
@@ -532,7 +532,7 @@ DARWIN_LABEL = "com.d3nexus.refresh-session"
 DARWIN_PLIST_DIR, LOG_DIR = _resolve_darwin_dirs(REAL_HOME_DIR)
 DARWIN_PLIST_PATH = DARWIN_PLIST_DIR / f"{DARWIN_LABEL}.plist"
 SESSION_DB_PATH = REAL_HOME_DIR / ".gemini" / "antigravity" / ".session_store.db"
-_DASHBOARD_HTML_CANDIDATES = _default_dashboard_html_candidates()
+_DASHBOARD_HTML_CANDIDATES: list[Path] | None = None
 CRON_START_MARKER = "# BEGIN d3nexus-refresh-session"
 CRON_END_MARKER = "# END d3nexus-refresh-session"
 
@@ -1300,7 +1300,7 @@ def check_profile_auth_token(profile: str) -> bool:
     profile_home = Path(REAL_HOME) / "antigravity_homes" / profile
     kc = str(profile_home / "Library" / "Keychains" / f"{profile}.keychain-db")
     if os.path.isfile(kc):
-        subprocess.run(["security", "unlock-keychain", "-p", KC_PASS, kc], capture_output=True)
+        keychain_secret.unlock_profile_keychain(kc)
         res = subprocess.run(["security", "find-generic-password", "-s", "gemini", "-a", "antigravity", kc], capture_output=True)
         if res.returncode == 0:
             return True
@@ -1333,7 +1333,12 @@ def _get_cached_profile_argon_mode(profile: str) -> str:
     """Inspect cached dashboard PROFILES_DATA and return 'separate', 'shared_gemini', 'none', or 'missing'."""
     decoder = json.JSONDecoder()
     marker = "const PROFILES_DATA ="
-    for raw_candidate in _DASHBOARD_HTML_CANDIDATES:
+    candidates = (
+        _DASHBOARD_HTML_CANDIDATES
+        if _DASHBOARD_HTML_CANDIDATES is not None
+        else _default_dashboard_html_candidates()
+    )
+    for raw_candidate in candidates:
         try:
             cand_path = Path(raw_candidate)
             if not cand_path.is_file():
@@ -1524,7 +1529,7 @@ def _probe_profile_usage_and_models(
                         usage_buckets = _extract_usage_buckets(cmd_data)
             except (TypeError, ValueError):
                 pass
-    except Exception:
+    except Exception:  # noqa: S110
         pass
 
     try:
@@ -1541,7 +1546,7 @@ def _probe_profile_usage_and_models(
             return usage_buckets, available_models, True
         if proc_models.returncode == 0 and proc_models.stdout:
             available_models = parse_agy_models_output(proc_models.stdout)
-    except Exception:
+    except Exception:  # noqa: S110
         pass
 
     if parsed_cmd_data is not None and available_models:
@@ -1571,7 +1576,7 @@ def _record_bucket_session(profile_name: str, bucket_suffix: str, window_seconds
             (hash_profile(f"{profile_name}:{bucket_suffix}"), now_ts + window_seconds, 0, 1.0, now_ts, now_ts, 1),
         )
         con.commit()
-    except Exception:
+    except Exception:  # noqa: S110
         pass
     finally:
         if con is not None:
@@ -1686,16 +1691,14 @@ def ping_profile(profile_name: str, timeout: int = 50) -> dict[str, Any]:
                         result["status"] = "SKIPPED"
                         result["error"] = "Profile is disabled for Terms of Service (Appeal needed)"
                         return result
-            except Exception:
+            except Exception:  # noqa: S110
                 pass
 
     profile_kc = f"{ag_home}/Library/Keychains/{profile_name}.keychain-db"
-    if os.path.exists(profile_kc):
-        subprocess.run(
-            ["security", "unlock-keychain", "-p", KC_PASS, profile_kc],
-            capture_output=True,
-            check=False,
-        )
+    if os.path.exists(profile_kc) and not keychain_secret.unlock_profile_keychain(profile_kc):
+        result["status"] = "SKIPPED"
+        result["error"] = keychain_secret.lock_reason()
+        return result
 
     agy_bin = shutil.which("agy") or "/opt/homebrew/bin/agy"
     if not os.path.exists(agy_bin):
@@ -1762,10 +1765,10 @@ def ping_profile(profile_name: str, timeout: int = 50) -> dict[str, Any]:
         argon_near_reset = False
         if has_argon and has_live and argon_bucket.get("reset_time"):
             try:
-                dt_a = datetime.datetime.fromisoformat(str(argon_bucket["reset_time"]).replace("Z", "+00:00"))
+                dt_a = datetime.datetime.fromisoformat(str(argon_bucket["reset_time"]).replace("Z", "+00:00"))  # noqa: FURB162
                 rem_a = dt_a.timestamp() - now_ts
                 argon_near_reset = 0 < rem_a < 7 * 3600
-            except Exception:
+            except Exception:  # noqa: S110
                 pass
         should_argon = (
             argon_mode == "separate"

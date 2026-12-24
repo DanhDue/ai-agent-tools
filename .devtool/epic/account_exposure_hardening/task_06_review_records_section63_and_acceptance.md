@@ -1,13 +1,13 @@
 ---
 id: "task_06_review_records_section63_and_acceptance"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "account_exposure_hardening"
 dueDate: null
 created: "2026-12-24T02:10:00+07:00"
-modified: "2026-12-24T02:10:00+07:00"
-completedAt: null
+modified: "2026-12-24T01:50:08Z"
+completedAt: "2026-12-24T01:50:08Z"
 labels: ["feature", "security", "architecture"]
 order: "a06"
 review_tier: "full"
@@ -148,14 +148,14 @@ Then it returns "kiro/default: SKIPPED (credits 2.0 below 15.0); 2 agy pool prof
 
 ## Definition of Done
 
-- [ ] `Skipped` holds counts per reason for pool profiles and the text of every other entry; no profile name of a pool entry reaches the tracked record (V2)
-- [ ] `Profile` holds `pool` or `default`, and the name of the profile that ran is in a `*.candidates.log` under `build/reviews/` (V2, V3)
-- [ ] The four documents describe the two fields as the code writes them (V2, V6)
-- [ ] Section `"63"` of `scripts/verify.sh` lists exactly the six `tests/test_aeh_*_integration.py` files, and the suite audit passes (V2, V5)
-- [ ] The review suites pass with the changed assertions, and the five suites of Tasks 01 to 05 pass together with this task's changes (V3, V4, V7, V8, V9)
-- [ ] `CHANGELOG.md` holds the entries and the "After updating" steps under `## Unreleased` (V10)
-- [ ] `bash -n` and the document check pass; `ruff check` and `mypy` pass on every Allowed Python file, and `ruff format --check` on the files that passed it before this task (V10)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/aeh-task-06.xml` (V11)
+- [x] `Skipped` holds counts per reason for pool profiles and the text of every other entry; no profile name of a pool entry reaches the tracked record (V2) — V2 exit 0, 5 passed; AEH-HP-06/EC-06/FR-06 assert no pool name in the summary
+- [x] `Profile` holds `pool` or `default`, and the name of the profile that ran is in a `*.candidates.log` under `build/reviews/` (V2, V3) — V2 exit 0, 5 passed; V3 exit 0; candidates.log asserted in the rpe and erif suites
+- [x] The four documents describe the two fields as the code writes them (V2, V6) — V2 exit 0 (AEH-AR-06); V6 exit 0
+- [x] Section `"63"` of `scripts/verify.sh` lists exactly the six `tests/test_aeh_*_integration.py` files, and the suite audit passes (V2, V5) — V2 exit 0 (AEH-AR-06 compares six entries with disk); V5 exit 0
+- [x] The review suites pass with the changed assertions, and the five suites of Tasks 01 to 05 pass together with this task's changes (V3, V4, V7, V8, V9) — V3, V4, V7, V8, V9 exit 0 on rerun at 886fbc58; `check_exposure.py` self-scan clean
+- [x] `CHANGELOG.md` holds the entries and the "After updating" steps under `## Unreleased` (V10) — V10 exit 0
+- [x] `bash -n` and the document check pass; `ruff check` and `mypy` pass on every Allowed Python file, and `ruff format --check` on the files that passed it before this task (V10) — V10 exit 0; ruff format --check clean on the three test files, run_external_review.py was not format-clean before this task
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/aeh-task-06.xml` (V11) — V11 exit 0, 5 passed, 0 failures, build/test-results/aeh-task-06.xml written
 - [ ] The modified dashboard page of the main checkout is restored with `git restore -- skills/check-quota/resources/dashboard/quota_dashboard.html` before the epic lands (Gate 5)
 - [ ] Role 1.0 confirms the outcomes of this epic's table (`2511`, `2520` resolved); after landing, `d3nexus obs-close-epic account_exposure_hardening --base main` closes them (Gate 5)
 - [ ] `~/.d3nexus/host_email` is created with mode `600` by a script that prints nothing (Gate 5)

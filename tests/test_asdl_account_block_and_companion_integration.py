@@ -347,14 +347,14 @@ def test_asdl_ec_01_signed_out_sentinel_and_identity_parity(
     prof_a = _create_isolated_profile(
         homes_dir, "trananh", machine_id="mid_a", user_scope="uaaaaaaaaaaaaaaaa"
     )
-    _write_jetski_token(prof_a, "trananh@gmail.com")
+    _write_jetski_token(prof_a, "user05@example.com")
     _write_vscdb_items(
         prof_a,
         {
             "google.google-antigravity": json.dumps(
                 {
                     "antigravity-storage": {
-                        "agy.onboarding.lastLoginUsername": "trananh@gmail.com"
+                        "agy.onboarding.lastLoginUsername": "user05@example.com"
                     }
                 }
             ),
@@ -374,37 +374,37 @@ def test_asdl_ec_01_signed_out_sentinel_and_identity_parity(
         {"antigravityUnifiedStateSync.oauthToken": unauth_raw},
     )
 
-    # Profile C ("mismatch"): lastLoginUsername == alice@gmail.com vs primary email bob@gmail.com
+    # Profile C ("mismatch"): lastLoginUsername == user03@example.com vs primary email user04@example.com
     prof_c = _create_isolated_profile(
         homes_dir, "mismatch", machine_id="mid_c", user_scope="ucccccccccccccccc"
     )
-    _write_jetski_token(prof_c, "bob@gmail.com")
+    _write_jetski_token(prof_c, "user04@example.com")
     _write_vscdb_items(
         prof_c,
         {
             "google.google-antigravity": json.dumps(
                 {
                     "antigravity-storage": {
-                        "agy.onboarding.lastLoginUsername": "alice@gmail.com"
+                        "agy.onboarding.lastLoginUsername": "user03@example.com"
                     }
                 }
             ),
         },
     )
 
-    # Profile D ("bleed"): host email danhdue@gmail.com inside oauthToken
-    bleed_raw = base64.b64encode(b'{"email":"danhdue@gmail.com"}').decode("ascii")
+    # Profile D ("bleed"): host email owner@example.com inside oauthToken
+    bleed_raw = base64.b64encode(b'{"email":"owner@example.com"}').decode("ascii")
     prof_d = _create_isolated_profile(
         homes_dir, "bleed", machine_id="mid_d", user_scope="udddddddddddddddd"
     )
-    _write_jetski_token(prof_d, "bleed@gmail.com")
+    _write_jetski_token(prof_d, "user11@example.com")
     _write_vscdb_items(
         prof_d,
         {
             "google.google-antigravity": json.dumps(
                 {
                     "antigravity-storage": {
-                        "agy.onboarding.lastLoginUsername": "bleed@gmail.com"
+                        "agy.onboarding.lastLoginUsername": "user11@example.com"
                     }
                 }
             ),
@@ -451,11 +451,11 @@ def test_asdl_ec_01_signed_out_sentinel_and_identity_parity(
     assert "antigravityUnifiedStateSync.oauthToken" not in items_b
     assert "antigravityUnifiedStateSync.oauthToken" not in items_d
 
-    # Profile C repairs lastLoginUsername to primary email 'bob@gmail.com'
+    # Profile C repairs lastLoginUsername to primary email 'user04@example.com'
     c_google = json.loads(items_c["google.google-antigravity"])
     assert (
         c_google["antigravity-storage"]["agy.onboarding.lastLoginUsername"]
-        == "bob@gmail.com"
+        == "user04@example.com"
     )
 
     # Re-audit after remediation: all four now clean of identity_bleed
@@ -523,7 +523,7 @@ def test_asdl_ec_01_signed_out_sentinel_and_identity_parity(
             },
         ),
         (
-            base64.b64encode(b'{"email":"danhdue@gmail.com"}').decode("ascii"),
+            base64.b64encode(b'{"email":"owner@example.com"}').decode("ascii"),
             "trananh",
             {
                 "host_email_bleed": True,
@@ -532,7 +532,7 @@ def test_asdl_ec_01_signed_out_sentinel_and_identity_parity(
             },
         ),
         (
-            base64.b64encode(b'{"email":"danhdue@gmail.com"}').decode("ascii"),
+            base64.b64encode(b'{"email":"owner@example.com"}').decode("ascii"),
             "danhdue",
             {
                 "host_email_bleed": False,
@@ -568,7 +568,7 @@ def test_asdl_ec_01_auth_sync_fallback_when_primary_email_unavailable(
             "google.google-antigravity": json.dumps(
                 {
                     "antigravity-storage": {
-                        "agy.onboarding.lastLoginUsername": "authsync@gmail.com"
+                        "agy.onboarding.lastLoginUsername": "user12@example.com"
                     }
                 }
             ),
@@ -1006,12 +1006,13 @@ def test_asdl_fr_01_headless_keychain_unlock_and_empty_ps_fail_closed(
         )
 
     monkeypatch.setenv("AGY_KEYCHAIN_PASS", "")
+    monkeypatch.setenv("REAL_HOME", str(tmp_path))
     monkeypatch.setattr(subprocess, "run", fake_run_nopass)
     assert auditor._resolve_profile_primary_email(str(p_dir), "locked_prof") is None
 
     # Case 4: Unlocked success decoding go-keyring-base64 JSON id_token_email
     token_b64 = base64.b64encode(
-        json.dumps({"id_token_email": "unlocked@gmail.com"}).encode("utf-8")
+        json.dumps({"id_token_email": "user13@example.com"}).encode("utf-8")
     ).decode("ascii")
 
     def fake_run_unlocked(
@@ -1032,7 +1033,7 @@ def test_asdl_fr_01_headless_keychain_unlock_and_empty_ps_fail_closed(
     monkeypatch.setattr(subprocess, "run", fake_run_unlocked)
     assert (
         auditor._resolve_profile_primary_email(str(p_dir), "locked_prof")
-        == "unlocked@gmail.com"
+        == "user13@example.com"
     )
 
     # Case 4b: Fallback to -s gemini -w when -a antigravity -w exits 44 (item not found)
@@ -1055,7 +1056,7 @@ def test_asdl_fr_01_headless_keychain_unlock_and_empty_ps_fail_closed(
     monkeypatch.setattr(subprocess, "run", fake_run_fallback_secret)
     assert (
         auditor._resolve_profile_primary_email(str(p_dir), "locked_prof")
-        == "unlocked@gmail.com"
+        == "user13@example.com"
     )
 
     # Case 4c: Metadata check returns non-zero (44) -> returns None without unlock or -w

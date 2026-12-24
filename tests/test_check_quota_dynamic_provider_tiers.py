@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from collections.abc import Iterator
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -45,6 +46,17 @@ from tests.test_cqra_review_action_e2e import (  # noqa: E402
     _find_chrome_binary,
     _pick_free_port,
 )
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _aeh_no_host_keychain(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Iterator[None]:
+    """Point agy_quota.REAL_HOME at an empty folder so no test reaches a keychain of the host."""
+    previous = agy_quota.REAL_HOME
+    agy_quota.REAL_HOME = str(tmp_path_factory.mktemp("aeh_real_home"))
+    yield
+    agy_quota.REAL_HOME = previous
 
 
 def _make_jwt(claims: dict[str, Any]) -> str:
@@ -434,7 +446,7 @@ def test_antigravity_tier_and_priority_matrix(
             "antigravityAuthStatus",
             json.dumps(
                 {
-                    "email": f"{profile}.verified@workspace.dev",
+                    "email": f"{profile}.verified@workspace.example",
                     "apiKey": "secret-vscdb-key",
                 }
             ),
@@ -445,7 +457,7 @@ def test_antigravity_tier_and_priority_matrix(
 
     assert (
         agy_quota.read_antigravity_vscdb_email(profile)
-        == f"{profile}.verified@workspace.dev"
+        == f"{profile}.verified@workspace.example"
     )
 
     usage_stdout = json.dumps(
@@ -479,7 +491,7 @@ def test_antigravity_tier_and_priority_matrix(
     assert formatted["planLabel"] == expected_tier
     assert formatted["vendorLabel"] == "GOOGLE"
     assert formatted["priority"] == expected_priority
-    assert formatted["email"] == f"{profile}.verified@workspace.dev"
+    assert formatted["email"] == f"{profile}.verified@workspace.example"
     assert formatted["argonWeekly"]["name"] == expected_argon_name
     assert formatted["accountMeta"]["provider"] == "antigravity"
     assert formatted["accountMeta"]["vendorLabel"] == "GOOGLE"
@@ -518,7 +530,7 @@ def test_dynamic_google_oauth_license_and_vscdb_discovery(
             json.dumps(
                 {
                     "antigravity-storage": {
-                        "agy.onboarding.lastLoginUsername": "dvtung0868377966@gmail.com"
+                        "agy.onboarding.lastLoginUsername": "user07@example.com"
                     }
                 }
             ),
@@ -527,10 +539,7 @@ def test_dynamic_google_oauth_license_and_vscdb_discovery(
     con.commit()
     con.close()
 
-    assert (
-        agy_quota.read_antigravity_vscdb_email("brother")
-        == "dvtung0868377966@gmail.com"
-    )
+    assert agy_quota.read_antigravity_vscdb_email("brother") == "user07@example.com"
 
     # 2. Simulate go-keyring-base64 Keychain payload for 'tess'
     kc_payload = {
@@ -540,7 +549,7 @@ def test_dynamic_google_oauth_license_and_vscdb_discovery(
             "expiry": "2026-12-01T00:00:00Z",
         },
         "auth_method": "consumer",
-        "id_token_email": "ldejong322@gmail.com",
+        "id_token_email": "user08@example.com",
     }
     encoded_kc = "go-keyring-base64:" + base64.b64encode(
         json.dumps(kc_payload).encode("utf-8")
@@ -644,7 +653,7 @@ def test_dynamic_google_oauth_license_and_vscdb_discovery(
     assert formatted["tier"] == "ULTRA"
     assert formatted["planLabel"] == "ULTRA"
     assert formatted["priority"] == 80
-    assert formatted["email"] == "ldejong322@gmail.com"
+    assert formatted["email"] == "user08@example.com"
     assert formatted["accountMeta"]["userTier"] == "g1-ultra-tier"
     assert formatted["accountMeta"]["tierDisplayName"] == "Google AI Ultra"
     assert formatted["accountMeta"]["authMethod"] == "consumer"
@@ -659,7 +668,7 @@ def test_antigravity_disabled_preservation_and_ultra_ping_fallback(
     """Preserve cached ULTRA tier/priority/accountMeta on DISABLED/AUTH NEEDED and allow ULTRA 5H ping fallback."""
     cached_ultra = {
         "nguyenhieu000690": {
-            "email": "nguyenhieu000690@gmail.com",
+            "email": "user14@example.com",
             "tier": "ULTRA",
             "planLabel": "ULTRA",
             "vendorLabel": "GOOGLE",
@@ -895,20 +904,38 @@ def test_claude_tier_and_priority_matrix(
 @pytest.mark.parametrize(
     ("api_data", "auth_data", "expected_tier", "expected_priority", "expected_models"),
     [
-        ({"plan_type": "pro", "email": "pro@openai.com"}, {}, "CHATGPT PRO", 98, []),
         (
-            {"plan_type": "enterprise", "email": "ent@openai.com"},
+            {"plan_type": "pro", "email": "pro@openai.example"},
+            {},
+            "CHATGPT PRO",
+            98,
+            [],
+        ),
+        (
+            {"plan_type": "enterprise", "email": "ent@openai.example"},
             {},
             "CHATGPT ENTERPRISE",
             98,
             [],
         ),
-        ({"plan_type": "team", "email": "team@openai.com"}, {}, "CHATGPT TEAM", 96, []),
-        ({"plan_type": "edu", "email": "edu@openai.com"}, {}, "CHATGPT EDU", 96, []),
+        (
+            {"plan_type": "team", "email": "team@openai.example"},
+            {},
+            "CHATGPT TEAM",
+            96,
+            [],
+        ),
+        (
+            {"plan_type": "edu", "email": "edu@openai.example"},
+            {},
+            "CHATGPT EDU",
+            96,
+            [],
+        ),
         (
             {
                 "plan_type": "plus",
-                "email": "plus@openai.com",
+                "email": "plus@openai.example",
                 "model_usage": {
                     "gpt-6-astra": {"available": True},
                     "o4-retired": {"available": False},
@@ -926,7 +953,13 @@ def test_claude_tier_and_priority_matrix(
             92,
             [],
         ),
-        ({"plan_type": "free", "email": "free@openai.com"}, {}, "CHATGPT FREE", 35, []),
+        (
+            {"plan_type": "free", "email": "free@openai.example"},
+            {},
+            "CHATGPT FREE",
+            35,
+            [],
+        ),
     ],
 )
 def test_codex_online_and_offline_jwt_tier_matrix(
@@ -1013,7 +1046,7 @@ def test_kiro_tier_matrix_and_offline_cache_preservation(
             "planLabel": "KIRO STUDENT",
             "vendorLabel": "KIRO",
             "priority": 90,
-            "email": "Elenor.Zulaufell001@mymdc.net",
+            "email": "user06@example.com",
             "status": "ACTIVE",
             "isCreditOnly": True,
             "creditsPool": {
@@ -1044,7 +1077,7 @@ def test_kiro_tier_matrix_and_offline_cache_preservation(
             }
         ],
     }
-    parsed = agy_quota.parse_kiro_usage_limits(api_data, email="user@kiro.dev")
+    parsed = agy_quota.parse_kiro_usage_limits(api_data, email="user@kiro.example")
     assert parsed["tier"] == expected_tier
     assert parsed["planLabel"] == expected_tier
     assert parsed["vendorLabel"] == "KIRO"
@@ -1057,7 +1090,7 @@ def test_kiro_tier_matrix_and_offline_cache_preservation(
     )
     whoami_ok = MagicMock(
         returncode=0,
-        stdout="Logged in with Builder ID\nEmail: Elenor.Zulaufell001@mymdc.net\n",
+        stdout="Logged in with Builder ID\nEmail: user06@example.com\n",
         stderr="",
     )
     kas_ok = MagicMock(
@@ -1082,7 +1115,7 @@ def test_kiro_tier_matrix_and_offline_cache_preservation(
     offline_kiro = agy_quota.fetch_kiro_quota()
     assert offline_kiro["tier"] == "KIRO STUDENT"
     assert offline_kiro["priority"] == 90
-    assert offline_kiro["email"] == "Elenor.Zulaufell001@mymdc.net"
+    assert offline_kiro["email"] == "user06@example.com"
     assert offline_kiro["creditsPool"]["used"] == pytest.approx(988.32)
     assert offline_kiro["creditsPool"]["limit"] == pytest.approx(1000.0)
     _assert_zero_secret_leakage(offline_kiro, ["kas-super-secret-token"])
@@ -1175,9 +1208,12 @@ def test_types_file_declares_account_meta_and_daemon_mtime_sync(
     )
 
     stopped_ports: list[int] = []
-    monkeypatch.setattr(
-        agy_quota, "stop_server", lambda p=8765: stopped_ports.append(p) or True
-    )
+
+    def fake_stop_server(p: int = 8765) -> bool:
+        stopped_ports.append(p)
+        return True
+
+    monkeypatch.setattr(agy_quota, "stop_server", fake_stop_server)
     fake_proc = MagicMock(pid=42424, poll=lambda: None)
     monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_kw: fake_proc)
 
@@ -1266,7 +1302,7 @@ def _build_dynamic_4provider_profiles() -> dict[str, dict[str, Any]]:
     claude_norm = agy_quota.normalize_claude_account(
         {"subscriptionType": "pro", "rateLimitTier": "default_claude_pro"},
         {
-            "emailAddress": "danhdue@anthropic.dev",
+            "emailAddress": "danhdue@anthropic.example",
             "organizationType": "claude_pro",
             "organizationName": "Acme AI Lab",
             "billingType": "stripe_subscription",
@@ -1285,7 +1321,7 @@ def _build_dynamic_4provider_profiles() -> dict[str, dict[str, Any]]:
         "displayName": "Claude Code",
         "isProvider": True,
         "providerType": "claude",
-        "email": "danhdue@anthropic.dev",
+        "email": "danhdue@anthropic.example",
         "status": "ACTIVE",
         **claude_norm,
         "gemini5h": {
@@ -1329,7 +1365,7 @@ def _build_dynamic_4provider_profiles() -> dict[str, dict[str, Any]]:
     codex_norm = agy_quota.normalize_codex_account(
         {
             "plan_type": "plus",
-            "email": "danhdue@openai.dev",
+            "email": "danhdue@openai.example",
             "rate_limit_reset_credits": {"available_count": 1},
             "model_usage": {"gpt-6-astra": {"available": True}},
         },
@@ -1340,7 +1376,7 @@ def _build_dynamic_4provider_profiles() -> dict[str, dict[str, Any]]:
         "displayName": "OpenAI Codex",
         "isProvider": True,
         "providerType": "codex",
-        "email": "danhdue@openai.dev",
+        "email": "danhdue@openai.example",
         "status": "ACTIVE",
         **codex_norm,
         "gemini5h": {
@@ -1373,7 +1409,7 @@ def _build_dynamic_4provider_profiles() -> dict[str, dict[str, Any]]:
                 }
             ],
         },
-        email="student@kiro.dev",
+        email="student@kiro.example",
     )
     kiro_entry: dict[str, Any] = {
         "profile": "kiro",
@@ -1437,7 +1473,7 @@ def _build_dynamic_4provider_profiles() -> dict[str, dict[str, Any]]:
         "nguyenhieu000690",
         {
             "success": True,
-            "email": "nguyenhieu000690@gmail.com",
+            "email": "user14@example.com",
             "plan_name": "Google AI Ultra",
             "groups": ultra_groups,
             "items": agy_quota.parse_quota_items(ultra_groups),
@@ -1508,7 +1544,7 @@ def _build_dynamic_4provider_profiles() -> dict[str, dict[str, Any]]:
         "danhdue",
         {
             "success": True,
-            "email": "danhdue@gmail.com",
+            "email": "owner@example.com",
             "plan_name": "Google AI Pro",
             "groups": pro_argon_groups,
             "items": agy_quota.parse_quota_items(pro_argon_groups),
@@ -1561,7 +1597,7 @@ def _build_dynamic_4provider_profiles() -> dict[str, dict[str, Any]]:
         "d3molt",
         {
             "success": True,
-            "email": "d3molt@gmail.com",
+            "email": "user15@example.com",
             "plan_name": "Google AI Pro",
             "groups": pro_plain_groups,
             "items": agy_quota.parse_quota_items(pro_plain_groups),
@@ -1600,7 +1636,7 @@ def _build_dynamic_4provider_profiles() -> dict[str, dict[str, Any]]:
         "buivantrong8901",
         {
             "success": True,
-            "email": "buivantrong8901@gmail.com",
+            "email": "user16@example.com",
             "plan_name": "",
             "groups": free_groups,
             "items": agy_quota.parse_quota_items(free_groups),
@@ -1624,8 +1660,8 @@ def _build_dynamic_4provider_profiles() -> dict[str, dict[str, Any]]:
 
 def test_quota_dashboard_ui_4provider_headers_modal_sort_and_search() -> None:
     """Verify 4-provider dynamic headers, Ultra Carbon+Argon row, DEFAULT priority sort, modal, and search in Node VM."""
-    node_bin = shutil.which("node")
-    if node_bin is None:
+    node_bin = shutil.which("node") or ""
+    if not node_bin:
         pytest.skip("Node.js binary is required for quota_dashboard.html VM harness")
 
     profiles_fixture = _build_dynamic_4provider_profiles()
@@ -1879,7 +1915,7 @@ assert.equal(sandbox.isProfileFreeTier(fixture.claude), false);
 // 4. Provider-aware openProfileInfoModal & searchInput matching
 sandbox.openProfileInfoModal('claude');
 assert.equal(byId.get('infoModalEmailLabel').textContent, 'Tài khoản Provider (Email)');
-assert.equal(byId.get('infoModalEmail').textContent, 'danhdue@anthropic.dev');
+assert.equal(byId.get('infoModalEmail').textContent, 'danhdue@anthropic.example');
 assert.ok(byId.get('infoModalTier').textContent.includes('CLAUDE PRO (Priority 100)'));
 assert.ok(byId.get('infoModalTier').textContent.includes('Acme AI Lab'));
 assert.equal(byId.get('infoModalCliCmd').textContent, 'claude');
@@ -1892,7 +1928,7 @@ assert.equal(byId.get('infoModalArgonModelsRow').classList.contains('hidden'), t
 assert.equal(byId.get('infoModalKeychainRow').classList.contains('hidden'), true);
 
 sandbox.openProfileInfoModal('codex');
-assert.equal(byId.get('infoModalEmail').textContent, 'danhdue@openai.dev');
+assert.equal(byId.get('infoModalEmail').textContent, 'danhdue@openai.example');
 assert.ok(byId.get('infoModalTier').textContent.includes('CHATGPT PLUS (Priority 95)'));
 assert.ok(byId.get('infoModalTier').textContent.includes('1 reset credits available'));
 assert.equal(byId.get('infoModalCliCmd').textContent, 'codex');
@@ -1956,14 +1992,13 @@ def test_e2e_chrome_cdp_quota_provider_tiers_modal_and_sort(
     safe_profiles_js = json.dumps(profiles, ensure_ascii=False, indent=2).replace(
         "</", "<\\/"
     )
-    seeded_html, count = re.subn(
-        r"const PROFILES_DATA = \{.*?\n\};",
-        f"const PROFILES_DATA = {safe_profiles_js}\n;",
-        raw_html,
-        count=1,
-        flags=re.DOTALL,
+    empty_data_line = "const PROFILES_DATA = {};"
+    assert raw_html.count(empty_data_line) == 1, (
+        "Failed to seed PROFILES_DATA into isolated quota_dashboard.html"
     )
-    assert count == 1, "Failed to seed PROFILES_DATA into isolated quota_dashboard.html"
+    seeded_html = raw_html.replace(
+        empty_data_line, f"const PROFILES_DATA = {safe_profiles_js}\n;"
+    )
 
     html_bytes = seeded_html.encode("utf-8")
     status_bytes = json.dumps(

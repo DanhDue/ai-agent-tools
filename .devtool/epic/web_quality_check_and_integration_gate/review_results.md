@@ -64541,9 +64541,9 @@ const getBinFromManifest = (mani) => {
 
 module.exports = getBinFromManifest
 commit f1aa0d497cf69476b61c1cb9b1f8b5b9a528e7aa
-Author:     DanhDue ExOICTIF <danhdue@gmail.com>
+Author:     DanhDue ExOICTIF <owner@example.com>
 AuthorDate: Thu Nov 5 10:40:18 2026 +0700
-Commit:     DanhDue ExOICTIF <danhdue@gmail.com>
+Commit:     DanhDue ExOICTIF <owner@example.com>
 CommitDate: Thu Nov 5 10:40:18 2026 +0700
 
     [WEB_QUALITY_CHECK_AND_INTEGRATION_GATE] Add ui_review capability and audit_ui_state_and_styles script
@@ -64561,7 +64561,7 @@ CommitDate: Thu Nov 5 10:40:18 2026 +0700
  tests/test_audit_ui_state_and_styles.py            | 170 ++++++++
  6 files changed, 674 insertions(+), 16 deletions(-)
 commit 1a7d10eeacea81b4de9f00eb0cb414d713785cac
-Author: DanhDue ExOICTIF <danhdue@gmail.com>
+Author: DanhDue ExOICTIF <owner@example.com>
 Date:   Thu Nov 5 04:31:16 2026 +0700
 
     [WEB_QUALITY_CHECK_AND_INTEGRATION_GATE] Fix python-quality manifest capability scopes
@@ -132391,7 +132391,7 @@ exec
 /bin/zsh -lc "GIT_OPTIONAL_LOCKS=0 /Library/Developer/CommandLineTools/usr/bin/git status --porcelain; GIT_OPTIONAL_LOCKS=0 /Library/Developer/CommandLineTools/usr/bin/git show 6d32543 -- .devtool/epic/web_quality_check_and_integration_gate/bdd_scenarios.en.md .devtool/epic/web_quality_check_and_integration_gate/bdd_scenarios.vi.md; sed -n '1,120p' tests/test_web_quality_provider.py; sed -n '65,105p' skills/web-quality-check/SKILL.md" in /Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/web_quality_check_and_integration_gate
  succeeded in 0ms:
 commit 6d3254315e68b8fe171dd9d2ecbe35775cdeda7f
-Author: DanhDue ExOICTIF <danhdue@gmail.com>
+Author: DanhDue ExOICTIF <owner@example.com>
 Date:   Thu Nov 5 12:17:18 2026 +0700
 
     [WEB_QUALITY_CHECK_AND_INTEGRATION_GATE] Fix finding 9: Reconcile EC-01 BDD scenario contracts with mandatory PR capabilities

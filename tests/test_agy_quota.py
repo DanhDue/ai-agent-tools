@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -16,6 +19,31 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 import agy_quota  # noqa: E402
+
+_AEH_FIXTURE_SECRET = "fixture-keychain-secret"
+_AEH_PREVIOUS: str | None = None
+_AEH_PREVIOUS_HOME = agy_quota.REAL_HOME
+_AEH_HOME_DIR = ""
+
+
+def setUpModule() -> None:
+    """Run without the host: fixture password, and an empty folder as the real home."""
+    global _AEH_PREVIOUS, _AEH_PREVIOUS_HOME, _AEH_HOME_DIR
+    _AEH_PREVIOUS = os.environ.get("AGY_KEYCHAIN_PASS")
+    os.environ["AGY_KEYCHAIN_PASS"] = _AEH_FIXTURE_SECRET
+    _AEH_HOME_DIR = tempfile.mkdtemp(prefix="aeh_real_home_")
+    _AEH_PREVIOUS_HOME = agy_quota.REAL_HOME
+    agy_quota.REAL_HOME = _AEH_HOME_DIR
+
+
+def tearDownModule() -> None:
+    """Restore the password variable and the real home, and remove the temporary folder."""
+    if _AEH_PREVIOUS is None:
+        os.environ.pop("AGY_KEYCHAIN_PASS", None)
+    else:
+        os.environ["AGY_KEYCHAIN_PASS"] = _AEH_PREVIOUS
+    agy_quota.REAL_HOME = _AEH_PREVIOUS_HOME
+    shutil.rmtree(_AEH_HOME_DIR, ignore_errors=True)
 
 
 class TestAgyQuotaServer(unittest.TestCase):
@@ -320,7 +348,7 @@ class TestAgyQuotaServer(unittest.TestCase):
         """When quota groups do NOT include Argon, hasArgon must be False and unavailable True."""
         mock_cached = {
             "mau": {
-                "email": "mau492974@gmail.com",
+                "email": "user10@example.com",
                 "hasArgon": True,  # Stale cache had True
             }
         }
@@ -1053,7 +1081,7 @@ class TestAgyQuotaServer(unittest.TestCase):
         with (
             patch(
                 "agy_quota.get_claude_oauth_token",
-                return_value=("tok", "user@anthropic.com", True),
+                return_value=("tok", "user@anthropic.example", True),
             ),
             patch("agy_quota.update_claude_json_cache"),
             patch("agy_quota.save_session_record"),

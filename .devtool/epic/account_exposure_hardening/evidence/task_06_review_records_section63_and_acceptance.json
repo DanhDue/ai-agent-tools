@@ -1,0 +1,312 @@
+{
+  "schema": 1,
+  "task": "task_06_review_records_section63_and_acceptance",
+  "runs": {
+    "red": {
+      "head": "990afb27019aaccf19dddeca92edbe9bc5896372",
+      "tree": "5e21372dd5b03c8ca0ea1284ae7d5fc2f83dddee",
+      "patch_id": "d47687b21305d204a73e70d37c9660154c6104ba",
+      "started": "2026-12-24T01:26:11Z",
+      "finished": "2026-12-24T01:26:11Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_aeh_review_record_and_acceptance_integration.py::test_aeh_hp_06_skipped_pool_profiles_become_counts_per_reason",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:26:11Z",
+          "finished": "2026-12-24T01:26:11Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "________ test_aeh_hp_06_skipped_pool_profiles_become_counts_per_reason _________",
+            "tests/test_aeh_review_record_and_acceptance_integration.py:82: in test_aeh_hp_06_skipped_pool_profiles_become_counts_per_reason",
+            "    result = rer.summarise_skipped_ledger(entries)",
+            "             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "E   AttributeError: module 'aeh_run_external_review' has no attribute 'summarise_skipped_ledger'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_aeh_review_record_and_acceptance_integration.py::test_aeh_hp_06_skipped_pool_profiles_become_counts_per_reason",
+            "1 failed in 0.08s"
+          ],
+          "output_sha256": "33661590848e52a8bc82e8ff3628bf76459c6ec08777505d6416f433baae932e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "886fbc5867870718012b8573bc02a2234d1da0d6",
+      "tree": "402f573a5a54b3fce9748c04130779d9085f1a0b",
+      "patch_id": "230d264493f90880d332a4d6e2ecf37f70032aa6",
+      "started": "2026-12-24T01:36:24Z",
+      "finished": "2026-12-24T01:39:55Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_aeh_review_record_and_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:36:24Z",
+          "finished": "2026-12-24T01:36:24Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 0.17s"
+          ],
+          "output_sha256": "1ccafd8e67328198f09639d51973b1537731591146acaca71578cfcbe74b267b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpe_review_exhaustion.py tests/test_mrtr_cross_family_routing_integration.py tests/test_erif_runner_isolation_and_preflight_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:36:24Z",
+          "finished": "2026-12-24T01:37:12Z",
+          "output_tail": [
+            ".......................................                                  [100%]",
+            "39 passed in 47.15s"
+          ],
+          "output_sha256": "b033bda4727a160a3900ffc1ec98b0b6a8dfab50ca0df7f3042ab692dccefebf",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_runner_arbiter.py tests/test_mrtr_full_auto_oppose_and_stamp_integration.py tests/test_rpe_lifecycle_and_docs.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:37:12Z",
+          "finished": "2026-12-24T01:37:54Z",
+          "output_tail": [
+            "..................................................                       [100%]",
+            "50 passed in 42.16s"
+          ],
+          "output_sha256": "7a54f14fbea74a64b2fcc886cbf9a8e911eb3dc1518284c19eb3041cbdbf5396",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_verify_flags.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:37:54Z",
+          "finished": "2026-12-24T01:38:02Z",
+          "output_tail": [
+            "...............                                                          [100%]",
+            "15 passed in 8.16s"
+          ],
+          "output_sha256": "b9014ba0af391f0b52f38f97e20722a32ee1f5fabce0f273239972d6ab0bcde3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_skill_contracts.py tests/test_lte_skill_mass.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:38:02Z",
+          "finished": "2026-12-24T01:38:13Z",
+          "output_tail": [
+            "...............                                                          [100%]",
+            "15 passed in 10.59s"
+          ],
+          "output_sha256": "bef2055cb48baf0616274beeb56b0c6c3c8e4e9c9c1aeb14b8a62c86206e4be7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_aeh_keychain_secret_integration.py tests/test_aeh_keychain_rotate_integration.py tests/test_aeh_dashboard_state_integration.py tests/test_aeh_host_email_and_fixtures_integration.py tests/test_aeh_check_exposure_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:38:13Z",
+          "finished": "2026-12-24T01:38:17Z",
+          "output_tail": [
+            "..........................                                               [100%]",
+            "26 passed in 3.93s"
+          ],
+          "output_sha256": "d13ebbb71880a016d74b00f592c5a497a58cb931116db798e2a71beb7e952142",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "REGRESSION",
+          "command": "python3 -m unittest skills/dev-implementation/resources/scripts/test_run_external_review.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:38:17Z",
+          "finished": "2026-12-24T01:39:26Z",
+          "output_tail": [
+            ".........................................................\u001b[1;36m⚡ [check-quota]\u001b[0m Selected provider: codex (codex: ELIGIBLE (5H=90.0%, 7D=80.0%, status=ACTIVE))",
+            ".................",
+            "----------------------------------------------------------------------",
+            "Ran 74 tests in 69.092s",
+            "OK"
+          ],
+          "output_sha256": "9f4609f605442b6f729c7ec5c60aaf7dcb99411be328fb5eaae72d9c425f6437",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "V9",
+          "phase": "REGRESSION",
+          "command": "python3 -m unittest skills/dev-implementation/resources/scripts/test_local_review.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:39:26Z",
+          "finished": "2026-12-24T01:39:53Z",
+          "output_tail": [
+            "........................................",
+            "----------------------------------------------------------------------",
+            "Ran 40 tests in 26.677s",
+            "OK"
+          ],
+          "output_sha256": "7bb69033f7626c0f9f0d9e2389ea9bd657e0cb6482e8a5ed3b62a5c323919f03",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "V10",
+          "phase": "TIER-B",
+          "command": "bash -n scripts/verify.sh && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/cross-model-review/SKILL.md skills/principal-review/SKILL.md skills/dev-config/references/critic-settings.md skills/dev-implementation/references/critic-review.md CHANGELOG.md && ruff check skills/dev-implementation/resources/scripts/run_external_review.py tests/test_rpe_review_exhaustion.py tests/test_erif_runner_isolation_and_preflight_integration.py tests/test_aeh_review_record_and_acceptance_integration.py && ruff format --check tests/test_rpe_review_exhaustion.py tests/test_erif_runner_isolation_and_preflight_integration.py tests/test_aeh_review_record_and_acceptance_integration.py && mypy skills/dev-implementation/resources/scripts/run_external_review.py tests/test_rpe_review_exhaustion.py tests/test_erif_runner_isolation_and_preflight_integration.py tests/test_aeh_review_record_and_acceptance_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:39:53Z",
+          "finished": "2026-12-24T01:39:53Z",
+          "output_tail": [
+            "  checked 5 documents, 0 findings",
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 4 source files"
+          ],
+          "output_sha256": "8230ccb1bd5de5d1a289212a56eb22db50a43e4fddf399d280f321cc9705c5a5",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V11",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/aeh-task-06.xml tests/test_aeh_review_record_and_acceptance_integration.py",
+          "expect": "exit 0; results build/test-results/aeh-task-06.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:39:53Z",
+          "finished": "2026-12-24T01:39:54Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 0.19s"
+          ],
+          "output_sha256": "625cd9db075f0d063982baf4c6b8144844ffe79aa412f50047a80fc4dcddb921",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/aeh-task-06.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_aeh_hp_06_skipped_pool_profiles_become_counts_per_reason",
+                  "classname": "tests.test_aeh_review_record_and_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_aeh_ec_06_summary_handles_empty_plain_single_and_digit_reasons",
+                  "classname": "tests.test_aeh_review_record_and_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_aeh_st_06_recorded_round_names_the_pool_and_the_log_keeps_the_profile",
+                  "classname": "tests.test_aeh_review_record_and_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_aeh_ar_06_section_63_skills_and_observation_table_agree",
+                  "classname": "tests.test_aeh_review_record_and_acceptance_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_aeh_fr_06_malformed_pool_entry_is_counted_and_its_name_is_not_written",
+                  "classname": "tests.test_aeh_review_record_and_acceptance_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "CHANGELOG.md",
+            "scripts/verify.sh",
+            "skills/cross-model-review/SKILL.md",
+            "skills/dev-config/references/critic-settings.md",
+            "skills/dev-implementation/references/critic-review.md",
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "skills/principal-review/SKILL.md",
+            "tests/test_aeh_review_record_and_acceptance_integration.py",
+            "tests/test_erif_runner_isolation_and_preflight_integration.py",
+            "tests/test_rpe_review_exhaustion.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-24T01:26:11Z",
+      "red_seq": 1,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V7"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=1: rerun passed after prior failure (V7); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}

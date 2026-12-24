@@ -14,10 +14,7 @@ import re
 import subprocess
 from typing import Any
 
-ALWAYS_EXEMPT: tuple[str, ...] = (
-    ".devtool/state",
-    "skills/check-quota/resources/dashboard/quota_dashboard.html",
-)
+ALWAYS_EXEMPT: tuple[str, ...] = (".devtool/state",)
 EPIC_ROOT = ".devtool/epic/"
 VSCODE_SETTINGS = ".vscode/settings.json"
 GATE_LEDGER_REL_PATH = ".devtool/GATE_LEDGER.md"

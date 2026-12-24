@@ -46,12 +46,16 @@ from typing import Any
 
 _SCRIPT_PATH = Path(__file__).resolve()
 _SCRIPTS_DIR = _SCRIPT_PATH.parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+import keychain_secret  # noqa: E402
 _WATCHED_SIBLING_PATHS: tuple[Path, ...] = (
     _SCRIPT_PATH,
     _SCRIPTS_DIR / "agy_profile_pool.py",
     _SCRIPTS_DIR / "_process_safety.py",
     _SCRIPTS_DIR / "persona_config.py",
     _SCRIPTS_DIR / "personas.default.json",
+    _SCRIPTS_DIR / "keychain_secret.py",
     _SCRIPTS_DIR.parent
     / "skills"
     / "refresh-session"
@@ -772,7 +776,6 @@ def _derive_real_home() -> str:
 
 
 REAL_HOME = _derive_real_home()
-KC_PASS = "H@No!a@12345"
 AGY_BIN = "/opt/homebrew/bin/agy"
 SESSION_STORE_DB = Path(REAL_HOME) / ".devtool" / "state" / ".session_store.db"
 SALT = "d3nexus-session-salt-2026"
@@ -898,13 +901,8 @@ def read_antigravity_oauth_record(profile: str) -> dict:
     wait_for_launch_lock()
     profile_home = Path(REAL_HOME) / "antigravity_homes" / profile
     kc = profile_home / "Library" / "Keychains" / f"{profile}.keychain-db"
-    if kc.is_file():
+    if kc.is_file() and keychain_secret.unlock_profile_keychain(kc, timeout=2.0):
         try:
-            subprocess.run(
-                ["security", "unlock-keychain", "-p", KC_PASS, str(kc)],
-                capture_output=True,
-                timeout=2.0,
-            )
             res = subprocess.run(
                 [
                     "security",
@@ -1547,8 +1545,14 @@ def probe_blocked_profile(profile: str) -> dict:
 
     ag_home = f"{REAL_HOME}/antigravity_homes/{profile}"
     profile_kc = f"{ag_home}/Library/Keychains/{profile}.keychain-db"
-    if os.path.exists(profile_kc):
-        subprocess.run(["security", "unlock-keychain", "-p", KC_PASS, profile_kc], capture_output=True)
+    if os.path.exists(profile_kc) and not keychain_secret.unlock_profile_keychain(profile_kc):
+        return {
+            "profile": profile,
+            "success": False,
+            "status": "AUTH NEEDED",
+            "is_auth_needed": True,
+            "error": keychain_secret.lock_reason(),
+        }
 
     env = build_profile_cli_env(profile)
 
@@ -1721,7 +1725,7 @@ def check_profile_auth_token(profile: str) -> bool:
     profile_home = Path(REAL_HOME) / "antigravity_homes" / profile
     kc = str(profile_home / "Library" / "Keychains" / f"{profile}.keychain-db")
     if os.path.isfile(kc):
-        subprocess.run(["security", "unlock-keychain", "-p", KC_PASS, kc], capture_output=True)
+        keychain_secret.unlock_profile_keychain(kc)
         res = subprocess.run(["security", "find-generic-password", "-s", "gemini", "-a", "antigravity", kc], capture_output=True)
         if res.returncode == 0:
             return True
@@ -1842,8 +1846,15 @@ def fetch_quota_for_profile(
 
     # 3. Unlock Keychain
     profile_kc = f"{ag_home}/Library/Keychains/{profile}.keychain-db"
-    if os.path.exists(profile_kc):
-        subprocess.run(["security", "unlock-keychain", "-p", KC_PASS, profile_kc], capture_output=True)
+    if os.path.exists(profile_kc) and not keychain_secret.unlock_profile_keychain(profile_kc):
+        return {
+            "profile": profile,
+            "success": False,
+            "status": "AUTH NEEDED",
+            "is_appeal": False,
+            "duration": 0.05,
+            "error": keychain_secret.lock_reason(),
+        }
 
     # 4. Build isolated environment
     env = build_profile_cli_env(profile)
@@ -2331,17 +2342,110 @@ def print_all_summary(results: list, show_providers: bool = True):
     print(f"{BOLD}{WHITE}{'=' * table_w}{RESET}\n")
 
 
+DASHBOARD_EMPTY_DATA_LINE = "const PROFILES_DATA = {};"
+
+
+def dashboard_template_path() -> Path:
+    """Tracked page with an empty data block; never written by this script."""
+    return Path(__file__).resolve().parent.parent / "skills" / "check-quota" / "resources" / "dashboard" / "quota_dashboard.html"
+
+
+def dashboard_state_dir() -> Path:
+    """Folder of the cache and the rendered page: D3NEXUS_QUOTA_STATE_DIR, else <REAL_HOME>/.d3nexus/quota_dashboard."""
+    override = os.environ.get("D3NEXUS_QUOTA_STATE_DIR")
+    if override:
+        return Path(override)
+    return Path(REAL_HOME) / ".d3nexus" / "quota_dashboard"
+
+
 def get_dashboard_html_path() -> Path:
-    candidates = [
-        Path(__file__).resolve().parent.parent / "skills" / "check-quota" / "resources" / "dashboard" / "quota_dashboard.html",
-        Path(REAL_HOME) / "AllProjects/ai-agent-tools/skills/check-quota/resources/dashboard/quota_dashboard.html",
-        Path(REAL_HOME) / "Projects/ai-agent-tools/skills/check-quota/resources/dashboard/quota_dashboard.html",
-        Path(REAL_HOME) / "antigravity_homes/huynhminhtien0510/.gemini/antigravity/brain/faba533a-ed61-4a6e-8b53-bfbf7926cccf/quota_dashboard.html",
-    ]
-    for c in candidates:
-        if c.is_file():
-            return c
-    return candidates[0]
+    """Rendered page (template plus cache) under the state folder."""
+    return dashboard_state_dir() / "quota_dashboard.html"
+
+
+def dashboard_cache_path() -> Path:
+    """Cache of the profile data, beside whatever path get_dashboard_html_path returns."""
+    return get_dashboard_html_path().with_name("profiles.json")
+
+
+def render_dashboard_html(profiles: dict) -> str:
+    """Return the template with the empty data line replaced by the profile data."""
+    path = dashboard_template_path()
+    template = path.read_text(encoding="utf-8")
+    if template.count(DASHBOARD_EMPTY_DATA_LINE) != 1:
+        raise RuntimeError(f"PROFILES_DATA line not found exactly once in {path}")
+    payload = json.dumps(profiles, indent=2, ensure_ascii=False).replace("<", "\\u003c")
+    return template.replace(DASHBOARD_EMPTY_DATA_LINE, "const PROFILES_DATA = " + payload + ";")
+
+
+def _write_private_file(path: Path, text: str) -> None:
+    """Write `text` to `path` through a mode 600 temporary file in the same folder."""
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def _write_dashboard_state(profiles: dict) -> None:
+    """Write the cache and the rendered page; report a failure on stderr and never raise."""
+    html_path = get_dashboard_html_path()
+    cache_path = dashboard_cache_path()
+    folder = html_path.parent
+    try:
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        _write_private_file(cache_path, json.dumps(profiles, indent=2, ensure_ascii=False))
+    except (OSError, TypeError, ValueError) as exc:
+        sys.stderr.write(f"warning: quota dashboard state not written: {exc}\n")
+        return
+    try:
+        page = render_dashboard_html(profiles)
+    except (OSError, RuntimeError, ValueError) as exc:
+        sys.stderr.write(f"warning: quota dashboard page not rendered: {exc}\n")
+        return
+    try:
+        _write_private_file(html_path, page)
+    except (OSError, ValueError) as exc:
+        sys.stderr.write(f"warning: quota dashboard state not written: {exc}\n")
+
+
+def read_dashboard_cache() -> dict:
+    """Return the cached profile data: the cache file, else the data block of the rendered page, else {}."""
+    try:
+        cached = json.loads(dashboard_cache_path().read_text(encoding="utf-8"))
+        if isinstance(cached, dict):
+            return cached
+    except (OSError, ValueError):
+        pass
+    try:
+        content = get_dashboard_html_path().read_text(encoding="utf-8")
+        marker = "const PROFILES_DATA ="
+        end_marker = "\n};"
+        idx1 = content.find(marker)
+        idx2 = content.find(end_marker, idx1)
+        if idx1 != -1 and idx2 != -1:
+            raw_json = content[idx1 + len(marker):idx2 + len(end_marker)].strip()
+            if raw_json.endswith(";"):
+                raw_json = raw_json[:-1].strip()
+            parsed = json.loads(raw_json)
+            if isinstance(parsed, dict):
+                return parsed
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def _dashboard_state_mtime() -> float:
+    """Modification time of the cache file, else of the rendered page, else 0.0."""
+    for path in (dashboard_cache_path(), get_dashboard_html_path()):
+        if path.is_file():
+            return path.stat().st_mtime
+    return 0.0
 
 
 def _load_configured_pool_profiles(real_home: str | Path | None = None) -> list[str]:
@@ -4469,8 +4573,7 @@ def print_kiro_card(data: dict):
 
 def load_cached_profiles() -> dict:
     global CACHED_PROFILES_DATA, CACHED_HTML_MTIME
-    p = get_dashboard_html_path()
-    disk_mtime = p.stat().st_mtime if p.is_file() else 0.0
+    disk_mtime = _dashboard_state_mtime()
     if CACHED_PROFILES_DATA and (
         CACHED_HTML_MTIME == 0.0 or disk_mtime <= 0.0 or disk_mtime == CACHED_HTML_MTIME
     ):
@@ -4481,58 +4584,21 @@ def load_cached_profiles() -> dict:
         if "kiro" not in CACHED_PROFILES_DATA:
             CACHED_PROFILES_DATA["kiro"] = fetch_kiro_quota()
         return CACHED_PROFILES_DATA
-    if p.is_file():
-        try:
-            content = p.read_text(encoding="utf-8")
-            marker = "const PROFILES_DATA ="
-            end_marker = "\n};"
-            idx1 = content.find(marker)
-            if idx1 != -1:
-                idx2 = content.find(end_marker, idx1)
-                if idx2 != -1:
-                    raw_json = content[idx1 + len(marker):idx2 + len(end_marker)].strip()
-                    if raw_json.endswith(";"):
-                        raw_json = raw_json[:-1].strip()
-                    CACHED_PROFILES_DATA = json.loads(raw_json)
-                    CACHED_HTML_MTIME = p.stat().st_mtime
-                    allowed_providers = {"claude", "codex", "kiro"}
-                    purged_keys = [k for k in list(CACHED_PROFILES_DATA.keys()) if k not in allowed_providers and not is_valid_antigravity_profile(k)]
-                    if purged_keys:
-                        for k in purged_keys:
-                            del CACHED_PROFILES_DATA[k]
-                        try:
-                            formatted_json = json.dumps(CACHED_PROFILES_DATA, indent=2, ensure_ascii=False)
-                            new_content = content[:idx1 + len(marker)] + " " + formatted_json + ";" + content[idx2 + len(end_marker):]
-                            p.write_text(new_content, encoding="utf-8")
-                            CACHED_HTML_MTIME = p.stat().st_mtime
-                            sync_copies = [
-                                Path.home() / ".gemini/config/plugins/d3nexus/skills/check-quota/resources/dashboard/quota_dashboard.html",
-                                Path(REAL_HOME) / ".gemini/config/plugins/d3nexus/skills/check-quota/resources/dashboard/quota_dashboard.html",
-                                Path(REAL_HOME) / "antigravity_homes/huynhminhtien0510/.gemini/config/plugins/d3nexus/skills/check-quota/resources/dashboard/quota_dashboard.html",
-                                Path(REAL_HOME) / "antigravity_homes/huynhminhtien0510/.gemini/antigravity/brain/faba533a-ed61-4a6e-8b53-bfbf7926cccf/quota_dashboard.html",
-                            ]
-                            for sc in sync_copies:
-                                if sc.is_file() and sc != p:
-                                    try:
-                                        sc.write_text(new_content, encoding="utf-8")
-                                    except Exception:
-                                        pass
-                        except Exception:
-                            pass
-                    if "claude" not in CACHED_PROFILES_DATA:
-                        CACHED_PROFILES_DATA["claude"] = fetch_claude_quota()
-                    if "codex" not in CACHED_PROFILES_DATA:
-                        CACHED_PROFILES_DATA["codex"] = fetch_codex_quota()
-                    if "kiro" not in CACHED_PROFILES_DATA:
-                        CACHED_PROFILES_DATA["kiro"] = fetch_kiro_quota()
-                    return CACHED_PROFILES_DATA
-        except Exception as e:
-            sys.stderr.write(f"Failed to load cached profiles: {e}\n")
-    CACHED_PROFILES_DATA = {
-        "claude": fetch_claude_quota(),
-        "codex": fetch_codex_quota(),
-        "kiro": fetch_kiro_quota(),
-    }
+    CACHED_PROFILES_DATA = read_dashboard_cache()
+    CACHED_HTML_MTIME = disk_mtime
+    allowed_providers = {"claude", "codex", "kiro"}
+    purged_keys = [k for k in list(CACHED_PROFILES_DATA.keys()) if k not in allowed_providers and not is_valid_antigravity_profile(k)]
+    if purged_keys:
+        for k in purged_keys:
+            del CACHED_PROFILES_DATA[k]
+        _write_dashboard_state(CACHED_PROFILES_DATA)
+        CACHED_HTML_MTIME = _dashboard_state_mtime()
+    if "claude" not in CACHED_PROFILES_DATA:
+        CACHED_PROFILES_DATA["claude"] = fetch_claude_quota()
+    if "codex" not in CACHED_PROFILES_DATA:
+        CACHED_PROFILES_DATA["codex"] = fetch_codex_quota()
+    if "kiro" not in CACHED_PROFILES_DATA:
+        CACHED_PROFILES_DATA["kiro"] = fetch_kiro_quota()
     return CACHED_PROFILES_DATA
 
 
@@ -4544,8 +4610,7 @@ def _peek_cached_profile(profile: str) -> dict:
     if load_cached_profiles is not _ORIG_LOAD_CACHED_PROFILES:
         data = load_cached_profiles()
         return dict(data.get(profile, {})) if isinstance(data, dict) else {}
-    p = get_dashboard_html_path()
-    disk_mtime = p.stat().st_mtime if p.is_file() else 0.0
+    disk_mtime = _dashboard_state_mtime()
     if (
         CACHED_PROFILES_DATA
         and profile in CACHED_PROFILES_DATA
@@ -4553,24 +4618,8 @@ def _peek_cached_profile(profile: str) -> dict:
     ):
         entry = CACHED_PROFILES_DATA.get(profile)
         return dict(entry) if isinstance(entry, dict) else {}
-    if p.is_file():
-        try:
-            content = p.read_text(encoding="utf-8")
-            marker = "const PROFILES_DATA ="
-            end_marker = "\n};"
-            idx1 = content.find(marker)
-            if idx1 != -1:
-                idx2 = content.find(end_marker, idx1)
-                if idx2 != -1:
-                    raw_json = content[idx1 + len(marker):idx2 + len(end_marker)].strip()
-                    if raw_json.endswith(";"):
-                        raw_json = raw_json[:-1].strip()
-                    parsed = json.loads(raw_json)
-                    if isinstance(parsed, dict) and isinstance(parsed.get(profile), dict):
-                        return dict(parsed[profile])
-        except Exception:
-            pass
-    return {}
+    cached_entry = read_dashboard_cache().get(profile)
+    return dict(cached_entry) if isinstance(cached_entry, dict) else {}
 
 
 def _preserve_cached_model_meta(target: dict, cached_entry: dict) -> dict:
@@ -4613,34 +4662,10 @@ def update_cached_profile(profile: str, data: dict):
         load_cached_profiles()
     CACHED_PROFILES_DATA[profile] = data
     _sync_pool_quota_cache(profile, data)
-    try:
-        p = get_dashboard_html_path()
-        if p.is_file():
-            content = p.read_text(encoding="utf-8")
-            marker = "const PROFILES_DATA ="
-            end_marker = "\n};"
-            idx1 = content.find(marker)
-            if idx1 != -1:
-                idx2 = content.find(end_marker, idx1)
-                if idx2 != -1:
-                    formatted_json = json.dumps(CACHED_PROFILES_DATA, indent=2, ensure_ascii=False)
-                    new_content = content[:idx1 + len(marker)] + " " + formatted_json + ";" + content[idx2 + len(end_marker):]
-                    p.write_text(new_content, encoding="utf-8")
-                    CACHED_HTML_MTIME = p.stat().st_mtime
-                    sync_copies = [
-                        Path.home() / ".gemini/config/plugins/d3nexus/skills/check-quota/resources/dashboard/quota_dashboard.html",
-                        Path(REAL_HOME) / ".gemini/config/plugins/d3nexus/skills/check-quota/resources/dashboard/quota_dashboard.html",
-                        Path(REAL_HOME) / "antigravity_homes/huynhminhtien0510/.gemini/config/plugins/d3nexus/skills/check-quota/resources/dashboard/quota_dashboard.html",
-                        Path(REAL_HOME) / "antigravity_homes/huynhminhtien0510/.gemini/antigravity/brain/faba533a-ed61-4a6e-8b53-bfbf7926cccf/quota_dashboard.html",
-                    ]
-                    for sc in sync_copies:
-                        if sc.is_file() and sc != p:
-                            try:
-                                sc.write_text(new_content, encoding="utf-8")
-                            except Exception:
-                                pass
-    except Exception as e:
-        sys.stderr.write(f"Failed to persist updated cache to HTML: {e}\n")
+    _write_dashboard_state(CACHED_PROFILES_DATA)
+    cache_path = dashboard_cache_path()
+    if cache_path.is_file():
+        CACHED_HTML_MTIME = cache_path.stat().st_mtime
 
 
 def format_profile_for_dashboard(profile: str, result: dict) -> dict:
@@ -5408,8 +5433,15 @@ def execute_ping_profile(profile: str, force: bool = False) -> dict:
     # Unlock keychain if needed
     wait_for_launch_lock()
     profile_kc = f"{ag_home}/Library/Keychains/{profile}.keychain-db"
-    if os.path.exists(profile_kc):
-        subprocess.run(["security", "unlock-keychain", "-p", KC_PASS, profile_kc], capture_output=True)
+    if os.path.exists(profile_kc) and not keychain_secret.unlock_profile_keychain(profile_kc):
+        return {
+            "profile": profile,
+            "success": False,
+            "status": "AUTH NEEDED",
+            "is_appeal": False,
+            "duration_ms": 5,
+            "error": keychain_secret.lock_reason(),
+        }
 
     env = build_profile_cli_env(profile)
 
@@ -5931,17 +5963,17 @@ class QuotaDashboardHandler(http.server.BaseHTTPRequestHandler):
             return
 
         if path in ("/", "/index.html", "/quota_dashboard.html"):
-            html_p = get_dashboard_html_path()
-            if html_p.is_file():
-                content = html_p.read_bytes()
+            try:
+                content = render_dashboard_html(CACHED_PROFILES_DATA or read_dashboard_cache()).encode("utf-8")
+            except (OSError, RuntimeError, ValueError):
+                self.send_error(404, "Dashboard HTML not found")
+            else:
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(content)))
                 self.end_headers()
                 self.wfile.write(content)
                 self.wfile.flush()
-            else:
-                self.send_error(404, "Dashboard HTML not found")
             self._maybe_trigger_hot_reload()
             return
 
@@ -6621,14 +6653,22 @@ def main():
         print("  check-quota refresh <profile>   Làm mới quota và đồng bộ session qua /usage")
         print("  check-quota --ui                Mở Quota Dashboard trực quan (chạy ngầm, tắt terminal thoải mái)")
         print("  check-quota --ui -f             Chạy Quota Dashboard ở foreground terminal (dành cho debug)")
+        print("  check-quota --render-dashboard  Ghi trang dashboard vào ~/.d3nexus/quota_dashboard và in đường dẫn tuyệt đối")
         print("  check-quota --stop              Dừng Quota Dashboard Web Server đang chạy ngầm")
         print("  check-quota --status            Kiểm tra trạng thái Quota Web Server\n")
+        return
+
+    # Render the dashboard page from the template and the cache, without network access
+    if target == "--render-dashboard":
+        _write_dashboard_state(read_dashboard_cache())
+        print(os.path.abspath(get_dashboard_html_path()))
         return
 
     # Handle UI/Web Dashboard
     if target in ("--web", "--ui", "dashboard", "--dashboard", "web", "ui"):
         auto_open = "--no-open" not in args
         if "--static" in args or "--file" in args:
+            _write_dashboard_state(read_dashboard_cache())
             found_dash = get_dashboard_html_path()
             if found_dash.is_file():
                 print(f"\n{GREEN}🌐 Opening Quota Dashboard file in browser: {found_dash}{RESET}\n")

@@ -378,7 +378,7 @@ def test_cqra_ec_01_auth_needed_and_disabled_never_invoke_agy_models(
     """[CQRA-EC-01] Auth-needed and disabled profiles never invoke agy models subprocesses."""
     initial_cache = {
         "banned_acct": {
-            "email": "banned_acct@gmail.com",
+            "email": "user17@example.com",
             "tier": "PRO",
             "status": "DISABLED",
             "isAppeal": True,
@@ -498,7 +498,7 @@ def test_cqra_st_01_hybrid_cache_transitions_and_single_profile_refresh(
 
     initial_cache = {
         "nguyenhieu000690": {
-            "email": "nguyenhieu000690@gmail.com",
+            "email": "user14@example.com",
             "tier": "PRO",
             "status": "ACTIVE",
             "hasArgon": True,
@@ -756,7 +756,7 @@ def test_cqra_ar_01_strict_per_profile_isolation_ping_suppression_and_cli_views(
         (
             {
                 "corrupt_prof": {
-                    "email": "corrupt_prof@gmail.com",
+                    "email": "user18@example.com",
                     "tier": "PRO",
                     "status": "ACTIVE",
                     "hasArgon": True,
@@ -956,7 +956,7 @@ def test_execute_ping_profile_cold_and_stale_cache_runs_agy_models_once(
     # 2. Stale (>24h) cache -> at most 1 agy models invocation across pre-ping + post-ping refresh
     stale_cache = {
         "nguyenhieu000690": {
-            "email": "nguyenhieu000690@gmail.com",
+            "email": "user14@example.com",
             "tier": "PRO",
             "status": "ACTIVE",
             "hasArgon": True,

@@ -6073,9 +6073,9 @@ git: error: couldn't create cache file '/tmp/xcrun_db-N7NMv43X' (errno=Operation
 git: warning: confstr() failed with code 5: couldn't get path of DARWIN_USER_TEMP_DIR; using /tmp instead
 git: error: couldn't create cache file '/tmp/xcrun_db-Snn3vfKg' (errno=Operation not permitted)
 commit 5d27ac3d05a5227b36e1b9377fde2081d5593f39
-Author:     DanhDue ExOICTIF <danhdue@gmail.com>
+Author:     DanhDue ExOICTIF <owner@example.com>
 AuthorDate: Sat Oct 31 15:17:16 2026 +0700
-Commit:     DanhDue ExOICTIF <danhdue@gmail.com>
+Commit:     DanhDue ExOICTIF <owner@example.com>
 CommitDate: Sat Oct 31 15:17:16 2026 +0700
 
     [REVIEW_TRIAGE_STANDARDIZATION] Map all RTS scenarios to integration tests

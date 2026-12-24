@@ -1,0 +1,225 @@
+{
+  "schema": 1,
+  "task": "task_05_exposure_check_and_allowlist",
+  "runs": {
+    "red": {
+      "head": "7963257d9f7439401f52ee6cda0487eeb6a68150",
+      "tree": "22187c8ada6c50be511c6cd557696cc423290a6e",
+      "patch_id": "1b719b7b1828608921e49807e83d5909d858c348",
+      "started": "2026-12-24T01:13:05Z",
+      "finished": "2026-12-24T01:13:05Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_aeh_check_exposure_integration.py::test_aeh_hp_05_allowlisted_tokens_pass",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:13:05Z",
+          "finished": "2026-12-24T01:13:05Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____________________ test_aeh_hp_05_allowlisted_tokens_pass ____________________",
+            "tests/test_aeh_check_exposure_integration.py:164: in test_aeh_hp_05_allowlisted_tokens_pass",
+            "    assert proc.returncode == 0, proc.stdout + proc.stderr",
+            "E   AssertionError: /opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python: can't open file '/Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/account_exposure_hardening-slot-1/scripts/check_exposure.py': [Errno 2] No such file or directory",
+            "E     ",
+            "E   assert 2 == 0",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...-tools/.worktrees/account_exposure_hardening-slot-1/scripts/check_exposure.py': [Errno 2] No such file or directory\\n\").returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_aeh_check_exposure_integration.py::test_aeh_hp_05_allowlisted_tokens_pass",
+            "1 failed in 0.20s"
+          ],
+          "output_sha256": "109c7d2b52024651302405ab0863e8c011b96631c9627d1890767ad9256aeb7e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "7963257d9f7439401f52ee6cda0487eeb6a68150",
+      "tree": "f3c949a811f3fc7e662fd49c9abe1dbdc02b1a34",
+      "patch_id": "bb56b3e82a45e6146eb917c9328181c8aa1f13f8",
+      "started": "2026-12-24T01:14:31Z",
+      "finished": "2026-12-24T01:14:43Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_aeh_check_exposure_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:14:31Z",
+          "finished": "2026-12-24T01:14:33Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 2.08s"
+          ],
+          "output_sha256": "f245d77445648d58b5b42553862bd281ce92d189665c419ba2a380638149380f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 scripts/check_exposure.py",
+          "expect": "exit 0; contains \"check-exposure: ok\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:14:33Z",
+          "finished": "2026-12-24T01:14:35Z",
+          "output_tail": [
+            "WARN E3 590 tracked files name a host profile directory",
+            "check-exposure: ok (2189 files)"
+          ],
+          "output_sha256": "171f939ed809d15e234a2979162a4cec5f14f721d14d1b0a55c4dfa4a7d34361",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_kfhm_e2e_acceptance_integration.py::test_kfhm_hp_07_d3nexus_obs_next_id_cli_docs_and_section52 tests/test_lfwh_e2e_acceptance.py::test_lfwh_hp_06_d3nexus_cli_dispatches_charter_doctor_tune_and_registers_section_51 tests/test_vint_prove_reuse_and_faults_integration.py::test_vint_cli_subcommands_stay_in_alphabetical_order tests/test_ocl_addressed_table_and_close_epic_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:14:35Z",
+          "finished": "2026-12-24T01:14:40Z",
+          "output_tail": [
+            "...............................................                          [100%]",
+            "47 passed in 4.99s"
+          ],
+          "output_sha256": "dffabd298db9dc42f35d279b62152a2d217a6c397db5a316472caf03adeea750",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "python3 skills/doc_quality_check/resources/scripts/check_document.py .devtool/epic/account_safety_doc_linter_and_shared_contracts/2026-12-18-account-safety-doc-linter-and-shared-contracts-design.md && python3 -m json.tool scripts/exposure_allowlist.json && ruff check scripts/check_exposure.py tests/test_aeh_check_exposure_integration.py && ruff format --check scripts/check_exposure.py tests/test_aeh_check_exposure_integration.py && mypy scripts/check_exposure.py tests/test_aeh_check_exposure_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:14:40Z",
+          "finished": "2026-12-24T01:14:40Z",
+          "output_tail": [
+            "  checked 1 documents, 0 findings",
+            "{",
+            "    \"version\": 1,",
+            "    \"domains\": [",
+            "        \"example.com\",",
+            "        \"example.net\",",
+            "        \"example.org\"",
+            "    ],",
+            "    \"suffixes\": [",
+            "        \".example\",",
+            "        \".internal\",",
+            "        \".invalid\",",
+            "        \".local\",",
+            "        \".localhost\",",
+            "        \".test\"",
+            "    ],",
+            "    \"exact\": [",
+            "        \"abc123@o1.ingest.sentry.io\",",
+            "        \"n@pytest.mark.skip\",",
+            "        \"n@router.post\"",
+            "    ]",
+            "}",
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "d8564edfd5d33c18f35e14867923203ba527b46850b57464895637109f38e1a2",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/aeh-task-05.xml tests/test_aeh_check_exposure_integration.py",
+          "expect": "exit 0; results build/test-results/aeh-task-05.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:14:40Z",
+          "finished": "2026-12-24T01:14:43Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 2.09s"
+          ],
+          "output_sha256": "ffa91f7d39a62a254bf15ff19be78e1d53854879f3a6657a6fc1a007a9c660d9",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/aeh-task-05.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_aeh_hp_05_allowlisted_tokens_pass",
+                  "classname": "tests.test_aeh_check_exposure_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_aeh_ec_05_literal_password_in_four_spellings",
+                  "classname": "tests.test_aeh_check_exposure_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_aeh_st_05_profile_name_warns_address_fails_and_fix_clears",
+                  "classname": "tests.test_aeh_check_exposure_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_aeh_ar_05_kit_passes_own_check_command_and_allowlist_agreed",
+                  "classname": "tests.test_aeh_check_exposure_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_aeh_fr_05_stops_on_bad_input_skips_binary_and_counts_vietnamese",
+                  "classname": "tests.test_aeh_check_exposure_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "bin/d3nexus",
+            "scripts/check_exposure.py",
+            "scripts/exposure_allowlist.json",
+            "tests/test_aeh_check_exposure_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-24T01:13:05Z",
+      "red_seq": 1
+    }
+  }
+}

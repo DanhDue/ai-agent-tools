@@ -18,6 +18,32 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import audit_account_block as auditor
 
+_AEH_FIXTURE_SECRET = "fixture-keychain-secret"
+_AEH_FIXTURE_HOST = "owner@example.com"
+_AEH_PREVIOUS: str | None = None
+_AEH_PREVIOUS_HOST: str | None = None
+
+
+def setUpModule() -> None:
+    """Run with a fixture password and host address so no test reads the private files of the host."""
+    global _AEH_PREVIOUS, _AEH_PREVIOUS_HOST
+    _AEH_PREVIOUS = os.environ.get("AGY_KEYCHAIN_PASS")
+    _AEH_PREVIOUS_HOST = os.environ.get("AGY_HOST_EMAIL")
+    os.environ["AGY_KEYCHAIN_PASS"] = _AEH_FIXTURE_SECRET
+    os.environ["AGY_HOST_EMAIL"] = _AEH_FIXTURE_HOST
+
+
+def tearDownModule() -> None:
+    """Restore the password and host address variables to their state before the module."""
+    if _AEH_PREVIOUS is None:
+        os.environ.pop("AGY_KEYCHAIN_PASS", None)
+    else:
+        os.environ["AGY_KEYCHAIN_PASS"] = _AEH_PREVIOUS
+    if _AEH_PREVIOUS_HOST is None:
+        os.environ.pop("AGY_HOST_EMAIL", None)
+    else:
+        os.environ["AGY_HOST_EMAIL"] = _AEH_PREVIOUS_HOST
+
 
 class TestAuditAccountBlock(unittest.TestCase):
     def setUp(self):
@@ -120,7 +146,7 @@ class TestAuditAccountBlock(unittest.TestCase):
         conn = sqlite3.connect(vscdb_path)
         cur = conn.cursor()
         cur.execute("CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT)")
-        cur.execute("INSERT INTO ItemTable VALUES ('google.google-antigravity', '{\"antigravity-storage\": {\"agy.onboarding.lastLoginUsername\": \"danhdue@gmail.com\"}}')")
+        cur.execute("INSERT INTO ItemTable VALUES ('google.google-antigravity', '{\"antigravity-storage\": {\"agy.onboarding.lastLoginUsername\": \"owner@example.com\"}}')")
         cur.execute("INSERT INTO ItemTable VALUES ('antigravityUnifiedStateSync.oauthToken', '{\"state\": \"signedOut\"}')")
         conn.commit()
         conn.close()
@@ -237,7 +263,7 @@ class TestAuditAccountBlock(unittest.TestCase):
         p1 = self._create_mock_profile("prof_scope_1", machine_id="mid_s1")
         p2 = self._create_mock_profile("prof_scope_2", machine_id="mid_s2")
         # Create 1 profile with missing user scope
-        p3 = self._create_mock_profile("prof_scope_3", machine_id="mid_s3")
+        self._create_mock_profile("prof_scope_3", machine_id="mid_s3")
 
         shared_scope = "u1122334455667788"
         for p in [p1, p2]:
@@ -351,12 +377,14 @@ class TestAuditAccountBlock(unittest.TestCase):
         self.assertFalse(report_after["profiles"]["prof_abs"]["vulnerabilities"]["absolute_symlinks"])
 
     def test_terminate_profile_processes_protects_active_session(self):
-        with patch.dict("os.environ", {"AGY_PROFILE": "active_prof"}):
-            with patch("os.kill") as mock_kill:
-                killed, skipped = auditor.terminate_profile_processes("active_prof")
-                self.assertTrue(skipped)
-                self.assertEqual(killed, [])
-                mock_kill.assert_not_called()
+        with (
+            patch.dict("os.environ", {"AGY_PROFILE": "active_prof"}),
+            patch("os.kill") as mock_kill,
+        ):
+            killed, skipped = auditor.terminate_profile_processes("active_prof")
+            self.assertTrue(skipped)
+            self.assertEqual(killed, [])
+            mock_kill.assert_not_called()
 
     def test_audit_recognizes_native_cli_conversations_and_valid_proto_cache(self):
         ide_uid = "11111111-2222-3333-4444-555555555555"

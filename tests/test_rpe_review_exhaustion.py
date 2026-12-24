@@ -160,6 +160,15 @@ def _run_main_in_repo(
     return rc, out_buf.getvalue(), err_buf.getvalue()
 
 
+def _candidate_log_lines(repo: Path) -> list[str]:
+    """Every line of the git-ignored `*.candidates.log` files under `build/reviews/`."""
+    return [
+        line
+        for log in sorted((repo / "build" / "reviews").glob("*.candidates.log"))
+        for line in log.read_text(encoding="utf-8").splitlines()
+    ]
+
+
 def test_flag_validation_rejects_auto_quota_with_model_or_cli(tmp_path: Path) -> None:
     repo, base, fake_home = _init_epic_repo(tmp_path)
     launcher_calls: list[list[str]] = []
@@ -375,9 +384,11 @@ def test_nested_provider_and_profile_exhaustion_reaches_leased_agy_pass(
     results_text = results_path.read_text(encoding="utf-8")
     assert results_text.count("## Round ") == 1
     assert "- **CLI**: agy" in results_text
-    assert "- **Profile**: prof_low_headroom" in results_text
+    assert "- **Profile**: pool" in results_text
+    assert "prof_low_headroom" not in results_text
     assert "- **Status**: completed" in results_text
-    assert "• Profile: prof_low_headroom" in out
+    assert "• Profile: pool" in out
+    assert "Profile: prof_low_headroom" in _candidate_log_lines(repo)
 
     # Failed attempts wrote raw logs under build/reviews/
     attempt_logs = sorted((repo / "build" / "reviews").glob("*_attempt*.raw.log"))
@@ -880,7 +891,9 @@ def test_pool_skip_categories_auth_model_not_offered_and_ag_run_preflight(
     )
     assert leases_doc["profiles"]["prof_bad_model"]["exhausted_until"] is None
     results_text = (repo / EPIC / "review_results.md").read_text(encoding="utf-8")
-    assert "- **Profile**: prof_host" in results_text
+    assert "- **Profile**: pool" in results_text
+    assert "prof_host" not in results_text
+    assert "Profile: prof_host" in _candidate_log_lines(repo)
 
 
 def test_catalogue_model_aliases_resolve_and_pass_agy_profile_offers_model(

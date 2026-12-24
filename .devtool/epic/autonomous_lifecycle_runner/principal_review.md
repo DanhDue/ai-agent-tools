@@ -6547,7 +6547,7 @@ def _is_git_tracked(root: Path, rel_path: str) -> bool:
     88	        mock_resp.read.return_value = json.dumps(live_api_response).encode("utf-8")
     89	        mock_resp.__enter__.return_value = mock_resp
     90	
-    91	        with patch("agy_quota.get_claude_oauth_token", return_value=("sk-ant-live-token", "user@anthropic.com", True)):
+    91	        with patch("agy_quota.get_claude_oauth_token", return_value=("sk-ant-live-token", "user@anthropic.example", True)):
     92	            with patch("urllib.request.urlopen", return_value=mock_resp):
     93	                with patch("agy_quota.update_claude_json_cache") as mock_cache_update:
     94	                    data = agy_quota.fetch_claude_quota()
@@ -6966,7 +6966,7 @@ SIM117 Use a single `with` statement with multiple contexts instead of nested `w
    |
 89 |           mock_resp.__enter__.return_value = mock_resp
 90 |
-91 | /         with patch("agy_quota.get_claude_oauth_token", return_value=("sk-ant-live-token", "user@anthropic.com", True)):
+91 | /         with patch("agy_quota.get_claude_oauth_token", return_value=("sk-ant-live-token", "user@anthropic.example", True)):
 92 | |             with patch("urllib.request.urlopen", return_value=mock_resp):
    | |_________________________________________________________________________^
 93 |                   with patch("agy_quota.update_claude_json_cache") as mock_cache_update:
@@ -14803,7 +14803,7 @@ SIM117 Use a single `with` statement with multiple contexts instead of nested `w
    |
 89 |           mock_resp.__enter__.return_value = mock_resp
 90 |
-91 | /         with patch("agy_quota.get_claude_oauth_token", return_value=("sk-ant-live-token", "user@anthropic.com", True)):
+91 | /         with patch("agy_quota.get_claude_oauth_token", return_value=("sk-ant-live-token", "user@anthropic.example", True)):
 92 | |             with patch("urllib.request.urlopen", return_value=mock_resp):
    | |_________________________________________________________________________^
 93 |                   with patch("agy_quota.update_claude_json_cache") as mock_cache_update:

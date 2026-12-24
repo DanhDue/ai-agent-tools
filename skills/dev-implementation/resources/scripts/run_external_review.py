@@ -27,6 +27,7 @@ fail-fast stubs that exit 2 with migration guidance without calling any external
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 import contextlib
 import copy
@@ -5529,6 +5530,63 @@ def _format_runtime_ledger_line(
     return f"{provider}/{profile}: FAILED at runtime ({cat}: {cls.reason}{hint_sfx})"
 
 
+_POOL_ENTRY_RE = re.compile(r"agy/([^:\s]+)")
+
+
+def _pool_entry_reason(entry: str) -> str:
+    start, end = entry.find("("), entry.rfind(")")
+    if start < 0 or end <= start:
+        return "other"
+    words: list[str] = []
+    for word in entry[start + 1 : end].split(":", 1)[0].split():
+        if any(ch.isdigit() for ch in word):
+            break
+        words.append(word)
+    return " ".join(words).strip().lower() or "other"
+
+
+def summarise_skipped_ledger(entries: Sequence[str]) -> str:
+    """Join the entries, with every `agy` pool profile counted under its reason."""
+    items: list[str] = []
+    reasons: Counter[str] = Counter()
+    for entry in entries:
+        match = _POOL_ENTRY_RE.match(entry)
+        if match is not None and match.group(1) != "default":
+            reasons[_pool_entry_reason(entry)] += 1
+        else:
+            items.append(entry)
+    if reasons:
+        total = sum(reasons.values())
+        parts = ", ".join(
+            f"{count} {reason}"
+            for reason, count in sorted(reasons.items(), key=lambda r: (-r[1], r[0]))
+        )
+        noun = "profile" if total == 1 else "profiles"
+        items.append(f"{total} agy pool {noun} ({parts})")
+    return "; ".join(items)
+
+
+def record_profile_label(provider: str, profile: str | None) -> str:
+    """The `Profile` value of a tracked review record: `pool` or `default`, never a name."""
+    return (
+        "pool" if provider == "agy" and profile and profile != "default" else "default"
+    )
+
+
+def write_candidate_log(
+    root: Path, kind: str, profile: str | None, ledger: Sequence[str]
+) -> Path:
+    """Write the profile that ran and the full candidate list to the git-ignored `build/reviews/`."""
+    _ensure_build_reviews_ignored(root)
+    directory = root / "build" / "reviews"
+    directory.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    path = directory / f"{kind}_{stamp}_{os.getpid()}.candidates.log"
+    lines = [f"Profile: {profile or 'default'}", *ledger]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
 def _make_agy_pool_fetcher(
     quota_fetcher: Callable[..., Mapping[str, Any]],
     cache: dict[str, dict[str, Any]],
@@ -5851,6 +5909,7 @@ def _run_with_candidate_exhaustion(
 
     ledger: list[str] = list(unknown_skips)
     verdict_routing_meta: dict[str, str] = {}
+    skipped_full: list[str] = []
     attempt_num = 0
 
     def _fetch_quota_cached(
@@ -5947,12 +6006,7 @@ def _run_with_candidate_exhaustion(
                 if parsed_merged is not None
                 else ["none"]
             )
-            skipped_raw = verdict_routing_meta.get("Skipped", "")
-            skipped_items = (
-                [s.strip() for s in skipped_raw.split(";") if s.strip()]
-                if skipped_raw
-                else list(ledger)
-            )
+            skipped_items = list(skipped_full) if skipped_full else list(ledger)
             return _stream_adhoc_verdict(
                 root=root,
                 sha=sha,
@@ -5973,10 +6027,12 @@ def _run_with_candidate_exhaustion(
                 skipped_ledger=skipped_items,
             )
         merged_extra = {
-            "Profile": profile,
+            "Profile": record_profile_label(provider, profile),
             **verdict_routing_meta,
             **(extra_round_meta or {}),
         }
+        with contextlib.suppress(OSError):
+            write_candidate_log(root, kind, profile, skipped_full or ledger)
         return record_round(
             root,
             args,
@@ -6015,8 +6071,9 @@ def _run_with_candidate_exhaustion(
             ]
             skipped_items = [*earlier_deferred, *ledger]
         verdict_routing_meta["Family"] = fam_val
+        skipped_full[:] = skipped_items
         if skipped_items:
-            verdict_routing_meta["Skipped"] = "; ".join(skipped_items)
+            verdict_routing_meta["Skipped"] = summarise_skipped_ledger(skipped_items)
 
     def _stop_or_continue(
         cls: AttemptClassification,

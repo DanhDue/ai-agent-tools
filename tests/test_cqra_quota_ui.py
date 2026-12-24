@@ -46,6 +46,17 @@ if str(SCRIPTS_DIR) not in sys.path:
 import agy_quota  # type: ignore[import-not-found]  # noqa: E402
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _aeh_no_host_keychain(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Iterator[None]:
+    """Point agy_quota.REAL_HOME at an empty folder so no test reaches a keychain of the host."""
+    previous = agy_quota.REAL_HOME
+    agy_quota.REAL_HOME = str(tmp_path_factory.mktemp("aeh_real_home"))
+    yield
+    agy_quota.REAL_HOME = previous
+
+
 def _find_chrome_binary() -> str:
     env_bin = os.environ.get("CHROME_BIN")
     if env_bin and Path(env_bin).exists():
@@ -301,7 +312,7 @@ def _build_fixture_profiles() -> dict[str, dict[str, Any]]:
         "nguyenhieu000690",
         {
             "success": True,
-            "email": "nguyenhieu000690@gmail.com",
+            "email": "user14@example.com",
             "plan_name": "Google AI Ultra",
             "groups": groups_shared,
             "items": agy_quota.parse_quota_items(groups_shared),
@@ -377,7 +388,7 @@ def _build_fixture_profiles() -> dict[str, dict[str, Any]]:
         "danhdue",
         {
             "success": True,
-            "email": "danhdue@gmail.com",
+            "email": "owner@example.com",
             "plan_name": "Google AI Pro",
             "groups": groups_separate,
             "items": agy_quota.parse_quota_items(groups_separate),
@@ -394,7 +405,7 @@ def _build_fixture_profiles() -> dict[str, dict[str, Any]]:
     )
 
     legacy_cached: dict[str, Any] = {
-        "email": "legacy_cached@gmail.com",
+        "email": "user19@example.com",
         "tier": "PRO",
         "priority": 50,
         "status": "ACTIVE",
@@ -439,7 +450,7 @@ def _build_fixture_profiles() -> dict[str, dict[str, Any]]:
     }
 
     free_acct: dict[str, Any] = {
-        "email": "free_acct@gmail.com",
+        "email": "user20@example.com",
         "tier": "FREE",
         "priority": 20,
         "status": "ACTIVE",
@@ -497,7 +508,7 @@ def _build_fixture_profiles() -> dict[str, dict[str, Any]]:
     }
 
     xss_probe: dict[str, Any] = {
-        "email": "xss_probe@gmail.com",
+        "email": "user21@example.com",
         "tier": "PRO",
         "priority": 50,
         "status": "ACTIVE",
@@ -581,15 +592,12 @@ def quota_cdp_harness(tmp_path_factory: pytest.TempPathFactory) -> Iterator[CdpH
     safe_profiles_js = json.dumps(profiles, ensure_ascii=False, indent=2).replace(
         "</", "<\\/"
     )
-    injected_html, count = re.subn(
-        r"const PROFILES_DATA = \{.*?\n\};",
-        f"const PROFILES_DATA = {safe_profiles_js}\n;",
-        raw_html,
-        count=1,
-        flags=re.DOTALL,
-    )
-    assert count == 1, (
+    empty_data_line = "const PROFILES_DATA = {};"
+    assert raw_html.count(empty_data_line) == 1, (
         "Failed to inject PROFILES_DATA into isolated quota_dashboard.html copy"
+    )
+    injected_html = raw_html.replace(
+        empty_data_line, f"const PROFILES_DATA = {safe_profiles_js}\n;"
     )
     isolated_html_path = tmp_dir / "quota_dashboard.html"
     isolated_html_path.write_text(injected_html, encoding="utf-8")
@@ -1011,7 +1019,7 @@ def test_cqra_ar_02_quota_score_excludes_argon_and_preserves_filter(
               }},
             }};
             PROFILES_DATA[probeId] = {{
-              email: 'probe@gmail.com',
+              email: 'user22@example.com',
               tier: {json.dumps("FREE" if argon_mode == "none" else "PRO")},
               status: 'ACTIVE',
               hasArgon: {json.dumps(has_argon)},
@@ -1257,13 +1265,13 @@ def test_quota_dashboard_filtered_refresh_only_refreshes_visible_items(
             status: 'ACTIVE',
           });
           ensureProbe('probe_auth_needed', {
-            email: 'auth@gmail.com',
+            email: 'user23@example.com',
             status: 'AUTH NEEDED',
             isAppeal: false,
             hasArgon: false,
           });
           ensureProbe('probe_disabled_blocked', {
-            email: 'blocked@gmail.com',
+            email: 'user24@example.com',
             status: 'DISABLED',
             isAppeal: true,
             hasArgon: false,

@@ -5,7 +5,9 @@ from __future__ import annotations
 import io
 import json
 import os
+import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -18,15 +20,36 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import agy_quota  # noqa: E402
 
+_AEH_PREVIOUS_STATE_DIR: str | None = None
+_AEH_STATE_DIR: str | None = None
+
+
+def setUpModule() -> None:
+    """Run with a temporary quota state folder so no test reads or writes the state of the host."""
+    global _AEH_PREVIOUS_STATE_DIR, _AEH_STATE_DIR
+    _AEH_PREVIOUS_STATE_DIR = os.environ.get("D3NEXUS_QUOTA_STATE_DIR")
+    _AEH_STATE_DIR = tempfile.mkdtemp()
+    os.environ["D3NEXUS_QUOTA_STATE_DIR"] = _AEH_STATE_DIR
+
+
+def tearDownModule() -> None:
+    """Restore the variable to its state before the module and remove the state folder."""
+    if _AEH_PREVIOUS_STATE_DIR is None:
+        os.environ.pop("D3NEXUS_QUOTA_STATE_DIR", None)
+    else:
+        os.environ["D3NEXUS_QUOTA_STATE_DIR"] = _AEH_PREVIOUS_STATE_DIR
+    if _AEH_STATE_DIR is not None:
+        shutil.rmtree(_AEH_STATE_DIR, ignore_errors=True)
+
 
 class TestKiroQuotaProvider(unittest.TestCase):
     """Test suite verifying Kiro CLI quota extraction, parsing, and resilience."""
 
     def test_kiro_whoami_parsing_logged_in(self):
         """Extract email and login status from kiro-cli whoami output."""
-        output = "Logged in with Builder ID\nEmail: Elenor.Zulaufell001@mymdc.net\n"
+        output = "Logged in with Builder ID\nEmail: user06@example.com\n"
         email = agy_quota.parse_kiro_whoami_email(output)
-        self.assertEqual(email, "Elenor.Zulaufell001@mymdc.net")
+        self.assertEqual(email, "user06@example.com")
 
     def test_kiro_whoami_parsing_not_logged_in(self):
         """Return None when kiro-cli whoami indicates unauthenticated session."""
@@ -52,12 +75,10 @@ class TestKiroQuotaProvider(unittest.TestCase):
                 }
             ],
         }
-        res = agy_quota.parse_kiro_usage_limits(
-            api_data, email="Elenor.Zulaufell001@mymdc.net"
-        )
+        res = agy_quota.parse_kiro_usage_limits(api_data, email="user06@example.com")
         self.assertEqual(res["profile"], "kiro")
         self.assertEqual(res["tier"], "KIRO STUDENT")
-        self.assertEqual(res["email"], "Elenor.Zulaufell001@mymdc.net")
+        self.assertEqual(res["email"], "user06@example.com")
         self.assertEqual(res["status"], "ACTIVE")
         self.assertTrue(res["isCreditOnly"])
         self.assertAlmostEqual(res["creditsPool"]["used"], 7.22)
@@ -183,7 +204,7 @@ class TestKiroQuotaProvider(unittest.TestCase):
 
     def test_quota_dashboard_html_excludes_kiro_schedule_and_activate(self):
         """Ensure dashboard HTML does not render activate or schedule buttons for kiro."""
-        html_path = agy_quota.get_dashboard_html_path()
+        html_path = agy_quota.dashboard_template_path()
         self.assertTrue(html_path.is_file())
         content = html_path.read_text(encoding="utf-8")
         # Ensure activate & schedule are wrapped to exclude kiro

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "domains": [
+    "example.com",
+    "example.net",
+    "example.org"
+  ],
+  "suffixes": [
+    ".example",
+    ".internal",
+    ".invalid",
+    ".local",
+    ".localhost",
+    ".test"
+  ],
+  "exact": [
+    "abc123@o1.ingest.sentry.io",
+    "n@pytest.mark.skip",
+    "n@router.post"
+  ]
+}

@@ -659,6 +659,7 @@ export async function launchHeadlessChromeCdp(chromeBin) {
       }
     }, 3000);
     await exitPromise;
+    chrome.stderr.destroy();
     clearTimeout(forceTimer);
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }
@@ -1462,9 +1463,22 @@ const { sandbox, doc } = createQuotaDomHarness({
   embeddedParent: false,
 });
 
-// Seed 1 PRO account and 1 FREE account in PROFILES_DATA via VM context lexical binding
+// Inject one fixture base entry, then seed 1 PRO account and 1 FREE account from it via VM context lexical binding
 vm.runInContext(`
-  const baseTpl = JSON.parse(JSON.stringify(PROFILES_DATA.brother || Object.values(PROFILES_DATA)[0]));
+  PROFILES_DATA.base_fixture = {
+    displayName: 'base_fixture',
+    tier: 'PRO',
+    status: 'ACTIVE',
+    priority: 10,
+    hasArgon: true,
+    isProvider: false,
+    gemini5h: { name: 'Gemini 3.8', pct: 100, countdown: '4h 59m', fraction: 1.0, color: 'green' },
+    claude5h: { name: 'Claude Sonnet 5.5', pct: 100, countdown: '4h 59m', fraction: 1.0, color: 'green' },
+    geminiWeekly: { name: 'Gemini Weekly', pct: 100, countdown: '6d 23h', fraction: 1.0, color: 'green' },
+    claudeWeekly: { name: 'Claude Weekly', pct: 100, countdown: '6d 23h', fraction: 1.0, color: 'green' },
+    argonWeekly: { name: 'Argon 7D', pct: 100, countdown: '6d 23h', fraction: 1.0, color: 'green', unavailable: false },
+  };
+  const baseTpl = JSON.parse(JSON.stringify(PROFILES_DATA.base_fixture));
   PROFILES_DATA.pro_test = {
     ...JSON.parse(JSON.stringify(baseTpl)),
     displayName: 'pro_test',
