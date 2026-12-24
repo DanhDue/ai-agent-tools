@@ -1,13 +1,13 @@
 ---
 id: "task_08_resume_note_and_receipt_reuse"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_truthfulness"
 dueDate: null
 created: "2026-12-24T09:00:00Z"
-modified: "2026-12-24T09:00:00Z"
-completedAt: null
+modified: "2026-12-24T15:34:53Z"
+completedAt: "2026-12-24T15:34:53Z"
 labels: ["feature", "architecture"]
 order: "a08"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 08: Resume Note and Receipt Reuse
 
-Epic: [dispatch_truthfulness](../epic/dispatch_truthfulness/dispatch_truthfulness.md)
+Epic: [dispatch_truthfulness](../../epic/dispatch_truthfulness/dispatch_truthfulness.md)
 
 ## Requirement Analysis
 
@@ -119,21 +119,21 @@ Then both exit 2, stderr contains "expects an ISO 8601 time with an offset" in t
 
 ## Definition of Done
 
-- [ ] The prompt after a quota rotation starts with the note and ends with the brief; it names the start time, the log and the option (V2)
-- [ ] No other attempt, and no brief of `resume_context.py`, holds the note or the option (V2)
-- [ ] A receipt is reused only when status, age, profile, commit, tree state, base and code tree fit; each mismatch has its code (V2)
-- [ ] A reused receipt keeps its bytes and starts no provider; a refused one leads to a normal run (V2)
-- [ ] A time without an offset is refused with exit code `2` before anything runs (V2)
-- [ ] The suites of the callers pass (V3, V4, V5)
-- [ ] The static checks pass on the files of this task (V6)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-08.xml` (V7)
+- [x] The prompt after a quota rotation starts with the note and ends with the brief; it names the start time, the log and the option (V2) — exit 0, 5 passed (DTF-HP-08: first prompt is the brief, second starts with RESUME NOTE and ends with the brief; DTF-AR-08: third prompt after two rotations holds it once)
+- [x] No other attempt, and no brief of `resume_context.py`, holds the note or the option (V2) — exit 0, 5 passed (DTF-AR-08: single, read-only, not-offered runs and every line of the gate4-verifier brief are free of the note and the option)
+- [x] A receipt is reused only when status, age, profile, commit, tree state, base and code tree fit; each mismatch has its code (V2) — exit 0, 5 passed (DTF-EC-08: None, then the eight codes in order)
+- [x] A reused receipt keeps its bytes and starts no provider; a refused one leads to a normal run (V2) — exit 0, 5 passed (DTF-ST-08: calls.txt 1 line and same receipt bytes after the reuse, 2 lines after the refusal)
+- [x] A time without an offset is refused with exit code `2` before anything runs (V2) — exit 0, 5 passed (DTF-FR-08: yesterday, no offset and --plan each exit 2, calls.txt and receipt unchanged)
+- [x] The suites of the callers pass (V3, V4, V5) — exit 0 (V3 283 passed, V4 135 passed, V5 39 passed)
+- [x] The static checks pass on the files of this task (V6) — exit 0 (ruff check, ruff format --check, mypy: no issues in 3 source files)
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-08.xml` (V7) — exit 0, 5 passed; build/test-results/dtf-task-08.xml written at 22:19
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 06](../epic/dispatch_truthfulness/task_06_allowed_files_check.md)
+- Blocked by: [Task 06](../../epic/dispatch_truthfulness/task_06_allowed_files_check.md)
 
 ## References & Rollback
 
-- Reference HLD: [dispatch_truthfulness.md](../epic/dispatch_truthfulness/dispatch_truthfulness.md)
-- Reference BDD: [bdd_scenarios.md](../epic/dispatch_truthfulness/bdd_scenarios.md)
+- Reference HLD: [dispatch_truthfulness.md](../../epic/dispatch_truthfulness/dispatch_truthfulness.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/dispatch_truthfulness/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its modules; no data migration is needed.

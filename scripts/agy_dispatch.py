@@ -2459,6 +2459,22 @@ def _attach_review_delta(prompt_text: str, cwd_path: Path) -> str:
     return f"{prompt_text[: match.end()]}\n{section}{prompt_text[match.end() :]}"
 
 
+def _resume_note(intervals: Sequence[tuple[str, str]], log_path: Path) -> str:
+    """The paragraph that opens the prompt of the attempt after a quota rotation.
+
+    The dispatcher rotates only when the git snapshot is unchanged, so the note can say that no
+    tracked file changed. It holds no profile name. The times are the texts of `exec_intervals`.
+    """
+    start, end = intervals[0][0], intervals[-1][1]
+    return (
+        f"RESUME NOTE: an earlier attempt of this task ran from {start} to {end} and stopped at "
+        f"a quota limit. It changed no tracked file. Its output is in {log_path}. Results recorded "
+        f"since {start} for the current commit count, and every step without such a result must "
+        f"run. The quality runner takes --reuse-receipt-since {start}: it ends at once with the "
+        f"recorded pass when that receipt fits the profile, the commit, the base and the code tree."
+    )
+
+
 def _ledgered(func: Callable[..., DispatchResult]) -> Callable[..., DispatchResult]:
     """Record every dispatch that returns through `func` in its epic's dispatch ledger."""
 
@@ -2804,6 +2820,7 @@ def run_on_pool(
     runtime_quota_skips: list[str] = []
     queued_seconds = 0.0
     exec_intervals: list[tuple[str, str]] = []
+    brief = prompt_text
 
     while True:
         acq_start = time.monotonic()
@@ -2958,3 +2975,5 @@ def run_on_pool(
             )
         else:
             runtime_quota_skips.append(profile)
+            if mode == "write" and exec_intervals:
+                prompt_text = f"{_resume_note(exec_intervals, log_path)}\n\n{brief}"
