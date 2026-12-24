@@ -62,7 +62,7 @@ def read_keychain_pass() -> str:
         return value
     path = keychain_pass_path()
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except FileNotFoundError:
         return ""
     except OSError as exc:

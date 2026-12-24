@@ -55,6 +55,7 @@ _WATCHED_SIBLING_PATHS: tuple[Path, ...] = (
     _SCRIPTS_DIR / "_process_safety.py",
     _SCRIPTS_DIR / "persona_config.py",
     _SCRIPTS_DIR / "personas.default.json",
+    _SCRIPTS_DIR / "keychain_secret.py",
     _SCRIPTS_DIR.parent
     / "skills"
     / "refresh-session"

@@ -15,6 +15,7 @@ import importlib
 import importlib.util
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 from types import ModuleType
@@ -278,3 +279,210 @@ def test_aeh_fr_01_locked_keychain_is_not_read_and_not_handed_to_agy(
     else:
         assert len(warnings) == 1
         assert not any("unlock-keychain" in cmd for cmd in recorded)
+
+
+def test_password_fifo_is_refused_without_blocking(aeh_home: Path) -> None:
+    """A FIFO at the password path is refused as not a regular file and the read does not wait for a writer."""
+    pass_file = aeh_home / PASS_FILE_REL
+    pass_file.parent.mkdir(parents=True, exist_ok=True)
+    os.mkfifo(pass_file, 0o600)
+    code = (
+        "import keychain_secret, sys; "
+        "sys.exit(0 if keychain_secret.read_keychain_pass() == '' else 3)"
+    )
+
+    try:
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            env=dict(os.environ, PYTHONPATH=str(SCRIPTS_DIR)),
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except subprocess.TimeoutExpired:
+        pytest.fail("read_keychain_pass blocked on a FIFO")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr.splitlines() == [
+        f"warning: ignoring {pass_file}: not a regular file"
+    ]
+
+
+def test_quota_server_reload_watches_the_keychain_helper() -> None:
+    """The quota server fingerprint covers the keychain helper, so a change to it reloads a running server."""
+    import agy_quota
+
+    watched = {path.resolve() for path in agy_quota._WATCHED_SIBLING_PATHS}
+
+    assert (SCRIPTS_DIR / "keychain_secret.py").resolve() in watched
+
+
+REFRESH_SCRIPTS_DIR = REPO_ROOT / "skills" / "refresh-session" / "resources" / "scripts"
+LOCKED_KEYCHAIN_CASES = [
+    pytest.param(False, None, "keychain password not configured", id="unset"),
+    pytest.param(
+        True, ("security", "unlock-keychain"), "keychain unlock failed", id="refused"
+    ),
+]
+
+
+def _make_profile_keychain(home: Path) -> Path:
+    """Create the profile folder with a regular keychain file; return the profile folder."""
+    profile_dir = home / "antigravity_homes" / PROFILE
+    keychain = profile_dir / "Library" / "Keychains" / f"{PROFILE}.keychain-db"
+    keychain.parent.mkdir(parents=True)
+    keychain.write_bytes(b"fixture keychain")
+    return profile_dir
+
+
+def _configure_locked_case(
+    monkeypatch: pytest.MonkeyPatch,
+    configured: bool,
+    failing: tuple[str, str] | None,
+) -> list[list[str]]:
+    """Set the password variable as the case needs and record every command."""
+    import keychain_secret
+
+    if configured:
+        monkeypatch.setenv("AGY_KEYCHAIN_PASS", SECRET)
+    keychain_secret._reset_warnings()
+    return _record_commands(monkeypatch, failing=failing)
+
+
+def _assert_no_unlock_when_unset(configured: bool, recorded: list[list[str]]) -> None:
+    if not configured:
+        assert not any("unlock-keychain" in cmd for cmd in recorded)
+
+
+@pytest.mark.parametrize(
+    ("configured", "failing", "expected_error"), LOCKED_KEYCHAIN_CASES
+)
+def test_locked_keychain_stops_probe_blocked_profile_before_agy(
+    configured: bool,
+    failing: tuple[str, str] | None,
+    expected_error: str,
+    aeh_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A locked keychain ends the blocked-profile probe before the agy CLI is started."""
+    import agy_quota
+
+    _make_profile_keychain(aeh_home)
+    monkeypatch.setattr(agy_quota, "REAL_HOME", str(aeh_home))
+    monkeypatch.setattr(agy_quota, "LAST_BLOCKED_PROBE", {})
+    monkeypatch.setattr(agy_quota, "wait_for_launch_lock", lambda *a, **k: None)
+    monkeypatch.setattr(agy_quota.time, "sleep", lambda *a, **k: None)
+    recorded = _configure_locked_case(monkeypatch, configured, failing)
+
+    result = agy_quota.probe_blocked_profile(PROFILE)
+
+    assert result["status"] == "AUTH NEEDED"
+    assert result["is_auth_needed"] is True
+    assert result["error"] == expected_error
+    assert not any(cmd[0] == agy_quota.AGY_BIN for cmd in recorded)
+    _assert_no_unlock_when_unset(configured, recorded)
+
+
+@pytest.mark.parametrize(
+    ("configured", "failing", "expected_error"), LOCKED_KEYCHAIN_CASES
+)
+def test_locked_keychain_stops_execute_ping_profile_before_agy(
+    configured: bool,
+    failing: tuple[str, str] | None,
+    expected_error: str,
+    aeh_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A locked keychain ends the ping before model discovery or any agy prompt."""
+    import agy_quota
+
+    _make_profile_keychain(aeh_home)
+    reset = (
+        agy_quota.datetime.datetime.now(agy_quota.datetime.timezone.utc)
+        + agy_quota.datetime.timedelta(hours=5)
+    ).strftime("%Y-%m-%dT%H:%M:%SZ")
+    bucket = {"window": "5h", "remaining_fraction": 1.0, "reset_time": reset}
+    live_quota = {
+        "success": True,
+        "tier": "PRO",
+        "groups": [
+            {"name": "Gemini Models", "buckets": [dict(bucket)]},
+            {"name": "Claude and GPT models", "buckets": [dict(bucket)]},
+        ],
+    }
+    monkeypatch.setattr(agy_quota, "REAL_HOME", str(aeh_home))
+    monkeypatch.setattr(agy_quota, "check_profile_appeal_status", lambda *a, **k: None)
+    monkeypatch.setattr(agy_quota, "wait_for_launch_lock", lambda *a, **k: None)
+    monkeypatch.setattr(agy_quota, "_peek_cached_profile", lambda *a, **k: None)
+    monkeypatch.setattr(
+        agy_quota, "fetch_quota_for_profile", lambda *a, **k: live_quota
+    )
+    recorded = _configure_locked_case(monkeypatch, configured, failing)
+
+    result = agy_quota.execute_ping_profile(PROFILE)
+
+    assert result["status"] == "AUTH NEEDED"
+    assert result["error"] == expected_error
+    assert not any(cmd[0] == agy_quota.AGY_BIN for cmd in recorded)
+    _assert_no_unlock_when_unset(configured, recorded)
+
+
+@pytest.mark.parametrize(
+    ("configured", "failing", "expected_error"), LOCKED_KEYCHAIN_CASES
+)
+def test_locked_keychain_skips_refresh_session_ping(
+    configured: bool,
+    failing: tuple[str, str] | None,
+    expected_error: str,
+    aeh_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A locked keychain makes the refresh-session ping skip the profile before it looks for agy."""
+    monkeypatch.syspath_prepend(str(REFRESH_SCRIPTS_DIR))
+    refresh_session = importlib.import_module("refresh_session")
+    _make_profile_keychain(aeh_home)
+    monkeypatch.setattr(refresh_session, "REAL_HOME", str(aeh_home))
+    recorded = _configure_locked_case(monkeypatch, configured, failing)
+
+    result = refresh_session.ping_profile(PROFILE)
+
+    assert result["status"] == "SKIPPED"
+    assert result["error"] == expected_error
+    assert not any(os.path.basename(cmd[0]) == "agy" for cmd in recorded)
+    _assert_no_unlock_when_unset(configured, recorded)
+
+
+@pytest.mark.parametrize(
+    ("configured", "failing", "expected_error"), LOCKED_KEYCHAIN_CASES
+)
+def test_locked_keychain_skips_remediate_secret_read(
+    configured: bool,
+    failing: tuple[str, str] | None,
+    expected_error: str,
+    aeh_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A locked keychain makes the remediation skip the secret lookup of its identity check."""
+    del expected_error
+    remediate_profiles = importlib.import_module("remediate_profiles")
+    profile_dir = _make_profile_keychain(aeh_home)
+    vscdb = profile_dir / "data" / "User" / "globalStorage" / "state.vscdb"
+    vscdb.parent.mkdir(parents=True)
+    connection = sqlite3.connect(vscdb)
+    connection.execute("CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT)")
+    connection.commit()
+    connection.close()
+    monkeypatch.setattr(
+        remediate_profiles, "HOMES_DIR", str(aeh_home / "antigravity_homes")
+    )
+    monkeypatch.setattr(
+        remediate_profiles, "terminate_profile_processes", lambda *a, **k: ([], False)
+    )
+    recorded = _configure_locked_case(monkeypatch, configured, failing)
+
+    remediate_profiles.remediate()
+
+    assert not any(
+        "find-generic-password" in cmd and "-g" in cmd for cmd in recorded
+    ), recorded
+    _assert_no_unlock_when_unset(configured, recorded)
