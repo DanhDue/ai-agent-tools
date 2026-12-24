@@ -69,6 +69,7 @@ _state_envelope = _load_module_by_path(
     "_state_envelope", _SCRIPTS_DIR / "_state_envelope.py"
 )
 _ps = _load_module_by_path("_process_safety", _SCRIPTS_DIR / "_process_safety.py")
+_da = _load_module_by_path("_dispatch_answer", _SCRIPTS_DIR / "_dispatch_answer.py")
 
 
 _WORKTREE_STORAGE_LOCK = threading.Lock()
@@ -219,6 +220,17 @@ class DispatchResult:
 
 def _is_quota_stderr(stderr: str) -> bool:
     return any(pattern.search(stderr) for pattern in _QUOTA_STDERR_PATTERNS)
+
+
+def _judge_answer(
+    out: str, err: str, *, require_json: bool, teardown_warnings: list[str]
+) -> tuple[str, str | None, list[str]]:
+    """`(status, reason, report)` of a run that exited 0: `ok`, unless the answer is blank or lacks the JSON that was asked for."""
+    status, reason = _da.classify_answer(out, err, require_json=require_json)
+    if reason is None:
+        return status, None, list(teardown_warnings)
+    report = _da.failure_report(status, reason, f"{out}\n{err}")
+    return status, reason, [*report, *teardown_warnings]
 
 
 def _repo_relative_log_path(cwd: Path, ignore_log: Path | None) -> str | None:
@@ -1710,6 +1722,7 @@ def _dispatch_direct_non_pool(
     disk_check_interval: float = DEFAULT_DISK_WATCHDOG_INTERVAL_SECONDS,
     liveness_poll_interval: float = DEFAULT_LIVENESS_POLL_INTERVAL_SECONDS,
     queued_seconds: float = 0.0,
+    require_json: bool = False,
 ) -> DispatchResult:
     headless_flags = (
         _pc.resolve_headless_flags(
@@ -1804,13 +1817,16 @@ def _dispatch_direct_non_pool(
             exec_intervals=exec_ivs,
         )
     if rc == 0:
+        answer_status, answer_reason, answer_report = _judge_answer(
+            out, err, require_json=require_json, teardown_warnings=teardown_warnings
+        )
         return DispatchResult(
-            status="ok",
+            status=answer_status,
             profile_used=profile_label,
             attempts=1,
-            exit_code=0,
-            reason=None,
-            report=list(teardown_warnings),
+            exit_code=0 if answer_reason is None else 1,
+            reason=answer_reason,
+            report=answer_report,
             queued_seconds=q_sec,
             exec_intervals=exec_ivs,
         )
@@ -1882,6 +1898,7 @@ def _run_leased_attempt(
     min_free_disk_gb: float | None = None,
     disk_check_interval: float = DEFAULT_DISK_WATCHDOG_INTERVAL_SECONDS,
     liveness_poll_interval: float = DEFAULT_LIVENESS_POLL_INTERVAL_SECONDS,
+    require_json: bool = False,
 ) -> tuple[DispatchResult | None, int, bool, str | None, tuple[str, str] | None]:
     """Execute one leased attempt and return `(result_or_none, exit_code, preflight_ok, rotate_kind, interval)`."""
     active_proc: list[subprocess.Popen[str] | None] = [None]
@@ -2032,16 +2049,23 @@ def _run_leased_attempt(
             )
 
         if rc == 0:
+            answer_status, answer_reason, answer_report = _judge_answer(
+                out,
+                err,
+                require_json=require_json,
+                teardown_warnings=teardown_warnings,
+            )
+            answer_rc = 0 if answer_reason is None else 1
             return (
                 DispatchResult(
-                    status="ok",
+                    status=answer_status,
                     profile_used=profile,
                     attempts=attempt_num,
-                    exit_code=0,
-                    reason=None,
-                    report=list(teardown_warnings),
+                    exit_code=answer_rc,
+                    reason=answer_reason,
+                    report=answer_report,
                 ),
-                0,
+                answer_rc,
                 preflight_passed,
                 None,
                 interval,
@@ -2224,6 +2248,7 @@ def _dispatch_direct_agy_locked(
     min_free_disk_gb: float | None,
     disk_check_interval: float,
     liveness_poll_interval: float,
+    require_json: bool = False,
 ) -> DispatchResult:
     """Serialize empty-pool direct `agy` runs on an `O_CLOEXEC` per-host flock with nested fast-fail."""
     host_label = (
@@ -2328,6 +2353,7 @@ def _dispatch_direct_agy_locked(
             disk_check_interval=disk_check_interval,
             liveness_poll_interval=liveness_poll_interval,
             queued_seconds=lock_wait,
+            require_json=require_json,
         )
     finally:
         if acquired:
@@ -2456,6 +2482,7 @@ def run_on_pool(
     min_free_disk_gb: float | None = None,
     disk_check_interval: float = DEFAULT_DISK_WATCHDOG_INTERVAL_SECONDS,
     liveness_poll_interval: float = DEFAULT_LIVENESS_POLL_INTERVAL_SECONDS,
+    require_json: bool = False,
 ) -> DispatchResult:
     """Acquire an agy profile lease, run preflight/launch with heartbeat, and rotate on clean quota/entitlement errors."""
     prompt_path = Path(prompt_file)
@@ -2582,6 +2609,7 @@ def run_on_pool(
             min_free_disk_gb=launch_min_disk,
             disk_check_interval=disk_check_interval,
             liveness_poll_interval=liveness_poll_interval,
+            require_json=require_json,
         )
 
     resolved_real_home = _pc.get_real_home(real_home)
@@ -2610,6 +2638,7 @@ def run_on_pool(
             min_free_disk_gb=launch_min_disk,
             disk_check_interval=disk_check_interval,
             liveness_poll_interval=liveness_poll_interval,
+            require_json=require_json,
         )
 
     active_thresholds = (
@@ -2753,6 +2782,7 @@ def run_on_pool(
                 min_free_disk_gb=launch_min_disk,
                 disk_check_interval=disk_check_interval,
                 liveness_poll_interval=liveness_poll_interval,
+                require_json=require_json,
             )
         )
         if attempt_interval is not None:

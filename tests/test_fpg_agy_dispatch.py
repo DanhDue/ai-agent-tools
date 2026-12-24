@@ -377,6 +377,7 @@ import json, os, sys
 rec = {{"argv": sys.argv[1:], "HOME": os.environ.get("HOME"), "REAL_HOME": os.environ.get("REAL_HOME"), "AGY_PROFILE": os.environ.get("AGY_PROFILE"), "stdin": sys.stdin.read() if not sys.stdin.isatty() else ""}}
 with open({str(zsh_records)!r}, "a", encoding="utf-8") as fh:
     fh.write(json.dumps(rec) + "\\n")
+print("done")
 sys.exit(0)
 """,
             encoding="utf-8",
@@ -389,6 +390,7 @@ import json, os, sys
 rec = {{"argv": sys.argv[1:], "HOME": os.environ.get("HOME"), "REAL_HOME": os.environ.get("REAL_HOME"), "AGY_PROFILE": os.environ.get("AGY_PROFILE"), "stdin": sys.stdin.read() if not sys.stdin.isatty() else ""}}
 with open({str(agy_records)!r}, "a", encoding="utf-8") as fh:
     fh.write(json.dumps(rec) + "\\n")
+print("done")
 sys.exit(0)
 """,
             encoding="utf-8",

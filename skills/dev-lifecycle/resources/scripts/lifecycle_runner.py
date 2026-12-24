@@ -351,6 +351,10 @@ def _state_envelope() -> Any:
     return _load_kit_module("_state_envelope", "scripts/_state_envelope.py")
 
 
+def _dispatch_answer() -> Any:
+    return _load_kit_module("_dispatch_answer", "scripts/_dispatch_answer.py")
+
+
 def _resume_context() -> Any:
     return _load_kit_module("resume_context", "scripts/resume_context.py")
 
@@ -1317,6 +1321,20 @@ class ModelDispatcher:
             pass
 
     def dispatch(self, cli: str, args: list[str], prompt: str) -> tuple[int, str, str]:
+        """Dispatch headless process, and fail a launch that exited 0 without an answer (a pool result is already judged)."""
+        rc, stdout, stderr = self._dispatch_direct(cli, args, prompt)
+        if rc != 0 or getattr(self._ctx_local, "last_result", None) is not None:
+            return rc, stdout, stderr
+        answer = _dispatch_answer()
+        status, reason = answer.classify_answer(stdout, stderr)
+        if reason is None:
+            return rc, stdout, stderr
+        report = answer.failure_report(status, reason, f"{stdout}\n{stderr}")
+        return 1, stdout, "\n".join(report)
+
+    def _dispatch_direct(
+        self, cli: str, args: list[str], prompt: str
+    ) -> tuple[int, str, str]:
         """Dispatch headless process with pool routing, dispatch env, process group isolation, and timeout supervision."""
         self._ctx_local.last_result = None
         self.last_dispatch_result = None
@@ -3109,9 +3127,7 @@ class LifecycleRunner:
             "",
         )
         agy_plan_guard = (
-            "- Headless agy plan-mode rule (HARD PROHIBITION): NEVER invoke shell/command tools "
-            "(run_command, bash, git, python3, etc.) under `agy --sandbox --mode plan` — any shell "
-            "command is auto-denied by jetski with empty output. Inspect ONLY the attached REVIEW "
+            f"- {_dispatch_answer().AGY_READ_ONLY_RULE} Inspect ONLY the attached REVIEW "
             "DELTA, `.devtool/epic/*/evidence/<task_id>.json`, and files via read_file/grep.\n"
             if reviewer_cli == "agy"
             else ""
@@ -3300,8 +3316,8 @@ class LifecycleRunner:
             else _tail_lines(rev_err or rev_out, 10)
         )
         combined_raw = f"{rev_out or ''}\n{rev_err or ''}"
-        permission_denied_plan_mode = (
-            rev_summary is None and "jetski: no output produced" in combined_raw
+        permission_denied_plan_mode = rev_summary is None and bool(
+            _dispatch_answer().refusal_line(rev_out or "", rev_err or "")
         )
         if permission_denied_plan_mode:
             retry_note = (

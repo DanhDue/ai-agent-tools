@@ -1,0 +1,231 @@
+{
+  "schema": 1,
+  "task": "task_01_answers_and_empty_replies",
+  "runs": {
+    "red": {
+      "head": "78fd245a3296749f5e6ce7c1fc6115d7b5283981",
+      "tree": "77357f8e36beb75b70564cff123071ec75393892",
+      "patch_id": "663aab26ab2e9a67339d21cadbc175d5fe12ed10",
+      "started": "2026-12-24T12:23:33Z",
+      "finished": "2026-12-24T12:23:44Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtf_answers_integration.py::test_dtf_ec_01_blank_answer_is_no_output_for_every_cli",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T12:23:33Z",
+          "finished": "2026-12-24T12:23:43Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____________ test_dtf_ec_01_blank_answer_is_no_output_for_every_cli ____________",
+            "tests/test_dtf_answers_integration.py:244: in test_dtf_ec_01_blank_answer_is_no_output_for_every_cli",
+            "    mods = _dispatch_modules()",
+            "           ^^^^^^^^^^^^^^^^^^^",
+            "tests/test_dtf_answers_integration.py:61: in _dispatch_modules",
+            "    import _dispatch_answer",
+            "E   ModuleNotFoundError: No module named '_dispatch_answer'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_dtf_answers_integration.py::test_dtf_ec_01_blank_answer_is_no_output_for_every_cli",
+            "1 failed in 0.06s"
+          ],
+          "output_sha256": "72439e8e64c0e2120468e3f51bad5ba317956fe4769101484fa8612195617199",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 10.147
+        }
+      ],
+      "passed": true,
+      "red_seq": 2
+    },
+    "verify": {
+      "head": "78fd245a3296749f5e6ce7c1fc6115d7b5283981",
+      "tree": "3e7ed71776569217956d12979602f8d7c7a441e3",
+      "patch_id": "38ae9159329b1944e300b343e0229fdda0a5fb24",
+      "started": "2026-12-24T12:52:29Z",
+      "finished": "2026-12-24T12:57:10Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtf_answers_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T12:52:29Z",
+          "finished": "2026-12-24T12:52:32Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 3.30s"
+          ],
+          "output_sha256": "d733615cadfa15962f9ed05708527503cab133d625003c52bf7406667b8f6818",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_agy_dispatch.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py tests/test_pwd_dispatch_wave.py tests/test_lte_headless_flags.py tests/test_v142_task_contract_and_dispatch.py tests/test_urc_dev_config_cli.py tests/test_awso_subprocess_env_isolation.py tests/test_dwpc_clean_tree_and_headless_env.py tests/test_fpg_set_provider_model_profile.py tests/test_lte_token_report.py tests/test_phase2b_cli_and_stage4.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_obs2491_2492_reviewer_plan_mode_and_fallback.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T12:52:32Z",
+          "finished": "2026-12-24T12:54:12Z",
+          "output_tail": [
+            "........................................................................ [ 25%]",
+            "........................................................................ [ 50%]",
+            "........................................................................ [ 75%]",
+            ".....................................................................    [100%]",
+            "285 passed in 99.13s (0:01:39)"
+          ],
+          "output_sha256": "34367919b894aa20c9b70f28134c475a2cd31b8365876c6d730fe4c325b32886",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lifecycle_runner.py tests/test_fpg_runner_personas.py tests/test_trc_runner_and_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T12:54:12Z",
+          "finished": "2026-12-24T12:56:01Z",
+          "output_tail": [
+            "........................................................................ [ 72%]",
+            "............................                                             [100%]",
+            "100 passed in 108.95s (0:01:48)"
+          ],
+          "output_sha256": "24269df3af81564efcbf646c1a2b7ed2a93ea01725060909d92d465735a8fd7e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T12:56:01Z",
+          "finished": "2026-12-24T12:57:06Z",
+          "output_tail": [
+            ".......................................                                  [100%]",
+            "39 passed in 65.06s (0:01:05)"
+          ],
+          "output_sha256": "ef630b735b0e792fddc403b44220a3c54f6f6cb203966e0a802d3b11138542c6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/_dispatch_answer.py scripts/agy_dispatch.py scripts/dev_config.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/conftest.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py tests/test_fpg_agy_dispatch.py tests/test_dtf_answers_integration.py && ruff format --check scripts/_dispatch_answer.py scripts/dev_config.py tests/conftest.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py tests/test_fpg_agy_dispatch.py tests/test_dtf_answers_integration.py && mypy scripts/_dispatch_answer.py scripts/agy_dispatch.py scripts/dev_config.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/conftest.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py tests/test_fpg_agy_dispatch.py tests/test_dtf_answers_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T12:57:06Z",
+          "finished": "2026-12-24T12:57:06Z",
+          "output_tail": [
+            "All checks passed!",
+            "6 files already formatted",
+            "Success: no issues found in 8 source files"
+          ],
+          "output_sha256": "45fbaf095fc2ccc0e421a32b0299f2c2fac8d7fc2396c7aa1475be5d889d17fb",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/dtf-task-01.xml tests/test_dtf_answers_integration.py",
+          "expect": "exit 0; results build/test-results/dtf-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T12:57:06Z",
+          "finished": "2026-12-24T12:57:09Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 2.69s"
+          ],
+          "output_sha256": "c6d2d09aadae7ecfaf3f8f9b383bf8d22df969790554265e31331c8bd9f7c2e9",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/dtf-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_dtf_hp_01_an_answer_passes_with_and_without_the_json_requirement",
+                  "classname": "tests.test_dtf_answers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_ec_01_blank_answer_is_no_output_for_every_cli",
+                  "classname": "tests.test_dtf_answers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_st_01_blank_pool_answer_is_neither_rotated_nor_retried",
+                  "classname": "tests.test_dtf_answers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_ar_01_one_module_knows_the_refusal_text_and_tests_have_own_folders",
+                  "classname": "tests.test_dtf_answers_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_dtf_fr_01_runner_launch_path_applies_the_rule_and_prose_needs_json_to_fail",
+                  "classname": "tests.test_dtf_answers_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/_dispatch_answer.py",
+            "scripts/agy_dispatch.py",
+            "scripts/dev_config.py",
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/conftest.py",
+            "tests/test_dspf_dispatch_supervision_and_telemetry_integration.py",
+            "tests/test_dtf_answers_integration.py",
+            "tests/test_fpg_agy_dispatch.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-24T12:23:44Z",
+      "red_seq": 2
+    }
+  }
+}

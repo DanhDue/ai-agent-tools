@@ -2333,6 +2333,7 @@ def cmd_dispatch(
     launcher: Callable[..., Any] | None = None,
     preflight: Callable[[], int | bool] | None = None,
     extra_env: Mapping[str, str] | None = None,
+    require_json: bool = False,
 ) -> int:
     """Resolve persona binding, dispatch through agy pool (or directly for other CLIs), and print JSON."""
     _validate_dispatch_options(persona, mode, role, wait)
@@ -2379,6 +2380,7 @@ def cmd_dispatch(
             launcher=launcher,
             preflight=preflight,
             extra_env=extra_env,
+            require_json=require_json,
         )
     finally:
         if write_lock is not None:
@@ -2440,6 +2442,7 @@ def _run_dispatch(
     launcher: Callable[..., Any] | None,
     preflight: Callable[[], int | bool] | None,
     extra_env: Mapping[str, str] | None,
+    require_json: bool = False,
 ) -> int:
     owner = {
         "repo": cwd.resolve().name,
@@ -2467,6 +2470,7 @@ def _run_dispatch(
         fetcher=fetcher,
         resident_probe=resident_probe,
         preflight=preflight,
+        require_json=require_json,
     )
     print(json.dumps(asdict(res), indent=2))
     if res.status == "ok":
@@ -2571,6 +2575,7 @@ def _wave_child_argv(
     timeout_seconds: float | None = None,
     idle_timeout_seconds: float | None = None,
     min_free_disk_gb: float | None = None,
+    require_json: bool = False,
 ) -> list[str]:
     """Build the argv of the existing `dispatch` subcommand for one job.
 
@@ -2611,6 +2616,8 @@ def _wave_child_argv(
         argv += ["--idle-timeout", str(idle_timeout_seconds)]
     if min_free_disk_gb is not None:
         argv += ["--min-free-disk", str(min_free_disk_gb)]
+    if require_json:
+        argv.append("--require-json")
     return argv
 
 
@@ -2778,6 +2785,7 @@ def cmd_dispatch_wave(
     min_free_disk_gb: float | None = None,
     real_home: Path | None = None,
     spawn: Callable[[Sequence[str]], Any] | None = None,
+    require_json: bool = False,
 ) -> int:
     """Run the jobs of one wave as child `dispatch` processes at the same time and print one JSON report.
 
@@ -2804,6 +2812,7 @@ def cmd_dispatch_wave(
             timeout_seconds=timeout_seconds,
             idle_timeout_seconds=idle_timeout_seconds,
             min_free_disk_gb=min_free_disk_gb,
+            require_json=require_json,
         ),
         parallel=concurrency == "parallel",
         spawn=spawn or _spawn_wave_child,
@@ -3159,6 +3168,11 @@ def _build_parser() -> _DevConfigParser:
             "execution (0 disables; defaults to D3NEXUS_DISPATCH_MIN_FREE_DISK_GB)."
         ),
     )
+    p_disp.add_argument(
+        "--require-json",
+        action="store_true",
+        help="An answer without a JSON object is reported as `no_summary`.",
+    )
 
     p_wave = sub.add_parser(
         "dispatch-wave",
@@ -3208,6 +3222,11 @@ def _build_parser() -> _DevConfigParser:
             "Minimum free disk space in GiB forwarded to each child dispatch "
             "(0 disables; defaults to D3NEXUS_DISPATCH_MIN_FREE_DISK_GB)."
         ),
+    )
+    p_wave.add_argument(
+        "--require-json",
+        action="store_true",
+        help="An answer without a JSON object is reported as `no_summary`.",
     )
 
     return parser
@@ -3437,6 +3456,7 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
             timeout_seconds=args.timeout_seconds,
             idle_timeout_seconds=args.idle_timeout_seconds,
             min_free_disk_gb=args.min_free_disk_gb,
+            require_json=args.require_json,
         )
     if cmd == "dispatch-wave":
         return cmd_dispatch_wave(
@@ -3451,6 +3471,7 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
             timeout_seconds=args.timeout_seconds,
             idle_timeout_seconds=args.idle_timeout_seconds,
             min_free_disk_gb=args.min_free_disk_gb,
+            require_json=args.require_json,
         )
     raise PersonaConfigError(f"Unknown command '{cmd}'")
 

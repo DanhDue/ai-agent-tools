@@ -595,6 +595,7 @@ print(f"ok {{worker_id}}")
     agy_bin.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
     monkeypatch.delenv("D3NEXUS_AGY_DIRECT_LOCK_HELD", raising=False)
+    monkeypatch.delenv("D3NEXUS_LOCK_DIR", raising=False)
 
     binding = pc.resolve_persona("programmer", repo, real_home=real_home)
 
@@ -1316,6 +1317,7 @@ def test_dspf_st_03_direct_agy_lock_timeout_and_dead_pid_marker_ignored(
         real_home / ".d3nexus" / "agy_profiles.json", {"schema_version": 1, "pool": []}
     )
     binding = pc.resolve_persona("programmer", repo, real_home=real_home)
+    monkeypatch.delenv("D3NEXUS_LOCK_DIR", raising=False)
 
     # Dead PID marker -> ignored, proceeds normally.
     monkeypatch.setenv("D3NEXUS_AGY_DIRECT_LOCK_HELD", "trananh:999999")
@@ -1896,6 +1898,7 @@ open({str(pid_file)!r}, "w").write(str(os.getpid()))
 deadline = time.monotonic() + 20
 while not os.path.exists({str(release_file)!r}) and time.monotonic() < deadline:
     time.sleep(0.02)
+print("done")
 sys.exit(0 if os.path.exists({str(release_file)!r}) else 3)
 """,
     )
@@ -2010,7 +2013,8 @@ def _dispatch_with_environment_disk_floor(
     stub.write_text(
         f"#!{sys.executable}\nimport os, time\n"
         f"open({str(pid_file)!r}, 'w').write(str(os.getpid()))\n"
-        "time.sleep(1.0)\n",
+        "time.sleep(1.0)\n"
+        "print('done')\n",
         encoding="utf-8",
     )
     stub.chmod(0o755)

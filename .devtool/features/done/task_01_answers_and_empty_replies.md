@@ -1,13 +1,13 @@
 ---
 id: "task_01_answers_and_empty_replies"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_truthfulness"
 dueDate: null
 created: "2026-12-24T09:00:00Z"
-modified: "2026-12-24T09:00:00Z"
-completedAt: null
+modified: "2026-12-24T13:07:43Z"
+completedAt: "2026-12-24T13:07:43Z"
 labels: ["feature", "architecture"]
 order: "a01"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 01: Empty and Missing Answers
 
-Epic: [dispatch_truthfulness](../epic/dispatch_truthfulness/dispatch_truthfulness.md)
+Epic: [dispatch_truthfulness](../../epic/dispatch_truthfulness/dispatch_truthfulness.md)
 
 ## Requirement Analysis
 
@@ -141,15 +141,15 @@ Then the first call returns exit code 1 and a stderr that starts with "no_output
 
 ## Definition of Done
 
-- [ ] A blank answer is `no_output` with exit code `1` and the right reason for all four CLIs, direct and leased (V2)
-- [ ] `--require-json` turns an answer without a JSON object into `no_summary`; without the flag prose stays `ok` (V2)
-- [ ] The runner's own launch path reports a blank answer as a failure with the reason (V2)
-- [ ] The refusal text occurs in one non-test Python file, and the reviewer prompt uses the shared rule (V2)
-- [ ] Every test under `tests/` has its own lock folder and worker folder (V2)
-- [ ] The amended tests pass with their assertions unchanged (V3, V4)
-- [ ] The suites of the callers pass (V3, V4, V5)
-- [ ] The static checks pass on the files of this task (V6)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-01.xml` (V7)
+- [x] A blank answer is `no_output` with exit code `1` and the right reason for all four CLIs, direct and leased (V2) — V2 exit 0, 5 passed (`test_dtf_ec_01`, `test_dtf_st_01`)
+- [x] `--require-json` turns an answer without a JSON object into `no_summary`; without the flag prose stays `ok` (V2) — V2 exit 0, 5 passed (`test_dtf_hp_01`, `test_dtf_fr_01`)
+- [x] The runner's own launch path reports a blank answer as a failure with the reason (V2) — V2 exit 0, 5 passed (`test_dtf_fr_01`)
+- [x] The refusal text occurs in one non-test Python file, and the reviewer prompt uses the shared rule (V2) — V2 exit 0, 5 passed (`test_dtf_ar_01`)
+- [x] Every test under `tests/` has its own lock folder and worker folder (V2) — V2 exit 0, 5 passed (`test_dtf_ar_01`; fixture in `tests/conftest.py`)
+- [x] The amended tests pass with their assertions unchanged (V3, V4) — V3 exit 0, V4 exit 0 (fpg 17 passed, dspf 39 passed, no assertion edited)
+- [x] The suites of the callers pass (V3, V4, V5) — V3 exit 0, V4 exit 0, V5 exit 0 (`verify` run: PASS)
+- [x] The static checks pass on the files of this task (V6) — V6 exit 0 (ruff check, ruff format --check, mypy: no issues in 8 files)
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-01.xml` (V7) — V7 exit 0, 5 tests 0 failures; build/test-results/dtf-task-01.xml
 
 ## Dependencies & Blockers
 
@@ -157,6 +157,6 @@ Then the first call returns exit code 1 and a stderr that starts with "no_output
 
 ## References & Rollback
 
-- Reference HLD: [dispatch_truthfulness.md](../epic/dispatch_truthfulness/dispatch_truthfulness.md)
-- Reference BDD: [bdd_scenarios.md](../epic/dispatch_truthfulness/bdd_scenarios.md)
+- Reference HLD: [dispatch_truthfulness.md](../../epic/dispatch_truthfulness/dispatch_truthfulness.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/dispatch_truthfulness/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its modules; no data migration is needed.
