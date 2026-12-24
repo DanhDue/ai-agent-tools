@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -17,21 +19,32 @@ import refresh_session
 
 _AEH_FIXTURE_SECRET = "fixture-keychain-secret"
 _AEH_PREVIOUS: str | None = None
+_AEH_PREVIOUS_STATE_DIR: str | None = None
+_AEH_STATE_DIR: str | None = None
 
 
 def setUpModule() -> None:
-    """Run with a fixture password so no test reads the private file of the host."""
-    global _AEH_PREVIOUS
+    """Run with a fixture password and a temporary quota state folder so no test reads the state of the host."""
+    global _AEH_PREVIOUS, _AEH_PREVIOUS_STATE_DIR, _AEH_STATE_DIR
     _AEH_PREVIOUS = os.environ.get("AGY_KEYCHAIN_PASS")
     os.environ["AGY_KEYCHAIN_PASS"] = _AEH_FIXTURE_SECRET
+    _AEH_PREVIOUS_STATE_DIR = os.environ.get("D3NEXUS_QUOTA_STATE_DIR")
+    _AEH_STATE_DIR = tempfile.mkdtemp()
+    os.environ["D3NEXUS_QUOTA_STATE_DIR"] = _AEH_STATE_DIR
 
 
 def tearDownModule() -> None:
-    """Restore the password variable to its state before the module."""
+    """Restore both variables to their state before the module and remove the state folder."""
     if _AEH_PREVIOUS is None:
         os.environ.pop("AGY_KEYCHAIN_PASS", None)
     else:
         os.environ["AGY_KEYCHAIN_PASS"] = _AEH_PREVIOUS
+    if _AEH_PREVIOUS_STATE_DIR is None:
+        os.environ.pop("D3NEXUS_QUOTA_STATE_DIR", None)
+    else:
+        os.environ["D3NEXUS_QUOTA_STATE_DIR"] = _AEH_PREVIOUS_STATE_DIR
+    if _AEH_STATE_DIR is not None:
+        shutil.rmtree(_AEH_STATE_DIR, ignore_errors=True)
 
 
 class TestRefreshSession(unittest.TestCase):

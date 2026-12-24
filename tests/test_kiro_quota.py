@@ -5,7 +5,9 @@ from __future__ import annotations
 import io
 import json
 import os
+import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -17,6 +19,27 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 import agy_quota  # noqa: E402
+
+_AEH_PREVIOUS_STATE_DIR: str | None = None
+_AEH_STATE_DIR: str | None = None
+
+
+def setUpModule() -> None:
+    """Run with a temporary quota state folder so no test reads or writes the state of the host."""
+    global _AEH_PREVIOUS_STATE_DIR, _AEH_STATE_DIR
+    _AEH_PREVIOUS_STATE_DIR = os.environ.get("D3NEXUS_QUOTA_STATE_DIR")
+    _AEH_STATE_DIR = tempfile.mkdtemp()
+    os.environ["D3NEXUS_QUOTA_STATE_DIR"] = _AEH_STATE_DIR
+
+
+def tearDownModule() -> None:
+    """Restore the variable to its state before the module and remove the state folder."""
+    if _AEH_PREVIOUS_STATE_DIR is None:
+        os.environ.pop("D3NEXUS_QUOTA_STATE_DIR", None)
+    else:
+        os.environ["D3NEXUS_QUOTA_STATE_DIR"] = _AEH_PREVIOUS_STATE_DIR
+    if _AEH_STATE_DIR is not None:
+        shutil.rmtree(_AEH_STATE_DIR, ignore_errors=True)
 
 
 class TestKiroQuotaProvider(unittest.TestCase):
@@ -183,7 +206,7 @@ class TestKiroQuotaProvider(unittest.TestCase):
 
     def test_quota_dashboard_html_excludes_kiro_schedule_and_activate(self):
         """Ensure dashboard HTML does not render activate or schedule buttons for kiro."""
-        html_path = agy_quota.get_dashboard_html_path()
+        html_path = agy_quota.dashboard_template_path()
         self.assertTrue(html_path.is_file())
         content = html_path.read_text(encoding="utf-8")
         # Ensure activate & schedule are wrapped to exclude kiro

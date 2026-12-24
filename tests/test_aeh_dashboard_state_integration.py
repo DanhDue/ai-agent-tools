@@ -1,0 +1,287 @@
+"""Integration tests for the quota dashboard state that lives outside the repository.
+
+Covers BDD scenarios:
+- AEH-HP-03
+- AEH-EC-03
+- AEH-ST-03
+- AEH-AR-03
+- AEH-FR-03
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import importlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = REPO_ROOT / "scripts"
+CHECK_TASKS_DIR = REPO_ROOT / "skills" / "check-tasks" / "resources" / "scripts"
+REFRESH_SESSION_DIR = REPO_ROOT / "skills" / "refresh-session" / "resources" / "scripts"
+TEMPLATE = (
+    REPO_ROOT
+    / "skills"
+    / "check-quota"
+    / "resources"
+    / "dashboard"
+    / "quota_dashboard.html"
+)
+CHECK_QUOTA_SKILL = REPO_ROOT / "skills" / "check-quota" / "SKILL.md"
+CROSS_MODEL_REVIEW_SKILL = REPO_ROOT / "skills" / "cross-model-review" / "SKILL.md"
+EMPTY_DATA_LINE = "const PROFILES_DATA = {};"
+STATE_REL = Path(".d3nexus") / "quota_dashboard"
+PLUGIN_COPY_REL = (
+    Path(".gemini")
+    / "config"
+    / "plugins"
+    / "d3nexus"
+    / "skills"
+    / "check-quota"
+    / "resources"
+    / "dashboard"
+    / "quota_dashboard.html"
+)
+ADDRESS = "user@example.com"
+ADDRESS_TOKEN = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+")
+
+
+@dataclass
+class QuotaEnv:
+    """The temporary home, the imported quota module and the commands that the test recorded."""
+
+    home: Path
+    quota: Any
+    commands: list[list[str]]
+
+
+def _make_env(home: Path, monkeypatch: pytest.MonkeyPatch) -> QuotaEnv:
+    """Point every home variable at `home` and cut the module off from providers and the pool."""
+    home.mkdir()
+    monkeypatch.setenv("REAL_HOME", str(home))
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("D3NEXUS_QUOTA_STATE_DIR", raising=False)
+    monkeypatch.syspath_prepend(str(SCRIPTS_DIR))
+    commands: list[list[str]] = []
+
+    def fake_run(cmd: list[str], *args: Any, **kwargs: Any) -> Any:
+        del args, kwargs
+        commands.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    quota = importlib.import_module("agy_quota")
+    monkeypatch.setattr(quota, "REAL_HOME", str(home))
+    monkeypatch.setattr(quota, "CACHED_PROFILES_DATA", {})
+    monkeypatch.setattr(quota, "CACHED_HTML_MTIME", 0.0)
+    monkeypatch.setattr(quota, "fetch_claude_quota", lambda *a, **k: {})
+    monkeypatch.setattr(quota, "fetch_codex_quota", lambda *a, **k: {})
+    monkeypatch.setattr(quota, "fetch_kiro_quota", lambda *a, **k: {})
+    monkeypatch.setattr(quota, "is_valid_antigravity_profile", lambda *a, **k: True)
+    monkeypatch.setattr(quota, "_sync_pool_quota_cache", lambda *a, **k: None)
+    return QuotaEnv(home=home, quota=quota, commands=commands)
+
+
+@pytest.fixture
+def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> QuotaEnv:
+    """A temporary home for one test."""
+    return _make_env(tmp_path / "home", monkeypatch)
+
+
+def _mode(path: Path) -> int:
+    return stat.S_IMODE(path.stat().st_mode)
+
+
+def _import_check_tasks(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    monkeypatch.syspath_prepend(str(CHECK_TASKS_DIR))
+    return importlib.import_module("tasks_server")
+
+
+def _import_refresh_session(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    monkeypatch.syspath_prepend(str(REFRESH_SESSION_DIR))
+    return importlib.import_module("refresh_session")
+
+
+def _data_block(page: str) -> str:
+    """Return the text after `const PROFILES_DATA = ` up to the first line that is ';' or ends with '};'."""
+    start = page.index("const PROFILES_DATA = ") + len("const PROFILES_DATA = ")
+    kept: list[str] = []
+    for line in page[start:].split("\n"):
+        kept.append(line)
+        if line == ";" or line.endswith("};"):
+            break
+    return "\n".join(kept).rstrip().removesuffix(";")
+
+
+def test_aeh_hp_03_cache_update_writes_state_under_home_and_leaves_template(
+    env: QuotaEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """[AEH-HP-03] A cache update writes the cache and the rendered page under the home folder and leaves the template alone."""
+    state = env.home / STATE_REL
+    assert env.quota.get_dashboard_html_path() == state / "quota_dashboard.html"
+    assert not state.exists()
+    plugin_copy = env.home / PLUGIN_COPY_REL
+    plugin_copy.parent.mkdir(parents=True)
+    plugin_copy.write_text("untouched", encoding="utf-8")
+    template_before = TEMPLATE.read_bytes()
+
+    env.quota.update_cached_profile("prof_a", {"email": ADDRESS, "status": "ACTIVE"})
+
+    cache = state / "profiles.json"
+    page = state / "quota_dashboard.html"
+    assert json.loads(cache.read_text(encoding="utf-8"))["prof_a"]["email"] == ADDRESS
+    assert ADDRESS in page.read_text(encoding="utf-8")
+    assert _mode(cache) == 0o600
+    assert _mode(page) == 0o600
+    assert _mode(state) == 0o700
+    assert TEMPLATE.read_bytes() == template_before
+    assert plugin_copy.read_text(encoding="utf-8") == "untouched"
+    assert not [c for c in env.commands if Path(str(c[0])).name in ("security", "agy")]
+
+    model_discovery = importlib.import_module("model_discovery")
+    assert model_discovery.read_cached_quota_profiles()["prof_a"]["email"] == ADDRESS
+    tasks_server = _import_check_tasks(monkeypatch)
+    assert tasks_server._load_cached_quota_profiles_map()["prof_a"]["email"] == ADDRESS
+    refresh_session = _import_refresh_session(monkeypatch)
+    monkeypatch.setattr(refresh_session, "REAL_HOME_DIR", env.home)
+    assert refresh_session._default_dashboard_html_candidates() == [page]
+    assert refresh_session._get_cached_profile_argon_mode("prof_a") == "none"
+
+
+def test_aeh_ec_03_state_dir_override_and_markup_like_data_render_unchanged(
+    env: QuotaEnv, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """[AEH-EC-03] The state folder follows the override variable, and data that looks like markup or like a pattern is rendered unchanged."""
+    outside = tmp_path / "outside" / "state"
+    monkeypatch.setenv("D3NEXUS_QUOTA_STATE_DIR", str(outside))
+    note = "</script>" + "\\" + "g<1>" + "\\" + "1" + "$" + "1"
+    entry = {"note": note}
+    assert env.quota.get_dashboard_html_path() == outside / "quota_dashboard.html"
+
+    env.quota.update_cached_profile("prof_a", entry)
+
+    assert (outside / "profiles.json").is_file()
+    assert (outside / "quota_dashboard.html").is_file()
+    assert not (env.home / STATE_REL).exists()
+    page = (outside / "quota_dashboard.html").read_text(encoding="utf-8")
+    template = TEMPLATE.read_text(encoding="utf-8")
+    assert page.count("</script>") == template.count("</script>")
+    parsed = json.loads(_data_block(page))
+    assert parsed["prof_a"] == entry
+
+
+def test_aeh_st_03_served_page_follows_template_and_cache_without_rendered_file(
+    env: QuotaEnv, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """[AEH-ST-03] The served page follows the template and the cache without a rendered file."""
+    state = env.home / STATE_REL
+    assert env.quota.get_dashboard_html_path() == state / "quota_dashboard.html"
+    env.quota.update_cached_profile("prof_a", {"email": ADDRESS})
+    (state / "quota_dashboard.html").unlink()
+    template = TEMPLATE.read_text(encoding="utf-8")
+    assert template.count("</body>") == 1
+    template_v2 = tmp_path / "template_v2.html"
+    template_v2.write_text(
+        template.replace("</body>", "<!-- v2 -->\n</body>"), encoding="utf-8"
+    )
+    monkeypatch.setattr(env.quota, "dashboard_template_path", lambda: template_v2)
+    monkeypatch.setattr(env.quota, "CACHED_PROFILES_DATA", {})
+    monkeypatch.setattr(env.quota, "CACHED_HTML_MTIME", 0.0)
+    cache_mtime = (state / "profiles.json").stat().st_mtime_ns
+
+    result = env.quota.render_dashboard_html(env.quota.load_cached_profiles())
+
+    assert "<!-- v2 -->" in result
+    assert ADDRESS in result
+    assert (state / "profiles.json").stat().st_mtime_ns == cache_mtime
+    assert not (state / "quota_dashboard.html").exists()
+
+
+def test_aeh_ar_03_tracked_page_empty_template_exemption_gone_skill_embeds_home_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """[AEH-AR-03] The tracked page is an empty template, the clean-tree exemption is gone and the skill embeds the page in the home folder."""
+    page = TEMPLATE.read_text(encoding="utf-8")
+    assert [line.strip() for line in page.split("\n")].count(EMPTY_DATA_LINE) == 1
+    assert page.count(EMPTY_DATA_LINE) == 1
+    assert not ADDRESS_TOKEN.findall(page)
+
+    monkeypatch.syspath_prepend(str(SCRIPTS_DIR))
+    bookkeeping = importlib.import_module("_bookkeeping_paths")
+    assert bookkeeping.ALWAYS_EXEMPT == (".devtool/state",)
+
+    quota_text = (SCRIPTS_DIR / "agy_quota.py").read_text(encoding="utf-8")
+    assert "sync_copies" not in quota_text
+    assert "antigravity/brain" not in quota_text
+
+    skill = CHECK_QUOTA_SKILL.read_text(encoding="utf-8")
+    assert ".d3nexus/quota_dashboard/quota_dashboard.html" in skill
+    assert "--render-dashboard" in skill
+    assert "<skill_dir>/resources/dashboard/quota_dashboard.html" not in skill
+    assert "file://~" not in skill
+    assert "quota_dashboard.html" not in CROSS_MODEL_REVIEW_SKILL.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_aeh_fr_03_broken_template_broken_cache_unwritable_folder_reported(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """[AEH-FR-03] A broken template, a broken cache and an unwritable state folder are reported and never touch the tracked page."""
+    template_before = TEMPLATE.read_bytes()
+    template = TEMPLATE.read_text(encoding="utf-8")
+
+    with monkeypatch.context() as case:
+        env1 = _make_env(tmp_path / "home1", case)
+        lines = template.split("\n")
+        kept = [line for line in lines if line.strip() != EMPTY_DATA_LINE]
+        assert len(kept) == len(lines) - 1
+        broken = tmp_path / "broken_template.html"
+        broken.write_text("\n".join(kept), encoding="utf-8")
+        case.setattr(env1.quota, "dashboard_template_path", lambda: broken)
+        with pytest.raises(RuntimeError) as raised:
+            env1.quota.render_dashboard_html({})
+        assert "PROFILES_DATA" in str(raised.value)
+        assert str(broken) in str(raised.value)
+
+    with monkeypatch.context() as case:
+        env2 = _make_env(tmp_path / "home2", case)
+        state2 = env2.home / STATE_REL
+        state2.mkdir(parents=True)
+        (state2 / "profiles.json").write_text("{not json", encoding="utf-8")
+        loaded = env2.quota.load_cached_profiles()
+        assert isinstance(loaded, dict)
+        assert "prof_a" not in loaded
+
+    with monkeypatch.context() as case:
+        env3 = _make_env(tmp_path / "home3", case)
+        state3 = env3.home / STATE_REL
+        assert env3.quota.get_dashboard_html_path() == state3 / "quota_dashboard.html"
+        state3.mkdir(parents=True)
+        capsys.readouterr()
+        state3.chmod(0o500)
+        try:
+            assert (
+                env3.quota.update_cached_profile("prof_a", {"email": ADDRESS}) is None
+            )
+        finally:
+            state3.chmod(0o700)
+        err_lines = capsys.readouterr().err.splitlines()
+        assert any(
+            line.startswith("warning: quota dashboard state not written")
+            for line in err_lines
+        )
+
+    assert TEMPLATE.read_bytes() == template_before
