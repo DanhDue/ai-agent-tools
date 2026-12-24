@@ -18,6 +18,7 @@ SUBCOMMANDS: dict[str, str] = {
     "check-bdd": "skills/dev-implementation/resources/scripts/check_bdd_traceability.py",
     "check-contract": "skills/dev-implementation/resources/scripts/check_task_contract.py",
     "check-doc": "skills/doc_quality_check/resources/scripts/check_document.py",
+    "check-exposure": "scripts/check_exposure.py",
     "check-impact": "skills/impact-analysis/resources/scripts/check_code_impact.py",
     "check-quota": "scripts/agy_quota.py",
     "check-readiness": "skills/dev-implementation/resources/scripts/check_epic_readiness.py",

@@ -1,13 +1,13 @@
 ---
 id: "task_05_exposure_check_and_allowlist"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "account_exposure_hardening"
 dueDate: null
 created: "2026-12-24T02:10:00+07:00"
-modified: "2026-12-24T02:10:00+07:00"
-completedAt: null
+modified: "2026-12-24T01:24:11Z"
+completedAt: "2026-12-24T01:24:11Z"
 labels: ["feature", "security"]
 order: "a05"
 review_tier: "full"
@@ -129,12 +129,12 @@ Then the first three runs exit 2 and stderr starts with "error: allowlist" in th
 
 ## Definition of Done
 
-- [ ] `d3nexus check-exposure` reports E1, E2 and E3 as specified, prints `path:line rule` only, and exits `0`, `1` or `2` as specified (V2)
-- [ ] Rule E2 flags the seven samples and none of the eight that must pass (V2)
-- [ ] A missing or broken allowlist and a folder that is no git repository stop the check with exit `2`; documents in Vietnamese are a count unless `--mirrors` is given (V2)
-- [ ] The repository of the kit passes the check, and the command is registered in alphabetical order (V2, V3, V4)
-- [ ] The document check, `ruff check`, `ruff format --check` and `mypy` pass on the files of this task (V5)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/aeh-task-05.xml` (V6)
+- [x] `d3nexus check-exposure` reports E1, E2 and E3 as specified, prints `path:line rule` only, and exits `0`, `1` or `2` as specified (V2) — V2 exit 0, 5 passed
+- [x] Rule E2 flags the seven samples and none of the eight that must pass (V2) — V2 exit 0, `test_aeh_ec_05` passed
+- [x] A missing or broken allowlist and a folder that is no git repository stop the check with exit `2`; documents in Vietnamese are a count unless `--mirrors` is given (V2) — V2 exit 0, `test_aeh_fr_05` passed
+- [x] The repository of the kit passes the check, and the command is registered in alphabetical order (V2, V3, V4) — V3 exit 0 `check-exposure: ok`, V4 exit 0 passed
+- [x] The document check, `ruff check`, `ruff format --check` and `mypy` pass on the files of this task (V5) — V5 exit 0
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/aeh-task-05.xml` (V6) — V6 exit 0, 5 passed
 
 ## Dependencies & Blockers
 
