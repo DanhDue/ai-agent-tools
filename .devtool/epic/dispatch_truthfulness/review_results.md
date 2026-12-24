@@ -62,7 +62,7 @@ Verdict: PASS
 
 | # | Severity | Location | Problem | Decision |
 |---|----------|----------|---------|----------|
-| 1 | Important | skills/dev-implementation/resources/scripts/manage_worker_pool.py:1163-1225 | `init_slots` uses `sweep_slot_orphans` only as a momentary lock check, then performs preserved-state inspection, ghost cleanup, cache relinking, and heartbeat replacement after the guard is released; a read-only dynamic probe confirmed `link_shared_caches` runs outside the checkout guard. Proposed: acquire existing slot guards in stable order with an `ExitStack` and hold them through inspection and initialization, releasing them only after all slot mutations and heartbeat updates finish. |  |
+| 1 | Important | skills/dev-implementation/resources/scripts/manage_worker_pool.py:1163-1225 | `init_slots` uses `sweep_slot_orphans` only as a momentary lock check, then performs preserved-state inspection, ghost cleanup, cache relinking, and heartbeat replacement after the guard is released; a read-only dynamic probe confirmed `link_shared_caches` runs outside the checkout guard. Proposed: acquire existing slot guards in stable order with an `ExitStack` and hold them through inspection and initialization, releasing them only after all slot mutations and heartbeat updates finish. | fixed in 11fea914 |
 
 Raw output:
 
