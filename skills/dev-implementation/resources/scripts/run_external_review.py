@@ -1294,6 +1294,22 @@ def _load_process_safety_module() -> Any | None:
     return mod
 
 
+def _load_dispatch_answer_module() -> Any | None:
+    existing = sys.modules.get("_dispatch_answer")
+    if existing is not None:
+        return existing
+    answer_path = SCRIPTS.parents[3] / "scripts" / "_dispatch_answer.py"
+    if not answer_path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("_dispatch_answer", str(answer_path))
+    if spec is None or spec.loader is None:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["_dispatch_answer"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def _is_protected_cmd(cmd: str) -> bool:
     ps_mod = _load_process_safety_module()
     return bool(ps_mod is not None and ps_mod.is_protected_host_or_vm_process(cmd))
@@ -4459,6 +4475,20 @@ def classify_review_attempt(
                 "profile_unusable", cat, None, [], reason, hint
             )
 
+    dispatch_answer = _load_dispatch_answer_module()
+    if (
+        verdict is None
+        and dispatch_answer is not None
+        and dispatch_answer.refusal_line(out, err)
+    ):
+        return AttemptClassification(
+            "permission_denied_plan_mode",
+            None,
+            None,
+            [],
+            "agy refused a tool in plan mode",
+        )
+
     fallback_reason = (
         f"exit code {code} without valid verdict"
         if code != 0
@@ -4735,6 +4765,9 @@ def _execute_candidate(
     active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
 ) -> tuple[int | None, str, str, str | None]:
     """Execute one candidate `(provider, profile)` attempt, returning `(code, out, err, skip_reason)`."""
+    dispatch_answer = _load_dispatch_answer_module() if provider == "agy" else None
+    if dispatch_answer is not None:
+        prompt = dispatch_answer.AGY_READ_ONLY_RULE + "\n\n" + prompt
     extra_args = list(pool_cfg.get("agy_extra_args", [])) if pool_cfg else []
     hb_seconds = float(pool_cfg.get("heartbeat_seconds", 30)) if pool_cfg else 30.0
 
@@ -5938,6 +5971,9 @@ def _run_with_candidate_exhaustion(
             return cls.reason
         return f"timed out after {args.timeout}s"
 
+    def _runtime_failure_detail(cls: AttemptClassification) -> str:
+        return _timeout_detail(cls) if cls.kind == "timeout" else cls.reason
+
     def _handle_tree_modified_rotation(
         provider: str,
         prof_label: str,
@@ -6232,8 +6268,8 @@ def _run_with_candidate_exhaustion(
                 )
                 ledger.append(_format_runtime_ledger_line(provider, "default", cls))
                 return None
-            if cls.kind == "timeout" and auto_quota:
-                t_detail = _timeout_detail(cls)
+            if cls.kind in ("timeout", "permission_denied_plan_mode") and auto_quota:
+                t_detail = _runtime_failure_detail(cls)
                 _write_attempt_raw_log(
                     root,
                     target_slug,
@@ -6246,10 +6282,10 @@ def _run_with_candidate_exhaustion(
                     err,
                     code,
                     args.timeout,
-                    f"timeout: {t_detail}",
+                    f"{cls.kind}: {t_detail}",
                 )
                 ledger.append(
-                    f"{provider}/default: FAILED at runtime (timeout: {t_detail})"
+                    f"{provider}/default: FAILED at runtime ({cls.kind}: {t_detail})"
                 )
                 return None
             return _stop_or_continue(
@@ -6485,10 +6521,13 @@ def _run_with_candidate_exhaustion(
                     elif cls.category == "binary_missing":
                         break
                     continue
-                if cls.kind == "timeout" and auto_quota:
+                if (
+                    cls.kind in ("timeout", "permission_denied_plan_mode")
+                    and auto_quota
+                ):
                     tried_agy_profiles.add(prof)
                     recorded_agy_skips.add(prof)
-                    t_detail = _timeout_detail(cls)
+                    t_detail = _runtime_failure_detail(cls)
                     _write_attempt_raw_log(
                         root,
                         target_slug,
@@ -6501,10 +6540,10 @@ def _run_with_candidate_exhaustion(
                         err,
                         code,
                         args.timeout,
-                        f"timeout: {t_detail}",
+                        f"{cls.kind}: {t_detail}",
                     )
                     ledger.append(
-                        f"agy/{prof}: FAILED at runtime (timeout: {t_detail})"
+                        f"agy/{prof}: FAILED at runtime ({cls.kind}: {t_detail})"
                     )
                     continue
                 return _stop_or_continue(
@@ -6622,8 +6661,8 @@ def _run_with_candidate_exhaustion(
             )
             ledger.append(_format_runtime_ledger_line("agy", prof, cls))
             return None
-        if cls.kind == "timeout" and auto_quota:
-            t_detail = _timeout_detail(cls)
+        if cls.kind in ("timeout", "permission_denied_plan_mode") and auto_quota:
+            t_detail = _runtime_failure_detail(cls)
             _write_attempt_raw_log(
                 root,
                 target_slug,
@@ -6636,9 +6675,9 @@ def _run_with_candidate_exhaustion(
                 err,
                 code,
                 args.timeout,
-                f"timeout: {t_detail}",
+                f"{cls.kind}: {t_detail}",
             )
-            ledger.append(f"agy/{prof}: FAILED at runtime (timeout: {t_detail})")
+            ledger.append(f"agy/{prof}: FAILED at runtime ({cls.kind}: {t_detail})")
             return None
         return _stop_or_continue(
             cls,
@@ -8377,7 +8416,7 @@ def _critic_hooks(
         if parsed is not None and code == 0:
             reply.update(parsed)
             return AttemptClassification("verdict", None, None, [], "completed")
-        if cls.kind == "profile_unusable":
+        if cls.kind in ("profile_unusable", "permission_denied_plan_mode"):
             return cls
         return AttemptClassification(
             "bad_review", None, None, [], reason or f"exit code {code}"

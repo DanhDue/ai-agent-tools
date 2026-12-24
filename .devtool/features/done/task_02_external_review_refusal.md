@@ -1,13 +1,13 @@
 ---
 id: "task_02_external_review_refusal"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_truthfulness"
 dueDate: null
 created: "2026-12-24T09:00:00Z"
-modified: "2026-12-24T09:00:00Z"
-completedAt: null
+modified: "2026-12-24T13:34:54Z"
+completedAt: "2026-12-24T13:34:54Z"
 labels: ["feature"]
 order: "a02"
 review_tier: "standard"
@@ -15,7 +15,7 @@ review_tier: "standard"
 
 # Task 02: Refused External Reviews
 
-Epic: [dispatch_truthfulness](../epic/dispatch_truthfulness/dispatch_truthfulness.md)
+Epic: [dispatch_truthfulness](../../epic/dispatch_truthfulness/dispatch_truthfulness.md)
 
 ## Requirement Analysis
 
@@ -116,21 +116,21 @@ Then the first command exits 3, the second exits 2 and prints "produced no valid
 
 ## Definition of Done
 
-- [ ] Every prompt for agy starts with the shared rule, and prompts for other CLIs are unchanged (V2)
-- [ ] A refusal without a verdict is classified `permission_denied_plan_mode`; a verdict or a quota message wins over it (V2)
-- [ ] Under `--auto-quota` the next candidate runs, and the ledger and the raw log name the kind (V2)
-- [ ] A refused attempt writes no review round, and a single requested reviewer stops with the reason (V2)
-- [ ] The critic hook returns the same kind and keeps a reply that parses (V2)
-- [ ] The suites of the callers pass (V3, V4)
-- [ ] The static checks pass on the files of this task (V5)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-02.xml` (V6)
+- [x] Every prompt for agy starts with the shared rule, and prompts for other CLIs are unchanged (V2) — V2 exit 0, 5 passed (`test_dtf_hp_02`)
+- [x] A refusal without a verdict is classified `permission_denied_plan_mode`; a verdict or a quota message wins over it (V2) — V2 exit 0, 5 passed (`test_dtf_ec_02`)
+- [x] Under `--auto-quota` the next candidate runs, and the ledger and the raw log name the kind (V2) — V2 exit 0, 5 passed (`test_dtf_st_02`; ledger entry read from `build/reviews/*.candidates.log`, see deviations)
+- [x] A refused attempt writes no review round, and a single requested reviewer stops with the reason (V2) — V2 exit 0, 5 passed (`test_dtf_fr_02`)
+- [x] The critic hook returns the same kind and keeps a reply that parses (V2) — V2 exit 0, 5 passed (`test_dtf_ar_02`)
+- [x] The suites of the callers pass (V3, V4) — V3 exit 0 (121 passed in 9 files), V4 exit 0 (74 passed, 3 subtests)
+- [x] The static checks pass on the files of this task (V5) — V5 exit 0 (ruff check, ruff format --check, mypy: no issues in 2 files)
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-02.xml` (V6) — V6 exit 0, 5 tests 0 failures; build/test-results/dtf-task-02.xml
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 01](../epic/dispatch_truthfulness/task_01_answers_and_empty_replies.md)
+- Blocked by: [Task 01](../../epic/dispatch_truthfulness/task_01_answers_and_empty_replies.md)
 
 ## References & Rollback
 
-- Reference HLD: [dispatch_truthfulness.md](../epic/dispatch_truthfulness/dispatch_truthfulness.md)
-- Reference BDD: [bdd_scenarios.md](../epic/dispatch_truthfulness/bdd_scenarios.md)
+- Reference HLD: [dispatch_truthfulness.md](../../epic/dispatch_truthfulness/dispatch_truthfulness.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/dispatch_truthfulness/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its modules; no data migration is needed.
