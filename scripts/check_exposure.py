@@ -77,13 +77,18 @@ def load_allowlist(path: Path) -> Allowlist:
         raise ValueError("cannot be read") from None
     except ValueError:
         raise ValueError("is not valid JSON") from None
-    if not isinstance(data, dict) or data.get("version") != 1:
+    if (
+        not isinstance(data, dict)
+        or type(data.get("version")) is not int
+        or data["version"] != 1
+    ):
         raise ValueError("must be a JSON object with version 1")
-    return Allowlist(
-        frozenset(_string_list(data, "domains")),
-        tuple(_string_list(data, "suffixes")),
-        frozenset(_string_list(data, "exact")),
-    )
+    domains = _string_list(data, "domains")
+    suffixes = _string_list(data, "suffixes")
+    exact = _string_list(data, "exact")
+    if any(not suffix.startswith(".") or len(suffix) < 2 for suffix in suffixes):
+        raise ValueError("every suffix must start with a dot and name a domain")
+    return Allowlist(frozenset(domains), tuple(suffixes), frozenset(exact))
 
 
 def tracked_files(root: str) -> list[str] | None:

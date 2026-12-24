@@ -13,8 +13,10 @@ from __future__ import annotations
 import base64
 import importlib
 import importlib.util
+import json
 from pathlib import Path
 import re
+import sqlite3
 import subprocess
 import sys
 from types import ModuleType
@@ -205,3 +207,76 @@ def test_aeh_fr_04_host_address_without_at_sign_is_ignored(
     assert len(lines) == 1
     assert lines[0].startswith("warning: ignoring host address")
     assert lines[0].endswith("not an address")
+
+
+def _make_state_db(profile_dir: Path, login_name: str) -> Path:
+    """A fresh state database of the profile whose stored login name is `login_name`."""
+    db_path = profile_dir / "data" / "User" / "globalStorage" / "state.vscdb"
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    db_path.unlink(missing_ok=True)
+    value = json.dumps(
+        {"antigravity-storage": {"agy.onboarding.lastLoginUsername": login_name}}
+    )
+    connection = sqlite3.connect(db_path)
+    try:
+        connection.execute("CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT)")
+        connection.execute(
+            "INSERT INTO ItemTable (key, value) VALUES (?, ?)",
+            ("google.google-antigravity", value),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    return db_path
+
+
+def _stored_login_name(db_path: Path) -> str:
+    connection = sqlite3.connect(db_path)
+    try:
+        row = connection.execute(
+            "SELECT value FROM ItemTable WHERE key = ?", ("google.google-antigravity",)
+        ).fetchone()
+    finally:
+        connection.close()
+    return json.loads(row[0])["antigravity-storage"]["agy.onboarding.lastLoginUsername"]
+
+
+def test_remediation_keeps_the_login_name_without_a_host_address(
+    aeh_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Remediation writes no address into the state database unless a host address is configured to compare with."""
+    audit = _load_audit_module(monkeypatch)
+    profile_dir = aeh_home / "antigravity_homes" / PROFILE
+    profile_dir.mkdir(parents=True)
+    monkeypatch.setattr(
+        audit, "terminate_profile_processes", lambda *a, **k: ([], False)
+    )
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda cmd, *a, **k: subprocess.CompletedProcess(cmd, 1, b"", b""),
+    )
+
+    db_path = _make_state_db(profile_dir, "")
+    audit.remediate_single_profile(str(profile_dir), PROFILE, set(), "20261224_000000")
+    assert _stored_login_name(db_path) == ""
+
+    monkeypatch.setenv("AGY_HOST_EMAIL", OWNER)
+    audit._reset_host_email_notice()
+    db_path = _make_state_db(profile_dir, OWNER)
+    audit.remediate_single_profile(str(profile_dir), PROFILE, set(), "20261224_000000")
+    assert _stored_login_name(db_path) == "@".join([PROFILE, "gmail.com"])
+
+
+def test_identity_state_never_matches_an_empty_host_address(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An empty host address matches nothing, while a configured one matches the login name that equals it."""
+    audit = _load_audit_module(monkeypatch)
+    info = audit._classify_oauth_token_row("", PROFILE)
+
+    assert audit._evaluate_identity_state("", None, False, info) == (False, False)
+
+    monkeypatch.setenv("AGY_HOST_EMAIL", OWNER)
+    audit._reset_host_email_notice()
+    assert audit._evaluate_identity_state(OWNER, None, False, info) == (False, True)

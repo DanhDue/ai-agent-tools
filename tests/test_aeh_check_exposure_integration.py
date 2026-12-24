@@ -314,3 +314,27 @@ def test_aeh_fr_05_stops_on_bad_input_skips_binary_and_counts_vietnamese(
     assert not [line for line in listed.stdout.splitlines() if "payload.bin" in line]
     for proc in (missing_list, broken_list, no_repo, counted, listed):
         assert FOREIGN_ADDRESS not in proc.stdout + proc.stderr
+
+
+def test_allowlist_refuses_a_non_integer_version_and_a_bare_suffix(
+    tmp_path: Path,
+) -> None:
+    """An allowlist whose version is not the integer 1, or whose suffix is not a dotted domain, stops the check."""
+    repo = _make_repo(tmp_path, {"clean.txt": "nothing here\n"})
+    kit = json.loads(ALLOWLIST.read_text(encoding="utf-8"))
+    changes: list[dict[str, object]] = [
+        {"version": True},
+        {"version": 1.0},
+        {"suffixes": [""]},
+        {"suffixes": ["mail.com"]},
+        {"suffixes": ["."]},
+    ]
+
+    for index, change in enumerate(changes):
+        broken = tmp_path / f"allowlist_{index}.json"
+        broken.write_text(json.dumps({**kit, **change}), encoding="utf-8")
+
+        proc = _run_check("--root", str(repo), "--allowlist", str(broken), cwd=tmp_path)
+
+        assert proc.returncode == 2, (change, proc.stdout + proc.stderr)
+        assert proc.stderr.startswith("error: allowlist"), (change, proc.stderr)
