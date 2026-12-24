@@ -131,6 +131,24 @@ def remove_record(path: Path | None) -> None:
         path.unlink()
 
 
+def remove_ended_record(path: Path | None) -> None:
+    """Remove a record unless the root process of its worker still runs with the recorded start time.
+
+    A worker that outlived its teardown keeps the record, so that `end_orphans` can find it later. A
+    record that cannot be read, or whose worker has ended or has another start time, is removed.
+    """
+    if path is None:
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        started = data["started"]
+        still_runs = bool(started) and process_start_time(data["pid"]) == started
+    except (OSError, ValueError, KeyError, TypeError):
+        still_runs = False
+    if not still_runs:
+        remove_record(path)
+
+
 def _is_usable_record(data: object) -> bool:
     """True for a mapping with two process ids above 1 and three non-empty texts."""
     if not isinstance(data, dict):
@@ -146,8 +164,15 @@ def _is_usable_record(data: object) -> bool:
 
 
 def _read_record(path: Path) -> dict[str, Any] | None:
-    """The record in `path`, or `None` with one warning when it cannot be used."""
+    """The record in `path`, or `None` with one warning when it cannot be used.
+
+    A file that does not belong to this user was not written by this user's kit, because
+    `D3NEXUS_WORKER_DIR` can name a shared folder: it is skipped and no process is touched.
+    """
     try:
+        if path.lstat().st_uid != os.getuid():
+            _warn(f"unreadable worker record {path}: the file belongs to another user")
+            return None
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         _warn(f"unreadable worker record {path}: {exc}")
@@ -159,10 +184,13 @@ def _read_record(path: Path) -> dict[str, Any] | None:
 
 
 def _is_gone(pid: int) -> bool:
-    """True only when the kernel says no process has this id; a probe that cannot tell is not "gone"."""
+    """True only when the kernel says no process has this id; a probe that cannot tell is not "gone".
+
+    An id that no process can have (`OverflowError`) is gone.
+    """
     try:
         os.kill(pid, 0)
-    except ProcessLookupError:
+    except (ProcessLookupError, OverflowError):
         return True
     except OSError:
         return False
@@ -176,7 +204,8 @@ def end_orphans(cwd: Path, *, real_home: Path | str | None) -> list[int]:
     cannot be read counts as "gone" only when `os.kill(pid, 0)` says so; for a process that exists it
     is unknown, and the record is kept and no process is touched. A record whose worker has ended, or
     has another start time, is dropped, and no process is touched. A worker that survives
-    `terminate_process_tree` raises `CheckoutBusy` and keeps its record.
+    `terminate_process_tree`, or a teardown that fails with an error, raises `CheckoutBusy` and
+    keeps its record.
     """
     directory = records_dir(real_home)
     try:
@@ -206,7 +235,12 @@ def end_orphans(cwd: Path, *, real_home: Path | str | None) -> list[int]:
                 continue
             remove_record(path)
             continue
-        result = _process_safety.terminate_process_tree(pid)
+        try:
+            result = _process_safety.terminate_process_tree(pid)
+        except Exception as exc:
+            raise CheckoutBusy(
+                f"orphan worker {pid} could not be ended: {exc}"
+            ) from exc
         if result.surviving_pids:
             raise CheckoutBusy(f"orphan worker {pid} could not be ended")
         remove_record(path)

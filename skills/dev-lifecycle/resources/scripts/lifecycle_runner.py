@@ -1363,7 +1363,7 @@ class ModelDispatcher:
         except records.CheckoutBusy as exc:
             return 1, "", f"slot_busy: {exc}"
         finally:
-            records.remove_record(getattr(self._ctx_local, "record", None))
+            records.remove_ended_record(getattr(self._ctx_local, "record", None))
             self._ctx_local.record = None
 
     def _dispatch_scoped(

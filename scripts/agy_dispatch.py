@@ -1567,7 +1567,7 @@ def _execute_launch(
             _join_threads((stdin_thread, 0.5), (out_thread, 1.0), (err_thread, 1.0))
         raise
     finally:
-        _wr.remove_record(record_path)
+        _wr.remove_ended_record(record_path)
         active_proc_holder[0] = None
 
 
