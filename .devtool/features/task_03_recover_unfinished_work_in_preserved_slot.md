@@ -1,13 +1,13 @@
 ---
 id: "task_03_recover_unfinished_work_in_preserved_slot"
-status: "backlog"
+status: "done"
 priority: "medium"
 assignee: null
 epic: "dispatch_supervision_pool_and_full_auto_safety_followups"
 dueDate: null
 created: "2026-12-19T01:15:00+07:00"
-modified: "2026-12-19T01:15:00+07:00"
-completedAt: null
+modified: "2026-12-25T03:04:18+07:00"
+completedAt: "2026-12-25T03:04:18+07:00"
 labels: ["worker_pool", "lifecycle_runner", "recovery"]
 order: "a03"
 ---
@@ -51,3 +51,10 @@ Established by reading the code. The sequence was not run end to end.
    files already there. This needs rules for a slot whose content is broken.
 
 Option 1 is small and fixes the misleading message. Option 2 saves more work but changes the runner's contract.
+
+## Resolution
+
+Closed on 2026-12-25 by the epic [dispatch_truthfulness](../epic/dispatch_truthfulness/dispatch_truthfulness.md) (merge `5b2269a1` on local `main`). Role 1.0 chose a third option at
+Gate 1: every slot reset first saves the commits, changes and new files of the slot under
+`refs/d3nexus/saved/<epic>/<task>/<time>` and prints `saved: <ref>`. `git merge --squash <ref>` brings the work
+back, and the halt message names this path. There is no `--resume` into a preserved slot.

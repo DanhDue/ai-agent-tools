@@ -1,13 +1,13 @@
 ---
 id: "task_04_orphan_workers_after_supervisor_sigkill"
-status: "backlog"
+status: "done"
 priority: "medium"
 assignee: null
 epic: "dispatch_supervision_pool_and_full_auto_safety_followups"
 dueDate: null
 created: "2026-12-19T01:15:00+07:00"
-modified: "2026-12-19T01:15:00+07:00"
-completedAt: null
+modified: "2026-12-25T03:04:18+07:00"
+completedAt: "2026-12-25T03:04:18+07:00"
 labels: ["dispatch", "supervision", "process_lifecycle"]
 order: "a04"
 ---
@@ -50,3 +50,11 @@ Established by reading the code and the fix plan. It was not reproduced.
 
 Option 1 is simpler and covers the collision, which is the main harm. Neither may match processes by name alone, and
 only workers recorded by the kit may be ended.
+
+## Resolution
+
+Closed on 2026-12-25 by the epic [dispatch_truthfulness](../epic/dispatch_truthfulness/dispatch_truthfulness.md) (merge `5b2269a1` on local `main`). Role 1.0 chose option 1: each running
+worker has a record with the process id and start time of the worker and of its supervisor. The next write
+dispatch, slot reset or pool start on the same checkout ends a worker whose supervisor is gone, and only when
+the recorded start time matches. Known rest: a supervisor killed between the start of a worker and the write of
+its record leaves a worker without a record.
