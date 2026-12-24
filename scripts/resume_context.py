@@ -3684,6 +3684,28 @@ def _review_delta_line(epic_dir: str, base: str, fallback_files: str) -> str:
     )
 
 
+def _saved_work_block(project_root: Path, epic_dir: str, task_id: str) -> str:
+    """Name the newest saved ref of the task; empty when there is none, and never an error."""
+    if task_id == "<task_id>":
+        return ""
+    try:
+        import _slot_snapshot
+
+        refs = _slot_snapshot.saved_refs(project_root, epic=epic_dir, task=task_id)
+    except Exception:
+        return ""
+    if not refs:
+        return ""
+    return (
+        "\n\nSAVED WORK OF AN EARLIER ATTEMPT:\n"
+        f"- A reset of the slot saved unfinished work of this task under `{refs[0]}`.\n"
+        f"- Inspect it with `git show --stat {refs[0]}`; bring it back with "
+        f"`git merge --squash {refs[0]}` or reuse parts of it.\n"
+        "- That attempt did not finish, so do not assume that it works: read it and run the "
+        "Verification rows before you rely on it."
+    )
+
+
 _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
     "task-implementer": (
         "Implement assigned Kanban task in isolated slot worktree using strict Red-Green-Refactor TDD, "
@@ -4241,6 +4263,9 @@ MANDATORY TASKS & RULES:
                     "`category` so Role 2.2 can compute structural `pivot_key` without reading "
                     "`src/` or `tests/`."
                 )
+
+        if role_key == "task-implementer":
+            extra_block += _saved_work_block(project_root, target_dir, resolved_task_id)
 
         if dispatch_mode == "write":
             extra_block += (

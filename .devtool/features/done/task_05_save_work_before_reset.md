@@ -1,13 +1,13 @@
 ---
 id: "task_05_save_work_before_reset"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_truthfulness"
 dueDate: null
 created: "2026-12-24T09:00:00Z"
-modified: "2026-12-24T09:00:00Z"
-completedAt: null
+modified: "2026-12-24T14:29:01Z"
+completedAt: "2026-12-24T14:29:01Z"
 labels: ["feature", "architecture"]
 order: "a05"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 05: Save the Work Before a Forced Reset
 
-Epic: [dispatch_truthfulness](../epic/dispatch_truthfulness/dispatch_truthfulness.md)
+Epic: [dispatch_truthfulness](../../epic/dispatch_truthfulness/dispatch_truthfulness.md)
 
 ## Requirement Analysis
 
@@ -125,22 +125,22 @@ Then it returns 1, stderr contains "SLOT_SAVE_FAILED" and "disk full", "e.txt" i
 
 ## Definition of Done
 
-- [ ] A reset that would drop work first stores commits, staged, unstaged, deleted and new files under one ref (V2)
-- [ ] `git merge --squash <ref>` in the slot brings every change back (V2)
-- [ ] A clean slot saves nothing; ignored files and shared caches are left out and the output says so (V2)
-- [ ] The next implementer brief names the newest ref of its task, and no other brief does (V2)
-- [ ] Both halt messages name the way out, and a normal push publishes no saved ref (V2)
-- [ ] A failed save stops the reset with `SLOT_SAVE_FAILED` and leaves the slot as it was (V2)
-- [ ] The suites of the callers pass (V3, V4, V5)
-- [ ] The static checks pass on the files of this task (V6)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-05.xml` (V7)
+- [x] A reset that would drop work first stores commits, staged, unstaged, deleted and new files under one ref (V2) — exit 0, 5 passed (DTF-HP-05)
+- [x] `git merge --squash <ref>` in the slot brings every change back (V2) — exit 0, 5 passed (DTF-HP-05: A a/e, M b/c, D d with content)
+- [x] A clean slot saves nothing; ignored files and shared caches are left out and the output says so (V2) — exit 0, 5 passed (DTF-EC-05)
+- [x] The next implementer brief names the newest ref of its task, and no other brief does (V2) — exit 0, 5 passed (DTF-ST-05)
+- [x] Both halt messages name the way out, and a normal push publishes no saved ref (V2) — exit 0, 5 passed (DTF-AR-05)
+- [x] A failed save stops the reset with `SLOT_SAVE_FAILED` and leaves the slot as it was (V2) — exit 0, 5 passed (DTF-FR-05)
+- [x] The suites of the callers pass (V3, V4, V5) — exit 0 each; per-file runs 165 + 67 + 39 passed
+- [x] The static checks pass on the files of this task (V6) — ruff check, ruff format --check, mypy: exit 0
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-05.xml` (V7) — exit 0, 5 passed, 0 failed, report fresh
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 02](../epic/dispatch_truthfulness/task_02_external_review_refusal.md)
+- Blocked by: [Task 02](../../epic/dispatch_truthfulness/task_02_external_review_refusal.md)
 
 ## References & Rollback
 
-- Reference HLD: [dispatch_truthfulness.md](../epic/dispatch_truthfulness/dispatch_truthfulness.md)
-- Reference BDD: [bdd_scenarios.md](../epic/dispatch_truthfulness/bdd_scenarios.md)
+- Reference HLD: [dispatch_truthfulness.md](../../epic/dispatch_truthfulness/dispatch_truthfulness.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/dispatch_truthfulness/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its modules; no data migration is needed.
