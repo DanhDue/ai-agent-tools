@@ -151,6 +151,20 @@ def _load_external_review_module() -> ModuleType:
     )
 
 
+def _load_wave_disk_module() -> ModuleType:
+    wave_disk_path = (
+        _SCRIPTS_DIR.parent
+        / "skills"
+        / "dev-implementation"
+        / "resources"
+        / "scripts"
+        / "wave_disk.py"
+    )
+    return _load_module_by_path(
+        "wave_disk", wave_disk_path, extra_sys_path=wave_disk_path.parent
+    )
+
+
 def _load_quota_thresholds(
     project_root: Path,
     review_mod: ModuleType | None = None,
@@ -2482,6 +2496,7 @@ class _WaveChild:
     job: _WaveJob
     proc: Any = None
     started_at: str | None = None
+    started_mono: float = 0.0
     ended_at: str | None = None
     exit_code: int | None = None
     stdout: str = ""
@@ -2648,6 +2663,26 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _announce_wave_child(child: _WaveChild) -> None:
+    """Write the one line that says a slot's worker has ended, so the caller can act before the wave does.
+
+    The line is advisory: a stderr that cannot be written to never fails the wave.
+    """
+    status = "launch_failed"
+    if child.proc is not None:
+        result = _parse_child_result(child.stdout)
+        raw = result.get("status") if result else None
+        status = raw if isinstance(raw, str) and raw else "unknown"
+    elapsed = int(time.monotonic() - child.started_mono)
+    line = (
+        f"[dispatch-wave] slot={child.job.slot} task={child.job.task} "
+        f"exit={child.exit_code} status={status} elapsed={elapsed}s log={child.job.log}\n"
+    )
+    with contextlib.suppress(OSError, ValueError):
+        sys.stderr.write(line)
+        sys.stderr.flush()
+
+
 def _start_wave_child(
     child: _WaveChild,
     argv: Sequence[str],
@@ -2655,12 +2690,14 @@ def _start_wave_child(
     stop: threading.Event,
 ) -> None:
     child.started_at = _utc_now()
+    child.started_mono = time.monotonic()
     try:
         child.proc = spawn(argv)
     except OSError as exc:
         child.ended_at = _utc_now()
         child.exit_code = 1
         child.stderr = f"Failed to launch dispatch: {exc}"
+        _announce_wave_child(child)
         return
     if stop.is_set():  # a signal landed while this child was being spawned
         child.proc.terminate()
@@ -2673,6 +2710,7 @@ def _reap_wave_child(child: _WaveChild) -> None:
     child.ended_at = _utc_now()
     child.exit_code = int(child.proc.returncode or 0)
     child.stdout, child.stderr = str(out or ""), str(err or "")
+    _announce_wave_child(child)
 
 
 @contextlib.contextmanager
@@ -2784,6 +2822,24 @@ def cmd_dispatch_wave(
     _validate_dispatch_options(persona, mode, role, wait)
     jobs = _load_wave_jobs(jobs_file)
     concurrency, reason = _wave_concurrency(project_root, jobs, persona, real_home)
+    if mode == "write":
+        disk = _load_wave_disk_module().check_wave_disk([Path(job.cwd) for job in jobs])
+        if disk.status == "BLOCK":
+            print(
+                json.dumps(
+                    {
+                        "epic": epic,
+                        "wave": wave,
+                        "status": "low_disk",
+                        "reason": disk.message,
+                        "results": [],
+                    },
+                    indent=2,
+                )
+            )
+            return 1
+        if disk.status == "WARN":
+            print(disk.message, file=sys.stderr)
 
     children = [_WaveChild(job) for job in jobs]
     started = time.monotonic()

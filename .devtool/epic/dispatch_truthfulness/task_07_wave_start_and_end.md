@@ -1,13 +1,13 @@
 ---
 id: "task_07_wave_start_and_end"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "dispatch_truthfulness"
 dueDate: null
 created: "2026-12-24T09:00:00Z"
-modified: "2026-12-24T09:00:00Z"
-completedAt: null
+modified: "2026-12-24T15:37:48Z"
+completedAt: "2026-12-24T15:37:48Z"
 labels: ["feature", "concurrency"]
 order: "a07"
 review_tier: "full"
@@ -132,14 +132,14 @@ Then the first returns 1, spawns nothing and prints one JSON document with "stat
 
 ## Definition of Done
 
-- [ ] A line for each slot appears when its worker ends, before the other slot ends, and stdout stays one JSON document (V2)
-- [ ] The need of a slot is the cache size times 1.25 minus what the slot has built; the override and its `0` work (V2)
-- [ ] A wave is refused when one slot does not fit, warned when not all fit, and falls back to the floor when the size is unknown; each result prints one message (V2)
-- [ ] `dispatch-wave` and the runner use the same function (V2)
-- [ ] A slot reset and the start of the pool end an orphan first and refuse a slot in use with `SLOT_BUSY` (V2)
-- [ ] The suites of the callers pass (V3, V4, V5)
-- [ ] The static checks pass on the files of this task (V6)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-07.xml` (V7)
+- [x] A line for each slot appears when its worker ends, before the other slot ends, and stdout stays one JSON document (V2) — exit 0, 12 passed (`test_dtf_hp_07_...`)
+- [x] The need of a slot is the cache size times 1.25 minus what the slot has built; the override and its `0` work (V2) — exit 0, 12 passed (`test_dtf_ec_07_...`)
+- [x] A wave is refused when one slot does not fit, warned when not all fit, and falls back to the floor when the size is unknown; each result prints one message (V2) — exit 0, 12 passed (`test_dtf_fr_07_...`)
+- [x] `dispatch-wave` and the runner use the same function (V2) — exit 0, 12 passed (`test_dtf_ar_07_...`)
+- [x] A slot reset and the start of the pool end an orphan first and refuse a slot in use with `SLOT_BUSY` (V2) — exit 0, 12 passed (`test_dtf_st_07_...`)
+- [x] The suites of the callers pass (V3, V4, V5) — V3 exit 0, V4 exit 0, V5 exit 0
+- [x] The static checks pass on the files of this task (V6) — exit 0 (ruff check, ruff format --check, mypy)
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-07.xml` (V7) — exit 0, 12 tests, 0 failures
 
 ## Dependencies & Blockers
 
