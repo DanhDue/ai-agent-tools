@@ -6764,7 +6764,7 @@ Loading evidence data...
         if (cat === 'in_progress') {
           badgeColor = '#fbbf24';
           badgeBg = 'rgba(245, 158, 11, 0.2)';
-          stLabel = '⚡ In Progress';
+          stLabel = e.needs_closing ? '🏁 Merged, not closed' : '⚡ In Progress';
         } else if (cat === 'done') {
           badgeColor = '#34d399';
           badgeBg = 'rgba(16, 185, 129, 0.2)';
@@ -8208,7 +8208,7 @@ let currentReviewRepo = null;
                 if (cat === 'in_progress') {
                   badgeColor = '#fbbf24';
                   badgeBg = 'rgba(245, 158, 11, 0.2)';
-                  stLabel = '⚡ In Progress';
+                  stLabel = e.needs_closing ? '🏁 Merged, not closed' : '⚡ In Progress';
                 } else if (cat === 'done') {
                   badgeColor = '#34d399';
                   badgeBg = 'rgba(16, 185, 129, 0.2)';

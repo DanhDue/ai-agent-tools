@@ -12,6 +12,7 @@ the judgement -- how to classify a conflict, which verification a tier calls for
     integrate_branch.py rebase      [--base develop] [--no-fetch] [--strategy rebase|merge] [--continue | --abort]
     integrate_branch.py verify-tier [--base develop]
     integrate_branch.py land --verified <sha> --title "[SCOPE] Title" [--base develop] [--no-fetch]
+                             [--allow-open-epic <slug>]
 
 Every command takes --format markdown|json. Exit codes: 0 success, 1 unexpected git
 failure, 2 rebase stopped on conflicts, 3 precondition failed, 4 postcondition failed
@@ -35,6 +36,13 @@ _DEV_IMPL_SCRIPTS = (
 if str(_DEV_IMPL_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_DEV_IMPL_SCRIPTS))
 
+from _epic_closure import (
+    closing_steps,
+    newly_open_epics,
+    normalize_slug,
+    recording_step,
+    unrecorded_designs,
+)
 from _epic_docs import resolve_epic_doc_at
 
 EXIT_OK, EXIT_GIT, EXIT_CONFLICT, EXIT_PRECONDITION, EXIT_POSTCONDITION = 0, 1, 2, 3, 4
@@ -785,6 +793,32 @@ def cmd_verify_tier(args) -> tuple[int, dict]:
     }
 
 
+def guard_epic_closure(base: str, sha: str, allowed: list[str]) -> list[str]:
+    """Refuse a finished epic that nobody closed; return the warnings of a landing that may go on."""
+    root = Path.cwd()
+    try:
+        open_slugs = newly_open_epics(root, base, sha)
+        designs = unrecorded_designs(root, base, sha)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise GitError(f"could not read the epics of {sha[:12]}: {error}") from error
+    waived = {normalize_slug(slug) for slug in allowed}
+    blocking = [slug for slug in open_slugs if normalize_slug(slug) not in waived]
+    if blocking:
+        raise Refusal(
+            f"every task of {', '.join(blocking)} is done but the epic is not closed, so the tasks "
+            f"dashboard would show it as unfinished after the merge. {closing_steps(blocking)}, "
+            "verify the new tip and land again. When your human partner wants it to stay open, "
+            "repeat the command with --allow-open-epic <slug>"
+        )
+    warnings = [
+        f"{slug} landed without being closed; {closing_steps([slug])}"
+        for slug in open_slugs
+    ]
+    if designs:
+        warnings.append(recording_step(designs))
+    return warnings
+
+
 def cmd_land(args) -> tuple[int, dict]:
     if not TITLE_RE.match(args.title):
         raise Refusal("title must look like '[SCOPE] Title', with no trailing period")
@@ -816,6 +850,7 @@ def cmd_land(args) -> tuple[int, dict]:
         raise Refusal(
             f"{args.base} has moved since the rebase; run preflight and rebase again"
         )
+    warnings = guard_epic_closure(args.base, sha, args.allow_open_epic)
     message = [
         "-m",
         args.title,
@@ -863,6 +898,7 @@ def cmd_land(args) -> tuple[int, dict]:
         "verified_sha": sha,
         "checkout": str(checkout) if checkout else None,
         "pool_cleanup": pool_cleanup,
+        "warnings": warnings,
     }
 
 
@@ -1047,6 +1083,9 @@ def build_parser() -> argparse.ArgumentParser:
     land = add("land")
     land.add_argument("--verified", required=True)
     land.add_argument("--title", required=True)
+    land.add_argument(
+        "--allow-open-epic", action="append", default=[], metavar="SLUG"
+    )
     return parser
 
 
