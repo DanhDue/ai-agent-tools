@@ -312,7 +312,7 @@ def _build_fixture_profiles() -> dict[str, dict[str, Any]]:
         "nguyenhieu000690",
         {
             "success": True,
-            "email": "nguyenhieu000690@gmail.com",
+            "email": "user14@example.com",
             "plan_name": "Google AI Ultra",
             "groups": groups_shared,
             "items": agy_quota.parse_quota_items(groups_shared),
@@ -388,7 +388,7 @@ def _build_fixture_profiles() -> dict[str, dict[str, Any]]:
         "danhdue",
         {
             "success": True,
-            "email": "danhdue@gmail.com",
+            "email": "owner@example.com",
             "plan_name": "Google AI Pro",
             "groups": groups_separate,
             "items": agy_quota.parse_quota_items(groups_separate),
@@ -405,7 +405,7 @@ def _build_fixture_profiles() -> dict[str, dict[str, Any]]:
     )
 
     legacy_cached: dict[str, Any] = {
-        "email": "legacy_cached@gmail.com",
+        "email": "user19@example.com",
         "tier": "PRO",
         "priority": 50,
         "status": "ACTIVE",
@@ -450,7 +450,7 @@ def _build_fixture_profiles() -> dict[str, dict[str, Any]]:
     }
 
     free_acct: dict[str, Any] = {
-        "email": "free_acct@gmail.com",
+        "email": "user20@example.com",
         "tier": "FREE",
         "priority": 20,
         "status": "ACTIVE",
@@ -508,7 +508,7 @@ def _build_fixture_profiles() -> dict[str, dict[str, Any]]:
     }
 
     xss_probe: dict[str, Any] = {
-        "email": "xss_probe@gmail.com",
+        "email": "user21@example.com",
         "tier": "PRO",
         "priority": 50,
         "status": "ACTIVE",
@@ -1019,7 +1019,7 @@ def test_cqra_ar_02_quota_score_excludes_argon_and_preserves_filter(
               }},
             }};
             PROFILES_DATA[probeId] = {{
-              email: 'probe@gmail.com',
+              email: 'user22@example.com',
               tier: {json.dumps("FREE" if argon_mode == "none" else "PRO")},
               status: 'ACTIVE',
               hasArgon: {json.dumps(has_argon)},
@@ -1265,13 +1265,13 @@ def test_quota_dashboard_filtered_refresh_only_refreshes_visible_items(
             status: 'ACTIVE',
           });
           ensureProbe('probe_auth_needed', {
-            email: 'auth@gmail.com',
+            email: 'user23@example.com',
             status: 'AUTH NEEDED',
             isAppeal: false,
             hasArgon: false,
           });
           ensureProbe('probe_disabled_blocked', {
-            email: 'blocked@gmail.com',
+            email: 'user24@example.com',
             status: 'DISABLED',
             isAppeal: true,
             hasArgon: false,

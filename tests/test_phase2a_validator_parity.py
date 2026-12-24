@@ -237,7 +237,7 @@ def test_integration_results_non_live_needs_and_fail_closed_malformed(
     # Readiness R6 / R1 also fails closed on malformed Integration results line
     ready_root = tmp_path / "ready_repo"
     _git(ready_root.parent, "init", "-q", str(ready_root))
-    _git(ready_root, "config", "user.email", "t@e.com")
+    _git(ready_root, "config", "user.email", "t@e.example")
     _git(ready_root, "config", "user.name", "T")
     build_ready_epic(ready_root)
     ready_hld = ready_root / ".devtool" / "epic" / "demo_epic" / "demo_epic.en.md"
@@ -321,7 +321,7 @@ def test_r5b_anchored_route_regex_excludes_source_paths_and_keeps_http_routes(
     repo = tmp_path / "r5b_repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
-    _git(repo, "config", "user.email", "t@e.com")
+    _git(repo, "config", "user.email", "t@e.example")
     _git(repo, "config", "user.name", "T")
     build_ready_epic(repo)
 
@@ -365,7 +365,7 @@ def test_r5_accepts_single_line_anchors_and_surgical_anchors_accept_single_line(
     repo = tmp_path / "r5_line_repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
-    _git(repo, "config", "user.email", "t@e.com")
+    _git(repo, "config", "user.email", "t@e.example")
     _git(repo, "config", "user.name", "T")
     build_ready_epic(repo)
 
@@ -793,7 +793,7 @@ def test_dag_ancestor_new_files_cross_wave_interface_warn_and_done_task_r5_skip(
     repo = tmp_path / "dag_repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
-    _git(repo, "config", "user.email", "t@e.com")
+    _git(repo, "config", "user.email", "t@e.example")
     _git(repo, "config", "user.name", "T")
     build_ready_epic(repo)
     _write(

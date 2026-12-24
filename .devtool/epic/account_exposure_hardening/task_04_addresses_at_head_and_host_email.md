@@ -1,13 +1,13 @@
 ---
 id: "task_04_addresses_at_head_and_host_email"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "account_exposure_hardening"
 dueDate: null
 created: "2026-12-24T02:10:00+07:00"
-modified: "2026-12-24T02:10:00+07:00"
-completedAt: null
+modified: "2026-12-24T01:08:02Z"
+completedAt: "2026-12-24T01:08:02Z"
 labels: ["feature", "security"]
 order: "a04"
 review_tier: "full"
@@ -170,14 +170,14 @@ Then every call returns the empty string and stderr holds exactly one line for e
 
 ## Definition of Done
 
-- [ ] `host_email()` returns the lower-cased address of the variable or of the private file, and ignores a value without `@` with one warning (V2)
-- [ ] With no address the bleed check is off, the notice is given once, and the login-name block of the remediation is skipped (V2)
-- [ ] Every address in a tracked file is on a reserved domain or is one of the three public tokens, and the composed fallback stays composed in the code (V2)
-- [ ] The documents in Vietnamese hold no such address, checked by count (V2)
-- [ ] The suites whose fixtures changed pass without a change to their assertion logic (V3, V4, V5, V6, V7, V8)
-- [ ] The replacement script and its map are deleted, and `git status --porcelain` lists no file of theirs (V2)
-- [ ] The document check passes; `ruff check` and `mypy` pass on every Allowed Python file, and `ruff format --check` on the files that passed it before this task (V9)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/aeh-task-04.xml` (V10)
+- [x] `host_email()` returns the lower-cased address of the variable or of the private file, and ignores a value without `@` with one warning (V2) — exit 0, 5 passed (HP-04, FR-04)
+- [x] With no address the bleed check is off, the notice is given once, and the login-name block of the remediation is skipped (V2) — exit 0, 5 passed (ST-04); block guarded by `if row and host`
+- [x] Every address in a tracked file is on a reserved domain or is one of the three public tokens, and the composed fallback stays composed in the code (V2) — exit 0, 5 passed (EC-04), 22 files rewritten, 0 foreign tokens left
+- [x] The documents in Vietnamese hold no such address, checked by count (V2) — exit 0, 5 passed (AR-04), count 0
+- [x] The suites whose fixtures changed pass without a change to their assertion logic (V3, V4, V5, V6, V7, V8) — V3-V8 exit 0; one expected literal in scripts/test_resume_context.py:828 follows its fixture
+- [x] The replacement script and its map are deleted, and `git status --porcelain` lists no file of theirs (V2) — temp folder removed, porcelain lists only Allowed files and the evidence file
+- [x] The document check passes; `ruff check` and `mypy` pass on every Allowed Python file, and `ruff format --check` on the files that passed it before this task (V9) — exit 0, 0 findings, mypy 13 files clean
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/aeh-task-04.xml` (V10) — exit 0, 5 passed
 
 ## Dependencies & Blockers
 

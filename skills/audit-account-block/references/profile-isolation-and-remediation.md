@@ -8,9 +8,9 @@
 ## 1. Problem Statement: The Cross-Contamination Dilemma
 
 When managing 20+ isolated Antigravity user profiles on a single machine:
-1. **Modifying Host Configs Breaks Profiles**: Changing shell variables, Keychain search lists, or toolchain symlinks globally causes satellite profiles to fall back to the root account (`danhdue@gmail.com`).
+1. **Modifying Host Configs Breaks Profiles**: Changing shell variables, Keychain search lists, or toolchain symlinks globally causes satellite profiles to fall back to the root account (`owner@example.com`).
 2. **Modifying Profile Configs Breaks Host Services**: Setting a profile keychain as the system default (`security default-keychain <profile>.keychain-db`) immediately cripples macOS background system daemons, notably `sharingd` (AirDrop failures), `identityservicesd` (Apple ID / Messages desync), and Wi-Fi credential lookups.
-3. **Silent Reversion via Stale RAM ("Ghost Electron Process")**: When editing `state.vscdb` while a background Antigravity IDE process (`PID`) of that profile remains resident, Electron holds the old in-memory state and periodically flushes `danhdue@gmail.com` back into the SQLite database, silently undoing any manual or scripted remediation.
+3. **Silent Reversion via Stale RAM ("Ghost Electron Process")**: When editing `state.vscdb` while a background Antigravity IDE process (`PID`) of that profile remains resident, Electron holds the old in-memory state and periodically flushes `owner@example.com` back into the SQLite database, silently undoing any manual or scripted remediation.
 4. **Fallback on `signedOut` Tokens**: If `ItemTable` in `state.vscdb` retains `antigravityUnifiedStateSync.oauthToken` marked as `signedOut`, Antigravity treats the session as unauthenticated and falls back to the default host profile.
 
 ---
@@ -69,7 +69,7 @@ Before inspecting, editing, or remediating any profile database (`state.vscdb`, 
 In `~/antigravity_homes/<profile>/data/User/globalStorage/state.vscdb`:
 - Antigravity IDE checks `ItemTable` for `antigravityUnifiedStateSync.oauthToken`.
 - Active, verified isolated profiles may legitimately retain a benign `authStateWithContextSentinelKey` (`"state":"signedOut"`) placeholder row while holding valid isolated credentials in `.gemini/jetski-standalone-oauth-token`, `<profile>.keychain-db`, or `antigravity.authSync`.
-- By contrast, host email bleed (`danhdue@gmail.com`), cross-profile Keychain-vs-`state.vscdb` email mismatches, or an unauthenticated `signedOut` token (without a verified isolated `agy.onboarding.lastLoginUsername`) causes the IDE to fall back to the host identity.
+- By contrast, host email bleed (`owner@example.com`), cross-profile Keychain-vs-`state.vscdb` email mismatches, or an unauthenticated `signedOut` token (without a verified isolated `agy.onboarding.lastLoginUsername`) causes the IDE to fall back to the host identity.
 - **Enforcement**: `audit_account_block.py` evaluates `_classify_oauth_token_row()` alongside headless `_resolve_profile_primary_email()` (checking public item attributes via `security find-generic-password -s gemini <kc>` without `-w`/`-g`, then unlocking unconditionally via `security unlock-keychain -p "$AGY_KEYCHAIN_PASS" <kc>` before any `-w` secret lookup — never relying on `security show-keychain-info`). Remediation MUST preserve benign `authStateWithContextSentinelKey` rows on verified isolated profiles and execute:
   ```sql
   DELETE FROM ItemTable WHERE key = 'antigravityUnifiedStateSync.oauthToken';
@@ -95,7 +95,7 @@ For every non-root profile:
 To avoid contaminating host OS services, breaking AirDrop (`sharingd`), or causing cross-profile token collisions during startup:
 - **Global Mutation Prohibited**: NEVER invoke `security default-keychain` globally in `~/.zshrc` or global login hooks. The host default keychain MUST always remain `/Users/<user>/Library/Keychains/login.keychain-db`.
 - **Zero Mutation for CLI**: When running CLI commands (`ag_run <profile> cli` or `{profile}-cli`), NEVER alter `security default-keychain` or `security list-keychains`. The CLI binary runs in a subshell with `HOME="$ag_home"` and reads the scoped profile keychain via `~/Library/Preferences/com.apple.security.plist` and `login.keychain-db -> <profile>.keychain-db` symlink directly after scoped `security unlock-keychain`. This guarantees AirDrop (`sharingd`) is never interrupted or crashed by background CLI quota refreshes.
-- **Zero Host Fallback in Search List**: When launching the GUI IDE for a non-root profile, the search list MUST strictly contain only `"$profile_kc"` and `"/Library/Keychains/System.keychain"`. NEVER include `login.keychain-db` in the search list, ensuring that an unauthenticated or expired profile never silently falls back to `danhdue@gmail.com`.
+- **Zero Host Fallback in Search List**: When launching the GUI IDE for a non-root profile, the search list MUST strictly contain only `"$profile_kc"` and `"/Library/Keychains/System.keychain"`. NEVER include `login.keychain-db` in the search list, ensuring that an unauthenticated or expired profile never silently falls back to `owner@example.com`.
 - **Synchronous 1.5s Launch Lock (`/tmp/ag_launch.lock`)**:
   To prevent race conditions when opening multiple IDE windows or when an existing background profile refreshes its token:
   1. `ag_run()` acquires the atomic filesystem lock `/tmp/ag_launch.lock`.
@@ -162,7 +162,7 @@ To prevent Google Cloud Code Assist and Clearcut Telemetry from correlating mult
 
 ## 3. Standard Remediation Workflow
 
-When any profile displays identity bleed or opens under `danhdue@gmail.com`:
+When any profile displays identity bleed or opens under `owner@example.com`:
 
 ```bash
 # Step 1: Run allowlist-fenced remediation for the target profile (terminates only

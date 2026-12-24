@@ -70,7 +70,7 @@ def test_dynamic_google_oauth_license_and_vscdb_discovery(
             json.dumps(
                 {
                     "antigravity-storage": {
-                        "agy.onboarding.lastLoginUsername": "dvtung0868377966@gmail.com"
+                        "agy.onboarding.lastLoginUsername": "user07@example.com"
                     }
                 }
             ),
@@ -81,7 +81,7 @@ def test_dynamic_google_oauth_license_and_vscdb_discovery(
 
     assert (
         agy_quota.read_antigravity_vscdb_email("brother")
-        == "dvtung0868377966@gmail.com"
+        == "user07@example.com"
     )
 
     # 2. Simulate go-keyring-base64 Keychain payload for 'tess'
@@ -92,7 +92,7 @@ def test_dynamic_google_oauth_license_and_vscdb_discovery(
             "expiry": "2026-12-01T00:00:00Z",
         },
         "auth_method": "consumer",
-        "id_token_email": "ldejong322@gmail.com",
+        "id_token_email": "user08@example.com",
     }
     encoded_kc = "go-keyring-base64:" + base64.b64encode(
         json.dumps(kc_payload).encode("utf-8")
@@ -196,7 +196,7 @@ def test_dynamic_google_oauth_license_and_vscdb_discovery(
     assert formatted["tier"] == "ULTRA"
     assert formatted["planLabel"] == "ULTRA"
     assert formatted["priority"] == 80
-    assert formatted["email"] == "ldejong322@gmail.com"
+    assert formatted["email"] == "user08@example.com"
     assert formatted["accountMeta"]["userTier"] == "g1-ultra-tier"
     assert formatted["accountMeta"]["tierDisplayName"] == "Google AI Ultra"
     assert formatted["accountMeta"]["authMethod"] == "consumer"

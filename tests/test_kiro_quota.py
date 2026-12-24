@@ -47,9 +47,9 @@ class TestKiroQuotaProvider(unittest.TestCase):
 
     def test_kiro_whoami_parsing_logged_in(self):
         """Extract email and login status from kiro-cli whoami output."""
-        output = "Logged in with Builder ID\nEmail: Elenor.Zulaufell001@mymdc.net\n"
+        output = "Logged in with Builder ID\nEmail: user06@example.com\n"
         email = agy_quota.parse_kiro_whoami_email(output)
-        self.assertEqual(email, "Elenor.Zulaufell001@mymdc.net")
+        self.assertEqual(email, "user06@example.com")
 
     def test_kiro_whoami_parsing_not_logged_in(self):
         """Return None when kiro-cli whoami indicates unauthenticated session."""
@@ -75,12 +75,10 @@ class TestKiroQuotaProvider(unittest.TestCase):
                 }
             ],
         }
-        res = agy_quota.parse_kiro_usage_limits(
-            api_data, email="Elenor.Zulaufell001@mymdc.net"
-        )
+        res = agy_quota.parse_kiro_usage_limits(api_data, email="user06@example.com")
         self.assertEqual(res["profile"], "kiro")
         self.assertEqual(res["tier"], "KIRO STUDENT")
-        self.assertEqual(res["email"], "Elenor.Zulaufell001@mymdc.net")
+        self.assertEqual(res["email"], "user06@example.com")
         self.assertEqual(res["status"], "ACTIVE")
         self.assertTrue(res["isCreditOnly"])
         self.assertAlmostEqual(res["creditsPool"]["used"], 7.22)

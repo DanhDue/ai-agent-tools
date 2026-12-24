@@ -325,7 +325,7 @@ class TestClaudeQuotaProvider(unittest.TestCase):
             patch.object(agy_quota, "REAL_HOME", tmpdir),
             patch(
                 "agy_quota.get_claude_oauth_token",
-                return_value=("sk-ant-live-token", "user@anthropic.com", True),
+                return_value=("sk-ant-live-token", "user@anthropic.example", True),
             ),
             patch("urllib.request.urlopen", return_value=mock_resp),
             patch("agy_quota.update_claude_json_cache") as mock_cache_update,
@@ -347,7 +347,7 @@ class TestClaudeQuotaProvider(unittest.TestCase):
         """When unauthenticated and API fails, fall back to cachedUsageUtilization with NEED_LOGIN status."""
         cached_json = {
             "oauthAccount": {
-                "emailAddress": "danhdue@gmail.com",
+                "emailAddress": "owner@example.com",
                 "accountUuid": "acc-12345",
             },
             "cachedUsageUtilization": {
@@ -386,7 +386,7 @@ class TestClaudeQuotaProvider(unittest.TestCase):
         """Verify print_claude_card renders without errors."""
         sample_data = {
             "tier": "ANTHROPIC",
-            "email": "danhdue@gmail.com",
+            "email": "owner@example.com",
             "status": "ACTIVE",
             "gemini5h": {
                 "name": "Claude 5H Session Window",
@@ -705,7 +705,7 @@ class TestClaudeQuotaProvider(unittest.TestCase):
         """fetch_claude_quota attaches quotaBuckets and cache updaters do not clobber limits on narrow responses."""
         rich_initial = {
             "oauthAccount": {
-                "emailAddress": "danhdue@gmail.com",
+                "emailAddress": "owner@example.com",
                 "accountUuid": "acc-uuid-1",
             },
             "cachedUsageUtilization": {
@@ -863,7 +863,7 @@ class TestClaudeQuotaProvider(unittest.TestCase):
         with (
             patch(
                 "agy_quota.get_claude_oauth_token",
-                return_value=("sk-ant-live", "user@anthropic.com", True),
+                return_value=("sk-ant-live", "user@anthropic.example", True),
             ),
             patch("urllib.request.urlopen", return_value=mock_resp),
             patch("agy_quota.update_claude_json_cache"),
@@ -880,7 +880,7 @@ class TestClaudeQuotaProvider(unittest.TestCase):
         """print_claude_card renders all dynamic buckets including odd 3rd card (Fable) and 4-card grids."""
         three_buckets = {
             "tier": "ANTHROPIC",
-            "email": "danhdue@gmail.com",
+            "email": "owner@example.com",
             "status": "ACTIVE",
             "gemini5h": {
                 "name": "Claude 5H Session Window",
@@ -935,7 +935,7 @@ class TestClaudeQuotaProvider(unittest.TestCase):
         with self.subTest("four_buckets_and_terminal_sanitization"):
             four_buckets = {
                 "tier": "ANTHROPIC",
-                "email": "danhdue@gmail.com",
+                "email": "owner@example.com",
                 "status": "ACTIVE",
                 "quotaBuckets": [
                     *three_buckets["quotaBuckets"],
@@ -1061,7 +1061,7 @@ const claudeWithBuckets = {
   providerType: 'claude',
   tier: 'ANTHROPIC',
   priority: 100,
-  email: 'danhdue@gmail.com',
+  email: 'owner@example.com',
   status: 'ACTIVE',
   gemini5h: { name: 'Claude 5H Session Window', fraction: 0.0, countdown: '⏱ 2h 0m', unavailable: false },
   geminiWeekly: { name: 'Claude 7D Weekly Remaining', fraction: 0.86, countdown: '⏱ 3d 4h', unavailable: false },

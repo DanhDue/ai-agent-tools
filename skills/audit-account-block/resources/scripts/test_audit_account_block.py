@@ -19,22 +19,30 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import audit_account_block as auditor
 
 _AEH_FIXTURE_SECRET = "fixture-keychain-secret"
+_AEH_FIXTURE_HOST = "owner@example.com"
 _AEH_PREVIOUS: str | None = None
+_AEH_PREVIOUS_HOST: str | None = None
 
 
 def setUpModule() -> None:
-    """Run with a fixture password so no test reads the private file of the host."""
-    global _AEH_PREVIOUS
+    """Run with a fixture password and host address so no test reads the private files of the host."""
+    global _AEH_PREVIOUS, _AEH_PREVIOUS_HOST
     _AEH_PREVIOUS = os.environ.get("AGY_KEYCHAIN_PASS")
+    _AEH_PREVIOUS_HOST = os.environ.get("AGY_HOST_EMAIL")
     os.environ["AGY_KEYCHAIN_PASS"] = _AEH_FIXTURE_SECRET
+    os.environ["AGY_HOST_EMAIL"] = _AEH_FIXTURE_HOST
 
 
 def tearDownModule() -> None:
-    """Restore the password variable to its state before the module."""
+    """Restore the password and host address variables to their state before the module."""
     if _AEH_PREVIOUS is None:
         os.environ.pop("AGY_KEYCHAIN_PASS", None)
     else:
         os.environ["AGY_KEYCHAIN_PASS"] = _AEH_PREVIOUS
+    if _AEH_PREVIOUS_HOST is None:
+        os.environ.pop("AGY_HOST_EMAIL", None)
+    else:
+        os.environ["AGY_HOST_EMAIL"] = _AEH_PREVIOUS_HOST
 
 
 class TestAuditAccountBlock(unittest.TestCase):
@@ -138,7 +146,7 @@ class TestAuditAccountBlock(unittest.TestCase):
         conn = sqlite3.connect(vscdb_path)
         cur = conn.cursor()
         cur.execute("CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT)")
-        cur.execute("INSERT INTO ItemTable VALUES ('google.google-antigravity', '{\"antigravity-storage\": {\"agy.onboarding.lastLoginUsername\": \"danhdue@gmail.com\"}}')")
+        cur.execute("INSERT INTO ItemTable VALUES ('google.google-antigravity', '{\"antigravity-storage\": {\"agy.onboarding.lastLoginUsername\": \"owner@example.com\"}}')")
         cur.execute("INSERT INTO ItemTable VALUES ('antigravityUnifiedStateSync.oauthToken', '{\"state\": \"signedOut\"}')")
         conn.commit()
         conn.close()

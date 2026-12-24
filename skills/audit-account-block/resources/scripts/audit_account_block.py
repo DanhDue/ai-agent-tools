@@ -500,6 +500,65 @@ def _decode_b64_utf8(candidate: str) -> str | None:
         return None
 
 
+_HOST_EMAIL_MESSAGES: set[str] = set()
+
+
+def _reset_host_email_notice() -> None:
+    """Forget the host address lines already written (for tests)."""
+    _HOST_EMAIL_MESSAGES.clear()
+
+
+def _first_host_email_message(line: str) -> bool:
+    """True the first time `line` is seen in this process."""
+    if line in _HOST_EMAIL_MESSAGES:
+        return False
+    _HOST_EMAIL_MESSAGES.add(line)
+    return True
+
+
+def _host_email_path() -> Path:
+    """Path of the private file that holds the host owner's address."""
+    return Path(keychain_secret.real_home()) / ".d3nexus" / "host_email"
+
+
+def _host_email_value(value: str, source: str) -> str:
+    """Return `value` stripped and lower-cased, or "" with one warning when it has no at sign."""
+    address = value.strip().lower()
+    if not address or "@" in address:
+        return address
+    line = f"warning: ignoring host address from {source}: not an address"
+    if _first_host_email_message(line):
+        print(line, file=sys.stderr)
+    return ""
+
+
+def host_email() -> str:
+    """Host owner's address from `AGY_HOST_EMAIL`, then from the private file; "" when not configured."""
+    address = _host_email_value(os.environ.get("AGY_HOST_EMAIL", ""), "AGY_HOST_EMAIL")
+    if address:
+        return address
+    path = _host_email_path()
+    if not path.is_file():
+        return ""
+    try:
+        with path.open(encoding="utf-8", errors="replace") as handle:
+            first_line = handle.readline(4096)
+    except OSError:
+        return ""
+    return _host_email_value(first_line, str(path))
+
+
+def host_email_notice() -> str:
+    """One line saying the bleed check is off, the first time it is asked for and only when no address is set."""
+    if host_email():
+        return ""
+    line = (
+        "host_email_bleed: not configured "
+        f"(set AGY_HOST_EMAIL or create {_host_email_path()})"
+    )
+    return line if _first_host_email_message(line) else ""
+
+
 def _classify_oauth_token_row(raw_val: str, profile_name: str) -> dict[str, bool]:
     """Classify oauthToken value across raw text, whole base64, and embedded base64 tokens."""
     if not raw_val:
@@ -525,9 +584,11 @@ def _classify_oauth_token_row(raw_val: str, profile_name: str) -> dict[str, bool
             if dec:
                 views.append(dec)
 
+    host = host_email()
     return {
         "host_email_bleed": profile_name != "danhdue"
-        and any("danhdue@gmail.com" in view.lower() for view in views),
+        and bool(host)
+        and any(host in view.lower() for view in views),
         "has_signed_out": any("signedOut" in view for view in views),
         "is_context_sentinel": any(
             "authStateWithContextSentinelKey" in view for view in views
@@ -544,10 +605,11 @@ def _evaluate_identity_state(
     """Compute (has_verified_isolated_identity, has_identity_bleed) for a non-host profile."""
     last_norm = last_user.strip().lower()
     primary_norm = primary_email.strip().lower() if primary_email else None
+    host = host_email()
 
     has_verified_isolated_identity = (
         bool(last_norm)
-        and last_norm != "danhdue@gmail.com"
+        and (not host or last_norm != host)
         and (
             (primary_norm is not None and primary_norm == last_norm)
             or (
@@ -558,8 +620,7 @@ def _evaluate_identity_state(
     )
 
     has_identity_bleed = (
-        last_norm == "danhdue@gmail.com"
-        or primary_norm == "danhdue@gmail.com"
+        (bool(host) and (last_norm == host or primary_norm == host))
         or oauth_info["host_email_bleed"]
         or (
             bool(last_norm)
@@ -1209,20 +1270,20 @@ def remediate_single_profile(
                     )
                     repaired_vscdb = True
 
-                if row:
+                host = host_email()
+                # Without a host address the second branch cannot rule out that
+                # primary_email is the host address, so the whole block is skipped.
+                if row and host:
                     target_email: str | None = None
-                    if last_user.lower() == "danhdue@gmail.com":
+                    if last_user.lower() == host:
                         target_email = (
                             primary_email
-                            if (
-                                primary_email
-                                and primary_email.lower() != "danhdue@gmail.com"
-                            )
+                            if (primary_email and primary_email.lower() != host)
                             else f"{profile_name}@gmail.com"
                         )
                     elif (
                         primary_email
-                        and primary_email.lower() != "danhdue@gmail.com"
+                        and primary_email.lower() != host
                         and last_user.lower() != primary_email.lower()
                     ):
                         target_email = primary_email
@@ -1395,6 +1456,10 @@ def print_audit_report(report: dict):
           f"{YELLOW}[HIGH: {summary['high']}]{RESET}  "
           f"{BLUE}[MEDIUM: {summary['medium']}]{RESET}  "
           f"{GREEN}[CLEAN: {summary['clean']}]{RESET}\n")
+
+    notice = host_email_notice()
+    if notice:
+        print(f"{notice}\n")
 
     if report["duplicate_machine_ids"]:
         print(f"{BOLD}{RED}🚨 DUPLICATE MACHINE IDs DETECTED (Sybil / Farming Risk):{RESET}")

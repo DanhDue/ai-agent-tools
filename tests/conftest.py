@@ -103,7 +103,8 @@ def _strip_ambient_git_env() -> Iterator[None]:
 def _aeh_host_state_isolation(
     monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
-    """Give every test a fixture keychain password and its own quota state folder, so none touches the state of the host."""
+    """Give every test a fixture keychain password and host address and its own quota state folder, so none touches the state of the host."""
     monkeypatch.setenv("AGY_KEYCHAIN_PASS", "fixture-keychain-secret")
+    monkeypatch.setenv("AGY_HOST_EMAIL", "owner@example.com")
     state_dir = tmp_path_factory.getbasetemp() / "quota_state" / uuid.uuid4().hex
     monkeypatch.setenv("D3NEXUS_QUOTA_STATE_DIR", str(state_dir))

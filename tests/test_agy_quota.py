@@ -348,7 +348,7 @@ class TestAgyQuotaServer(unittest.TestCase):
         """When quota groups do NOT include Argon, hasArgon must be False and unavailable True."""
         mock_cached = {
             "mau": {
-                "email": "mau492974@gmail.com",
+                "email": "user10@example.com",
                 "hasArgon": True,  # Stale cache had True
             }
         }
@@ -1081,7 +1081,7 @@ class TestAgyQuotaServer(unittest.TestCase):
         with (
             patch(
                 "agy_quota.get_claude_oauth_token",
-                return_value=("tok", "user@anthropic.com", True),
+                return_value=("tok", "user@anthropic.example", True),
             ),
             patch("agy_quota.update_claude_json_cache"),
             patch("agy_quota.save_session_record"),

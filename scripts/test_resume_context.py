@@ -817,7 +817,7 @@ ag_run() {
         cursor.execute("CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT)")
         payload = json.dumps({
             "antigravity-storage": {
-                "agy.onboarding.lastLoginUsername": "phungthuy8901@gmail.com"
+                "agy.onboarding.lastLoginUsername": "user09@example.com"
             }
         })
         cursor.execute("INSERT INTO ItemTable VALUES (?, ?)", ("google.google-antigravity", payload))
@@ -825,7 +825,7 @@ ag_run() {
         conn.close()
 
         email_id = extract_email_id_from_profile(mock_profile)
-        self.assertEqual(email_id, "phungthuy8901")
+        self.assertEqual(email_id, "user09")
 
     def test_sync_window_title_worktree_isolation(self) -> None:
         """[CMM-TITLE-08] Verify sync_window_title inside worktree updates worktree settings without overwriting primary repo."""

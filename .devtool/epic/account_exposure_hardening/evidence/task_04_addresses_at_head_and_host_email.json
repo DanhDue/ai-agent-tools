@@ -1,0 +1,298 @@
+{
+  "schema": 1,
+  "task": "task_04_addresses_at_head_and_host_email",
+  "runs": {
+    "red": {
+      "head": "c6d64aa7708a67543a3e2faf1f3672aacc3a5904",
+      "tree": "0fa54f5df81c65df06a37ff6f371630dcbfb2de5",
+      "patch_id": "4a5d8107cbaad7fb516d7a2de56fbb4a98a52a64",
+      "started": "2026-12-24T00:54:42Z",
+      "finished": "2026-12-24T00:54:44Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_aeh_host_email_and_fixtures_integration.py::test_aeh_ec_04_no_account_domain_in_tracked_files",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T00:54:42Z",
+          "finished": "2026-12-24T00:54:43Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______________ test_aeh_ec_04_no_account_domain_in_tracked_files _______________",
+            "tests/test_aeh_host_email_and_fixtures_integration.py:154: in test_aeh_ec_04_no_account_domain_in_tracked_files",
+            "    assert not findings, \"address outside the reserved domains at: \" + \", \".join(",
+            "E   AssertionError: address outside the reserved domains at: .devtool/epic/account_safety_doc_linter_and_shared_contracts/2026-12-18-account-safety-doc-linter-and-shared-contracts-design.md:32, .devtool/epic/account_safety_doc_linter_and_shared_contracts/2026-12-18-account-safety-doc-linter-and-shared-contracts-design.md:32, .devtool/epic/account_safety_doc_linter_and_shared_contracts/2026-12-18-account-safety-doc-linter-and-shared-contracts-design.md:155, .devtool/epic/account_safety_doc_linter_and_shared_contracts/2026-12-18-account-safety-doc-linter-and-shared-contracts-design.md:163, .devtool/epic/account_safety_doc_linter_and_shared_contracts/2026-12-18-account-safety-doc-linter-and-shared-contracts-design.md:168, .devtool/epic/account_safety_doc_linter_and_shared_contracts/2026-12-18-account-safety-doc-linter-and-shared-contracts-design.md:168, .devtool/epic/account_safety_doc_linter_and_shared_contracts/2026-12-18-account-safety-doc-linter-and-shared-contracts-design.md:172, .devtool/epic/account_safety_doc_linter_and_shared_contracts/bdd_scenarios.md:44, .devtool/epic/account_safety_doc_linter_and_shared_contracts/bdd_scenarios.md:44, .devtool/epic/account_safety_doc_linter_and_shared_contracts/bdd_scenarios.md:44, .devtool/epic/account_safety_doc_linter_and_shared_contracts/bdd_scenarios.md:44, .devtool/epic/account_safety_doc_linter_and_shared_contracts/bdd_scenarios.md:44, .devtool/epic/account_safety_doc_linter_and_shared_contracts/bdd_scenarios.md:46, .devtool/epic/account_safety_doc_linter_and_shared_contracts/task_01_account_block_safety_and_visual_companion.md:73, .devtool/epic/account_safety_doc_linter_and_shared_contracts/task_01_account_block_safety_and_visual_companion.md:73, .devtool/epic/account_safety_doc_linter_and_shared_contracts/task_01_account_block_safety_and_visual_companion.md:73, .devtool/epic/account_safety_doc_linter_and_shared_contracts/task_01_account_block_safety_and_visual_companion.md:73, .devtool/epic/account_safety_doc_linter_and_shared_contracts/task_01_account_block_safety_and_visual_companion.md:73, .devtool/epic/account_safety_doc_linter_and_shared_contracts/task_01_account_block_safety_and_visual_companion.md:75, .devtool/epic/review_triage_standardization/review_results.md:6076, .devtool/epic/review_triage_standardization/review_results.md:6078, .devtool/epic/setup_shared_contracts/review_results.md:5840, .devtool/epic/setup_shared_contracts/review_results.md:6314, .devtool/epic/setup_shared_contracts/review_results.md:6421, .devtool/epic/setup_shared_contracts/review_results.md:18457, .devtool/epic/setup_shared_contracts/review_results.md:18931, .devtool/epic/setup_shared_contracts/review_results.md:19038, .devtool/epic/setup_shared_contracts/review_results.md:19412, .devtool/epic/web_quality_check_and_integration_gate/review_results.md:64544, .devtool/epic/web_quality_check_and_integration_gate/review_results.md:64546, .devtool/epic/web_quality_check_and_integration_gate/review_results.md:64564, .devtool/epic/web_quality_check_and_integration_gate/review_results.md:132394, docs/superpowers/plans/2026-11-18-check-quota-dynamic-provider-account-tiers.md:94, docs/superpowers/plans/2026-11-24-dynamic-google-profile-data.md:73, docs/superpowers/plans/2026-11-24-dynamic-google-profile-data.md:84, docs/superpowers/plans/2026-11-24-dynamic-google-profile-data.md:95, docs/superpowers/plans/2026-11-24-dynamic-google-profile-data.md:199, docs/superpowers/specs/2026-11-08-kiro-quota-provider-design.en.md:103, docs/superpowers/specs/2026-11-08-kiro-quota-provider-design.en.md:142, scripts/test_resume_context.py:820, skills/audit-account-block/references/profile-isolation-and-remediation.md:11, skills/audit-account-block/references/profile-isolation-and-remediation.md:13, skills/audit-account-block/references/profile-isolation-and-remediation.md:72, skills/audit-account-block/references/profile-isolation-and-remediation.md:98, skills/audit-account-block/references/profile-isolation-and-remediation.md:165, skills/audit-account-block/resources/scripts/audit_account_block.py:530, skills/audit-account-block/resources/scripts/audit_account_block.py:550, skills/audit-account-block/resources/scripts/audit_account_block.py:561, skills/audit-account-block/resources/scripts/audit_account_block.py:562, skills/audit-account-block/resources/scripts/audit_account_block.py:1214, skills/audit-account-block/resources/scripts/audit_account_block.py:1219, skills/audit-account-block/resources/scripts/audit_account_block.py:1225, skills/audit-account-block/resources/scripts/test_audit_account_block.py:141, tests/test_agy_quota.py:351, tests/test_agy_quota.py:1084, tests/test_asdl_account_block_and_companion_integration.py:350, tests/test_asdl_account_block_and_companion_integration.py:357, tests/test_asdl_account_block_and_companion_integration.py:377, tests/test_asdl_account_block_and_companion_integration.py:377, tests/test_asdl_account_block_and_companion_integration.py:381, tests/test_asdl_account_block_and_companion_integration.py:388, tests/test_asdl_account_block_and_companion_integration.py:395, tests/test_asdl_account_block_and_companion_integration.py:396, tests/test_asdl_account_block_and_companion_integration.py:400, tests/test_asdl_account_block_and_companion_integration.py:407, tests/test_asdl_account_block_and_companion_integration.py:454, tests/test_asdl_account_block_and_companion_integration.py:458, tests/test_asdl_account_block_and_companion_integration.py:526, tests/test_asdl_account_block_and_companion_integration.py:535, tests/test_asdl_account_block_and_companion_integration.py:571, tests/test_asdl_account_block_and_companion_integration.py:1015, tests/test_asdl_account_block_and_companion_integration.py:1036, tests/test_asdl_account_block_and_companion_integration.py:1059, tests/test_check_quota_dynamic_provider_tiers.py:449, tests/test_check_quota_dynamic_provider_tiers.py:460, tests/test_check_quota_dynamic_provider_tiers.py:494, tests/test_check_quota_dynamic_provider_tiers.py:533, tests/test_check_quota_dynamic_provider_tiers.py:544, tests/test_check_quota_dynamic_provider_tiers.py:555, tests/test_check_quota_dynamic_provider_tiers.py:659, tests/test_check_quota_dynamic_provider_tiers.py:674, tests/test_check_quota_dynamic_provider_tiers.py:910, tests/test_check_quota_dynamic_provider_tiers.py:912, tests/test_check_quota_dynamic_provider_tiers.py:918, tests/test_check_quota_dynamic_provider_tiers.py:919, tests/test_check_quota_dynamic_provider_tiers.py:923, tests/test_check_quota_dynamic_provider_tiers.py:941, tests/test_check_quota_dynamic_provider_tiers.py:1028, tests/test_check_quota_dynamic_provider_tiers.py:1059, tests/test_check_quota_dynamic_provider_tiers.py:1072, tests/test_check_quota_dynamic_provider_tiers.py:1097, tests/test_check_quota_dynamic_provider_tiers.py:1284, tests/test_check_quota_dynamic_provider_tiers.py:1303, tests/test_check_quota_dynamic_provider_tiers.py:1347, tests/test_check_quota_dynamic_provider_tiers.py:1358, tests/test_check_quota_dynamic_provider_tiers.py:1391, tests/test_check_quota_dynamic_provider_tiers.py:1455, tests/test_check_quota_dynamic_provider_tiers.py:1526, tests/test_check_quota_dynamic_provider_tiers.py:1579, tests/test_check_quota_dynamic_provider_tiers.py:1618, tests/test_check_quota_dynamic_provider_tiers.py:1897, tests/test_check_quota_dynamic_provider_tiers.py:1910, tests/test_claude_quota.py:328, tests/test_claude_quota.py:350, tests/test_claude_quota.py:389, tests/test_claude_quota.py:708, tests/test_claude_quota.py:866, tests/test_claude_quota.py:883, tests/test_claude_quota.py:938, tests/test_claude_quota.py:1064, tests/test_cqra_quota_discovery.py:381, tests/test_cqra_quota_discovery.py:501, tests/test_cqra_quota_discovery.py:759, tests/test_cqra_quota_discovery.py:959, tests/test_cqra_quota_ui.py:315, tests/test_cqra_quota_ui.py:391, tests/test_cqra_quota_ui.py:408, tests/test_cqra_quota_ui.py:453, tests/test_cqra_quota_ui.py:511, tests/test_cqra_quota_ui.py:1022, tests/test_cqra_quota_ui.py:1268, tests/test_cqra_quota_ui.py:1274, tests/test_kiro_quota.py:50, tests/test_kiro_quota.py:52, tests/test_kiro_quota.py:79, tests/test_kiro_quota.py:83, tests/test_phase2a_validator_parity.py:240, tests/test_phase2a_validator_parity.py:324, tests/test_phase2a_validator_parity.py:368, tests/test_phase2a_validator_parity.py:796",
+            "E   assert not ['.devtool/epic/account_safety_doc_linter_and_shared_contracts/2026-12-18-account-safety-doc-linter-and-shared-contrac...t_safety_doc_linter_and_shared_contracts/2026-12-18-account-safety-doc-linter-and-shared-contracts-design.md:168', ...]",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_aeh_host_email_and_fixtures_integration.py::test_aeh_ec_04_no_account_domain_in_tracked_files",
+            "1 failed in 1.41s"
+          ],
+          "output_sha256": "0bd6c4482626ab2f13f9d0ca5493f236112f7932278b62520ac6b4627e859df6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "c6d64aa7708a67543a3e2faf1f3672aacc3a5904",
+      "tree": "b2c393eb83bcf8ccd5af7528134487210c56fd5d",
+      "patch_id": "fcf7fca590679875f1341c35d1872cd8154ec20f",
+      "started": "2026-12-24T00:59:27Z",
+      "finished": "2026-12-24T01:00:09Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_aeh_host_email_and_fixtures_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T00:59:27Z",
+          "finished": "2026-12-24T00:59:29Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 1.73s"
+          ],
+          "output_sha256": "8970f544705803219d651dfc6bbe78784d8f40d23ad4b16bb0340e51676018d9",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_agy_quota.py tests/test_claude_quota.py tests/test_cqra_quota_discovery.py tests/test_kiro_quota.py tests/test_phase2a_validator_parity.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T00:59:29Z",
+          "finished": "2026-12-24T00:59:42Z",
+          "output_tail": [
+            ".................................................................. [ 70%]",
+            "...........................                                              [100%]",
+            "93 passed, 6 subtests passed in 12.90s"
+          ],
+          "output_sha256": "2740d6dd0fe40a7abf1158850dee84e56043c53114fb6bde70cebf609511c1d2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_asdl_account_block_and_companion_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T00:59:42Z",
+          "finished": "2026-12-24T00:59:49Z",
+          "output_tail": [
+            ".............................................                            [100%]",
+            "45 passed in 6.46s"
+          ],
+          "output_sha256": "9ec55a8b1d6eec24f1b8dec7f2a7d0aa4e748f65a0d6c63c9c38401e5c28d8aa",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_check_quota_dynamic_provider_tiers.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T00:59:49Z",
+          "finished": "2026-12-24T00:59:51Z",
+          "output_tail": [
+            "..............................                                           [100%]",
+            "30 passed in 2.13s"
+          ],
+          "output_sha256": "e2d1ffe1de0f477d85b20bbbe573070821e64d3ca783e970d76270eb3e0c5ea3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_cqra_quota_ui.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T00:59:51Z",
+          "finished": "2026-12-24T00:59:53Z",
+          "output_tail": [
+            "..........                                                               [100%]",
+            "10 passed in 1.43s"
+          ],
+          "output_sha256": "9eeafb3f90dc808bb4ff75bcab671372c441b34a4e0080cd96406b6f9c8c7cce",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "REGRESSION",
+          "command": "python3 -m unittest skills/audit-account-block/resources/scripts/test_audit_account_block.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T00:59:53Z",
+          "finished": "2026-12-24T00:59:53Z",
+          "output_tail": [
+            "..............",
+            "----------------------------------------------------------------------",
+            "Ran 14 tests in 0.516s",
+            "OK"
+          ],
+          "output_sha256": "3cdd873c2373c1c6423b9b6f91af0b7b88502c9ed00f378f0e2b9d1eb576b29d",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "REGRESSION",
+          "command": "python3 -m unittest scripts/test_resume_context.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T00:59:53Z",
+          "finished": "2026-12-24T01:00:06Z",
+          "output_tail": [
+            "...........................",
+            "----------------------------------------------------------------------",
+            "Ran 27 tests in 13.101s",
+            "OK"
+          ],
+          "output_sha256": "4734957137021e6c8339b02e993489fe2364b2b9577e03ea45b28223495e393d",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "V9",
+          "phase": "TIER-B",
+          "command": "python3 skills/doc_quality_check/resources/scripts/check_document.py skills/audit-account-block/references/profile-isolation-and-remediation.md && ruff check skills/audit-account-block/resources/scripts/audit_account_block.py skills/audit-account-block/resources/scripts/test_audit_account_block.py tests/conftest.py scripts/test_resume_context.py tests/test_agy_quota.py tests/test_asdl_account_block_and_companion_integration.py tests/test_check_quota_dynamic_provider_tiers.py tests/test_claude_quota.py tests/test_cqra_quota_discovery.py tests/test_cqra_quota_ui.py tests/test_kiro_quota.py tests/test_phase2a_validator_parity.py tests/test_aeh_host_email_and_fixtures_integration.py && ruff format --check tests/conftest.py tests/test_agy_quota.py tests/test_asdl_account_block_and_companion_integration.py tests/test_check_quota_dynamic_provider_tiers.py tests/test_claude_quota.py tests/test_cqra_quota_discovery.py tests/test_cqra_quota_ui.py tests/test_kiro_quota.py tests/test_phase2a_validator_parity.py tests/test_aeh_host_email_and_fixtures_integration.py && mypy skills/audit-account-block/resources/scripts/audit_account_block.py skills/audit-account-block/resources/scripts/test_audit_account_block.py tests/conftest.py scripts/test_resume_context.py tests/test_agy_quota.py tests/test_asdl_account_block_and_companion_integration.py tests/test_check_quota_dynamic_provider_tiers.py tests/test_claude_quota.py tests/test_cqra_quota_discovery.py tests/test_cqra_quota_ui.py tests/test_kiro_quota.py tests/test_phase2a_validator_parity.py tests/test_aeh_host_email_and_fixtures_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:00:06Z",
+          "finished": "2026-12-24T01:00:06Z",
+          "output_tail": [
+            "  checked 1 documents, 0 findings",
+            "All checks passed!",
+            "10 files already formatted",
+            "tests/test_claude_quota.py:185: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]",
+            "tests/test_claude_quota.py:278: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]",
+            "Success: no issues found in 13 source files"
+          ],
+          "output_sha256": "44514cb713128c6a3bd943b2d7ab3479e3079083b44698635a68fd1efdec44db",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V10",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/aeh-task-04.xml tests/test_aeh_host_email_and_fixtures_integration.py",
+          "expect": "exit 0; results build/test-results/aeh-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-24T01:00:06Z",
+          "finished": "2026-12-24T01:00:08Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 1.45s"
+          ],
+          "output_sha256": "1d5661138bb189ee57fbd6e1358d5f5d7a15ca2fed499f30dd53c9db2d221581",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/aeh-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_aeh_hp_04_host_address_from_variable_or_private_file",
+                  "classname": "tests.test_aeh_host_email_and_fixtures_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_aeh_ec_04_no_account_domain_in_tracked_files",
+                  "classname": "tests.test_aeh_host_email_and_fixtures_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_aeh_st_04_host_address_not_configured",
+                  "classname": "tests.test_aeh_host_email_and_fixtures_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_aeh_ar_04_no_account_domain_in_vietnamese_documents",
+                  "classname": "tests.test_aeh_host_email_and_fixtures_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_aeh_fr_04_host_address_without_at_sign_is_ignored",
+                  "classname": "tests.test_aeh_host_email_and_fixtures_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "docs/superpowers/plans/2026-11-18-check-quota-dynamic-provider-account-tiers.md",
+            "docs/superpowers/plans/2026-11-24-dynamic-google-profile-data.md",
+            "docs/superpowers/specs/2026-11-08-kiro-quota-provider-design.en.md",
+            "docs/superpowers/specs/2026-11-08-kiro-quota-provider-design.vi.md",
+            "scripts/test_resume_context.py",
+            "skills/audit-account-block/references/profile-isolation-and-remediation.md",
+            "skills/audit-account-block/resources/scripts/audit_account_block.py",
+            "skills/audit-account-block/resources/scripts/test_audit_account_block.py",
+            "tests/conftest.py",
+            "tests/test_aeh_host_email_and_fixtures_integration.py",
+            "tests/test_agy_quota.py",
+            "tests/test_asdl_account_block_and_companion_integration.py",
+            "tests/test_check_quota_dynamic_provider_tiers.py",
+            "tests/test_claude_quota.py",
+            "tests/test_cqra_quota_discovery.py",
+            "tests/test_cqra_quota_ui.py",
+            "tests/test_kiro_quota.py",
+            "tests/test_phase2a_validator_parity.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-24T00:54:44Z",
+      "red_seq": 1
+    }
+  }
+}

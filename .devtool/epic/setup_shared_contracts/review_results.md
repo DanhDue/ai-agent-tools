@@ -5837,7 +5837,7 @@ index 26107ad..ee2bc85 100755
  if [ "$FAILED" -eq 0 ]; then
    echo "PASS — safe to publish"
 commit feab9aa6d6029ba609216516916ea74923238ac7
-Author: DanhDue ExOICTIF <danhdue@gmail.com>
+Author: DanhDue ExOICTIF <owner@example.com>
 Date:   Fri Oct 30 14:01:06 2026 +0700
 
     [SETUP_SHARED_CONTRACTS] Canonical Template Bundles
@@ -6311,7 +6311,7 @@ exec
 /bin/zsh -lc '/Applications/Xcode.app/Contents/Developer/usr/bin/git show feab9aa -- skills/setup-shared-contracts/resources/templates/satellite_rule.md.tmpl skills/setup-shared-contracts/resources/templates/hub_readme.md.tmpl; /Applications/Xcode.app/Contents/Developer/usr/bin/git show a3c848a -- .devtool/epic/setup_shared_contracts/task_3_cli_engine_satellite_linking.md; /Applications/Xcode.app/Contents/Developer/usr/bin/git status --short; nl -ba skills/setup-shared-contracts/resources/templates/satellite_rule.md.tmpl; nl -ba .devtool/epic/setup_shared_contracts/task_4_cli_engine_verification.md | head -42' in /Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/setup_shared_contracts
  succeeded in 0ms:
 commit feab9aa6d6029ba609216516916ea74923238ac7
-Author: DanhDue ExOICTIF <danhdue@gmail.com>
+Author: DanhDue ExOICTIF <owner@example.com>
 Date:   Fri Oct 30 14:01:06 2026 +0700
 
     [SETUP_SHARED_CONTRACTS] Canonical Template Bundles
@@ -6418,7 +6418,7 @@ index 0000000..6d8c859
 +- **No Unilateral Schema Mutations**: Satellite implementations must never invent ad-hoc fields or diverge from the contract.
 +- **Proposing Changes**: When a new capability or payload field is required, log a formal proposal in `shared-contracts/$domain/gaps_and_rfcs.md` and wait for upstream Hub alignment.
 commit a3c848a78b447f6f286e3365c4b873838b7b9cca
-Author: DanhDue ExOICTIF <danhdue@gmail.com>
+Author: DanhDue ExOICTIF <owner@example.com>
 Date:   Fri Oct 30 14:07:07 2026 +0700
 
     [SETUP_SHARED_CONTRACTS] CLI Engine Satellite Linking and Relative Symlinks
@@ -18454,7 +18454,7 @@ index 26107ad..ee2bc85 100755
  if [ "$FAILED" -eq 0 ]; then
    echo "PASS — safe to publish"
 commit feab9aa6d6029ba609216516916ea74923238ac7
-Author: DanhDue ExOICTIF <danhdue@gmail.com>
+Author: DanhDue ExOICTIF <owner@example.com>
 Date:   Fri Oct 30 14:01:06 2026 +0700
 
     [SETUP_SHARED_CONTRACTS] Canonical Template Bundles
@@ -18928,7 +18928,7 @@ exec
 /bin/zsh -lc '/Applications/Xcode.app/Contents/Developer/usr/bin/git show feab9aa -- skills/setup-shared-contracts/resources/templates/satellite_rule.md.tmpl skills/setup-shared-contracts/resources/templates/hub_readme.md.tmpl; /Applications/Xcode.app/Contents/Developer/usr/bin/git show a3c848a -- .devtool/epic/setup_shared_contracts/task_3_cli_engine_satellite_linking.md; /Applications/Xcode.app/Contents/Developer/usr/bin/git status --short; nl -ba skills/setup-shared-contracts/resources/templates/satellite_rule.md.tmpl; nl -ba .devtool/epic/setup_shared_contracts/task_4_cli_engine_verification.md | head -42' in /Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/setup_shared_contracts
  succeeded in 0ms:
 commit feab9aa6d6029ba609216516916ea74923238ac7
-Author: DanhDue ExOICTIF <danhdue@gmail.com>
+Author: DanhDue ExOICTIF <owner@example.com>
 Date:   Fri Oct 30 14:01:06 2026 +0700
 
     [SETUP_SHARED_CONTRACTS] Canonical Template Bundles
@@ -19035,7 +19035,7 @@ index 0000000..6d8c859
 +- **No Unilateral Schema Mutations**: Satellite implementations must never invent ad-hoc fields or diverge from the contract.
 +- **Proposing Changes**: When a new capability or payload field is required, log a formal proposal in `shared-contracts/$domain/gaps_and_rfcs.md` and wait for upstream Hub alignment.
 commit a3c848a78b447f6f286e3365c4b873838b7b9cca
-Author: DanhDue ExOICTIF <danhdue@gmail.com>
+Author: DanhDue ExOICTIF <owner@example.com>
 Date:   Fri Oct 30 14:07:07 2026 +0700
 
     [SETUP_SHARED_CONTRACTS] CLI Engine Satellite Linking and Relative Symlinks
@@ -19409,7 +19409,7 @@ git: error: couldn't create cache file '/tmp/xcrun_db-u9gW5Xsw' (errno=Operation
 2026-10-30 15:41:14.322 xcodebuild[58444:3680416]  DVTFilePathFSEvents: Failed to start fs event stream.
 2026-10-30 15:41:14.436 xcodebuild[58444:3680414] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 "Input/output error". Using NSCachesDirectory instead.
 commit feab9aa6d6029ba609216516916ea74923238ac7
-Author: DanhDue ExOICTIF <danhdue@gmail.com>
+Author: DanhDue ExOICTIF <owner@example.com>
 Date:   Fri Oct 30 14:01:06 2026 +0700
 
     [SETUP_SHARED_CONTRACTS] Canonical Template Bundles
