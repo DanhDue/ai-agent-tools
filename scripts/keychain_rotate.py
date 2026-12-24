@@ -89,6 +89,8 @@ def _replace_pass_file(new: str) -> Path:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(new + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(tmp, target)
     except OSError:
         tmp.unlink(missing_ok=True)
@@ -96,14 +98,21 @@ def _replace_pass_file(new: str) -> Path:
     return target
 
 
-def _finish(counts: dict[str, int], new: str) -> int:
-    """Print the counts and, when no keychain failed, replace the password file."""
+def _print_counts(counts: dict[str, int]) -> None:
     print(
         f"rotated={counts['rotated']} already={counts['already']} failed={counts['failed']}"
     )
+
+
+def _finish(counts: dict[str, int], new: str) -> int:
+    """Print the counts and, when no keychain failed, replace the password file."""
+    _print_counts(counts)
     if counts["failed"]:
         path = keychain_secret.keychain_pass_path()
-        print(f"kept {path} ({counts['failed']} keychains still on the old password)")
+        print(
+            f"kept {path} ({counts['failed']} keychains not rotated; "
+            "run again with the same new password)"
+        )
         return 1
     try:
         path = _replace_pass_file(new)
@@ -150,6 +159,12 @@ def main(argv: list[str] | None = None) -> int:
             "(dry run; pass --apply to change them)"
         )
         return 0
+    if not keychains:
+        print(
+            "error: no profile keychains found; the password file was not changed",
+            file=sys.stderr,
+        )
+        return 2
 
     new = prompt_password("New keychain password: ")
     again = prompt_password("Repeat new keychain password: ")
@@ -159,11 +174,19 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     counts = {"rotated": 0, "already": 0, "failed": 0}
-    for path in keychains:
-        outcome = _rotate_one(path, current, new)
-        counts[outcome] += 1
-        if args.verbose:
-            print(f"{outcome} {path.name}")
+    try:
+        for path in keychains:
+            outcome = _rotate_one(path, current, new)
+            counts[outcome] += 1
+            if args.verbose:
+                print(f"{outcome} {path.name}")
+    except KeyboardInterrupt:
+        _print_counts(counts)
+        print(
+            f"kept {keychain_secret.keychain_pass_path()} "
+            "(interrupted; run again with the same new password)"
+        )
+        return 1
     return _finish(counts, new)
 
 

@@ -11,6 +11,7 @@ Covers BDD scenarios:
 from __future__ import annotations
 
 from collections.abc import Callable
+import errno
 import importlib
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
@@ -316,3 +317,176 @@ def test_aeh_fr_02_refuses_a_missing_current_password_and_three_bad_new_password
         assert pass_file.read_text(encoding="utf-8") == OLD_SECRET + "\n"
 
     assert recorder.commands == []
+
+
+def test_apply_without_profile_keychains_refuses_before_any_prompt(
+    aeh_home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """--apply that finds no profile keychain refuses before any prompt and keeps the password file."""
+    rotate = load_rotate()
+    pass_file = write_pass_file(aeh_home, OLD_SECRET)
+    monkeypatch.setattr(rotate, "prompt_password", no_prompt)
+    recorder = SecurityRecorder(lambda _sub, _path: 0)
+    monkeypatch.setattr(subprocess, "run", recorder)
+
+    code = rotate.main(["--apply"])
+
+    _out, err = capsys.readouterr()
+    assert code == 2
+    assert (
+        "error: no profile keychains found; the password file was not changed"
+        in err.splitlines()
+    )
+    assert recorder.commands == []
+    assert pass_file.read_text(encoding="utf-8") == OLD_SECRET + "\n"
+
+    assert rotate.main([]) == 0
+    assert (
+        "would rotate 0 profile keychains (dry run; pass --apply to change them)"
+        in capsys.readouterr().out.splitlines()
+    )
+
+
+def test_partial_run_says_to_rerun_with_the_same_new_password(
+    aeh_home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A partial run names the rerun with the same new password, not a count of keychains on the old one."""
+    rotate = load_rotate()
+    make_keychains(aeh_home, ["prof_a", "prof_b"])
+    pass_file = write_pass_file(aeh_home, OLD_SECRET)
+    monkeypatch.setattr(rotate, "prompt_password", prompts(NEW_SECRET, NEW_SECRET))
+
+    def first_run(sub: str, path: str) -> int:
+        return 0 if sub == SET_SUB and keychain_name(path) == "prof_a" else 1
+
+    monkeypatch.setattr(subprocess, "run", SecurityRecorder(first_run))
+
+    code = rotate.main(["--apply"])
+
+    out, _err = capsys.readouterr()
+    assert code == 1
+    assert (
+        f"kept {pass_file} (1 keychains not rotated; run again with the same new password)"
+        in out.splitlines()
+    )
+    assert "still on the old password" not in out
+
+
+def test_interrupted_run_prints_counts_and_keeps_the_file(
+    aeh_home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Ctrl-C during the loop prints the counts so far, names the rerun and leaves the password file."""
+    rotate = load_rotate()
+    make_keychains(aeh_home, ["prof_a", "prof_b", "prof_c"])
+    pass_file = write_pass_file(aeh_home, OLD_SECRET)
+    monkeypatch.setattr(rotate, "prompt_password", prompts(NEW_SECRET, NEW_SECRET))
+
+    def interrupt_on_prof_b(sub: str, path: str) -> int:
+        if sub == SET_SUB and keychain_name(path) == "prof_b":
+            raise KeyboardInterrupt
+        return 0
+
+    monkeypatch.setattr(subprocess, "run", SecurityRecorder(interrupt_on_prof_b))
+
+    try:
+        code = rotate.main(["--apply"])
+    except KeyboardInterrupt:
+        pytest.fail("keychain-rotate let the interrupt escape")
+
+    out, err = capsys.readouterr()
+    lines = out.splitlines()
+    assert code == 1
+    assert "rotated=1 already=0 failed=0" in lines
+    assert (
+        f"kept {pass_file} (interrupted; run again with the same new password)" in lines
+    )
+    assert not any(line.startswith("updated ") for line in lines)
+    assert pass_file.read_text(encoding="utf-8") == OLD_SECRET + "\n"
+    for secret in (OLD_SECRET, NEW_SECRET):
+        assert secret not in out
+        assert secret not in err
+
+
+def test_new_password_file_is_synced_before_the_rename(
+    aeh_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The new password reaches the disk before the rename that publishes it under the final name."""
+    rotate = load_rotate()
+    make_keychains(aeh_home, ["prof_a", "prof_b", "prof_c"])
+    write_pass_file(aeh_home, OLD_SECRET)
+    monkeypatch.setattr(rotate, "prompt_password", prompts(NEW_SECRET, NEW_SECRET))
+    monkeypatch.setattr(subprocess, "run", SecurityRecorder(lambda _sub, _path: 0))
+    events: list[tuple[str, int]] = []
+    real_fsync = os.fsync
+    real_replace = os.replace
+
+    def spy_fsync(fd: int) -> None:
+        events.append(("fsync", os.fstat(fd).st_size))
+        real_fsync(fd)
+
+    def spy_replace(src: Any, dst: Any, *args: Any, **kwargs: Any) -> None:
+        if Path(dst).name == "keychain_pass":
+            events.append(("replace", 0))
+        real_replace(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(os, "fsync", spy_fsync)
+    monkeypatch.setattr(os, "replace", spy_replace)
+
+    assert rotate.main(["--apply"]) == 0
+
+    kinds = [kind for kind, _size in events]
+    assert "replace" in kinds
+    assert "fsync" in kinds[: kinds.index("replace")]
+    synced_size = events[kinds.index("fsync")][1]
+    assert synced_size == len((NEW_SECRET + "\n").encode("utf-8"))
+
+
+def test_write_failure_after_rotation_names_the_recovery(
+    aeh_home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A failed write of the password file after a full rotation names the rerun and keeps the old file."""
+    rotate = load_rotate()
+    make_keychains(aeh_home, ["prof_a", "prof_b", "prof_c"])
+    pass_file = write_pass_file(aeh_home, OLD_SECRET)
+    monkeypatch.setattr(rotate, "prompt_password", prompts(NEW_SECRET, NEW_SECRET))
+    monkeypatch.setattr(subprocess, "run", SecurityRecorder(lambda _sub, _path: 0))
+
+    def fail_write(_new: str) -> Path:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(rotate, "_replace_pass_file", fail_write)
+
+    code = rotate.main(["--apply"])
+
+    out, err = capsys.readouterr()
+    assert code == 1
+    assert "error: cannot write" in err
+    assert "run again with the same new password" in err
+    assert not any(line.startswith("updated ") for line in out.splitlines())
+    assert pass_file.read_text(encoding="utf-8") == OLD_SECRET + "\n"
+    for secret in (OLD_SECRET, NEW_SECRET):
+        assert secret not in out
+        assert secret not in err
+
+
+def test_success_with_the_variable_set_prints_the_note(
+    aeh_home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A rotation that succeeds while AGY_KEYCHAIN_PASS is set prints the note about the stale variable."""
+    rotate = load_rotate()
+    make_keychains(aeh_home, ["prof_a", "prof_b"])
+    monkeypatch.setenv("AGY_KEYCHAIN_PASS", OLD_SECRET)
+    monkeypatch.setattr(rotate, "prompt_password", prompts(NEW_SECRET, NEW_SECRET))
+    monkeypatch.setattr(subprocess, "run", SecurityRecorder(lambda _sub, _path: 0))
+
+    code = rotate.main(["--apply"])
+
+    out, _err = capsys.readouterr()
+    pass_file = aeh_home / PASS_FILE_REL
+    assert code == 0
+    assert (
+        "note: AGY_KEYCHAIN_PASS is set and still holds the old value; update or unset it"
+        in out.splitlines()
+    )
+    assert pass_file.read_text(encoding="utf-8") == NEW_SECRET + "\n"
+    assert stat.S_IMODE(pass_file.stat().st_mode) == 0o600
