@@ -907,6 +907,14 @@ SUITES = [
 
     # 62. Observation Closure Loop review-fix suite
     ("62", "pytest", "tests/test_ocl_review_fixes.py", 20, False),
+
+    # 63. Account Exposure Hardening suites
+    ("63", "pytest", "tests/test_aeh_keychain_secret_integration.py", 20, False),
+    ("63", "pytest", "tests/test_aeh_keychain_rotate_integration.py", 20, False),
+    ("63", "pytest", "tests/test_aeh_dashboard_state_integration.py", 20, False),
+    ("63", "pytest", "tests/test_aeh_host_email_and_fixtures_integration.py", 20, True),
+    ("63", "pytest", "tests/test_aeh_check_exposure_integration.py", 20, True),
+    ("63", "pytest", "tests/test_aeh_review_record_and_acceptance_integration.py", 20, True),
 ]
 
 active_suites = [

@@ -1241,7 +1241,14 @@ def test_erif_st_02_oauth_refresh_and_agy_error_rotate_while_prose_essay_fails_c
         ).read_text(encoding="utf-8")
         assert "- **CLI**: codex" in pr_text
         assert "claude/default: FAILED at runtime (auth:" in pr_text
-        assert "agy/p1: FAILED at runtime (quota:" in pr_text
+        assert "1 agy pool profile (1 quota)" in pr_text
+        assert "agy/p1" not in pr_text
+        candidate_logs = list((repo / "build" / "reviews").glob("*.candidates.log"))
+        assert len(candidate_logs) == 1
+        assert any(
+            line.startswith("agy/p1: FAILED at runtime (quota:")
+            for line in candidate_logs[0].read_text(encoding="utf-8").splitlines()
+        )
 
         # Separate 12-line architectural prose essay mentioning HTTP 429 RESOURCE_EXHAUSTED -> bad_review exit 2
         prose_essay = "\n".join(

@@ -27,7 +27,7 @@ Under `--auto-quota`, `run_external_review.py` partitions `review.provider_prior
 
 - **Cross-family first**: Stage 2 excludes `design_families` (from the HLD's `- **Design model**:` line, or `ai_architect_reviewer` binding); Stage 3/4 also excludes the `programmer` model family whenever at least one non-`ollama` provider in `review.provider_priority` maps to a distinct known family outside both. Models with unknown family are never classified as cross-family.
 - **Load-bearing fail-closed guard (`exit 3`)**: When an epic touches any `.agents/config/charter.json` `load_bearing_paths` (detected via Stage 2 `R10` task `Allowed files` or Stage 3/4 `git diff` / charter diff) and every cross-family `(provider, profile)` candidate is exhausted, `run_external_review.py` exits `3` (`EXIT_CANDIDATES_EXHAUSTED`) without invoking any same-family provider.
-- **Non-load-bearing fallback disclosure**: On non-load-bearing work, falling back to a same-family provider after cross-family exhaustion emits an explicit `stderr` warning, writes `- **Family**: <family> (same-family fallback)` and `- **Skipped**: <ledger>` in round metadata, and raises `same-family-review` in `HUMAN_READ_REQUIRED`.
+- **Non-load-bearing fallback disclosure**: On non-load-bearing work, falling back to a same-family provider after cross-family exhaustion emits an explicit `stderr` warning, writes `- **Family**: <family> (same-family fallback)` and `- **Skipped**: <summary>` in round metadata (pool profiles are written as counts per reason, and the list per candidate is in the git-ignored `build/reviews/`), and raises `same-family-review` in `HUMAN_READ_REQUIRED`.
 
 ## Commands and Exit Codes
 
