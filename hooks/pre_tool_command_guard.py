@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Global PreToolUse command guard across Node, Playwright, Pytest, Flutter, Xcode, and Gradle.
 
+It also refuses a raw `git merge` that would put a finished but unclosed epic on a base branch.
+
 Supports two host wire protocols from one stdlib script:
   - Antigravity (`hooks.json`): reads camelCase `toolCall` (`name == "run_command"`,
     `args.CommandLine`) and emits strict protojson (`decision`, optional `reason`,
@@ -14,9 +16,11 @@ Fails open cleanly on any unexpected internal exception.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -34,6 +38,14 @@ KIT_NODE_RUNNER = (
     / "run_safe_node_test.py"
 )
 LOCAL_NODE_RUNNER_REL = Path("scripts/quality/run_safe_node_test.py")
+EPIC_CLOSURE = (
+    PLUGIN_ROOT
+    / "skills"
+    / "dev-implementation"
+    / "resources"
+    / "scripts"
+    / "_epic_closure.py"
+)
 
 ENV_ASSIGN_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.DOTALL)
 HEREDOC_OP_RE = re.compile(r"<<-?\s*(?:'([^']+)'|\"([^\"]+)\"|([^\s;&|<>]+))")
@@ -48,6 +60,21 @@ MAX_XCODE_WORKERS = 2
 MAX_GRADLE_WORKERS = 4
 
 SHELL_BINS = {"sh", "bash", "zsh", "dash", "ksh"}
+GIT_OPTIONS_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
+MERGE_OPTIONS_WITH_VALUE = {
+    "-m",
+    "-F",
+    "--file",
+    "-s",
+    "--strategy",
+    "-X",
+    "--strategy-option",
+    "--into-name",
+}
+NEW_BRANCH_FLAGS = {"-b", "-B", "-c", "-C", "--create", "--force-create", "--orphan"}
+MERGE_IN_PROGRESS_FLAGS = {"--abort", "--continue", "--quit"}
+# Not a legal shell variable name, so no assignment in a command line can collide with it.
+PLANNED_BRANCH = "git:planned-branch"
 NODE_STOP_SCAN_FLAGS = {
     "-e",
     "--eval",
@@ -87,6 +114,7 @@ class ShellToken:
 class ClauseDecision:
     denied_reason: str | None = None
     rewritten: str | None = None
+    reminder: str | None = None
 
 
 def _find_node_runner(base_dir: Path) -> Path:
@@ -935,6 +963,136 @@ def _is_gradle_test_task(tok: str) -> bool:
     return base.endswith("Test") or base.startswith(("testDebug", "testRelease"))
 
 
+def _parse_git(
+    arg_tokens: Sequence[ShellToken], effective_cwd: Path, env_map: dict[str, str]
+) -> tuple[Path, str, list[str]]:
+    """Return `(directory, subcommand, arguments)` of a git command line."""
+    directory = effective_cwd
+    idx = 0
+    while idx < len(arg_tokens) and arg_tokens[idx].val.startswith("-"):
+        flag = arg_tokens[idx].val
+        if flag == "-C" and idx + 1 < len(arg_tokens):
+            directory /= _expand_tracked_vars(arg_tokens[idx + 1].val, env_map)
+        idx += 2 if flag in GIT_OPTIONS_WITH_VALUE else 1
+    words = [_expand_tracked_vars(tok.val, env_map) for tok in arg_tokens[idx:]]
+    return directory.resolve(), words[0] if words else "", words[1:]
+
+
+def _merged_refs(args: Sequence[str]) -> list[str]:
+    """Return the refs that `git merge <args>` brings in; none when it only steers a merge."""
+    if MERGE_IN_PROGRESS_FLAGS.intersection(args):
+        return []
+    refs: list[str] = []
+    idx = 0
+    while idx < len(args):
+        if args[idx] in MERGE_OPTIONS_WITH_VALUE:
+            idx += 2
+            continue
+        if args[idx] and not args[idx].startswith("-"):
+            refs.append(args[idx])
+        idx += 1
+    return refs
+
+
+def _git_answer(directory: Path, *args: str) -> str:
+    """Return the trimmed output of a git query, or an empty string when git refuses it."""
+    result = subprocess.run(
+        ["git", "-C", str(directory), *args],
+        capture_output=True,
+        text=True,
+        timeout=2,
+        check=False,
+    )
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def _checked_out_branch(directory: Path, args: Sequence[str]) -> str:
+    """Return the branch that `git checkout|switch <args>` ends on, or an empty string for files."""
+    for flag, value in zip(args, args[1:]):
+        if flag in NEW_BRANCH_FLAGS:
+            return value
+    names = [arg for arg in args if not arg.startswith("-")]
+    if len(names) != 1 or "--" in args:
+        return ""
+    known = _git_answer(
+        directory, "rev-parse", "-q", "--verify", f"refs/heads/{names[0]}"
+    )
+    return names[0] if known else ""
+
+
+def _check_merge_of_open_epic(
+    arg_tokens: Sequence[ShellToken],
+    effective_cwd: Path,
+    env_map: dict[str, str],
+    shared_env: dict[str, str],
+) -> ClauseDecision:
+    """Deny a raw merge that leaves a finished epic unclosed on a base branch.
+
+    `integrate_branch.py land` has the same check; this covers the merges that go around it.
+    Every error lets the command through: a guard that cannot read the repository has no verdict.
+    """
+    if (
+        env_map.get(
+            "D3NEXUS_ALLOW_OPEN_EPIC", os.environ.get("D3NEXUS_ALLOW_OPEN_EPIC")
+        )
+        == "1"
+    ):
+        return ClauseDecision()
+    directory, subcommand, args = _parse_git(arg_tokens, effective_cwd, env_map)
+    planned_key = f"{PLANNED_BRANCH}:{directory}"
+    if subcommand in {"checkout", "switch"}:
+        # `git checkout develop && git merge x`: the branch has not changed yet when the hook runs.
+        planned = _checked_out_branch(directory, args)
+        if planned:
+            shared_env[planned_key] = planned
+        return ClauseDecision()
+    refs = _merged_refs(args) if subcommand == "merge" else []
+    if not refs:
+        return ClauseDecision()
+    try:
+        spec = importlib.util.spec_from_file_location("_epic_closure", EPIC_CLOSURE)
+        if spec is None or spec.loader is None:
+            return ClauseDecision()
+        closure = importlib.util.module_from_spec(spec)
+        sys.modules["_epic_closure"] = closure
+        spec.loader.exec_module(closure)
+
+        branch = env_map.get(planned_key) or _git_answer(
+            directory, "symbolic-ref", "--short", "-q", "HEAD"
+        )
+        if branch not in closure.BASE_BRANCHES:
+            return ClauseDecision()
+        open_slugs: set[str] = set()
+        designs: set[str] = set()
+        for ref in refs:
+            tip = _git_answer(
+                directory, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}"
+            )
+            if tip:
+                open_slugs.update(closure.newly_open_epics(directory, branch, tip))
+                designs.update(closure.unrecorded_designs(directory, branch, tip))
+    except Exception:
+        return ClauseDecision()
+
+    if open_slugs:
+        names = sorted(open_slugs)
+        return ClauseDecision(
+            denied_reason=(
+                f"This merge into {branch} would leave {', '.join(names)} finished but not closed: "
+                "every task is done, yet neither the HLD status nor PROJECT_LEDGER.md says so, and "
+                f"the tasks dashboard would show it as unfinished. {closure.closing_steps(names)}. "
+                "Do that on the epic's branch, then land it with integrate_branch.py land. When your "
+                "human partner wants the epic to stay open, prefix the merge with "
+                "D3NEXUS_ALLOW_OPEN_EPIC=1."
+            )
+        )
+    if designs:
+        return ClauseDecision(
+            reminder=f"After this merge {branch} has {closure.recording_step(sorted(designs))}."
+        )
+    return ClauseDecision()
+
+
 def _evaluate_supervised_clause(
     tokens: Sequence[ShellToken], cmd_idx: int
 ) -> str | None:
@@ -982,7 +1140,7 @@ def _evaluate_clause(
             return (left_dec, next_cwd)
         if left_dec.rewritten is not None:
             return (ClauseDecision(rewritten=left_dec.rewritten + pipe_tail), next_cwd)
-        return (ClauseDecision(), next_cwd)
+        return (left_dec, next_cwd)
 
     header_line = clause.split("\n", 1)[0]
     heredoc_body = clause.split("\n", 1)[1] if "\n" in clause else ""
@@ -1037,6 +1195,18 @@ def _evaluate_clause(
                         effective_cwd,
                     )
         return (ClauseDecision(), effective_cwd)
+
+    if exe_name == "git":
+        # A quoted message may span lines; only a heredoc body is not part of the arguments.
+        git_tokens = (
+            tokens if HEREDOC_OP_RE.search(header_line) else tokenize_clause(clause)
+        )
+        return (
+            _check_merge_of_open_epic(
+                git_tokens[cmd_idx + 1 :], effective_cwd, local_env, env_map
+            ),
+            effective_cwd,
+        )
 
     if heredoc_body:
         return (ClauseDecision(), effective_cwd)
@@ -1107,21 +1277,25 @@ def evaluate_command_line(cmd_line: str, cwd: Path) -> ClauseDecision:
     env_map: dict[str, str] = {}
     clauses = split_top_level_clauses(cmd_line)
     out_parts: list[str] = []
+    reminders: list[str] = []
     changed = False
 
     for clause_text, sep in clauses:
         decision, effective_cwd = _evaluate_clause(clause_text, effective_cwd, env_map)
         if decision.denied_reason is not None:
             return ClauseDecision(denied_reason=decision.denied_reason)
+        if decision.reminder is not None:
+            reminders.append(decision.reminder)
         if decision.rewritten is not None and decision.rewritten != clause_text:
             out_parts.append(decision.rewritten + sep)
             changed = True
         else:
             out_parts.append(clause_text + sep)
 
-    if changed:
-        return ClauseDecision(rewritten="".join(out_parts))
-    return ClauseDecision()
+    return ClauseDecision(
+        rewritten="".join(out_parts) if changed else None,
+        reminder=" ".join(reminders) or None,
+    )
 
 
 def _format_antigravity_result(dec: ClauseDecision) -> dict[str, Any]:
@@ -1143,17 +1317,16 @@ def _format_claude_result(
                 "permissionDecisionReason": dec.denied_reason,
             }
         }
+    output: dict[str, Any] = {}
     if dec.rewritten is not None:
         updated = dict(orig_tool_input)
         updated["command"] = dec.rewritten
-        return {
-            "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": "allow",
-                "updatedInput": updated,
-            }
-        }
-    return {}
+        output = {"permissionDecision": "allow", "updatedInput": updated}
+    if dec.reminder is not None:
+        output["additionalContext"] = dec.reminder
+    if not output:
+        return {}
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", **output}}
 
 
 def evaluate_hook_payload(payload: dict[str, Any]) -> dict[str, Any]:

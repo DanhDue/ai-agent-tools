@@ -43,6 +43,10 @@ The `check-tasks` executable CLI is available globally via `bin/check-tasks`:
 
 Single-repo CLI cards (`check-tasks` / `check-tasks <repo>`) also display `Charter: tier=<tier> | Back-Pressure: <status> (<awaiting>/<limit>)` alongside the active epic summary.
 
+## Merged, Not Closed
+
+An epic shows `🏁 Merged, not closed`, and the repository card carries a notice, when the base branch holds all its tasks as done, no worktree is left, and neither the HLD status nor `PROJECT_LEDGER.md` says it is done. The work is on the base; only the finish step is missing. Finish Gate 4 and Gate 5, then run the Pre-Finish Hook of `d3nexus:finishing-a-development-branch`. Never mark such an epic as done from the dashboard alone.
+
 ## Architecture & Core Modules
 
 The `check-tasks` system consists of five modular, deterministic components:

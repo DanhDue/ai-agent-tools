@@ -927,6 +927,9 @@ SUITES = [
     ("64", "pytest", "tests/test_dtf_receipt_reuse_integration.py", 25, False),
     ("64", "pytest", "tests/test_dtf_end_to_end_integration.py", 25, True),
     ("64", "pytest", "tests/test_dtf_review_fixes_integration.py", 25, False),
+
+    # 65. A finished epic cannot reach the base branch without being closed
+    ("65", "pytest", "tests/test_epic_closure_guard.py", 20, False),
 ]
 
 active_suites = [

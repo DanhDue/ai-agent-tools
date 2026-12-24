@@ -84,6 +84,7 @@ _EPIC_DOCS_REL = (
     "scripts",
     "_epic_docs.py",
 )
+_EPIC_CLOSURE_REL = (*_EPIC_DOCS_REL[:-1], "_epic_closure.py")
 _PERSONA_CONFIG_REL = ("scripts", "persona_config.py")
 _AGY_POOL_REL = ("scripts", "agy_profile_pool.py")
 _PROJECT_CHARTER_REL = ("scripts", "project_charter.py")
@@ -2223,6 +2224,69 @@ def _has_stage1_plus_activity(repo_path: Path, slug: str) -> bool:
     )
 
 
+_OPEN_ON_BASE_CACHE: dict[str, tuple[str, frozenset[str]]] = {}
+
+
+def _epics_open_on_base(repo_path: Path) -> frozenset[str]:
+    """Return normalised slugs that the base branch holds finished but not closed.
+
+    Reads commits and not the working tree, which mirrors the task states of unmerged branches.
+    Cached per base commit, so an unchanged repository costs one `git for-each-ref`.
+    """
+    try:
+        closure = _load_kit_module("_epic_closure", *_EPIC_CLOSURE_REL)
+        refs = [f"refs/heads/{name}" for name in closure.BASE_BRANCHES]
+        found = dict(
+            line.split(" ", 1)
+            for line in subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(repo_path),
+                    "for-each-ref",
+                    "--format=%(refname) %(objectname)",
+                    *refs,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=True,
+            ).stdout.splitlines()
+        )
+        sha = next((found[ref] for ref in refs if ref in found), "")
+        if not sha:
+            return frozenset()
+        cached = _OPEN_ON_BASE_CACHE.get(str(repo_path))
+        if cached is None or cached[0] != sha:
+            slugs = frozenset(map(_normalize_slug, closure.open_epics(repo_path, sha)))
+            cached = (sha, slugs)
+            _OPEN_ON_BASE_CACHE[str(repo_path)] = cached
+        return cached[1]
+    except (
+        OSError,
+        RuntimeError,
+        ImportError,
+        SyntaxError,
+        subprocess.SubprocessError,
+    ):
+        return frozenset()
+
+
+def epic_closure_notices(summary: EpicsSummary | None) -> list[str]:
+    """Name the epics that were merged without the finish step, and how to close them."""
+    slugs = [
+        str(e["slug"])
+        for e in (summary.epics if summary else [])
+        if e.get("needs_closing")
+    ]
+    if not slugs:
+        return []
+    return [
+        f"Merged but not closed: {', '.join(slugs)}. Finish Gate 4 and Gate 5, then run the "
+        "Pre-Finish Hook of the finishing-a-development-branch skill."
+    ]
+
+
 def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
     """Harvest high-level project epics summary and status breakdown from the root repository."""
     cache = getattr(_SCAN_CTX, "cache", None)
@@ -2391,6 +2455,14 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
         if ledger_entry is not None:
             epic_entry["completed_date"] = ledger_entry["completed_date"]
             epic_entry["milestone_summary"] = ledger_entry["milestone_summary"]
+        if (
+            status in ("in_progress", "packaged", "unstarted")
+            and task_count > 0
+            and not has_wt
+            and norm_slug in _epics_open_on_base(repo_path)
+        ):
+            epic_entry["needs_closing"] = True
+            epic_entry["status"] = "in_progress"
         epics.append(epic_entry)
 
     # Standalone plans under docs/superpowers/plans/ (deduplicated against .devtool/epic/)
@@ -7052,7 +7124,7 @@ def _scan_repo_impl(
         low_quota=signals.low_quota,
         agy_pool=signals.pool.summary,
         agy_profiles=signals.pool.profiles,
-        notices=signals.notices,
+        notices=[*signals.notices, *epic_closure_notices(epics_summary)],
         active_epic_timing=active_epic_timing,
         execution_states=public_exec_states,
         charter_tier=charter_tier,

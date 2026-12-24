@@ -229,11 +229,13 @@ Run `land` inside a subshell rooted at `$WORKTREE_PATH` (so the outer shell neve
 | `0` | Landed | Clean up |
 | `1` | A git command failed, for example a commit-msg hook rejected the merge; the merge was aborted and the base is unchanged | Stop and report |
 | `3`, dirty files collide with the merge | The base checkout holds uncommitted copies of files the merge changes | If `land` warns that `.devtool/*LEDGER.md` contains uncommitted rows absent on the branch, merge/copy those rows onto the branch first (never discard them). Otherwise, if every colliding file is under `.devtool/` or `docs/superpowers/` (copies the archival script writes into every checkout), restore the tracked ones with `git -C <checkout> restore --source=HEAD --staged --worktree -- <files>`, delete the untracked ones, and land again. Any other colliding file: stop and ask |
+| `3`, the epic is not closed | Every task of an epic on this branch is done, but neither its HLD status nor `PROJECT_LEDGER.md` says so | Run the Pre-Finish Hook on the branch, commit, verify the new tip and land again. Add `--allow-open-epic <slug>` only when your human partner wants the epic to stay open |
 | `3`, the base has moved | Something landed while you verified | Back to Update onto Base step 1. If the rebase was skipped because the branch was already pushed, stop and ask instead |
 | `4` | Postcondition failed; the base was rolled back | Stop and report |
 
 The title follows the [Commit Message Format](../../rules/CRITICAL_RULES.md#commit-message-format);
-the script writes the body and never adds a trailer.
+the script writes the body and never adds a trailer. Act on every line under `warnings` in the
+report: it names a standalone design or plan that still needs its `PROJECT_LEDGER.md` row.
 
 Once landed: move out of the worktree, run cleanup with explicit `git -C "$MAIN_ROOT"` (never assuming the shell `cwd` survived worktree removal), delete the branch and its backup, and optionally run `d3nexus tune` on the main checkout to surface post-merge lifecycle/charter tuning advice:
 
@@ -370,6 +372,6 @@ place. If your platform provides a workspace-exit tool, use it.
 | "The push was rejected — force-push will fix it" | A rejected push means the remote moved. Investigate; force-push only on your human partner's explicit request. |
 | "The rebase was clean, so tests are unnecessary" | Semantic conflicts produce no textual conflict. Tier `clean` still runs the full suite. |
 | "The base just moved; merge now and test later" | `land` refuses. Go back to preflight. |
-| "A plain `git merge` on the base is quicker" | That resolves conflicts on the base and tests afterwards — the failure this flow exists to prevent. Use `land`. |
+| "A plain `git merge` on the base is quicker" | That resolves conflicts on the base and tests afterwards — the failure this flow exists to prevent. It also skips the Pre-Finish Hook, so the epic stays "almost done" on the tasks dashboard; the command guard refuses such a merge into the base. Use `land`. |
 | "This conflict is only mechanical" | If it touches logic, it is semantic. Stop and ask. |
 | "Take `--ours` to keep my change" | During a rebase `--ours` is the base. Read the playbook. |
