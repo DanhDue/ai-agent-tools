@@ -183,7 +183,7 @@ Then none of the files before the last contains "--profile pr", "(`pr`)" or "qua
 Scenario: [GPR-AR-08] [Tier C - Integration] the new suites are registered and the change log names every change
 Given "scripts/verify.sh" and "CHANGELOG.md" of the repository
 When the test reads the suite list and the section "Unreleased"
-Then the list holds every tracked file "tests/test_gpr_*.py" once with the section "65", and the section names "base-gate", "--mark-pre-review-complete", "--repeat-each", "(delete)", "base_behind", "R11" and "Base gate owner:"
+Then the list holds every tracked file "tests/test_gpr_*.py" once with the section "66", and the section names "base-gate", "--mark-pre-review-complete", "--repeat-each", "(delete)", "base_behind", "R11" and "Base gate owner:"
 ```
 
 ## Fault Injection and Rejection Paths (FR)

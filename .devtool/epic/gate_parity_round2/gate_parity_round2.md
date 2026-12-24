@@ -108,7 +108,7 @@ flowchart TD
     end
 
     subgraph W5["Wave 5 (task_08)"]
-        ACC["verify.sh section 65, CHANGELOG, end-to-end acceptance"]
+        ACC["verify.sh section 66, CHANGELOG, end-to-end acceptance"]
     end
 
     BASE --> MARK
@@ -161,7 +161,7 @@ sequenceDiagram
 | Readiness | `skills/dev-implementation/resources/scripts/check_epic_readiness.py` | `check_base_gate` (`R11`) |
 | Integration | `skills/finishing-a-development-branch/resources/scripts/integrate_branch.py` | `base_behind` of `verify-tier`, `store_base_gate` after `land` |
 | Texts | `skills/dev-implementation/references/entry-point-and-resume.md#base-gate` | The meaning of each `BASE_GATE:` line and the reaction to it |
-| CI registry | `scripts/verify.sh` | Section `"65"` entries in `SUITES` |
+| CI registry | `scripts/verify.sh` | Section `"66"` entries in `SUITES` |
 
 Troubleshooting: `d3nexus base-gate show` prints the stored state and the reason for `UNKNOWN`. A red check that came from a flaky test is run again with `run --force`. `receipt_profile_not_epic` or `no passing epic quality receipt for HEAD` means that the gate before the review ran with the `pr` profile. `gate4_incomplete` on a rebind means that neither mark is set. `condition 6: ... duplicate scenario ID` names both tests, and `condition 10` names the file that a task promised to delete.
 
@@ -201,7 +201,7 @@ The full contracts are in the tasks. This is the surface that more than one task
 
 ## Impact Analysis
 
-- **Upstream Git Conflict Analysis**: `CLEAN` against `main` (`cb2a778b`); no other epic is in flight. Another session works on the branch `fix/epic-closure-guard`, not committed on 2026-12-25. It changes two files of this epic: `integrate_branch.py` (`task_06`) and the finishing `SKILL.md` (`task_07`). Both changes were combined in a scratch clone. The text patch applies on top of it, and `cmd_land` needs one conflict resolved, where both sides add a key to the result (`warnings` and `base_gate`; keep both). The landing probes of this epic and the 91 tests of `tests/test_epic_closure_guard.py` and `test_integrate_branch.py` pass on the combination.
+- **Upstream Git Conflict Analysis**: `CLEAN` against `main` (`cb2a778b`); no other epic is in flight. The branch `fix/epic-closure-guard` of another session (`04152215`) is ready to land. It changes four files of this epic: `integrate_branch.py` (`task_06`), the finishing `SKILL.md` (`task_07`), and `scripts/verify.sh` and `CHANGELOG.md` (`task_08`). It takes section `65` of `verify.sh`, so this epic takes section `66`. Both changes were combined in a scratch clone. The text patch applies on top of it, and `cmd_land` needs one conflict resolved, where both sides add a key to the result (`warnings` and `base_gate`; keep both). The landing probes of this epic and the 91 tests of `tests/test_epic_closure_guard.py` and `test_integrate_branch.py` pass on the combination.
 - **Downstream Callers**:
   - `mark_gate4_complete_on_receipt`, `rebind_gate4_receipt_if_code_unchanged`: `lifecycle_runner.py`; `tests/test_vint_gate4_binding_integration.py`, `tests/test_vlh_rebind_critic_metadata_integration.py`, `tests/test_gfhs_fast_path_and_runner.py`, `tests/test_g4t_pre_review_gate.py`, `tests/test_dtf_receipt_reuse_integration.py`.
   - `_has_passing_receipt`: only `run` of the same script; through it, `tests/test_g4t_pre_review_gate.py` and `tests/test_erif_e2e_acceptance_integration.py`.
@@ -294,7 +294,7 @@ The 43 adversarial scenarios live in [bdd_scenarios.md](bdd_scenarios.md) with t
 | [Task 05](task_05_runner_order.md) | 3 | Order of the runner: base gate, full gate, review, rebind or Gate 4 (Units 1 and 2) | `GPR-HP-05`, `GPR-EC-05`, `GPR-ST-05`, `GPR-AR-05`, `GPR-FR-05`, `GPR-FR-11` | `full` |
 | [Task 06](task_06_readiness_and_landing.md) | 3 | `R11`, `base_behind`, result stored at landing (Units 1 and 8) | `GPR-HP-06`, `GPR-EC-06`, `GPR-ST-06`, `GPR-AR-06`, `GPR-FR-06` | `full` |
 | [Task 07](task_07_skill_texts.md) | 4 | Skill texts and rules (all units) | `GPR-HP-07`, `GPR-EC-07`, `GPR-ST-07`, `GPR-AR-07`, `GPR-FR-07` | `full` |
-| [Task 08](task_08_registration_and_acceptance.md) | 5 | `scripts/verify.sh` section 65, change log, end-to-end acceptance | `GPR-HP-08`, `GPR-EC-08`, `GPR-ST-08`, `GPR-AR-08`, `GPR-FR-08` | `full` |
+| [Task 08](task_08_registration_and_acceptance.md) | 5 | `scripts/verify.sh` section 66, change log, end-to-end acceptance | `GPR-HP-08`, `GPR-EC-08`, `GPR-ST-08`, `GPR-AR-08`, `GPR-FR-08` | `full` |
 
 ## Spec Errata
 

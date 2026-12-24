@@ -22,7 +22,7 @@ Epic: [gate_parity_round2](../epic/gate_parity_round2/gate_parity_round2.md)
 The parts are tested one by one in the earlier tasks. This task proves that they fit together, registers the eight suites and writes the change log:
 
 1. **End to end**: an epic with a red base names an owner, repairs the check, passes the full gate, is reviewed, rebound and landed, and leaves a green result for the next epic.
-2. **`scripts/verify.sh`**: section `65` with the eight suites of this epic.
+2. **`scripts/verify.sh`**: section `66` with the eight suites of this epic.
 3. **`CHANGELOG.md`**: the entry under `Unreleased`, with what a project has to do after the update.
 
 ## Files
@@ -55,7 +55,7 @@ Read-only context:
 ## Impact Analysis & Blast Radius
 
 - **Target Files & Symbols** (line numbers at `cb2a778b`; an earlier task may have moved them, the symbol names stay):
-  - `scripts/verify.sh` (`L905-L945`): the list of suites, where the section goes after the last entry of section `64` at `L929`; the list of timing-sensitive suites (`L940`) does not change.
+  - `scripts/verify.sh` (`L905-L945`): the list of suites, where the section goes after the last entry (section `64` at `L929`, or section `65` once `fix/epic-closure-guard` has landed); the list of timing-sensitive suites (`L940`) does not change.
   - `CHANGELOG.md`: `## Unreleased` (`L11`, empty on `main`).
 - **Downstream Callers**: `scripts/verify.sh` runs before a release. Suites: the ones in the row V3. Other acceptance suites check that their own entries are in the list; the full verification at Stage 4 runs them.
 - **Cross-Platform Bridges**: none.
@@ -83,7 +83,7 @@ Then both exit 0 with "BASE_GATE: PASS", the counter does not change in the firs
 Scenario: [GPR-AR-08] [Tier C - Integration] the new suites are registered and the change log names every change
 Given "scripts/verify.sh" and "CHANGELOG.md" of the repository
 When the test reads the suite list and the section "Unreleased"
-Then the list holds every tracked file "tests/test_gpr_*.py" once with the section "65", and the section names "base-gate", "--mark-pre-review-complete", "--repeat-each", "(delete)", "base_behind", "R11" and "Base gate owner:"
+Then the list holds every tracked file "tests/test_gpr_*.py" once with the section "66", and the section names "base-gate", "--mark-pre-review-complete", "--repeat-each", "(delete)", "base_behind", "R11" and "Base gate owner:"
 
 Scenario: [GPR-FR-08] [Tier C - Integration] a failure that only the full profile sees is found before the review
 Given the epic branch in a quality repository whose check "test_coverage" fails and is in the profile "epic" but not in "pr"
@@ -111,9 +111,9 @@ Then the first exits 0, the second does not and leaves no epic receipt, and the 
 
 ## Decisions Already Made
 
-- **New contract (`scripts/verify.sh`)**: the comment `# 65. Gate Parity, Round 2 suites` and eight tuples `("65", "pytest", "tests/test_gpr_<name>_integration.py", 20, <bool>)` for `base_gate`, `evidence_rules`, `pre_review_receipt`, `task_checks`, `runner_order`, `readiness_and_landing`, `docs_contract` and `end_to_end`. The last field is `True` for `docs_contract` and `end_to_end`, and `False` for the others. The list of timing-sensitive suites does not change.
+- **New contract (`scripts/verify.sh`)**: the comment `# 66. Gate Parity, Round 2 suites` and eight tuples `("66", "pytest", "tests/test_gpr_<name>_integration.py", 20, <bool>)` for `base_gate`, `evidence_rules`, `pre_review_receipt`, `task_checks`, `runner_order`, `readiness_and_landing`, `docs_contract` and `end_to_end`. The last field is `True` for `docs_contract` and `end_to_end`, and `False` for the others. The list of timing-sensitive suites does not change.
 - **New contract (`CHANGELOG.md`)**: under `## Unreleased` a short introduction and the headings `### Added`, `### Changed`, `### Fixed` and `### After updating`. The section names `base-gate`, `--mark-pre-review-complete`, `--repeat-each`, `(delete)`, `base_behind`, `R11` and `Base gate owner:`. `After updating` says: the gate before the review takes the time of the full profile; a base that is red today stops the next epic until a task owns the check; a `pr` receipt no longer admits a review; epics past Gate 2 are not asked for `--repeat-each`. The version in the plugin manifests does not change.
-- **New contract (`GPR-AR-08`)**: the test compares the entries of section `65` with the files `tests/test_gpr_*_integration.py` on disk, so that it also sees a file that is not committed yet, and reads the change log between `## Unreleased` and the next `## ` heading.
+- **New contract (`GPR-AR-08`)**: the test compares the entries of section `66` with the files `tests/test_gpr_*_integration.py` on disk, so that it also sees a file that is not committed yet, and reads the change log between `## Unreleased` and the next `## ` heading.
 - **New contract (`GPR-HP-08`)**: the check counts its runs in a file outside the repository, so that the count changes neither the code key nor the working tree. The task file `task_01_fix.md` keeps the status `todo`, so that no landing meets a finished epic that nobody closed. The review is recorded by the stub reviewer of `tests/test_g4t_pre_review_gate.py`, and the proof receipt is written as in `tests/gpr_support.py`.
 - **New contract (`GPR-ST-08`)**: the linked worktree is created with `git worktree add` inside `tmp_path`, and the test counts the files of `d3nexus/base-gate/` in the common git directory.
 - **New contract (tests)**: Each test function carries its scenario id in its name (`test_gpr_hp_08_...`) and in its docstring (`[GPR-HP-08] [Tier C - Integration] ...`), and each scenario id is on exactly one test function; the cases of a scenario are parametrised or run in a loop inside it. The module under test is imported inside the test function or a fixture, never at the top of the test file, so a missing module or function makes the test fail (exit `1`) and not the collection. Every test sets `REAL_HOME` and `HOME` to a folder under `tmp_path`. No test starts a real agent CLI, reads `~/.d3nexus/` of the host, or opens a keychain. A process that a test starts is ended by that test through its own process id, also when an assertion fails. No test file holds an address outside the reserved domains (`example.com`, `example.net`, `example.org`, `.example`, `.invalid`, `.test`).
@@ -124,7 +124,7 @@ Then the first exits 0, the second does not and leaves no epic receipt, and the 
 - [ ] The next worktree reuses the stored result, and `--force` runs the checks again (V2)
 - [ ] A failure that only the full profile sees is found before a reviewer starts (V2)
 - [ ] A repeated report with a second test for one ID is still refused (V2)
-- [ ] Section `65` lists the eight suites once each, and the change log names every change (V2, V3)
+- [ ] Section `66` lists the eight suites once each, and the change log names every change (V2, V3)
 - [ ] The other suites of this epic and the flag test of `verify.sh` pass (V3)
 - [ ] The static checks, `bash -n` and `check_document.py` pass (V4)
 - [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-08.xml` (V5)
