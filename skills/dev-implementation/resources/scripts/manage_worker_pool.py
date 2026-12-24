@@ -44,6 +44,7 @@ from _stack_lifecycle_registry import (  # noqa: E402
     TriageSurfaceRegistry,
     _strip_command_wrappers,
 )
+import _slot_snapshot as _ss  # noqa: E402
 import _worktree_storage as _ws  # noqa: E402
 
 _STATE_ENVELOPE: Any | None = None
@@ -1145,7 +1146,8 @@ def init_slots(
             if block is not None:
                 raise PoolError(
                     f"SLOT_PRESERVED_FAILED: slot {slot} at {slot_path} {block}; inspect it, "
-                    f"then run `sync --slot {slot} --status idle --force-reset` to wipe it before init",
+                    f"then run `sync --slot {slot} --status idle --force-reset`, which saves the "
+                    "work first under refs/d3nexus/saved/, before init",
                     code="SLOT_PRESERVED_FAILED",
                 )
         _ws.sweep_ghost_worktrees(
@@ -1380,6 +1382,47 @@ def _preserved_slot_block_reason(
     return reason
 
 
+def _save_work_before_reset(
+    repo_root: Path,
+    epic_dir: str,
+    epic_slug: str,
+    slot: int,
+    slot_path: Path,
+    target_ref: str,
+    *,
+    main_wt: Path,
+    task_id: str | None,
+) -> None:
+    """Store the work a reset of `slot_path` would drop under a saved ref, or raise before the reset.
+
+    The work is filed under the task of the slot's heartbeat entry, else under `task_id`.
+    """
+    if not _slot_has_dirty_or_unmerged_work(slot_path, target_ref, main_wt=main_wt):
+        return
+    with _pool_state_lock(repo_root):
+        slots = _active_tasks_from_heartbeat(repo_root, epic_slug)
+    entry = slots.get(f"slot-{slot}") or slots.get(str(slot))
+    held_task = entry.get("task_id") if isinstance(entry, Mapping) else None
+    try:
+        ref = _ss.save_work(
+            slot_path,
+            epic=epic_dir,
+            task=str(held_task or task_id or ""),
+            exclude=_get_excluded_mounts(main_wt, slot_path),
+        )
+    except (RuntimeError, OSError) as exc:
+        raise PoolError(
+            f"SLOT_SAVE_FAILED: slot {slot}: {exc}; nothing was reset",
+            code="SLOT_SAVE_FAILED",
+        ) from exc
+    print(f"saved: {ref}", file=sys.stderr)
+    print(
+        f"bring it back with: git merge --squash {ref} (drop it with: git update-ref -d {ref})",
+        file=sys.stderr,
+    )
+    print("files that git ignores were not saved", file=sys.stderr)
+
+
 def sync_slot(
     root: Path,
     epic_dir: str,
@@ -1437,13 +1480,24 @@ def sync_slot(
         )
         if block is not None:
             raise PoolError(
-                f"SLOT_PRESERVED_FAILED: slot {block}; inspect or pass --force-reset to wipe",
+                f"SLOT_PRESERVED_FAILED: slot {block}; inspect it or pass --force-reset, "
+                "which saves the work first under refs/d3nexus/saved/",
                 code="SLOT_PRESERVED_FAILED",
             )
 
     if normalized_status in ("working", "idle") and reset_worktree:
         _require_own_worktree(slot_path)
         target_ref = base_ref or f"epic/{epic_slug}"
+        _save_work_before_reset(
+            repo_root,
+            epic_dir,
+            epic_slug,
+            slot,
+            slot_path,
+            target_ref,
+            main_wt=main_wt,
+            task_id=task_id,
+        )
         subprocess.run(
             ["git", "fetch", ".", f"{target_ref}:{target_ref}"],
             cwd=slot_path,
@@ -4181,7 +4235,7 @@ def _resolve_cli_epic(
 
     cwd = Path.cwd()
     repo_root = resolve_repo_root(cwd)
-    epic_dir = args.epic_dir or _positional_epic_dir(cwd, repo_root, raw_epic)
+    epic_dir = args.epic_dir or _positional_epic_dir(cwd, repo_root, raw_epic or "")
     meta_slug = _discover_epic_slug_from_metadata(cwd, repo_root, epic_dir)
     branch_slug = _discover_epic_slug_from_branch(repo_root, epic_dir)
 
@@ -4325,7 +4379,7 @@ def main(argv: list[str] | None = None) -> int:
         "--force-reset",
         action="store_true",
         default=False,
-        help="Allow resetting a preserved failed slot worktree with uncommitted or unmerged work",
+        help="Allow resetting a preserved failed slot worktree with uncommitted or unmerged work; the work is saved first under refs/d3nexus/saved/",
     )
 
     # triage-fix
