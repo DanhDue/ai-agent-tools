@@ -128,8 +128,9 @@ Then the result has "attempts" equal to 2, "status" equal to "scope_violation", 
   - `no_output` of a worker in write mode: inspect the slot; no automatic retry, because the worker may have changed files.
   - `no_summary`: read the report in the log and judge from it; do not run the worker again for the missing JSON alone.
   - `scope_violation`: the report names the paths and nothing is reverted. Decide for each path: undo it in the slot, or report the task as blocked so that Role 2.1 amends `Allowed files`.
-  - `slot_busy` and `SLOT_BUSY`: another writer holds the checkout; wait for it, never remove the lock file.
-  - Saved work: `sync --force-reset` saves under `refs/d3nexus/saved/` and `git merge --squash <ref>` brings it back.
+  - `slot_busy` and `SLOT_BUSY`: another writer holds the checkout; wait for it, never remove the lock file. Waiting does not help when the caller itself runs inside that writer: a write worker that dispatches a second writer into its own checkout, or a runner started inside a write dispatch. Start it in another checkout.
+  - `warning: kept worker record <pid>`: the kit could not read the start time of that process, so it ended nothing. Look at the process before the next write dispatch into that checkout.
+  - Saved work: `sync --force-reset` saves under `refs/d3nexus/saved/` and `git merge --squash <ref>` brings it back. A saved ref also holds untracked files that are not ignored, which can include secrets: never push these refs, and never use `git push --mirror` in such a repository.
 - **Source (`skills/dev-implementation/SKILL.md:138`, `:144-145`)**: the dispatch commands end with `--require-json`; one sentence says that a line `[dispatch-wave] slot=<n> ...` on stderr marks the end of a slot and that its review starts then, while the rule against finalizing or merging beside a working slot stays.
 - **Source (`skills/dev-config/SKILL.md:50-54`)**: the rows name `--require-json` and `--allowed GLOB`; the exit code paragraph lists `no_output`, `no_summary` and `scope_violation` under `1` and names `D3NEXUS_DISK_SLOT_GB` (GiB for one slot, `0` turns the estimate off) and `D3NEXUS_WORKER_DIR`.
 - **Source (`orchestration-roles.md:37-45`)**: the dispatch command ends with `--require-json`, and the text of exit code `1` names the three statuses and links the reaction list.
