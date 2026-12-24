@@ -80,7 +80,7 @@ Then it returns True, two implementer prompts and two reviewer prompts were sent
 Scenario: [DTF-EC-04] [Tier C - Integration] only a recorded worker with a matching start time and a dead supervisor is ended
 Given four sleeping processes and one record for each: a start time one hour off with a dead supervisor; the right start time with the test process as supervisor; the right start time with a dead supervisor and another checkout; and the right start time with a dead supervisor and this checkout; and one more file in the workers folder that holds "not json"
 When "_worker_records.end_orphans" runs for this checkout
-Then the first three processes are alive and the fourth has ended, the first and fourth records are gone, the second and third remain, and stderr contains one warning that names the unreadable file
+Then the first three processes are alive and the fourth has ended, the first and fourth records are gone, the second and third remain, and stderr contains one warning that names the unreadable file and one that says "dropped worker record", names the first process id and says "start time changed"
 
 Scenario: [DTF-EC-05] [Tier C - Integration] a slot without work saves nothing, and ignored files and shared caches are left out
 Given a clean slot in a first case, and in a second a slot with an untracked "e.txt", an ignored "build/out.bin" and a "node_modules" link to the epic worktree
@@ -103,9 +103,9 @@ When "verify_polyglot_registry.receipt_reuse_failure" runs with the receipt as i
 Then it returns None for the receipt as it is, and for the changes "receipt_older_than_requested", "receipt_status_not_pass", "receipt_profile_mismatch", "receipt_sha_mismatch", "base_binding_mismatch", "code_tree_sha_mismatch", "dirty_working_tree" and "missing_receipt" in this order
 
 Scenario: [DTF-EC-09] [Tier C - Integration] the skill texts state the new rules within their limits
-Given the files "skills/dev-implementation/SKILL.md", "skills/dev-implementation/references/worker-execution-rules.md", "skills/dev-config/SKILL.md", "skills/dev-lifecycle/references/orchestration-roles.md" and "skills/cross-model-review/SKILL.md"
+Given the files "skills/dev-implementation/SKILL.md", "skills/dev-implementation/references/worker-execution-rules.md", "skills/dev-config/SKILL.md", "skills/dev-lifecycle/references/orchestration-roles.md" and "skills/cross-model-review/SKILL.md", and the prompts that "resume_context.py --emit-prompt" prints for the modes "implement", "cross-review" and "finish"
 When the test reads them
-Then the first holds at most 4470 words and names "[dispatch-wave] slot=" and "--require-json"; the second names "refs/d3nexus/saved/", "git merge --squash" and "scope_violation"; the third names "no_output", "no_summary", "scope_violation", "--allowed", "D3NEXUS_DISK_SLOT_GB" and "D3NEXUS_WORKER_DIR"; the fourth names "no_output" and "scope_violation"; and the fifth names "permission_denied_plan_mode"
+Then the first holds at most 4470 words and names "[dispatch-wave] slot=" and "--require-json"; the second names "refs/d3nexus/saved/", "git merge --squash" and "scope_violation"; the third names "no_output", "no_summary", "scope_violation", "--allowed", "D3NEXUS_DISK_SLOT_GB" and "D3NEXUS_WORKER_DIR"; the fourth names "no_output" and "scope_violation"; the fifth names "permission_denied_plan_mode"; each prompt names "--require-json", the first also "--task <task_id> --slot <n>", and the second also "--allowed <glob>"
 ```
 
 ## State Transitions and Multi-Step Flows (ST)

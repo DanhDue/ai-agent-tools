@@ -82,9 +82,9 @@ When "dev_config.py dispatch-wave --mode write --require-json --epic demo_epic -
 Then the command exits 1, stderr holds one line per slot with "status=ok", "status=no_output" and "status=scope_violation", and the "results" of the JSON on stdout name the same three statuses in the order of the slots
 
 Scenario: [DTF-EC-09] [Tier C - Integration] the skill texts state the new rules within their limits
-Given the files "skills/dev-implementation/SKILL.md", "skills/dev-implementation/references/worker-execution-rules.md", "skills/dev-config/SKILL.md", "skills/dev-lifecycle/references/orchestration-roles.md" and "skills/cross-model-review/SKILL.md"
+Given the files "skills/dev-implementation/SKILL.md", "skills/dev-implementation/references/worker-execution-rules.md", "skills/dev-config/SKILL.md", "skills/dev-lifecycle/references/orchestration-roles.md" and "skills/cross-model-review/SKILL.md", and the prompts that "resume_context.py --emit-prompt" prints for the modes "implement", "cross-review" and "finish"
 When the test reads them
-Then the first holds at most 4470 words and names "[dispatch-wave] slot=" and "--require-json"; the second names "refs/d3nexus/saved/", "git merge --squash" and "scope_violation"; the third names "no_output", "no_summary", "scope_violation", "--allowed", "D3NEXUS_DISK_SLOT_GB" and "D3NEXUS_WORKER_DIR"; the fourth names "no_output" and "scope_violation"; and the fifth names "permission_denied_plan_mode"
+Then the first holds at most 4470 words and names "[dispatch-wave] slot=" and "--require-json"; the second names "refs/d3nexus/saved/", "git merge --squash" and "scope_violation"; the third names "no_output", "no_summary", "scope_violation", "--allowed", "D3NEXUS_DISK_SLOT_GB" and "D3NEXUS_WORKER_DIR"; the fourth names "no_output" and "scope_violation"; the fifth names "permission_denied_plan_mode"; each prompt names "--require-json", the first also "--task <task_id> --slot <n>", and the second also "--allowed <glob>"
 
 Scenario: [DTF-ST-09] [Tier C - Integration] a lost worker's work is saved and handed to the next worker
 Given a dispatch in slot 1 for "task_02_x" whose stub wrote "half.txt" and sleeps, and whose dispatch process the test ended with SIGKILL
@@ -134,15 +134,16 @@ Then the result has "attempts" equal to 2, "status" equal to "scope_violation", 
 - **Source (`skills/dev-config/SKILL.md:50-54`)**: the rows name `--require-json` and `--allowed GLOB`; the exit code paragraph lists `no_output`, `no_summary` and `scope_violation` under `1` and names `D3NEXUS_DISK_SLOT_GB` (GiB for one slot, `0` turns the estimate off) and `D3NEXUS_WORKER_DIR`.
 - **Source (`orchestration-roles.md:37-45`)**: the dispatch command ends with `--require-json`, and the text of exit code `1` names the three statuses and links the reaction list.
 - **Source (`skills/cross-model-review/SKILL.md:60-73`, `:91`)**: one sentence: a refused agy reviewer is recorded as `permission_denied_plan_mode`, and under `--auto-quota` the next candidate runs. The fixer dispatch ends with `--require-json` and names `--allowed <glob>` for the files of the findings.
-- **Source (`resume_context.py:4065`, `:4075`, `:4085`)**: ` --require-json` is appended to the dispatch and `dispatch-wave` commands of these three prompts, after `--epic ...` and, for the wave, after `--wave <k>`. No other text changes.
+- **Source (`resume_context.py:4065`, `:4075`, `:4085`)**: ` --require-json` is appended to the dispatch and `dispatch-wave` commands of these three prompts, after `--epic ...` and, for the wave, after `--wave <k>`. The write command of `implement` also gets ` --task <task_id> --slot <n>` before it, with the words that a `gate4-verifier` runs without these two. Both write commands of `cross-review` (`review-fixer` and `apply-plan`) also get ` --allowed <glob>`, with the words that the option is repeated for each file of the findings or of the plan. Without them the scope check of `task_06` reports `not_checked` for each command that is copied from a prompt. No other text changes.
 - **Source (`scripts/verify.sh:917`)**: nine tuples `("64", "pytest", "tests/test_dtf_<name>_integration.py", <timeout>, <serial>)` after the last tuple of section `63`. The suites that start real processes (`worker_records`, `wave`, `end_to_end`) are serial (`True`).
+- **New contract (check before Gate 5, by Role 2.1 and not by the worker of this task)**: `_dispatch_answer.classify_answer` runs over the dispatch logs of the host that end with `agy-exit=0`, read-only. The answer of a log is its text without the `dispatch-profile:` line and the `agy-*` lines. Only counts are reported, no text, path or profile name. Expected: no log with an answer is `no_output`, and each run that is `no_output` did no work. A run that finished its work with a blank answer is the stop condition of `LCD-1`.
 - **New contract (`CHANGELOG.md`)**: entries under `Added`, `Changed` and `Fixed` of `## Unreleased` in the style of the entries there. `After updating` says that a dispatch without an answer now exits `1`, and that a `Allowed files` list with a gap now shows at dispatch.
 - **New contract (tests)**: Each test function carries its scenario id in its name (`test_dtf_hp_0N_...`) and in its docstring (`[DTF-HP-0N]`), and each scenario id is on exactly one test function. The module under test is imported inside the test function or a fixture, never at the top of the test file, so a missing module or function makes the test fail (exit `1`) and not the collection. Every test sets `REAL_HOME` and `HOME` to a folder under `tmp_path` with `monkeypatch`. No test starts a real agent CLI, reads `~/.d3nexus/` of the host, or opens a keychain. A process that a test starts is ended by that test through its own process id, also when an assertion fails. No test file holds an address outside the reserved domains (`example.com`, `example.net`, `example.org`, `.example`, `.invalid`, `.test`). `DTF-HP-09` and `DTF-ST-09` run the commands with `subprocess` in a temporary repository with an epic worktree and slots; the stub `claude` chooses its behaviour from a word in the prompt.
 
 ## Definition of Done
 
 - [ ] Each of the five skill files names the rules that `DTF-EC-09` lists, and `skills/dev-implementation/SKILL.md` holds at most 4470 words (V2)
-- [ ] The three prompts of `resume_context.py` pass `--require-json` (V3)
+- [ ] The three prompts of `resume_context.py` pass `--require-json`; the implementer's command names its task and slot, and both fixer commands name `--allowed` (V2)
 - [ ] The nine suites are registered in section `64`, and the change log names every change (V2, V3)
 - [ ] One wave reports `ok`, `no_output` and `scope_violation` for three workers (V2)
 - [ ] The work of a lost worker is saved, named in the next brief and readable (V2)
@@ -150,6 +151,7 @@ Then the result has "attempts" equal to 2, "status" equal to "scope_violation", 
 - [ ] The suites of the callers pass (V3, V4)
 - [ ] The static checks pass on the files of this task (V5)
 - [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/dtf-task-09.xml` (V6)
+- [ ] The answer rule was run over the dispatch logs of the host, and no run that finished its work is reported as `no_output` (Gate 5)
 
 ## Dependencies & Blockers
 

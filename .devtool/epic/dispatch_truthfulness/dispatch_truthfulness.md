@@ -182,15 +182,15 @@ The full contracts are in the tasks. This is the surface that more than one task
 4. **`_slot_snapshot.worktree_tree(root, exclude=()) -> str`** (`task_05`): the tree id of a checkout, built in a temporary index. `task_06` compares two of them.
 5. **`ModelDispatcher.dispatch`** (`task_01`, `task_04`, `task_06`): the public method keeps its signature and its `(exit code, stdout, stderr)` result. `_dispatch_direct` holds the body of today. Around it, in this order: lock and orphans, plan of the scope check, launch, answer check, scope check.
 6. **`DispatchResult`** (`task_06`): `scope` (`ok`, `violation`, `not_checked`, or `None` for a read-only run) and `scope_note`, both at the end with a default, so every existing constructor call stays valid.
-7. **Messages that a caller may match**: `[dispatch-wave] slot=<n> task=<task> exit=<code> status=<status> elapsed=<n>s log=<path>`; `saved: <ref>`; `outside Allowed files: <path>`; `ended orphan worker <pid>`; `receipt not reused: <code>`.
+7. **Messages that a caller may match**: `[dispatch-wave] slot=<n> task=<task> exit=<code> status=<status> elapsed=<n>s log=<path>`; `saved: <ref>`; `outside Allowed files: <path>`; `ended orphan worker <pid>`; `warning: dropped worker record <pid>: start time changed`; `receipt not reused: <code>`.
 
 ## Least-Confident Decisions
 
 ### LCD-1: A Blank Answer Is Always a Failure
 
 - **Assumption**: No CLI ends a successful run with a blank stdout. The 793 successful logs of one host hold no such run apart from the two refusals; `kiro` is hardly in them.
-- **If wrong**: A worker that did its job is reported as `no_output`, first seen as a stopped wave whose slot holds finished work. The slot keeps the work.
-- **Tasks**: `task_01_answers_and_empty_replies.md`
+- **If wrong**: A worker that did its job is reported as `no_output`, first seen as a stopped wave whose slot holds finished work. The slot keeps the work. A check of the host's dispatch logs before Gate 5 (`task_09`) looks for such a run. If it finds one, stop at Gate 5 and take the blank-answer rule of `task_01` out before the landing.
+- **Tasks**: `task_01_answers_and_empty_replies.md`, `task_09_skill_texts_and_acceptance.md`
 
 ### LCD-2: The Cache Size Predicts What a Slot Builds
 
@@ -201,7 +201,7 @@ The full contracts are in the tasks. This is the surface that more than one task
 ### LCD-3: Process Id and Start Time Identify a Worker
 
 - **Assumption**: No other process gets the id of a recorded worker within the same second, and the text of `ps -o lstart=` stays equal for one process under a fixed locale and time zone.
-- **If wrong**: In the first case a foreign process of the same user is ended; in the second an orphan is never recognised and its record is dropped.
+- **If wrong**: In the first case a foreign process of the same user is ended; in the second an orphan is never recognised and its record is dropped, with a warning on stderr that names the process id.
 - **Tasks**: `task_04_worker_records_and_orphans.md`, `task_07_wave_start_and_end.md`
 
 ## Impact Analysis
@@ -274,11 +274,12 @@ The 45 adversarial scenarios live in [bdd_scenarios.md](bdd_scenarios.md) with t
 
 1. **Waves**: six waves with at most two tasks each. Task 05 uses nothing of Task 02; the edge only pairs it with Task 04 in one wave. Tasks 01, 03, 04, 06 and 07 edit the runner, and Tasks 01, 04, 06 and 08 the dispatcher, so they run one after another. The pairs 02 and 03, 04 and 05, and 07 and 08 share no file.
 2. **The epic runs on the code it changes**: the installed kit dispatches the workers of this epic, so a new rule takes effect only after the plugin is updated. Until then the orchestrator keeps the rules of today.
-3. **After landing, by Role 2.1**: `d3nexus obs-close-epic dispatch_truthfulness --base main`; close the backlog cards `task_03_recover_unfinished_work_in_preserved_slot` and `task_04_orphan_workers_after_supervisor_sigkill`; tick section 4 of the open-work checklist, with the items on the key `permission_denied_plan_mode` and on the agy permission flag; one check of the answer rule against the dispatch logs of this host, by count only.
-4. **False alarms of the scope check**: a task whose `Allowed files` list has a gap now fails at dispatch. The report names the path and nothing is reverted, so the answer is an amended list and not a second run.
-5. **Disk space of saved work**: a saved ref keeps its objects until it is deleted. The output of the save prints the command that deletes it.
-6. **Installed copies**: a plugin clone keeps the old behaviour until the next release. An older `dispatch` and a newer one use the same lock file name, so they exclude each other; the older one writes no record.
-7. **Rollback of the code**: each task lands as its own commit. Reverting one task needs the revert of the later tasks that use its module: Task 01 is used by all, Task 04 by Tasks 06 and 07, Task 05 by Task 06. Saved refs and worker records are plain data and can stay.
+3. **Before Gate 5, by Role 2.1**: the answer rule of `task_01` runs once over the dispatch logs of the host, by count only. The Gate 5 item of `task_09` describes the check and its result.
+4. **After landing, by Role 2.1**: `d3nexus obs-close-epic dispatch_truthfulness --base main`; close the backlog cards `task_03_recover_unfinished_work_in_preserved_slot` and `task_04_orphan_workers_after_supervisor_sigkill`; tick section 4 of the open-work checklist, with the items on the key `permission_denied_plan_mode` and on the agy permission flag.
+5. **False alarms of the scope check**: a task whose `Allowed files` list has a gap now fails at dispatch. The report names the path and nothing is reverted, so the answer is an amended list and not a second run.
+6. **Disk space of saved work**: a saved ref keeps its objects until it is deleted. The output of the save prints the command that deletes it.
+7. **Installed copies**: a plugin clone keeps the old behaviour until the next release. An older `dispatch` and a newer one use the same lock file name, so they exclude each other; the older one writes no record.
+8. **Rollback of the code**: each task lands as its own commit. Reverting one task needs the revert of the later tasks that use its module: Task 01 is used by all, Task 04 by Tasks 06 and 07, Task 05 by Task 06. Saved refs and worker records are plain data and can stay.
 
 ## Kanban Tasks Breakdown
 
