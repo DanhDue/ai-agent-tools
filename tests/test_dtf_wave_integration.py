@@ -196,6 +196,12 @@ def _disk_reader(monkeypatch: pytest.MonkeyPatch, free_bytes: int) -> None:
     )
 
 
+def _ignore_host_disk(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Set both disk floors to `0`, which turns them off: the free space of the host decides nothing."""
+    monkeypatch.setenv("D3NEXUS_DISK_MIN_GB", "0")
+    monkeypatch.setenv("D3NEXUS_DISK_WARN_GB", "0")
+
+
 @contextlib.contextmanager
 def _unreadable(folder: Path) -> Iterator[None]:
     """Make `folder` unreadable for the block, as a folder of another user is."""
@@ -328,9 +334,10 @@ def _read_until(
 
 
 def test_dtf_hp_07_wave_reports_each_slot_at_the_moment_it_ends(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """[DTF-HP-07] A wave reports each slot at the moment it ends."""
+    _ignore_host_disk(monkeypatch)
     project = _claude_project(tmp_path)
     slots = [tmp_path / f"{EPIC}-slot-{number}" for number in (1, 2)]
     for slot in slots:
@@ -641,6 +648,7 @@ def test_dtf_st_07_a_slot_reset_ends_an_orphan_first_and_refuses_a_slot_in_use(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """[DTF-ST-07] A slot reset ends an orphan first and refuses a slot in use."""
+    _ignore_host_disk(monkeypatch)
     wr = _worker_records()
     repo, main_wt, slot = _open_pool_slot(tmp_path)
     runner_module = _lifecycle_runner()
@@ -712,9 +720,10 @@ def test_dtf_st_07_a_slot_reset_ends_an_orphan_first_and_refuses_a_slot_in_use(
 
 
 def test_init_pool_slots_records_slot_busy_and_returns_false(
-    tmp_path: Path, real_home: Path
+    tmp_path: Path, real_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A slot whose lock is held stops the start of the pool: `SLOT_BUSY` goes to `last_error` and nothing is reset."""
+    _ignore_host_disk(monkeypatch)
     wr = _worker_records()
     repo, main_wt, slot = _open_pool_slot(tmp_path)
     files_before, beat_before = _slot_files(slot), _heartbeat(repo)
@@ -731,9 +740,10 @@ def test_init_pool_slots_records_slot_busy_and_returns_false(
 
 
 def test_a_call_that_does_not_reset_takes_no_lock(
-    tmp_path: Path, real_home: Path
+    tmp_path: Path, real_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A heartbeat update without a reset touches no checkout, so a held lock does not refuse it."""
+    _ignore_host_disk(monkeypatch)
     wr = _worker_records()
     _repo, main_wt, slot = _open_pool_slot(tmp_path)
 

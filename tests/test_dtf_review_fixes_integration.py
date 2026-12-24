@@ -837,3 +837,174 @@ def test_a_pattern_that_starts_with_a_dash_reaches_the_wave_child_as_one_argumen
     assert "--allowed" not in argv
     parsed = dev_config._build_parser().parse_args(argv[2:])
     assert parsed.allowed == ["-lead.py", "src/*.py"]
+
+
+# --- The disk need of a wave (F-07) -------------------------------------------------------------
+
+
+def _wave_fixture() -> ModuleType:
+    import test_dtf_wave_integration as wave
+
+    return wave
+
+
+def _second_epic(wave: Any, repo: Path) -> Path:
+    """A second epic worktree beside the first, with its own cache folder of 2000 bytes."""
+    other = repo / ".worktrees" / "other_epic"
+    wave._git(
+        repo, "worktree", "add", "-q", str(other), "-b", "epic/other_epic", "main"
+    )
+    wave._write_bytes(other / "target" / "deps.bin", 2000)
+    slot = repo / ".worktrees" / "other_epic-slot-1"
+    slot.mkdir()
+    return slot
+
+
+def test_the_caches_of_one_epic_worktree_are_measured_once_per_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Three slots of one epic cost one measurement; a second epic costs one more."""
+    wave = _wave_fixture()
+    wave_disk = _wave_disk()
+    repo, main_wt = wave._make_wave_repo(tmp_path)
+    slots = wave._make_slots(repo, main_wt)
+    wave._disk_reader(monkeypatch, 20 * wave.GIB)
+    measured: list[Path] = []
+    real_tree_bytes = wave_disk._tree_bytes
+
+    def counting(folder: Path) -> int:
+        measured.append(folder)
+        return int(real_tree_bytes(folder))
+
+    monkeypatch.setattr(wave_disk, "_tree_bytes", counting)
+
+    verdict = wave_disk.check_wave_disk(slots, env={})
+    assert verdict.status == "OK"
+    assert measured == [main_wt / "target"]
+
+    measured.clear()
+    other_slot = _second_epic(wave, repo)
+    verdict = wave_disk.check_wave_disk([*slots, other_slot], env={})
+    assert verdict.status == "OK"
+    assert sorted(measured) == sorted(
+        [main_wt / "target", repo / ".worktrees" / "other_epic" / "target"]
+    )
+    # The results of the single-slot function are those of the wave function.
+    assert [wave_disk.slot_need_bytes(slot, env={}) for slot in slots] == [
+        5000,
+        4000,
+        5000,
+    ]
+
+
+def test_a_wrong_slot_estimate_warns_once_per_call_and_not_once_per_slot(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """`D3NEXUS_DISK_SLOT_GB=many` is ignored with one warning for the wave."""
+    wave = _wave_fixture()
+    wave_disk = _wave_disk()
+    repo, main_wt = wave._make_wave_repo(tmp_path)
+    slots = wave._make_slots(repo, main_wt)
+    wave._disk_reader(monkeypatch, 20 * wave.GIB)
+    capsys.readouterr()
+
+    wave_disk.check_wave_disk(slots, env={"D3NEXUS_DISK_SLOT_GB": "many"})
+
+    warnings = [
+        line
+        for line in capsys.readouterr().err.splitlines()
+        if "D3NEXUS_DISK_SLOT_GB" in line
+    ]
+    assert len(warnings) == 1
+
+    wave_disk.check_wave_disk(slots, env={"D3NEXUS_DISK_SLOT_GB": "2"})
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("error", [RuntimeError("boom"), ValueError("bad value")])
+def test_any_ordinary_error_of_the_measuring_step_leaves_the_floor_to_decide(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    """An error that is no `OSError` is the same warning as an unreadable folder; the floor still decides."""
+    wave = _wave_fixture()
+    wave_disk = _wave_disk()
+    repo, main_wt = wave._make_wave_repo(tmp_path)
+    slots = wave._make_slots(repo, main_wt)
+
+    def failing(_folder: Path) -> int:
+        raise error
+
+    monkeypatch.setattr(wave_disk, "_tree_bytes", failing)
+
+    wave._disk_reader(monkeypatch, 20 * wave.GIB)
+    verdict = wave_disk.check_wave_disk(slots, env={})
+    assert verdict.status == "WARN"
+    assert f"could not be measured ({error})" in verdict.message
+
+    # The floor is not touched: below it the wave is blocked before anything is measured.
+    wave._disk_reader(monkeypatch, 1 * wave.GIB)
+    blocked = wave_disk.check_wave_disk(slots, env={})
+    assert blocked.status == "BLOCK"
+    assert "could not be measured" not in blocked.message
+
+
+# --- The sweep of the runner (F-07) -------------------------------------------------------------
+
+
+def _preserved_slot(tmp_path: Path) -> tuple[Any, Path, Path, Path]:
+    """A pool slot that holds failed work: `(runner, repo, epic worktree, slot)`."""
+    wave = _wave_fixture()
+    repo, main_wt, slot = wave._open_pool_slot(tmp_path)
+    failed = wave._pool_cli(main_wt, "sync", "--slot", "1", "--status", "failed")
+    assert failed.returncode == 0, failed.stderr
+    runner = _lifecycle_runner().LifecycleRunner(root=repo, epic_slug=wave.EPIC)
+    return runner, repo, main_wt, slot
+
+
+def test_the_runner_ends_the_orphans_of_a_slot_before_it_judges_the_slot(
+    tmp_path: Path, real_home: Path
+) -> None:
+    """A slot that holds failed work stops the pool; its orphan is ended all the same.
+
+    `init_slots` sweeps too, but it is never reached when the slot is preserved. This test fails
+    when the runner's own `sweep_slot_orphans` call in `_init_pool_slots` is removed, or moved
+    behind the halt on a preserved slot (the `return False` after `_find_preserved_failed_slot`).
+    """
+    wave = _wave_fixture()
+    wr = _worker_records()
+    runner, repo, main_wt, slot = _preserved_slot(tmp_path)
+    orphan = wave._record_orphan(wr, slot)
+    try:
+        ok = runner._init_pool_slots(
+            runner._load_pool_module(), repo, main_wt, f"epic/{wave.EPIC}", 1
+        )
+
+        assert ok is False
+        assert "SLOT_PRESERVED_FAILED" in (runner.state.last_error or "")
+        assert orphan.wait(timeout=15) is not None
+        assert list(wr.records_dir(real_home).glob("*.json")) == []
+    finally:
+        wave._end_process(orphan)
+
+
+def test_the_runner_reports_a_slot_in_use_before_it_judges_the_slot(
+    tmp_path: Path, real_home: Path
+) -> None:
+    """A slot with failed work and a held lock is busy, and its work is not judged as preserved.
+
+    This test fails for the same two changes of `_init_pool_slots` as the one above.
+    """
+    wave = _wave_fixture()
+    wr = _worker_records()
+    runner, repo, main_wt, slot = _preserved_slot(tmp_path)
+
+    with wr.checkout_guard(slot, real_home=real_home):
+        ok = runner._init_pool_slots(
+            runner._load_pool_module(), repo, main_wt, f"epic/{wave.EPIC}", 1
+        )
+
+    assert ok is False
+    assert "SLOT_BUSY" in (runner.state.last_error or "")
+    assert "SLOT_PRESERVED_FAILED" not in (runner.state.last_error or "")

@@ -130,26 +130,57 @@ def _cache_folders(epic_worktree: Path) -> Iterator[str]:
                 yield rel
 
 
+def _epic_worktree(slot: Path) -> Path | None:
+    """The epic worktree of a pool slot (`<epic>-slot-<n>` with `<epic>` beside it), else `None`."""
+    named = _SLOT_NAME.fullmatch(slot.name)
+    if named is None:
+        return None
+    epic_worktree = slot.parent / named.group("epic")
+    return epic_worktree if epic_worktree.is_dir() else None
+
+
+def _cache_sizes(epic_worktree: Path) -> dict[str, int]:
+    """The bytes of each cache folder of `epic_worktree` that the pool copies into a slot."""
+    return {
+        rel: _tree_bytes(epic_worktree / rel) for rel in _cache_folders(epic_worktree)
+    }
+
+
+def _need_bytes(slot: Path, epic_worktree: Path, sizes: Mapping[str, int]) -> int:
+    built = sum(_built_bytes(slot / rel, epic_worktree / rel) for rel in sizes)
+    return max(0, int(sum(sizes.values()) * _GROWTH) - built)
+
+
+def _slot_needs(slots: Sequence[Path], env: Mapping[str, str] | None) -> list[int]:
+    """The need of each slot; one call measures each epic worktree once and reads the override once."""
+    source = os.environ if env is None else env
+    sizes: dict[Path, dict[str, int]] = {}
+    override_read = False
+    override: int | None = None
+    needs: list[int] = []
+    for slot in slots:
+        epic_worktree = _epic_worktree(slot)
+        if epic_worktree is None:
+            needs.append(0)
+            continue
+        if not override_read:
+            override, override_read = _slot_override(source), True
+        if override is not None:
+            needs.append(override)
+            continue
+        if epic_worktree not in sizes:
+            sizes[epic_worktree] = _cache_sizes(epic_worktree)
+        needs.append(_need_bytes(slot, epic_worktree, sizes[epic_worktree]))
+    return needs
+
+
 def slot_need_bytes(slot: Path, *, env: Mapping[str, str] | None = None) -> int:
     """The bytes that `slot` still needs to build its caches; `0` for a folder that is not a pool slot.
 
     A pool slot is named `<epic>-slot-<n>` and has the epic worktree `<epic>` beside it. A folder that
     cannot be read raises `OSError`.
     """
-    named = _SLOT_NAME.fullmatch(slot.name)
-    if named is None:
-        return 0
-    epic_worktree = slot.parent / named.group("epic")
-    if not epic_worktree.is_dir():
-        return 0
-    override = _slot_override(os.environ if env is None else env)
-    if override is not None:
-        return override
-    size = built = 0
-    for rel in _cache_folders(epic_worktree):
-        size += _tree_bytes(epic_worktree / rel)
-        built += _built_bytes(slot / rel, epic_worktree / rel)
-    return max(0, int(size * _GROWTH) - built)
+    return _slot_needs([slot], env)[0]
 
 
 def _gib(size: float) -> str:
@@ -186,7 +217,8 @@ def check_wave_disk(
 
     In this order: the floor of `check_disk_budget(slots[0])` when it blocks, before anything is
     measured; the estimate of the slots, which replaces a warning of the floor; the warning of the
-    floor; else `OK`. A size that cannot be measured warns and leaves the floor to decide.
+    floor; else `OK`. A size that cannot be measured, for any ordinary error, warns and leaves the
+    floor to decide. One call measures each epic worktree once and warns once about a wrong override.
     """
     storage = _reg._load_worktree_storage()
     if storage is None:
@@ -200,8 +232,8 @@ def check_wave_disk(
         return WaveDisk("BLOCK", budget.message, budget.free_bytes)
     floor_note = budget.message if budget.status == "WARN" else ""
     try:
-        needs = [slot_need_bytes(slot, env=env) for slot in slots]
-    except OSError as exc:
+        needs = _slot_needs(slots, env)
+    except Exception as exc:
         message = " ".join(
             part
             for part in (
