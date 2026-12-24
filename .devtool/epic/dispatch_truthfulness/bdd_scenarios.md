@@ -119,7 +119,7 @@ Then the launcher was called once, the result has "attempts" equal to 1 and "sta
 Scenario: [DTF-ST-02] [Tier C - Integration] under --auto-quota a refused reviewer is followed by the next candidate
 Given the provider priority "agy,codex", quota for both, an "agy" stub that prints the refusal line on stderr and exits 0, and a "codex" stub that answers with a complete "PASS" review
 When "run_external_review.py run --kind principal --auto-quota" runs
-Then the command exits 0, stderr contains one entry that starts with "agy/" and ends with "FAILED at runtime (permission_denied_plan_mode: agy refused a tool in plan mode)", "principal_review.md" holds exactly one round and its "- **CLI**:" line names "codex", and the raw log of the first attempt contains "permission_denied_plan_mode"
+Then the command exits 0, the one "*.candidates.log" file under "build/reviews" contains one entry that starts with "agy/" and ends with "FAILED at runtime (permission_denied_plan_mode: agy refused a tool in plan mode)", "principal_review.md" holds exactly one round and its "- **CLI**:" line names "codex", and the raw log of the first attempt contains "permission_denied_plan_mode"
 
 Scenario: [DTF-ST-03] [Tier C - Integration] asking again uses no review pass
 Given a dispatcher whose reviewer answers "CHANGES_REQUESTED" with one blocker, then "Looks good to me." without JSON, then "APPROVED"

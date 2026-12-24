@@ -72,7 +72,7 @@ Then the kinds are "permission_denied_plan_mode", "permission_denied_plan_mode",
 Scenario: [DTF-ST-02] [Tier C - Integration] under --auto-quota a refused reviewer is followed by the next candidate
 Given the provider priority "agy,codex", quota for both, an "agy" stub that prints the refusal line on stderr and exits 0, and a "codex" stub that answers with a complete "PASS" review
 When "run_external_review.py run --kind principal --auto-quota" runs
-Then the command exits 0, stderr contains one entry that starts with "agy/" and ends with "FAILED at runtime (permission_denied_plan_mode: agy refused a tool in plan mode)", "principal_review.md" holds exactly one round and its "- **CLI**:" line names "codex", and the raw log of the first attempt contains "permission_denied_plan_mode"
+Then the command exits 0, the one "*.candidates.log" file under "build/reviews" contains one entry that starts with "agy/" and ends with "FAILED at runtime (permission_denied_plan_mode: agy refused a tool in plan mode)", "principal_review.md" holds exactly one round and its "- **CLI**:" line names "codex", and the raw log of the first attempt contains "permission_denied_plan_mode"
 
 Scenario: [DTF-AR-02] [Tier C - Integration] the critic review reports the refusal and keeps a reply that parses
 Given a critic candidate and two replies with exit 0: empty stdout with the refusal line on stderr, and a reply that "critic_review.parse_reply" accepts with the refusal line on stderr
