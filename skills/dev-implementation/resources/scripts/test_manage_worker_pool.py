@@ -11,8 +11,10 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import sys
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 from manage_worker_pool import (
@@ -27,6 +29,30 @@ from manage_worker_pool import (
     merge_slot,
     sync_slot,
 )
+
+
+_ISOLATION: list[Any] = []
+
+
+def setUpModule() -> None:
+    """A slot reset takes the checkout lock, so the lock and worker folders are the module's own, not the host's."""
+    folder = tempfile.TemporaryDirectory(prefix="pool-tests-")
+    patched = mock.patch.dict(
+        os.environ,
+        {
+            "D3NEXUS_LOCK_DIR": str(Path(folder.name) / "locks"),
+            "D3NEXUS_WORKER_DIR": str(Path(folder.name) / "workers"),
+        },
+    )
+    patched.start()
+    _ISOLATION.extend([patched, folder])
+
+
+def tearDownModule() -> None:
+    patched, folder = _ISOLATION
+    patched.stop()
+    folder.cleanup()
+    _ISOLATION.clear()
 
 
 class WorkerPoolNamingTests(unittest.TestCase):

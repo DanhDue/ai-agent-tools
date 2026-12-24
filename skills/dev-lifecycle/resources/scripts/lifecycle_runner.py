@@ -391,6 +391,23 @@ def _worker_records() -> Any:
     return _load_kit_module("_worker_records", "scripts/_worker_records.py")
 
 
+def _wave_disk() -> Any:
+    return _load_kit_module(
+        "wave_disk", "skills/dev-implementation/resources/scripts/wave_disk.py"
+    )
+
+
+def _accepts_keyword(func: Any, name: str) -> bool:
+    """True when `func` takes the keyword `name`, by name or through `**kwargs`; a stand-in that cannot be inspected does not."""
+    try:
+        params = inspect.signature(func).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    return any(
+        p.name == name or p.kind == inspect.Parameter.VAR_KEYWORD for p in params
+    )
+
+
 def _load_full_auto_module() -> Any:
     return _load_kit_module("full_auto_mode", "scripts/full_auto_mode.py")
 
@@ -2240,9 +2257,17 @@ class LifecycleRunner:
         )
 
     def _check_disk_budget_stop(
-        self, *, wave: int | None = None, context: str = "before worker pool init"
+        self,
+        *,
+        wave: int | None = None,
+        context: str = "before worker pool init",
+        slots: Sequence[Path] = (),
     ) -> bool:
-        budget = _worktree_storage().check_disk_budget(self.root)
+        budget = (
+            _wave_disk().check_wave_disk(slots)
+            if slots
+            else _worktree_storage().check_disk_budget(self.root)
+        )
         if budget.status == "WARN":
             print(f"⚠️ {budget.message}")
             return False
@@ -4889,6 +4914,8 @@ class LifecycleRunner:
             kwargs["reset_worktree"] = reset_worktree
             if task_id is not None:
                 kwargs["task_id"] = task_id
+        if _accepts_keyword(pool_mod.sync_slot, "real_home"):
+            kwargs["real_home"] = self.config.real_home
         pool_mod.sync_slot(
             repo_root,
             self.epic_slug,
@@ -5018,14 +5045,25 @@ class LifecycleRunner:
         epic_branch: str,
         pool_size: int,
     ) -> bool:
-        """Initialise pool slots unless one holds work to preserve; return False after recording why."""
-        preserved = self._find_preserved_failed_slot(
-            pool_mod, repo_root, epic_branch, pool_size
-        )
-        if preserved is not None:
-            self._halt_on_preserved_failed_slot(*preserved)
-            return False
+        """Initialise pool slots unless one holds work to preserve or is in use; return False after recording why."""
         try:
+            sweep = getattr(pool_mod, "sweep_slot_orphans", None)
+            if callable(sweep):
+                sweep(
+                    repo_root,
+                    self.epic_slug,
+                    pool_size,
+                    real_home=self.config.real_home,
+                )
+            preserved = self._find_preserved_failed_slot(
+                pool_mod, repo_root, epic_branch, pool_size
+            )
+            if preserved is not None:
+                self._halt_on_preserved_failed_slot(*preserved)
+                return False
+            init_kwargs: dict[str, Any] = {}
+            if _accepts_keyword(pool_mod.init_slots, "real_home"):
+                init_kwargs["real_home"] = self.config.real_home
             pool_mod.init_slots(
                 repo_root,
                 self.epic_slug,
@@ -5033,12 +5071,13 @@ class LifecycleRunner:
                 pool_size=pool_size,
                 base_ref=epic_branch,
                 epic_worktree_root=epic_wt,
+                **init_kwargs,
             )
         except _worktree_storage().DiskBudgetError as exc:
             self._halt_low_disk(exc.budget, context="during worker pool init")
             return False
         except RuntimeError as exc:
-            if getattr(exc, "code", None) != "SLOT_PRESERVED_FAILED":
+            if getattr(exc, "code", None) not in ("SLOT_PRESERVED_FAILED", "SLOT_BUSY"):
                 raise
             prior = (self.state.last_error or "").strip()
             self.state.last_error = f"{prior}; {exc}" if prior else str(exc)
@@ -5104,6 +5143,8 @@ class LifecycleRunner:
             accepts_pid = False
         if accepts_pid:
             kwargs["runner_pid"] = os.getpid()
+        if _accepts_keyword(pool_mod.sync_slot, "real_home"):
+            kwargs["real_home"] = self.config.real_home
         return pool_mod.sync_slot(repo_root, self.epic_slug, self.epic_slug, **kwargs)
 
     def _run_task_in_slot(
@@ -5397,7 +5438,14 @@ class LifecycleRunner:
                         if (
                             self._check_full_auto_ttl_or_halt()
                             or self._check_disk_budget_stop(
-                                wave=cand_wave, context=f"before wave {cand_wave}"
+                                wave=cand_wave,
+                                context=f"before wave {cand_wave}",
+                                slots=[
+                                    pool_mod.get_slot_path(
+                                        repo_root, self.epic_slug, slot_idx
+                                    )
+                                    for slot_idx, _tid in ready_batch
+                                ],
                             )
                             or self._check_low_quota_stop(
                                 wave=cand_wave, context=f"before wave {cand_wave}"
@@ -5713,7 +5761,12 @@ class LifecycleRunner:
                 if self._check_full_auto_ttl_or_halt():
                     return False
                 if self._check_disk_budget_stop(
-                    wave=wave_num, context=f"before wave {wave_num}"
+                    wave=wave_num,
+                    context=f"before wave {wave_num}",
+                    slots=[
+                        pool_mod.get_slot_path(repo_root, self.epic_slug, slot_idx)
+                        for slot_idx in range(1, len(pending_batch) + 1)
+                    ],
                 ):
                     return False
                 if self._check_low_quota_stop(
