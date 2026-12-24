@@ -274,7 +274,7 @@ The 45 adversarial scenarios live in [bdd_scenarios.md](bdd_scenarios.md) with t
 
 1. **Waves**: six waves with at most two tasks each. Task 05 uses nothing of Task 02; the edge only pairs it with Task 04 in one wave. Tasks 01, 03, 04, 06 and 07 edit the runner, and Tasks 01, 04, 06 and 08 the dispatcher, so they run one after another. The pairs 02 and 03, 04 and 05, and 07 and 08 share no file.
 2. **The epic runs on the code it changes**: the installed kit dispatches the workers of this epic, so a new rule takes effect only after the plugin is updated. Until then the orchestrator keeps the rules of today.
-3. **Before Gate 5, by Role 2.1**: the answer rule of `task_01` runs once over the dispatch logs of the host, by count only. The Gate 5 item of `task_09` describes the check and its result.
+3. **Before Gate 5, by Role 2.1**: the answer rule of `task_01` runs once over the dispatch logs of the host, by count only, and in one live dispatch for each CLI with quota. The Gate 5 item of `task_09` describes the check and its result.
 4. **After landing, by Role 2.1**: `d3nexus obs-close-epic dispatch_truthfulness --base main`; close the backlog cards `task_03_recover_unfinished_work_in_preserved_slot` and `task_04_orphan_workers_after_supervisor_sigkill`; tick section 4 of the open-work checklist, with the items on the key `permission_denied_plan_mode` and on the agy permission flag.
 5. **False alarms of the scope check**: a task whose `Allowed files` list has a gap now fails at dispatch. The report names the path and nothing is reverted, so the answer is an amended list and not a second run.
 6. **Disk space of saved work**: a saved ref keeps its objects until it is deleted. The output of the save prints the command that deletes it.

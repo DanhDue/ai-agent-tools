@@ -41,3 +41,41 @@ Position: concerns
 Strongest-Objection: The only check of LCD-1 against real dispatch logs runs after landing and belongs to no gated task, so a false `no_output` would first show up in a release.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-24T12:15:42Z
+- **SHA**: 9f70a0b6de3726c487dacfec2ff830031327ae2e
+- **Base**: main
+- **CLI**: claude
+- **Profile**: default
+- **Model**: opus
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: PASS
+- **Family**: anthropic (same-family fallback)
+- **Skipped**: codex/default: SKIPPED (quota: 5H=100.0%, 7D=0.0%, status=EXHAUSTED, resets=00:13:24 (5h 0m)); 17 agy pool profiles (13 disabled, 3 quota, 1 status)
+- **Kind**: principal
+- **Scope**: delta from round 1 (24b7304)
+- **Position**: concerns
+- **Strongest-Objection**: The Gate 5 check added for LCD-1 reads logs that mix stdout and stderr without a marker, so it cannot see a blank-stdout run that wrote anything to stderr, which is the failure LCD-1 is about.
+- **Raw log**: `build/reviews/dispatch_truthfulness_principal_round2_9f70a0b.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. LCD-1: the 793-log evidence and the new Gate 5 check both rest on logs that mix both streams, so a CLI that writes progress to stderr and leaves stdout blank on success would pass the check and later be reported as `no_output`.
+2. A runner caller of `sync_slot` that the `real_home` contract does not name (`_sync_slot_idle`) keeps `real_home=None` and takes a second lock file for the same checkout.
+3. LCD-3: the same process id within one second, or a change in the `ps -o lstart=` text, still decides whether a process is ended; it is now visible but cannot be prevented.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Minor | task_09_skill_texts_and_acceptance.md:Decisions Already Made (New contract, check before Gate 5) | the log file mixes stdout and stderr with no marker (`agy_dispatch.py:338-346`) and the dispatcher adds its own lines to it (`:604`, `:1312-1322`), so the "answer" of a log can hold only stderr text; a blank-stdout run then counts as answered, and where the logs live is not stated. Proposed: name the log locations the check reads; say that the remaining text is passed to `classify_answer` as `out` with `err=""`, so its `no_output` count is a lower bound; and have the Gate 5 result also give, by CLI, how many counted logs come from a CLI that writes to stderr on success, so Role 1.0 sees the blind spot at Gate 5. |  |
+| 2 | Minor | task_07_wave_start_and_end.md:Decisions Already Made (New contract `real_home`) | the runner calls `sync_slot` from two places, `_sync_slot_for_task` (`lifecycle_runner.py:4971-5001`) and `_sync_slot_idle` (`:4756-4791`), and both reset because `sync_slot` resets by default (`manage_worker_pool.py:1393`); the contract names only the first, so `_sync_slot_idle` can keep `real_home=None` and a second lock file. Proposed: name `_init_pool_slots`, `_sync_slot_for_task` and `_sync_slot_idle` as the runner callers that pass `real_home=self.config.real_home`, and add both helpers to the Target Files list. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The Gate 5 check added for LCD-1 reads logs that mix stdout and stderr without a marker, so it cannot see a blank-stdout run that wrote anything to stderr, which is the failure LCD-1 is about.
+Verdict: PASS
+```
