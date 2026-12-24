@@ -232,7 +232,12 @@ def _judge_answer(
     status, reason = _da.classify_answer(out, err, require_json=require_json)
     if reason is None:
         return status, None, list(teardown_warnings)
-    report = _da.failure_report(status, reason, f"{out}\n{err}")
+    if reason == "permission_denied":
+        # The refusal line is the one line of either stream that explains it.
+        quoted = out if _da.refusal_line(out) else _da.refusal_line(err)
+    else:
+        quoted = err  # the reply itself is in the log
+    report = _da.failure_report(status, reason, quoted)
     return status, reason, [*report, *teardown_warnings]
 
 

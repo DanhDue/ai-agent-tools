@@ -4377,8 +4377,13 @@ def classify_review_attempt(
     out: str,
     err: str,
     changed: Sequence[str],
+    provider: str = "agy",
 ) -> AttemptClassification:
-    """Classify an external CLI review attempt using strict structural precedence."""
+    """Classify an external CLI review attempt using strict structural precedence.
+
+    `provider` is the CLI that produced the attempt. The refusal marker is agy's own text, so only
+    an `agy` attempt that quotes it is a refusal; a caller that names no provider gets that reading.
+    """
     if changed:
         paths = ", ".join(
             line[3:].strip() if len(line) > 3 and line != "HEAD" else line
@@ -4477,7 +4482,8 @@ def classify_review_attempt(
 
     dispatch_answer = _load_dispatch_answer_module()
     if (
-        verdict is None
+        provider == "agy"
+        and verdict is None
         and dispatch_answer is not None
         and dispatch_answer.refusal_line(out, err)
     ):
@@ -6078,7 +6084,18 @@ def _run_with_candidate_exhaustion(
             merged_extra,
         )
 
-    classify_attempt = classify or classify_review_attempt
+    def classify_attempt(
+        code: int | None,
+        out: str,
+        err: str,
+        changed: Sequence[str],
+        provider: str,
+    ) -> AttemptClassification:
+        # A hook is built for one candidate and knows its provider.
+        if classify is not None:
+            return classify(code, out, err, changed)
+        return classify_review_attempt(code, out, err, changed, provider=provider)
+
     finish_attempt = finish or _finish_verdict
 
     def _populate_verdict_meta(
@@ -6232,7 +6249,7 @@ def _run_with_candidate_exhaustion(
                 before_vscode_settings=before_vscode,
                 active_epic=active_epic,
             )
-            cls = classify_attempt(code, out, err, changed)
+            cls = classify_attempt(code, out, err, changed, provider)
             if cls.kind == "verdict":
                 _populate_verdict_meta(
                     provider, family, is_same_family_fallback=is_same_family_fallback
@@ -6459,7 +6476,7 @@ def _run_with_candidate_exhaustion(
                     before_vscode_settings=before_vscode,
                     active_epic=active_epic,
                 )
-                cls = classify_attempt(code, out, err, changed)
+                cls = classify_attempt(code, out, err, changed, "agy")
                 if cls.kind == "verdict":
                     _populate_verdict_meta(
                         "agy", family, is_same_family_fallback=is_same_family_fallback
@@ -6625,7 +6642,7 @@ def _run_with_candidate_exhaustion(
             before_vscode_settings=before_vscode,
             active_epic=active_epic,
         )
-        cls = classify_attempt(code, out, err, changed)
+        cls = classify_attempt(code, out, err, changed, "agy")
         if cls.kind == "verdict":
             _populate_verdict_meta(
                 "agy", family, is_same_family_fallback=is_same_family_fallback
@@ -8409,7 +8426,9 @@ def _critic_hooks(
     def classify(
         code: int | None, out: str, err: str, changed: Sequence[str]
     ) -> AttemptClassification:
-        cls = classify_review_attempt(code, out, err, changed)
+        cls = classify_review_attempt(
+            code, out, err, changed, provider=candidate.provider
+        )
         if cls.kind in ("tree_modified", "timeout"):
             return cls
         parsed, reason = critic_review.parse_reply(out, sha)
@@ -8702,7 +8721,7 @@ def run_local(
                 reply.error or f"done_reason {reply.done_reason}",
             )
             return 2
-        cls = classify_review_attempt(0, reply.content, "", [])
+        cls = classify_review_attempt(0, reply.content, "", [], provider="ollama")
         if cls.kind != "verdict" or cls.verdict is None:
             reason = f"{cls.kind}: {cls.reason}" if cls.reason else cls.kind
             _write_attempt_raw_log(

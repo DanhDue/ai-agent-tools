@@ -926,6 +926,7 @@ SUITES = [
     ("64", "pytest", "tests/test_dtf_wave_integration.py", 25, False),
     ("64", "pytest", "tests/test_dtf_receipt_reuse_integration.py", 25, False),
     ("64", "pytest", "tests/test_dtf_end_to_end_integration.py", 25, True),
+    ("64", "pytest", "tests/test_dtf_review_fixes_integration.py", 25, False),
 ]
 
 active_suites = [

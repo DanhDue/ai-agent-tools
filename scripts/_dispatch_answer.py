@@ -31,7 +31,7 @@ def refusal_line(*streams: str) -> str:
 def _is_json_object(text: str) -> bool:
     try:
         return isinstance(json.loads(text), dict)
-    except ValueError:
+    except (ValueError, RecursionError):  # deeply nested text is not a JSON object
         return False
 
 
