@@ -6,6 +6,7 @@ import argparse
 import importlib.util
 import subprocess
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -49,14 +50,21 @@ LEGACY_FINDING_LINE = "[Critical|Important|Minor] <artefact>:<location> — <pro
 
 
 @pytest.fixture(scope="module")
-def review_mod() -> ModuleType:
-    """Load real run_external_review production module once per module."""
+def review_mod() -> Iterator[ModuleType]:
+    """Load real run_external_review production module once per module and put back the registered one afterwards."""
     spec = importlib.util.spec_from_file_location("run_external_review", REVIEW_SCRIPT)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
+    previous = sys.modules.get(spec.name)
     sys.modules[spec.name] = mod
-    spec.loader.exec_module(mod)
-    return mod
+    try:
+        spec.loader.exec_module(mod)
+        yield mod
+    finally:
+        if previous is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = previous
 
 
 @pytest.fixture(scope="module")
