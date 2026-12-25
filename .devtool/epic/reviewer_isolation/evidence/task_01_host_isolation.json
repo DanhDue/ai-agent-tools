@@ -1,0 +1,215 @@
+{
+  "schema": 1,
+  "task": "task_01_host_isolation",
+  "runs": {
+    "red": {
+      "head": "e249aa376a1b351447164376389ae2bd15dd5e79",
+      "tree": "b871bc303b67c509f44e2c7383b39e5b0d0e310e",
+      "patch_id": "87e4d20ee1a35a4fe9ec2822fdb7c779b3551882",
+      "started": "2026-12-25T15:47:29Z",
+      "finished": "2026-12-25T15:47:31Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_host_guard_integration.py::test_rvi_fr_02_a_unittest_suite_that_calls_the_keychain_tool_fails_in_verify_sh",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T15:47:29Z",
+          "finished": "2026-12-25T15:47:30Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_rvi_fr_02_a_unittest_suite_that_calls_the_keychain_tool_fails_in_verify_sh _",
+            "tests/test_rvi_host_guard_integration.py:351: in test_rvi_fr_02_a_unittest_suite_that_calls_the_keychain_tool_fails_in_verify_sh",
+            "    assert calling[3] == 1, calling",
+            "E   AssertionError: [0, '11', 'test_calls_the_tool.py', 0, 0.14309841700014658, '', ...]",
+            "E   assert 0 == 1",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_rvi_host_guard_integration.py::test_rvi_fr_02_a_unittest_suite_that_calls_the_keychain_tool_fails_in_verify_sh",
+            "1 failed in 0.38s"
+          ],
+          "output_sha256": "28a8f28303eb06cc267fbd899948dc0d98954d5857cf04fcf908ccbbe8c5ec00",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "e249aa376a1b351447164376389ae2bd15dd5e79",
+      "tree": "8e1bc344273261ff6ab6365afa2403f44acf55c6",
+      "patch_id": "bc24cea02e2029c72e569d65e49da527055d9d23",
+      "started": "2026-12-25T15:53:57Z",
+      "finished": "2026-12-25T15:55:37Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_host_guard_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T15:53:57Z",
+          "finished": "2026-12-25T15:54:33Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 35.99s"
+          ],
+          "output_sha256": "89dbb5e679acf39519c445b02c173dcc59c7e9abbb27416d8d92fc364cdcc7c4",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_dashboard_sync.py tests/test_tdp_pool_quota_sync.py tests/test_tasks_dashboard_pool_persona_e2e.py tests/test_ghc_docs_and_rules.py tests/test_check_tasks_cli.py tests/test_g4t_verify_flags.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T15:54:33Z",
+          "finished": "2026-12-25T15:55:01Z",
+          "output_tail": [
+            "........................................................................ [ 92%]",
+            "......                                                                   [100%]",
+            "78 passed in 27.96s"
+          ],
+          "output_sha256": "e06a9eb6ef54fea5a4ea783914579cbc74500fe6997744828aaad37417cb845a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/audit-account-block/resources/scripts/test_audit_account_block.py skills/refresh-session/resources/scripts/test_refresh_session.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T15:55:01Z",
+          "finished": "2026-12-25T15:55:02Z",
+          "output_tail": [
+            "..............................................................           [100%]",
+            "62 passed in 0.75s"
+          ],
+          "output_sha256": "c884df79c6f6f77a5f5ae93625174a38780dca049e52f8221d00ab119af2289f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check skills/check-tasks/resources/scripts/check_tasks.py tests/conftest.py tests/rvi_support.py tests/test_rvi_host_guard_integration.py tests/test_fpg_dashboard_sync.py tests/test_tdp_pool_quota_sync.py tests/test_tasks_dashboard_pool_persona_e2e.py skills/audit-account-block/resources/scripts/test_audit_account_block.py skills/refresh-session/resources/scripts/test_refresh_session.py && ruff format --check skills/check-tasks/resources/scripts/check_tasks.py tests/conftest.py tests/rvi_support.py tests/test_rvi_host_guard_integration.py tests/test_fpg_dashboard_sync.py tests/test_tdp_pool_quota_sync.py tests/test_tasks_dashboard_pool_persona_e2e.py && mypy --ignore-missing-imports --follow-imports=silent skills/check-tasks/resources/scripts/check_tasks.py tests/conftest.py tests/rvi_support.py tests/test_rvi_host_guard_integration.py tests/test_fpg_dashboard_sync.py tests/test_tdp_pool_quota_sync.py tests/test_tasks_dashboard_pool_persona_e2e.py skills/audit-account-block/resources/scripts/test_audit_account_block.py skills/refresh-session/resources/scripts/test_refresh_session.py && bash -n scripts/verify.sh && sh -n tests/host_guard/security",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T15:55:02Z",
+          "finished": "2026-12-25T15:55:02Z",
+          "output_tail": [
+            "All checks passed!",
+            "7 files already formatted",
+            "Success: no issues found in 9 source files"
+          ],
+          "output_sha256": "32fb5f4a48f7ab37e098b826706987d20a173aa4fdfb085ccabf4992a7292ed6",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/rvi-task-01.xml tests/test_rvi_host_guard_integration.py",
+          "expect": "exit 0; results build/test-results/rvi-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T15:55:02Z",
+          "finished": "2026-12-25T15:55:36Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 33.49s"
+          ],
+          "output_sha256": "71f9ca0682e3e7d97f17183cdd0e4a1a6eb7ae3205e548c9277d1b8b16493d70",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/rvi-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 6,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_rvi_hp_01_the_two_tests_that_called_the_keychain_tool_bring_their_own_stand_in",
+                  "classname": "tests.test_rvi_host_guard_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ec_01_the_refresh_session_tests_pass_on_a_host_without_profiles",
+                  "classname": "tests.test_rvi_host_guard_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_01_the_dashboard_tests_do_not_depend_on_the_agent_pool_of_the_host",
+                  "classname": "tests.test_rvi_host_guard_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ar_01_no_script_of_the_kit_goes_around_the_guard",
+                  "classname": "tests.test_rvi_host_guard_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_fr_01_a_pytest_test_that_calls_the_keychain_tool_fails",
+                  "classname": "tests.test_rvi_host_guard_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_fr_02_a_unittest_suite_that_calls_the_keychain_tool_fails_in_verify_sh",
+                  "classname": "tests.test_rvi_host_guard_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/verify.sh",
+            "skills/audit-account-block/resources/scripts/test_audit_account_block.py",
+            "skills/check-tasks/resources/scripts/check_tasks.py",
+            "skills/refresh-session/resources/scripts/test_refresh_session.py",
+            "tests/conftest.py",
+            "tests/host_guard/security",
+            "tests/rvi_support.py",
+            "tests/test_fpg_dashboard_sync.py",
+            "tests/test_rvi_host_guard_integration.py",
+            "tests/test_tasks_dashboard_pool_persona_e2e.py",
+            "tests/test_tdp_pool_quota_sync.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T15:47:31Z",
+      "red_seq": 1
+    }
+  }
+}

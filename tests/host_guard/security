@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stand-in for the keychain tool of macOS. It records the subcommand only, never starts the real
+# tool and fails, so a test or suite that reaches the keychain of the host is seen and stopped.
+if [ -n "${D3NEXUS_HOST_GUARD_LOG:-}" ]; then
+  printf 'security %s\n' "${1:-}" >> "$D3NEXUS_HOST_GUARD_LOG"
+fi
+printf "host guard: a test called 'security %s'; give the test its own stand-in\n" "${1:-}" >&2
+exit 97

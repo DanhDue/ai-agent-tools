@@ -128,6 +128,7 @@ def test_tasks_dashboard_pool_quota_sync_and_persona_selector_e2e(
 
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("REAL_HOME", str(tmp_path))
+    monkeypatch.setenv("D3NEXUS_AGY_POOL_HOME", str(tmp_path))
     monkeypatch.setattr(
         tasks_server,
         "_load_cached_quota_profiles_map",

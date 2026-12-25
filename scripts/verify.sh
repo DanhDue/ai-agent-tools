@@ -483,12 +483,15 @@ else
     fi
   fi
   VerifyRunMode="$RUN_MODE" VerifyQuiet="$QUIET_MODE" python3 - <<'PY' || FAILED=1
+import atexit
 import concurrent.futures
 import math
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 run_mode = os.environ.get("VerifyRunMode", "full")
@@ -941,6 +944,9 @@ SUITES = [
     ("66", "pytest", "tests/test_gpr_review_fixes_integration.py", 20, False),
     ("66", "pytest", "tests/test_gpr_docs_contract_integration.py", 20, True),
     ("66", "pytest", "tests/test_gpr_end_to_end_integration.py", 20, True),
+
+    # 67. Reviewer Isolation suites
+    ("67", "pytest", "tests/test_rvi_host_guard_integration.py", 20, False),
 ]
 
 active_suites = [
@@ -977,6 +983,12 @@ serial_suites = [
     item for item in scheduled_suites if item[1][2] in TIMING_SENSITIVE_SUITES
 ]
 
+# A stand-in for the keychain tool of macOS comes first on PATH for every suite and logs each call.
+# pytest suites get the same guard from tests/conftest.py; this one also covers the unittest suites.
+guard_dir = pathlib.Path("tests/host_guard").resolve()
+guard_logs = pathlib.Path(tempfile.mkdtemp(prefix="d3nexus-host-guard-"))
+atexit.register(shutil.rmtree, guard_logs, ignore_errors=True)
+
 def run_suite(indexed_item):
     orig_idx, (sec, mode, path, _prio, _doc) = indexed_item
     t0 = time.monotonic()
@@ -986,9 +998,20 @@ def run_suite(indexed_item):
         cmd = [sys.executable, "-m", "pytest", path, "-q"]
     else:
         cmd = [sys.executable, path]
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    guard_log = guard_logs / f"{orig_idx}.log"
+    env = {
+        **os.environ,
+        "PATH": os.pathsep.join([str(guard_dir), os.environ.get("PATH", "")]),
+        "D3NEXUS_HOST_GUARD_LOG": str(guard_log),
+    }
+    proc = subprocess.run(cmd, capture_output=True, text=True, env=env)
     elapsed = time.monotonic() - t0
-    return orig_idx, sec, path, proc.returncode, elapsed, proc.stdout, proc.stderr
+    returncode, stderr = proc.returncode, proc.stderr
+    if guard_log.exists():
+        calls = ", ".join(dict.fromkeys(guard_log.read_text(encoding="utf-8", errors="replace").splitlines()))
+        returncode = returncode or 1
+        stderr = f"{stderr.rstrip()}\nhost guard: {calls}: the suite called the keychain tool of the host\n".lstrip()
+    return orig_idx, sec, path, returncode, elapsed, proc.stdout, stderr
 
 t_start = time.monotonic()
 host_cpus = os.cpu_count() or 1
