@@ -4262,19 +4262,46 @@ def fetch_kiro_models() -> list[str] | None:
     return ids or None
 
 
+def _claude_login_stored(host_kc: Path) -> bool:
+    """True when the host keychain `host_kc`, the own profile keychain or ~/.claude/.credentials.json holds a Claude login.
+
+    A login is a `claudeAiOauth` record with an access token or a refresh token; a record with neither, or
+    one that cannot be read, is absent. Reads only: nothing is renewed.
+    """
+
+    def holds_token(oauth: object) -> bool:
+        return isinstance(oauth, dict) and any(
+            str(oauth.get(key) or "").strip() for key in ("accessToken", "refreshToken")
+        )
+
+    user = _resolve_host_username()
+    for keychain in (host_kc, *_own_profile_claude_keychains()):
+        try:
+            record = _probe_claude_keychain_json(user, keychain)
+        except Exception:
+            continue
+        if record is not None and holds_token(record.get("claudeAiOauth")):
+            return True
+    try:
+        with open(Path(REAL_HOME) / ".claude" / ".credentials.json", encoding="utf-8") as f:
+            return holds_token(json.load(f).get("claudeAiOauth"))
+    except Exception:
+        return False
+
+
 def claude_login_outlasts(seconds: int) -> bool:
     """False only when a stored Claude login ends within `seconds` and cannot be renewed.
 
-    A home without a login keychain is never asked. No stored login gives True: Claude then
-    reports the missing login itself.
+    A home without a login keychain is never asked, and `CLAUDE_CODE_OAUTH_TOKEN` counts as a login that
+    outlasts. The token is asked for once, so a login that is too short is renewed at most once per
+    refresh token. Without a token, only an absent login gives True (Claude then reports the missing login
+    itself); a stored login that has ended, or ends within `seconds`, and cannot be renewed gives False.
     """
-    if not (Path(REAL_HOME) / "Library" / "Keychains" / "login.keychain-db").is_file():
+    host_kc = Path(REAL_HOME) / "Library" / "Keychains" / "login.keychain-db"
+    if not host_kc.is_file():
         return True
-    token, _email, _logged_in = get_claude_oauth_token()
-    if not token:
-        return True
-    renewed, _email, _logged_in = get_claude_oauth_token(min_valid_seconds=seconds)
-    return bool(renewed)
+    token, _email, _logged_in = get_claude_oauth_token(min_valid_seconds=seconds)
+    return bool(token) or not _claude_login_stored(host_kc)
 
 
 def fetch_kiro_quota() -> dict:

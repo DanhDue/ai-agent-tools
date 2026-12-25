@@ -485,6 +485,135 @@ def test_a_renewed_login_that_could_not_be_stored_is_not_answered_as_a_login(
     assert agy_quota.claude_login_outlasts(TIME_LIMIT) is False
 
 
+def _login_stores(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, refuse: bool
+) -> tuple[Any, dict[str, Path], list[object]]:
+    """`agy_quota` for a home with a host and an own-profile login keychain whose logins are the files of the returned stores.
+
+    The renewal is refused when `refuse`, else it succeeds and the host store takes the renewed login; every try is in the list.
+    """
+    stores = {"host": tmp_path / "host.json", "profile": tmp_path / "profile.json"}
+    agy_quota, home = _claude_home(
+        tmp_path,
+        monkeypatch,
+        'case "$1" in\n'
+        "  find-generic-password) for last; do :; done\n"
+        f'    case "$last" in *antigravity_homes*) file="{stores["profile"]}" ;; *) file="{stores["host"]}" ;; esac\n'
+        '    [ -f "$file" ] || exit 44; cat "$file" ;;\n'
+        "  add-generic-password) while [ $# -gt 0 ]; do\n"
+        f'    if [ "$1" = "-w" ]; then printf %s "$2" > "{stores["host"]}"; break; fi; shift\n'
+        "  done ;;\n"
+        "  *) exit 1 ;;\n"
+        "esac",
+    )
+    profile = home / "antigravity_homes" / "profile-1"
+    for keychain in (
+        home / "Library" / "Keychains" / "login.keychain-db",
+        profile / "Library" / "Keychains" / "profile-1.keychain-db",
+    ):
+        keychain.parent.mkdir(parents=True)
+        keychain.write_text("not a keychain", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(profile))
+    renewals: list[object] = []
+
+    class _Reply:
+        status = 200
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return json.dumps(
+                {"access_token": "invented-renewed-access", "expires_in": 28800}
+            ).encode()
+
+    def renew(request: object, timeout: float | None = None) -> _Reply:
+        renewals.append(request)
+        if refuse:
+            raise OSError("renewal refused")
+        return _Reply()
+
+    monkeypatch.setattr(agy_quota.urllib.request, "urlopen", renew)
+    return agy_quota, stores, renewals
+
+
+@pytest.mark.parametrize("minutes", [-10, 0.5], ids=["ended", "ends-in-30-seconds"])
+@pytest.mark.parametrize("where", ["host", "profile"])
+def test_a_stored_login_that_ended_and_cannot_be_renewed_is_not_answered_as_absent(
+    where: str, minutes: float, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A login that is stored in the host or the own-profile keychain is not an absent one: the answer is False, after one renewal."""
+    agy_quota, stores, renewals = _login_stores(tmp_path, monkeypatch, refuse=True)
+    stores[where].write_text(
+        _claude_login("invented-old-access", "invented-old-refresh", minutes),
+        encoding="utf-8",
+    )
+    import run_external_review as rer
+
+    monkeypatch.setattr(rer, "_launcher_override", None)
+
+    assert agy_quota.claude_login_outlasts(TIME_LIMIT) is False
+    assert len(renewals) == 1
+    assert rer._start_problem("claude", TIME_LIMIT) == NOT_RENEWED
+
+
+def test_a_login_that_ended_and_can_be_renewed_is_stored_and_answered_as_a_login(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The renewal runs once, the host keychain keeps the renewed login, and the answer is True."""
+    agy_quota, stores, renewals = _login_stores(tmp_path, monkeypatch, refuse=False)
+    stores["host"].write_text(
+        _claude_login("invented-old-access", "invented-old-refresh", -10),
+        encoding="utf-8",
+    )
+
+    assert agy_quota.claude_login_outlasts(TIME_LIMIT) is True
+
+    assert len(renewals) == 1
+    kept = json.loads(stores["host"].read_text(encoding="utf-8"))["claudeAiOauth"]
+    assert kept["accessToken"] == "invented-renewed-access"
+
+
+def test_a_login_that_ended_and_is_only_in_the_plain_text_file_is_answered_as_not_renewed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The credentials file is stored, though the renewal never reads it: the answer is False, without a renewal."""
+    agy_quota, _stores, renewals = _login_stores(tmp_path, monkeypatch, refuse=False)
+    plain = Path(agy_quota.REAL_HOME) / ".claude" / ".credentials.json"
+    plain.parent.mkdir(parents=True)
+    plain.write_text(
+        _claude_login("invented-plain-access", "invented-plain-refresh", -10),
+        encoding="utf-8",
+    )
+
+    assert agy_quota.claude_login_outlasts(TIME_LIMIT) is False
+    assert renewals == []
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {},
+        {"expiresAt": 1},
+        {"accessToken": " ", "refreshToken": ""},
+        {"accessToken": None, "refreshToken": None, "expiresAt": 1},
+    ],
+    ids=["empty", "end-only", "blank-tokens", "null-tokens"],
+)
+def test_a_login_record_without_a_token_is_answered_as_absent(
+    record: dict[str, object], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A record with neither an access token nor a refresh token holds no login: the answer is True, without a renewal."""
+    agy_quota, stores, renewals = _login_stores(tmp_path, monkeypatch, refuse=True)
+    stores["host"].write_text(json.dumps({"claudeAiOauth": record}), encoding="utf-8")
+
+    assert agy_quota.claude_login_outlasts(TIME_LIMIT) is True
+    assert renewals == []
+
+
 @pytest.mark.parametrize(
     ("minutes", "needed", "kept"),
     [
