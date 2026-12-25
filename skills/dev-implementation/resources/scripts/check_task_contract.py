@@ -475,6 +475,27 @@ def check_amend(
             check.problem(f"{stem}:Files", f"(amend) path is not a test: {path}")
 
 
+def check_delete(
+    check: Checker, stem: str, entries: Sequence[Any], planned: set[str]
+) -> None:
+    """Report the `(delete)` bullets that do not name one existing file."""
+    created = {_normalize_rel_claim(path) for path in planned}
+    for entry in (e for e in entries if e.delete):
+        path = entry.pattern
+        if entry.new:
+            check.problem(
+                f"{stem}:Files", f"(delete) cannot be combined with (new): {path}"
+            )
+        if (
+            GLOB_CHARS.search(path)
+            or path.endswith("/")
+            or (check.root / path).is_dir()
+        ):
+            check.problem(f"{stem}:Files", f"(delete) requires an exact path: {path}")
+        elif not (check.is_tracked(path) or _normalize_rel_claim(path) in created):
+            check.problem(f"{stem}:Files", f"(delete) path does not exist: {path}")
+
+
 def _new_dir_base(norm: str) -> str | None:
     """Base directory of a `(new)` directory, package or glob claim; None for a file claim."""
     if norm.endswith(("/**", "/*")) or not Path(norm).suffix:
@@ -539,6 +560,8 @@ def _grounded_new_claims(
         ):
             grounded.add(pattern)
             base = _new_dir_base(norm)
+            if base is None and not parent.exists():
+                base = rel_parent
             if base:
                 grounded_dirs.add(base)
     return grounded
@@ -567,9 +590,13 @@ def check_allowed(
     grounded_new: set[str] = set()
     if design:
         check_amend(check, stem, entries, created or set())
+        if task_status != "done" and not allow_existing_done_new:
+            check_delete(check, stem, entries, created or set())
         grounded_new = _grounded_new_claims(check, entries, ancestor_new_files or set())
     for entry in entries:
         pattern = entry.pattern
+        if entry.delete:
+            continue
         if entry.new:
             if design:
                 if (check.root / pattern).exists():
@@ -3017,6 +3044,7 @@ def _check_python_tier_b_allowed_coverage(
         for entry in allowed_entries
         if entry.pattern.lower().endswith(".py")
         and not GLOB_CHARS.search(entry.pattern)
+        and not entry.delete
     ]
     has_test_py = any(_is_test_path(p) for p in allowed_py)
     prod_py = [p for p in allowed_py if not _is_test_path(p)]
@@ -3285,6 +3313,7 @@ def check_surgical_anchors(check: Checker, stem: str, text: str) -> None:
         pattern = entry.pattern
         if (
             entry.new
+            or entry.delete
             or (not check.is_tracked(pattern) and GLOB_CHARS.search(pattern))
             or pattern.endswith("/")
         ):
@@ -4782,6 +4811,199 @@ def _find_full_verify_sh_warning(
                     "which spawns full scripts/verify.sh without VERIFY_SH_ACTIVE=1"
                 )
     return None
+
+
+MIN_REPEATS = 3
+PLAYWRIGHT_VALUE_FLAGS = frozenset(
+    {
+        "-c",
+        "--config",
+        "-g",
+        "--grep",
+        "-gv",
+        "--grep-invert",
+        "-j",
+        "--workers",
+        "--browser",
+        "--global-timeout",
+        "--max-failures",
+        "--name",
+        "--output",
+        "--project",
+        "--repeat-each",
+        "--reporter",
+        "--retries",
+        "--shard",
+        "--timeout",
+        "--trace",
+        "--tsconfig",
+        "--ui-host",
+        "--ui-port",
+        "--update-source-method",
+    }
+)
+_PLAYWRIGHT_WORD = r"(?:[^\x00]*/)?playwright(?:@[^\x00]+)?\x00test"
+_NPM_PREFIX = r"--prefix\x00[^\x00]+"
+# The accepted forms of a `playwright test` command, as words joined with NUL: a closed list.
+PLAYWRIGHT_TEST = re.compile(
+    rf"(?:{_PLAYWRIGHT_WORD}"
+    rf"|npx\x00(?:(?:--no-install|--yes|-y)\x00)*{_PLAYWRIGHT_WORD}"
+    rf"|npm\x00(?:{_NPM_PREFIX}\x00exec|exec(?:\x00{_NPM_PREFIX})?)\x00--\x00{_PLAYWRIGHT_WORD}"
+    r"|node\x00(?:[^\x00]*/)?@playwright/test/cli\.js\x00test)"
+    r"(?:\x00(?P<args>.*))?\Z",
+    re.DOTALL,
+)
+_PLAYWRIGHT_SPEC_RE = re.compile(r"\.(?:spec|test)\.[cm]?[jt]sx?$")
+_PLAYWRIGHT_IMPORT_RE = re.compile(r"""['"]@playwright/test['"]""")
+_RELATIVE_IMPORT_RE = re.compile(
+    r"""\b(?:from|import|require)\s*\(?\s*['"](\.{1,2}/[^'"]+)['"]"""
+)
+_IMPORT_SUFFIXES = ("", ".ts", ".tsx", ".js", ".mjs")
+_PlaywrightRun = tuple[str, list[str], int]
+
+
+def _wrapped_command(check: Checker, command: str) -> str:
+    """The words behind the first `--test-cmd` of a script that takes this option, joined with NUL; else an empty string."""
+    words = command.split("\x00")
+    if "--test-cmd" not in words:
+        return ""
+    interpreted = len(words) > 1 and _interpreter_family(words[0]) is not None
+    script = words[1] if interpreted else words[0]
+    root = check.root.resolve()
+    project = (root / script).resolve()
+    path = _resolve_kit_script(check, script) or (
+        project if project.is_relative_to(root) else None
+    )
+    text = _read_text_if_not_binary(path) if path and path.is_file() else None
+    if text is None or "--test-cmd" not in text:
+        return ""
+    return "\x00".join(words[words.index("--test-cmd") + 1 :])
+
+
+def _playwright_args(check: Checker, tokens: list[str]) -> list[str] | None:
+    """The arguments behind `playwright test` when the command has an accepted form, else None."""
+    words = list(tokens)
+    if words[:1] == ["env"]:
+        del words[0]
+    while words and _ENV_ASSIGNMENT_RE.fullmatch(words[0]):
+        del words[0]
+    command = "\x00".join(words)
+    match = PLAYWRIGHT_TEST.match(command) or PLAYWRIGHT_TEST.match(
+        _wrapped_command(check, command)
+    )
+    if match is None:
+        return None
+    args = [] if match["args"] is None else match["args"].split("\x00")
+    return None if "--list" in args else args
+
+
+def _playwright_words(args: Sequence[str]) -> list[tuple[str, str]]:
+    """`(option, value)` for each option, and `("", word)` for each word that is no option and no option value."""
+    pairs: list[tuple[str, str]] = []
+    rest = iter(args)
+    for word in rest:
+        name, _, value = word.partition("=")
+        if not word.startswith("-"):
+            pairs.append(("", word))
+        elif "=" in word:
+            pairs.append((name, value))
+        elif word in PLAYWRIGHT_VALUE_FLAGS:
+            pairs.append((word, next(rest, "")))
+        else:
+            pairs.append((word, ""))
+    return pairs
+
+
+def _spec_filters(args: Sequence[str]) -> list[str]:
+    """The file filters among the arguments of `playwright test`."""
+    return [word for option, word in _playwright_words(args) if not option]
+
+
+def _repeats(args: Sequence[str]) -> int:
+    """The value of the last `--repeat-each` among the arguments of `playwright test`; 0 without a valid one."""
+    values = [v for option, v in _playwright_words(args) if option == "--repeat-each"]
+    return int(values[-1]) if values and values[-1].isdecimal() else 0
+
+
+def _filter_selects(file_filter: str, spec: str) -> bool:
+    """Whether a filter of `playwright test`, a regular expression with an optional `:line`, selects the spec."""
+    pattern = re.sub(r":\d+(?::\d+)?$", "", file_filter)
+    try:
+        return re.search(pattern, spec) is not None
+    except re.error:
+        return pattern in spec
+
+
+def _imports_playwright_directly(path: Path) -> bool:
+    text = _read_text_if_not_binary(path)
+    return text is not None and _PLAYWRIGHT_IMPORT_RE.search(text) is not None
+
+
+def _imports_playwright(check: Checker, path: Path) -> bool:
+    """Whether the file imports `@playwright/test`, directly or through one relative import of a file of the project."""
+    if _imports_playwright_directly(path):
+        return True
+    text = _read_text_if_not_binary(path) or ""
+    root = check.root.resolve()
+    imported = (
+        (path.parent / f"{target}{suffix}").resolve()
+        for target in _RELATIVE_IMPORT_RE.findall(text)
+        for suffix in _IMPORT_SUFFIXES
+    )
+    return any(
+        file.is_relative_to(root)
+        and file.is_file()
+        and _imports_playwright_directly(file)
+        for file in imported
+    )
+
+
+def _is_playwright_spec(
+    check: Checker, entry: Any, spec: str, runs: Sequence[_PlaywrightRun]
+) -> bool:
+    """Whether an Allowed files entry is a Playwright spec: a command, the file or a sibling of a new file says so."""
+    if entry.delete or GLOB_CHARS.search(spec) or not _PLAYWRIGHT_SPEC_RE.search(spec):
+        return False
+    if any(_filter_selects(f, spec) for _, filters, _ in runs for f in filters):
+        return True
+    path = check.root / spec
+    if path.is_file():
+        return _imports_playwright(check, path)
+    suffixes = Path(spec).suffixes[-2:]
+    siblings = path.parent.iterdir() if path.parent.is_dir() else ()
+    return any(
+        sibling.suffixes[-2:] == suffixes and _imports_playwright(check, sibling)
+        for sibling in siblings
+        if sibling.is_file()
+    )
+
+
+def check_playwright_repeats(
+    check: Checker, stem: str, entries: Sequence[Any], rows: Sequence[Any]
+) -> None:
+    """Report each Playwright spec of the Allowed files that no GREEN or TIER-C row runs with `--repeat-each` of 3 or more."""
+    runs: list[_PlaywrightRun] = [
+        (row.phase, _spec_filters(args), _repeats(args))
+        for row in rows
+        for sub in _split_sequential_subcommands(row.command)
+        if (args := _playwright_args(check, sub)) is not None
+    ]
+    for entry in entries:
+        spec = _normalize_rel_claim(entry.pattern)
+        if not _is_playwright_spec(check, entry, spec, runs):
+            continue
+        if not any(
+            phase in ("GREEN", "TIER-C")
+            and repeats >= MIN_REPEATS
+            and (not filters or any(_filter_selects(f, spec) for f in filters))
+            for phase, filters, repeats in runs
+        ):
+            check.problem(
+                f"{stem}:Verification",
+                f"{spec} is a Playwright spec that no GREEN or TIER-C row repeats; "
+                f"add --repeat-each={MIN_REPEATS} to a row that runs it "
+                "(accepted commands: verification-row-grammar.md)",
+            )
 
 
 def check_full_verify_sh_rows(
@@ -6364,7 +6586,7 @@ def check_task(
         for where, msg in TierBContractAdapter.validate_tier_b(
             check.root,
             stem,
-            allowed_entries,
+            [entry for entry in allowed_entries if not entry.delete],
             rows,
             allow_historical_prefix=allow_hist,
         ):
@@ -6393,6 +6615,8 @@ def check_task(
                 is_intermediate_task=is_intermediate_task,
             )
             check_full_verify_sh_rows(check, stem, rows)
+            if not allow_existing_done_new:
+                check_playwright_repeats(check, stem, allowed_entries, rows)
             check_measure_evidence_ordering(check, stem, text, rows)
             check_tier_b_dir_scope_warning(check, stem, allowed_entries, rows)
         check_allowed(

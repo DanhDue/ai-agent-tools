@@ -328,6 +328,7 @@ def grader_text(text: str) -> list[str]:
     allowed = [
         f"`{entry.pattern}`"
         + (" (new)" if entry.new else "")
+        + (" (delete)" if entry.delete else "")
         + (f" (amend) — {entry.reason}" if entry.amend else "")
         for entry in parse_allowed_files(text)
     ]

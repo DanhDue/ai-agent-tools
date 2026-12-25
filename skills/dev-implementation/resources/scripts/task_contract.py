@@ -41,7 +41,7 @@ ROW_ID = re.compile(r"V[0-9]+")
 CODE_SPAN = re.compile(r"`([^`]+)`")
 RED_NA = re.compile(r"^RED:\s*n/a\s*[—-]\s*(.+?)\s*$")
 ALLOWED_BULLET = re.compile(
-    r"^- `([^`]+)`((?:\s*(?:(?P<new>\(new\))|(?P<amend>\(amend\))|\(L\d+(?:\s*[-–:]\s*L?\d+)?\)|::\s*`?[A-Za-z_][\w.]*`?|[—–-]\s+(?P<reason>.*)))*)\s*$"
+    r"^- `([^`]+)`((?:\s*(?:(?P<new>\(new\))|(?P<delete>\(delete\))|(?P<amend>\(amend\))|\(L\d+(?:\s*[-–:]\s*L?\d+)?\)|::\s*`?[A-Za-z_][\w.]*`?|[—–-]\s+(?P<reason>.*)))*)\s*$"
 )
 EVIDENCE_BULLET = re.compile(
     r"^- `([^`]+)`(?:\s*(?:(?P<new>\(new\))|(?P<derived>\(derived\))|[—–-]\s+(?P<reason>.*)))*\s*$"
@@ -115,6 +115,7 @@ class AllowedPath:
     amend: bool = False
     reason: str = ""
     derived: bool = False
+    delete: bool = False
 
 
 @dataclass(frozen=True)
@@ -261,6 +262,7 @@ def parse_allowed_files(task_text: str) -> list[AllowedPath]:
                 bool(bullet.group("new")),
                 bool(bullet.group("amend")),
                 (bullet.group("reason") or "").strip(),
+                delete=bool(bullet.group("delete")),
             )
         )
     return allowed
@@ -1775,6 +1777,11 @@ def evaluate_done_gate(task_file: Path) -> list[str]:
             problems.append(
                 "condition 9: TASK_TAMPERED_ERROR: Definition of Done criteria altered from HEAD"
             )
+    problems += [
+        f"condition 10: (delete) path still exists: {entry.pattern}"
+        for entry in parse_allowed_files(task_text)
+        if entry.delete and (layout.root / entry.pattern).exists()
+    ]
     return problems
 
 
