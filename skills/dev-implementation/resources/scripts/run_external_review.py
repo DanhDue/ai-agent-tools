@@ -216,15 +216,40 @@ def _load_agy_quota() -> Any:
     return mod
 
 
+def _load_reviewer_sandbox() -> Any:
+    """Load scripts/reviewer_sandbox.py beside persona_config.py once; `sys.modules` keeps it, so a test can change it."""
+    existing = sys.modules.get("reviewer_sandbox")
+    if existing is not None:
+        return existing
+    target = _PERSONA_CONFIG_PATH.with_name("reviewer_sandbox.py")
+    spec = importlib.util.spec_from_file_location("reviewer_sandbox", target)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Failed to create import spec for {target}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["reviewer_sandbox"] = mod
+    try:
+        spec.loader.exec_module(mod)
+    except BaseException:
+        sys.modules.pop("reviewer_sandbox", None)
+        raise
+    return mod
+
+
 def _start_problem(provider: str, timeout: int) -> str | None:
     """Why a provider with enough quota must not start, or None when it may.
 
-    Only a Claude login that ends within `timeout` seconds and cannot be renewed stops a start.
-    A launcher that a test puts in place is never judged.
+    A provider that the sandbox covers does not start where the sandbox cannot start. Beyond that, only a
+    Claude login that ends within `timeout` seconds and cannot be renewed stops a start. A launcher that a
+    test puts in place is never judged.
     """
-    if provider != "claude" or _launcher_override is not None:
+    if _launcher_override is not None:
         return None
-    if _load_agy_quota().claude_login_outlasts(timeout):
+    box = _load_reviewer_sandbox()
+    if provider not in box.COVERED:
+        return None
+    if (reason := box.unavailable_reason()) is not None:
+        return str(reason)
+    if provider != "claude" or _load_agy_quota().claude_login_outlasts(timeout):
         return None
     return "login ends during the review and could not be renewed"
 
@@ -4876,18 +4901,35 @@ def _execute_candidate(
         )
 
         if not via_ag_run and owner_id is None:
-            code, out, err = execute(
-                cmd,
-                root,
-                timeout,
-                prompt,
-                watch_nested_agents=True,
-                idle_timeout=idle_timeout,
-                live_log_path=live_log_path,
-                startup_idle_timeout=startup_idle_timeout,
-                liveness_probe=liveness_probe,
-                active_proc_holder=active_proc_holder,
+            box = _load_reviewer_sandbox()
+            start: contextlib.AbstractContextManager[Any] = (
+                box.sandboxed(
+                    cmd,
+                    child_env,
+                    copy=root
+                    if (root / proof_workspace.REVIEW_WORKTREE_MARKER).is_file()
+                    else None,
+                )
+                if provider in box.COVERED
+                else contextlib.nullcontext((cmd, None))
             )
+            try:
+                with start as (line, sandbox_env):
+                    code, out, err = execute(
+                        line,
+                        root,
+                        timeout,
+                        prompt,
+                        watch_nested_agents=True,
+                        idle_timeout=idle_timeout,
+                        live_log_path=live_log_path,
+                        startup_idle_timeout=startup_idle_timeout,
+                        liveness_probe=liveness_probe,
+                        active_proc_holder=active_proc_holder,
+                        **({} if sandbox_env is None else {"env": sandbox_env}),
+                    )
+            except box.SandboxUnavailable as exc:
+                return 127, "", str(exc), None
             return code, out, err, None
 
         code, out, err = _run_with_lease_heartbeat(
@@ -5892,6 +5934,22 @@ def _preflight_has_eligible_candidate(
     return False, ledger, False
 
 
+def _secrets_note(removed: int | None, cache_mounts: Sequence[str]) -> str:
+    """The text of the `Secrets` line of a record: what left the review copy by name, and what the strip did not search.
+
+    The places are the names of the copied cache folders, without the names that the strip knows; no file name
+    and no value of a secret stands in it.
+    """
+    if removed is None:
+        return "none copied"
+    box = _load_reviewer_sandbox()
+    places = sorted(
+        mount for mount in cache_mounts if not box.is_secret_name(Path(mount).name)
+    )
+    unsearched = ", ".join([*places, "files and output of the checks"])
+    return f"{removed} removed by name; not searched: {unsearched}"
+
+
 def _run_with_candidate_exhaustion(
     *,
     root: Path,
@@ -5914,6 +5972,7 @@ def _run_with_candidate_exhaustion(
     active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
     preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] | None = None,
     base_sha: str | None = None,
+    removed_secrets: int | None = None,
 ) -> int:
     real_home = Path(_load_persona_config_module().get_real_home())
     providers, thresholds = _resolve_candidate_providers(root, args, kind, real_home)
@@ -5979,6 +6038,28 @@ def _run_with_candidate_exhaustion(
     verdict_routing_meta: dict[str, str] = {}
     skipped_full: list[str] = []
     attempt_num = 0
+    copy_used = False
+
+    def _renew_used_copy() -> None:
+        """Replace the review copy that a sandboxed reviewer without a verdict used, before the next one starts.
+
+        What that reviewer left in a cache or in an ignored file shows no change, and `git clean` keeps it, so the
+        copy is replaced and not cleaned: same path, new caches, new strip.
+        """
+        nonlocal copy_used, removed_secrets
+        if not copy_used:
+            return
+        try:
+            proof_workspace.renew_review_worktree(
+                root, exec_cwd, sha, seed_caches=removed_secrets is not None
+            )
+            if removed_secrets is not None:
+                removed_secrets = _load_reviewer_sandbox().remove_secrets(exec_cwd)
+        except (OSError, subprocess.CalledProcessError) as exc:
+            raise proof_workspace.ProofBlocked(
+                f"no fresh copy for the next reviewer: {type(exc).__name__}"
+            ) from exc
+        copy_used = False
 
     def _fetch_quota_cached(
         provider: str, profile: str | None = None
@@ -6153,6 +6234,10 @@ def _run_with_candidate_exhaustion(
             ]
             skipped_items = [*earlier_deferred, *ledger]
         verdict_routing_meta["Family"] = fam_val
+        verdict_routing_meta["Sandbox"] = _load_reviewer_sandbox().record(
+            provider, os.environ
+        )
+        verdict_routing_meta["Secrets"] = _secrets_note(removed_secrets, cache_mounts)
         skipped_full[:] = skipped_items
         if skipped_items:
             verdict_routing_meta["Skipped"] = summarise_skipped_ledger(skipped_items)
@@ -6209,7 +6294,7 @@ def _run_with_candidate_exhaustion(
         *,
         is_same_family_fallback: bool,
     ) -> int | None:
-        nonlocal attempt_num
+        nonlocal attempt_num, copy_used
         if not binary_resolver(provider):
             ledger.append(f"{provider}/default: SKIPPED (binary not found on PATH)")
             return None
@@ -6254,6 +6339,7 @@ def _run_with_candidate_exhaustion(
                     model=effective_model(provider, model_id),
                 )
             prompt = build_prompt(provider, model_id)
+            _renew_used_copy()
             before = status_lines(exec_cwd, active_epic)
             before_vscode = snapshot_vscode_settings(exec_cwd)
             live_log_path = _make_live_log_path(attempt_num, provider, "default")
@@ -6274,6 +6360,11 @@ def _run_with_candidate_exhaustion(
                 live_log_path=live_log_path,
                 startup_idle_timeout=getattr(args, "startup_idle_timeout", None),
                 active_proc_holder=proc_holder,
+            )
+            copy_used = (
+                is_detached
+                and provider in _load_reviewer_sandbox().COVERED
+                and (exec_cwd / proof_workspace.REVIEW_WORKTREE_MARKER).is_file()
             )
             changed = tree_changes(
                 exec_cwd,
@@ -6466,6 +6557,7 @@ def _run_with_candidate_exhaustion(
                             model=effective_model("agy", model_id),
                         )
                     prompt = build_prompt("agy", model_id)
+                    _renew_used_copy()
                     before = status_lines(exec_cwd, active_epic)
                     before_vscode = snapshot_vscode_settings(exec_cwd)
                     live_log_path = _make_live_log_path(attempt_num + 1, "agy", prof)
@@ -6644,6 +6736,7 @@ def _run_with_candidate_exhaustion(
                 model=effective_model("agy", model_id),
             )
         prompt = build_prompt("agy", model_id)
+        _renew_used_copy()
         before = status_lines(exec_cwd, active_epic)
         before_vscode = snapshot_vscode_settings(exec_cwd)
         live_log_path = _make_live_log_path(attempt_num, "agy", prof)
@@ -8007,6 +8100,20 @@ def run(args: argparse.Namespace) -> int:
                     except PreconditionFailedError as error:
                         print_gate_banner(error, banner_cli)
                         return 2
+                    try:
+                        removed_secrets = _load_reviewer_sandbox().remove_secrets(
+                            snap_root
+                        )
+                    except (OSError, subprocess.CalledProcessError) as error:
+                        print_gate_banner(
+                            PreconditionFailedError(
+                                "Secret files",
+                                "a listed file could not be removed from the review copy: "
+                                f"{type(error).__name__}",
+                            ),
+                            banner_cli,
+                        )
+                        return 2
                     if is_ollama_only:
                         return run_local(
                             root,
@@ -8154,6 +8261,7 @@ def run(args: argparse.Namespace) -> int:
                         active_proc_holder=active_proc_holder,
                         preflight_quota_cache=preflight_quota_cache,
                         base_sha=eff_base_sha,
+                        removed_secrets=removed_secrets,
                     )
             except proof_workspace.ProofBlocked as exc:
                 print(

@@ -1,13 +1,13 @@
 ---
 id: "task_09_review_runner"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "reviewer_isolation"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T21:10:51Z"
+completedAt: "2026-12-25T21:10:51Z"
 labels: ["feature", "security"]
 order: "a09"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 09: Reviews Run Without Secrets and in the Sandbox
 
-Epic: [reviewer_isolation](../epic/reviewer_isolation/reviewer_isolation.md)
+Epic: [reviewer_isolation](../../epic/reviewer_isolation/reviewer_isolation.md)
 
 ## Requirement Analysis
 
@@ -153,24 +153,24 @@ Then the first review is recorded for Codex and lists "kiro/default: SKIPPED (sa
 
 ## Definition of Done
 
-- [ ] The checks see both secret files, and no reviewer of the four providers does (V2)
-- [ ] The record names the number of removed files and the places that were not searched, and no secret name (V2)
-- [ ] The line `Sandbox` is right for all four providers, and an old record stays valid (V2)
-- [ ] Kiro and Claude cannot write to the main checkout in either kind of review (V2)
-- [ ] No reviewer starts while a listed file is still in the copy, and the copy is removed (V2)
-- [ ] The reviewer after a sandboxed one gets a fresh copy without the secret files, and does not start when the used copy cannot be removed (V2)
-- [ ] Without a sandbox the next provider is asked; without another one the runner exits `3` (V2)
-- [ ] The suites of the review runner and of the review copy pass, and the ones that prove "not started" write where the sandbox allows it (V3, V4, V5, V6, V9)
-- [ ] The static checks pass on the files of this task (V7)
-- [ ] The six assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-09.xml` (V8)
+- [x] The checks see both secret files, and no reviewer of the four providers does (V2) — V2 exit 0, 7 passed (RVI-HP-09: 4 providers)
+- [x] The record names the number of removed files and the places that were not searched, and no secret name (V2) — V2 exit 0 (RVI-EC-12: `1 removed by name; not searched: target, files and output of the checks`)
+- [x] The line `Sandbox` is right for all four providers, and an old record stays valid (V2) — V2 exit 0 (RVI-ST-11: 4 records, `check` equal with and without the two lines)
+- [x] Kiro and Claude cannot write to the main checkout in either kind of review (V2) — V2 exit 0 (RVI-AR-10: 8 reviews, only codex and agy files)
+- [x] No reviewer starts while a listed file is still in the copy, and the copy is removed (V2) — V2 exit 0 (RVI-FR-12: exit 2, no round, no copy, 4 providers)
+- [x] The reviewer after a sandboxed one gets a fresh copy without the secret files, and does not start when the used copy cannot be removed (V2) — V2 exit 0 (`test_the_next_reviewer_gets_a_fresh_copy`, both cases)
+- [x] Without a sandbox the next provider is asked; without another one the runner exits `3` (V2) — V2 exit 0 (RVI-FR-13)
+- [x] The suites of the review runner and of the review copy pass, and the ones that prove "not started" write where the sandbox allows it (V3, V4, V5, V6, V9) — V3 74 passed, V4 96 passed, V5 46 passed, V6 151 passed, V9 65 passed, all exit 0
+- [x] The static checks pass on the files of this task (V7) — V7 exit 0 (ruff check, ruff format --check, mypy)
+- [x] The six assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-09.xml` (V8) — V8 exit 0, report written
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 06](../epic/reviewer_isolation/task_06_provider_ready.md)
-- Blocked by: [Task 07](../epic/reviewer_isolation/task_07_sandbox.md)
+- Blocked by: [Task 06](../../epic/reviewer_isolation/task_06_provider_ready.md)
+- Blocked by: [Task 07](../../epic/reviewer_isolation/task_07_sandbox.md)
 
 ## References & Rollback
 
-- Reference HLD: [reviewer_isolation.md](../epic/reviewer_isolation/reviewer_isolation.md)
-- Reference BDD: [bdd_scenarios.md](../epic/reviewer_isolation/bdd_scenarios.md)
+- Reference HLD: [reviewer_isolation.md](../../epic/reviewer_isolation/reviewer_isolation.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/reviewer_isolation/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its modules; no data migration is needed.
