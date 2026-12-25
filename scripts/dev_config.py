@@ -449,6 +449,14 @@ def _evaluate_binding_quota(
             and frac >= thresholds["kiro_min_fraction"]
             and remaining >= thresholds["kiro_min_credits"]
         )
+        offered = payload.get("offeredModels")
+        if (
+            ok
+            and isinstance(offered, list)
+            and offered
+            and binding.model_id not in offered
+        ):
+            return False, f"model not offered: {binding.model_id}", None
         return (
             ok,
             f"monthly={frac * 100:.1f}% ({remaining:.1f} credits), status={status}",
