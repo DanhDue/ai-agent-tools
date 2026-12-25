@@ -1,0 +1,4 @@
+# One compile mode for every checkout. Cargo keeps separate artifacts per mode, so a mix makes a worktree rebuild
+# the workspace crates that its cloned cache already holds. Set CARGO_INCREMENTAL=1 to turn it on for one shell.
+[build]
+incremental = false

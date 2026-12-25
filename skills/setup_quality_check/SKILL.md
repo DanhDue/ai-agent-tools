@@ -101,6 +101,6 @@ Before running `pr`, `epic`, `scheduled`, or `release`, update the project's `te
 - [Flutter Quality Check](../flutter-quality-check/SKILL.md)
 - [Android Quality Check](../android-quality-check/SKILL.md)
 - [iOS Quality Check](../ios-quality-check/SKILL.md)
-- [Rust Quality Check](../rust-quality-check/SKILL.md)
+- [Rust Quality Check](../rust-quality-check/SKILL.md); for a new Rust repository also apply the [Rust Build Cache Standard](../rust-quality-check/references/rust-build-cache.md)
 - [Python Quality Check](../python-quality-check/SKILL.md)
 - [Web Quality Check](../web-quality-check/SKILL.md)

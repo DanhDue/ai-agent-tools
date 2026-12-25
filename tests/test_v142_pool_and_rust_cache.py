@@ -460,7 +460,7 @@ class TestObservation2314SccacheIncrementalGating:
             assert out["SCCACHE_DIR"] == str(
                 rust_homes["real"] / ".cache" / "d3nexus" / "rust" / "sccache"
             )
-            assert out["SCCACHE_CACHE_SIZE"] == "40G"
+            assert out["SCCACHE_CACHE_SIZE"] == "20G"
             assert out["SCCACHE_BASEDIRS"] == expected_repo
 
     def test_cold_non_incremental_auto_injects_sccache_and_respects_opt_out(
@@ -498,6 +498,6 @@ class TestObservation2314SccacheIncrementalGating:
         assert out["SCCACHE_DIR"] == str(
             rust_homes["real"] / ".cache" / "d3nexus" / "rust" / "sccache"
         )
-        assert out["SCCACHE_CACHE_SIZE"] == "40G"
+        assert out["SCCACHE_CACHE_SIZE"] == "20G"
         assert out["SCCACHE_BASEDIRS"] == "/custom/basedirs"
         assert "CARGO_INCREMENTAL" not in out
