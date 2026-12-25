@@ -938,6 +938,7 @@ SUITES = [
     ("66", "pytest", "tests/test_gpr_task_checks_integration.py", 20, False),
     ("66", "pytest", "tests/test_gpr_runner_order_integration.py", 20, False),
     ("66", "pytest", "tests/test_gpr_readiness_and_landing_integration.py", 20, False),
+    ("66", "pytest", "tests/test_gpr_review_fixes_integration.py", 20, False),
     ("66", "pytest", "tests/test_gpr_docs_contract_integration.py", 20, True),
     ("66", "pytest", "tests/test_gpr_end_to_end_integration.py", 20, True),
 ]

@@ -274,6 +274,7 @@ def test_gpr_ar_08_the_new_suites_are_registered_and_the_change_log_names_every_
     assert SECTION_COMMENT in verify
     assert sorted(entry["path"] for entry in entries) == on_disk
     assert {entry["section"] for entry in entries} == {SECTION}
+    assert {entry["seconds"] for entry in entries} == {"20"}
     assert {entry["path"] for entry in entries if entry["quick"] == "True"} == (
         QUICK_SUITES & set(on_disk)
     )
