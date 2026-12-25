@@ -79,6 +79,16 @@ A `migration` or `refactor` HLD also holds `## Behaviour Oracle`:
 - **Pinned by**: `tests/test_cache.py`
 ```
 
+## Base Gate Owner
+
+Readiness rule `R11` prints one `BASE_GATE:` line with the stored result of the final quality profile on the base branch: `PASS`, `RED <provider>:<capability>`, `UNKNOWN (<reason>)` or `NOT_CONFIGURED`. Every red check needs an owner, a line of the HLD outside code fences:
+
+```markdown
+Base gate owner: <provider>:<capability> -> task_NN
+```
+
+`task_NN` is a task of this epic that repairs the check. Readiness fails on a red check without an owner, on a line of another shape, and on a line that names no task of the epic; the last two fail whatever the result is. `UNKNOWN` never fails. `d3nexus base-gate run --base <base>` fills the result before Gate 2 from a checkout whose code equals the base ([details](../../dev-implementation/references/entry-point-and-resume.md#base-gate)).
+
 ## R9 Messages
 
 Readiness rule `R9` prints one line per finding as `R9 <FAIL|WARN|NOTE> <message>`. `<...>` stands for the value found.
@@ -108,7 +118,8 @@ When no finding is `FAIL`, readiness prints the `DESIGN_RISKS` block (a `DESIGN_
 
 1. Quote the `DESIGN_RISKS` block of the readiness output verbatim in the Gate 2 prompt, above the provider priority. Never paraphrase it and never recompute a number or a title.
 2. Below it quote the `Cross-family review eligible:` line as printed by `python3 scripts/dev_config.py review`, or one warning sentence when it names no eligible provider outside the design family (load-bearing epics fail closed with exit `3` when all cross-family candidates are exhausted). When an archived epic still holds a historical `critic_design.json` record, note its recorded position and strongest objection for context.
-3. Run `d3nexus back-pressure --epic <epic_slug>` and quote its `BACK_PRESSURE:` line verbatim above the execution-mode menu. When it reports `status=stop`, state that Stage 3 cannot open until Role 1.0 finishes an awaiting epic or releases the stop ([project-charter.md](../../dev-lifecycle/references/project-charter.md#the-queue-check)).
+3. Below that quote the `BASE_GATE:` line of readiness rule `R11` verbatim. When it reads `UNKNOWN`, add that Stage 3 runs the check before Wave 1.
+4. Run `d3nexus back-pressure --epic <epic_slug>` and quote its `BACK_PRESSURE:` line verbatim above the execution-mode menu. When it reports `status=stop`, state that Stage 3 cannot open until Role 1.0 finishes an awaiting epic or releases the stop ([project-charter.md](../../dev-lifecycle/references/project-charter.md#the-queue-check)).
 
 ## Code Spans Stay Code Spans
 

@@ -18,7 +18,7 @@ Read when: you are a Role 2.3 `task-implementer`, or you dispatch one, and need 
 
 A test that exists at the merge base is locked ([definition](gate4-semantic-integrity.md#existing-test-lock)). When your change needs one to change and the task has no `(amend)` bullet for that file in `Allowed files`, stop: an implementer returns `"status": "BLOCKED"` and a review-fixer returns `BLOCKED`, each naming the path and the reason in `deviations_from_task` or `failures`.
 - **Never** edit the test, weaken an assertion, delete it or add a skip marker to get a pass. The SCOPE row of `run_task_checks.py verify` reports `existing test modified without (amend): <path>`, and the Gate 4 audit fails on an unauthorised change even when no SCOPE row ran.
-- **Only Role 2.1** adds the `(amend)` bullet, through the fix-planner or epic-update path.
+- **Only Role 2.1** adds the `(amend)` bullet, through the fix-planner or epic-update path. The order is fixed: the fixer stops, Role 2.1 writes the bullet and its reason, the Orchestrator commits it, and only then does a fixer start. The audit prints the changed base lines of each amended test beside the reason.
 - Adding a new test file, or appending new lines to an existing one, is not a modification. A test file created `(new)` by a completed predecessor task in the same epic is exempted from `(amend)` when explicitly listed in the current task's `Allowed files` (pre-epic tests at the merge base remain locked).
 - **Protected-path hygiene (`audit_protected` / `V3`)**: Never edit protected paths (`.agents/quality/**`, `bdd_scenarios.md`, or tracked scripts invoked by `V1`–`V5` verification rows) when adding bugfix or regression tests — place new regression tests in a dedicated non-protected test file or report `BLOCKED` for Role 2.1 authorization.
 
@@ -92,7 +92,7 @@ When a `BLOCKED` task exposes a shared upstream assumption (contract, config, fi
 2. Mirror task changes via `sync_task_status.py render <epic_dir>`.
 3. Validate without writes via `package_epic.py <epic_dir> --check-only`.
 4. Re-anchor via `package_epic.py <epic_dir> --revise --reason "<summary>"` (preserves active Stage 3 heartbeat stage/slots and exempts `done` tasks from `check_surgical_anchors`), then commit the `.devtool/`-only amendment (including `.devtool/epic/<epic_dir>/replay_proof.json` whenever `check_epic_readiness.py --replay` generated or refreshed it, since `package_epic.py` verifies its SHA digests without staging files).
-5. Tasks that already recorded `RED` before a `.devtool/`-only amendment commit pass Condition 5 without re-running `RED` when `<= 20` linear `.devtool/`-only commits separate `red.head` from `verify.head` and the `RED` row command/expectation is unchanged.
+5. Tasks that already recorded `RED` before a `.devtool/`-only amendment commit pass Condition 5 without re-running `RED` when `<= 20` linear `.devtool/`-only commits separate `red.head` from `verify.head` and the `RED` row command/expectation is unchanged. A commit of `.agents/contract_sync.json` (an acknowledgement by `sync_contracts.py ack`) counts like a `.devtool/` commit; a commit that also touches any other file does not.
 
 ## Headless PTY Pager Guard
 

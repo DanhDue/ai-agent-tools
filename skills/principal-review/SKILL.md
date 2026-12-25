@@ -60,7 +60,7 @@ Invoked on-demand to review standalone design documents, architecture proposals,
 ## The Review & Triage Loop
 
 1. **Pre-Check**:
-   - For epics, `check_epic_readiness.py` runs first (enforcing R1–R10, BDD Scenario Count Parity `Count(bdd_scenarios.md) == Count(task_acceptance.md)`, and `check_task_contract.py --design`). If any check fails, or if `max_principal_review_passes` (default: `2`, via `/d3nexus:dev-config limits --principal-review N`, or `--max-rounds N`) has already been reached without `--force`, review halts immediately with `[PRECONDITION BLOCKED]` without calling external model CLIs (0 credits used).
+   - For epics, `check_epic_readiness.py` runs first (enforcing R1–R11, BDD Scenario Count Parity `Count(bdd_scenarios.md) == Count(task_acceptance.md)`, and `check_task_contract.py --design`). If any check fails, or if `max_principal_review_passes` (default: `2`, via `/d3nexus:dev-config limits --principal-review N`, or `--max-rounds N`) has already been reached without `--force`, review halts immediately with `[PRECONDITION BLOCKED]` without calling external model CLIs (0 credits used).
    - For standalone docs, structural validation checks that the file exists and has valid headings.
 
 2. **Cross-Family Nested `(provider, profile)` Candidate Exhaustion, 2-Round Merged Red-Team Funnel & Shared Context**:

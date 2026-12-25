@@ -1,13 +1,13 @@
 ---
 id: "task_07_skill_texts"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate_parity_round2"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T06:56:24Z"
+completedAt: "2026-12-25T06:56:24Z"
 labels: ["docs", "contract"]
 order: "a07"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 07: Skill Texts
 
-Epic: [gate_parity_round2](../epic/gate_parity_round2/gate_parity_round2.md)
+Epic: [gate_parity_round2](../../epic/gate_parity_round2/gate_parity_round2.md)
 
 ## Requirement Analysis
 
@@ -144,23 +144,23 @@ Then the first names "Exact File Sets", "Old Values of a Changed Rule", "Scope o
 
 ## Definition of Done
 
-- [ ] The patch applies without a change and touches the 20 listed files only (V2)
-- [ ] The texts name the base gate, both marks, the command that completes the first one, and the owner line (V2)
-- [ ] The size limits hold and `check_document.py` finds nothing in the 20 files (V2, V5)
-- [ ] The three routes of Stage 3 and `base_behind` are described (V2)
-- [ ] No lifecycle text sends the gate before the review to the profile `pr` (V2)
-- [ ] The author and the reviewer are asked the same four questions (V2)
-- [ ] The suites that pin these texts pass (V3, V4)
-- [ ] The static checks pass on the two test files (V5)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-07.xml` (V6)
+- [x] The patch applies without a change and touches the 20 listed files only (V2) — `git apply --check` exit 0, 20 files changed, scope PASS; V2 exit 0, 6 passed
+- [x] The texts name the base gate, both marks, the command that completes the first one, and the owner line (V2) — `test_gpr_hp_07_...` passed in V2 (exit 0, 6 passed)
+- [x] The size limits hold and `check_document.py` finds nothing in the 20 files (V2, V5) — rules 8192 bytes/972 words, dev-lifecycle 2495 words, dev-implementation 4394 words; `checked 20 documents, 0 findings`; V5 exit 0
+- [x] The three routes of Stage 3 and `base_behind` are described (V2) — `test_gpr_st_07_...` passed in V2 (exit 0, 6 passed)
+- [x] No lifecycle text sends the gate before the review to the profile `pr` (V2) — `test_gpr_ar_07_...` passed in V2 (exit 0, 6 passed)
+- [x] The author and the reviewer are asked the same four questions (V2) — `test_gpr_fr_07_...` passed in V2 (exit 0, 6 passed)
+- [x] The suites that pin these texts pass (V3, V4) — V3 exit 0, V4 exit 0; 26 files, none failed
+- [x] The static checks pass on the two test files (V5) — ruff check, ruff format --check and mypy exit 0
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-07.xml` (V6) — exit 0, 6 passed; JUnit: tests=6 failures=0 errors=0 skipped=0
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 05](../epic/gate_parity_round2/task_05_runner_order.md)
-- Blocked by: [Task 06](../epic/gate_parity_round2/task_06_readiness_and_landing.md)
+- Blocked by: [Task 05](../../epic/gate_parity_round2/task_05_runner_order.md)
+- Blocked by: [Task 06](../../epic/gate_parity_round2/task_06_readiness_and_landing.md)
 
 ## References & Rollback
 
-- Reference HLD: [gate_parity_round2.md](../epic/gate_parity_round2/gate_parity_round2.md)
-- Reference BDD: [bdd_scenarios.md](../epic/gate_parity_round2/bdd_scenarios.md)
+- Reference HLD: [gate_parity_round2.md](../../epic/gate_parity_round2/gate_parity_round2.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/gate_parity_round2/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its modules; no data migration is needed.

@@ -564,13 +564,13 @@ SKILL_FILES = (
 def test_g4t_ar_07_skills_and_rules_state_the_new_order_within_their_size_caps() -> (
     None
 ):
-    """[G4T-AR-07] Skills and rules name the Pre-Review Gate and profile pr, drop Gate 4 Local PASS, and stay within their caps."""
+    """[G4T-AR-07] Skills and rules name the Pre-Review Gate and profile epic (decision D2 of gate_parity_round2 ends profile pr), drop Gate 4 Local PASS, and stay within their caps."""
     texts = {rel: _read(rel) for rel in (*SKILL_FILES, "rules/CRITICAL_RULES.md")}
     for rel, text in texts.items():
         assert "Pre-Review Gate" in text, rel
         assert "Gate 4 Local PASS" not in text, rel
     for rel in SKILL_FILES:
-        assert "--profile pr" in texts[rel], rel
+        assert "--profile epic" in texts[rel], rel
 
     rules = texts["rules/CRITICAL_RULES.md"]
     assert len(rules.encode("utf-8")) <= 8192
