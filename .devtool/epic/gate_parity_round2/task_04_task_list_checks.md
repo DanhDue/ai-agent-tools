@@ -1,13 +1,13 @@
 ---
 id: "task_04_task_list_checks"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate_parity_round2"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T06:02:05Z"
+completedAt: "2026-12-25T06:02:05Z"
 labels: ["feature", "contract"]
 order: "a04"
 review_tier: "full"
@@ -146,16 +146,16 @@ Then each output contains "tests/e2e/a.spec.ts is a Playwright spec that no GREE
 
 ## Definition of Done
 
-- [ ] A spec without three repeats is refused in all five cases with the exact text (V2)
-- [ ] The option counts in both forms, in each of the five accepted command forms, and without a file filter (V2)
-- [ ] The thirteen commands of `GPR-FR-13` do not count (V2)
-- [ ] A Vitest file, a deleted spec, a check without `--design` and an epic past Gate 2 give no finding (V2)
-- [ ] The files of a new package are grounded by its manifest, and the other three lists are refused (V2)
-- [ ] The done gate names a `(delete)` file that still exists and passes after its removal (V2)
-- [ ] The four malformed `(delete)` bullets are refused with the exact text (V2)
-- [ ] The suites of the callers pass (V3, V4, V5)
-- [ ] The static checks pass on the files of this task (V6)
-- [ ] The seven assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-04.xml` (V7)
+- [x] A spec without three repeats is refused in all five cases with the exact text (V2) — exit 0, 11 passed
+- [x] The option counts in both forms, in each of the five accepted command forms, and without a file filter (V2) — exit 0, 11 passed
+- [x] The thirteen commands of `GPR-FR-13` do not count (V2) — exit 0, 11 passed
+- [x] A Vitest file, a deleted spec, a check without `--design` and an epic past Gate 2 give no finding (V2) — exit 0, 11 passed
+- [x] The files of a new package are grounded by its manifest, and the other three lists are refused (V2) — exit 0, 11 passed
+- [x] The done gate names a `(delete)` file that still exists and passes after its removal (V2) — exit 0, 11 passed
+- [x] The four malformed `(delete)` bullets are refused with the exact text (V2) — exit 0, 11 passed
+- [x] The suites of the callers pass (V3, V4, V5) — exit 0, V3 V4 V5 suites passed
+- [x] The static checks pass on the files of this task (V6) — exit 0, ruff check, ruff format and mypy clean
+- [x] The seven assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-04.xml` (V7) — exit 0, build/test-results/gpr-task-04.xml written
 
 ## Dependencies & Blockers
 
