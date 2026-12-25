@@ -445,6 +445,9 @@ def run_capabilities(
     on_capability_start_hook = (
         proc_hooks.get("on_capability_start") if proc_hooks is not None else None
     )
+    on_capability_result_hook = (
+        proc_hooks.get("on_capability_result") if proc_hooks is not None else None
+    )
     on_capability_complete_hook = (
         proc_hooks.get("on_capability_complete") if proc_hooks is not None else None
     )
@@ -887,6 +890,19 @@ def run_capabilities(
             prior_statuses.append(check_status)
             if not first_failed and check_status in ("FAIL", "BLOCKED"):
                 first_failed = cap_name
+        if on_capability_result_hook is not None:
+            cache_hit = cache_outcome is not None and cache_outcome["hit"]
+            reason = "cache_hit" if cache_hit else ""
+            if check_status == "BLOCKED":
+                named = blockers[-1] if blockers else {}
+                reason = (
+                    str(named["code"])
+                    if named.get("capability") == cap_name
+                    else "capability_blocked"
+                )
+            on_capability_result_hook(
+                cap_name, check_status, 0.0 if cache_hit else check_duration, reason
+            )
         if on_capability_complete_hook is not None:
             on_capability_complete_hook(
                 cap_name,

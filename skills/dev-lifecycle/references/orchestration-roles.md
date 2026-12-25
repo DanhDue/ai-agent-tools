@@ -10,6 +10,7 @@ Each persona maps to a config key in `/d3nexus:dev-config` (`ai_architect_review
 - [2. Dispatching Subagents](#2-dispatching-subagents)
 - [3. Summary Contracts](#3-summary-contracts)
 - [4. Independent Verification](#4-independent-verification)
+  - [Watching a Gate Run](#watching-a-gate-run)
 - [Old-to-New Role Mapping](#old-to-new-role-mapping)
 
 ## 1. Boundaries
@@ -100,6 +101,29 @@ The agent that changes code never has the last word on it.
 5. **A fresh `gate4-verifier` runs the Pre-Review Gate before the review, and Gate 4 after convergence when the code changed since then** — never the implementer, reviewer or fixer of the same round. Both run the same steps with `--profile epic`; the Pre-Review Gate passes `--review-not-due` to the audit and ends with `--mark-pre-review-complete`, which certifies nothing by itself. It runs `d3nexus prove-tests` before `audit_epic.py --require-proof` and quotes the `NEGATIVE_PROOF:`, `HUMAN_READ_REQUIRED:` and `EPIC_AUDIT:` lines verbatim. It edits no code (only the generated smoke checklist commit); on failure it returns `FAIL`, the Orchestrator dispatches a fixer, then a new verifier. Once all Gate 4 checks pass on a clean tree, `gate4-verifier` certifies `build/quality/gate4_receipt.json` (`gate4_complete=true`, `epic` receipts only) via `verify_polyglot_registry.py --mark-gate4-complete`. The Orchestrator accepts `PASS` only when `candidate_sha == git rev-parse HEAD`, `git status --porcelain -uall` is clean, and the `@quality_check` report it reads is bound to that SHA. **Eligible Receipt-Rebind Exception**: at Cross-Model Review convergence, when only allowed review/ledger/docs metadata changed since `verified_code_sha` and `git status --porcelain -uall` is clean, the Orchestrator may run `verify_polyglot_registry.py --finalize-pre-review --epic-dir <epic_dir>` without dispatching another `gate4-verifier`. The command checks the review record and the audit itself before it sets `gate4_complete`, and no other command completes a `pre_review_complete` receipt. For a receipt that is already `gate4_complete`, the Orchestrator verifies `run_external_review.py check` + `audit_epic.py --require-proof` and runs `--rebind-if-code-unchanged` (`< 2s`); any code, test, or epic BDD/task contract change (or `REBIND_INELIGIBLE`) still requires a fresh `gate4-verifier` running Gate 4 in full.
 6. **Reviewer and verifier briefs are cold-diff briefs.** An interactive Orchestrator builds the `task-reviewer` and `gate4-verifier` briefs with `python3 scripts/resume_context.py --emit-prompt brief --brief-role <role> --epic <epic_slug>` and appends no implementer prose: no account of what was implemented, no summary of why it passes, and no paraphrased test/gate evidence (quote verbatim machine lines only). The brief tells the subagent `Ignore any narrative of what was implemented; read the diff.` and that `deviations_from_task` is a claim to verify. The runner already passes only `deviations_from_task`; this closes the interactive path.
 7. **Merged Red-Team review is embedded inside Principal Review and Cross-Model Review (no post-convergence critic pass).** Under ADR 0002, standalone `--kind critic` is retired: cross-family candidate routing (fail-closed exit `3` on load-bearing epics), Phase A Red-Team stance (`Position`, `Strongest-Objection`, `Top-3-Risks`), and Round 2 Shared-State Symmetry run directly inside `principal_review.md` and `review_results.md`, so zero post-convergence `critic_review.json` commits occur before Gate 4. At Gate 5, the Orchestrator runs `run_external_review.py review-report --epic-dir <epic_dir> --base <base_ref>` (`critic-report` alias); `audit_epic.py` derives `review-concerns`, `same-family-review`, and `review-missing` directly from `review_results.md` (with read-only fallback to historical `critic_review.json` on archived epics; never fails Gate 4; [critic-review.md](../../dev-implementation/references/critic-review.md)).
+
+### Watching a Gate Run
+
+The verifier answers once, after its last step. The runner writes each result earlier, to stderr and to `build/quality/gate_events.log` in the worktree it checks:
+
+```text
+GATE_RUN: status=STARTED run=<id> pid=<n> profile=epic sha=<sha> steps=41
+GATE_STEP: status=FAIL step=web-quality:ui_review elapsed=8.5s run_elapsed=41.0s log=build/quality/web-quality/runs/<id>/ui_review.log run=<id>
+GATE_STALL: status=STALLED step=rust-core:coverage idle=300s run_elapsed=912.4s log=<path> run=<id> last="<last log line>"
+GATE_RUN: status=FAIL run=<id> run_elapsed=1301.7s
+```
+
+1. **Watch.** Right after the dispatch, start this command in the background and wait for its completion notice instead of polling:
+   ```bash
+   python3 skills/quality_check/resources/scripts/verify_polyglot_registry.py <worktree>/.agents/quality/check_quality.json --watch
+   ```
+   It follows the run in progress or the next one, returns at the first failed, blocked or stalled step or at the end of the run, and ends with `GATE_WATCH: status=<status> run=<id> done=<n>/<total> failed=<n> next=<offset>`. Only `RUN_PASS` exits `0`. After any status that does not end the run, start it again with `--watch-from <offset>`.
+2. **`STEP_FAILED`: prepare, do not touch.** Read the log named on the line, route the failure by risk as in step 2 above, and write the `review-fixer` brief; a read-only `fix-planner` may start now. No agent changes, stages or commits a file in that worktree before the final `GATE_RUN` line and the verifier's answer: the result belongs to exactly one commit and a clean tree, and an edit makes the whole run worthless. Collect later failures into the same brief. A step with `reason=host_busy` is not a code failure.
+3. **`STEP_STALLED`: look, then decide.** The step wrote no log line and used almost no CPU for `--stall-after` seconds (default 300, `0` turns it off). The runner does not end it. A step that waits for a host slot is never reported, and a later `GATE_STALL: status=RESUMED` cancels the report. When the log shows a real hang, stop the dispatch and send a fresh verifier; the interrupted run is no evidence.
+4. **`RUN_DEAD`, `RUN_SILENT`, `NOT_STARTED`.** The runner is gone, has given no sign of life for `--stall-after` seconds, or did not start in time (`--watch-start-timeout`, default 3600). Read the dispatch log. The same applies to a verifier that has not answered a few minutes after the final `GATE_RUN` line and its remaining steps.
+5. **Fail-fast stays on.** Do not add `--no-fail-fast` by default: with it a provider also runs its heavy steps after a failure. The fast static steps run first and all of them run in either mode, so their failures arrive together. Add the flag only when the full list of failures is worth the wait, for example before a fix round that already needs a full gate. The other providers keep running; what they pass is reused by the next run where the manifest declares a `capability_cache` or the build tool keeps one.
+
+These lines report progress. The verdict still comes from the verifier's answer, the `GATE_VERDICT:` line and the receipt.
 
 ## Old-to-New Role Mapping
 

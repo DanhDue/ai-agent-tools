@@ -233,7 +233,9 @@ Once every task is `done`, land fixes as `[EPIC_NAME] Fix <what>` commits — ne
 
 ### Phase 4 — End of Epic Verification (Fresh `gate4-verifier` Subagent)
 
-Once every task is `done` and slots are cleaned up, the Orchestrator dispatches a **fresh Role 2.3 `gate4-verifier`** (never the round's implementer, reviewer or fixer) to run steps 0–5 as the **Pre-Review Gate** before `/cross-model-review`, and again as **Gate 4** after convergence when the code changed since. It edits no code and returns `FAIL` on failure. `PASS` counts only when `candidate_sha == git rev-parse HEAD`, the tree is clean, and the `@quality_check` report is bound to that SHA ([orchestration-roles.md](../dev-lifecycle/references/orchestration-roles.md#4-independent-verification)):
+Once every task is `done` and slots are cleaned up, the Orchestrator dispatches a **fresh Role 2.3 `gate4-verifier`** (never the round's implementer, reviewer or fixer) to run steps 0–5 as the **Pre-Review Gate** before `/cross-model-review`, and again as **Gate 4** after convergence when the code changed since. It edits no code and returns `FAIL` on failure. `PASS` counts only when `candidate_sha == git rev-parse HEAD`, the tree is clean, and the `@quality_check` report is bound to that SHA ([orchestration-roles.md](../dev-lifecycle/references/orchestration-roles.md#4-independent-verification)).
+
+While the verifier runs, follow its `GATE_STEP` lines with `verify_polyglot_registry.py --watch` and prepare the fix at the first `FAIL`; change no file in the worktree before the run has ended ([how](../dev-lifecycle/references/orchestration-roles.md#watching-a-gate-run)).
 
 0. **Manual Smoke Checklist**:
    ```bash

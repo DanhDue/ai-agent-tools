@@ -38,6 +38,15 @@ KIT_ROOT = Path(__file__).resolve().parents[4]
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+from _gate_events import (  # type: ignore[import-not-found]  # noqa: E402
+    DEFAULT_STALL_SECONDS,
+    DEFAULT_WATCH_START_SECONDS,
+    EVENTS_REL,
+    SKIPPED_REASON,
+    GateEvents,
+    StallMonitor,
+    watch,
+)
 from _host_heavy_semaphore import (  # type: ignore[import-not-found]  # noqa: E402
     HeavySlotAbortedError,
     HostBusyError,
@@ -88,6 +97,13 @@ FAST_STATIC_EPIC_CAPABILITIES: frozenset[str] = frozenset(
         "contract_diff",
     }
 )
+# Run before the first heavy capability of a profile. The names added here are only reordered;
+# unlike the set above, they never add a capability to `pr`.
+_RUN_FIRST_CAPABILITIES: frozenset[str] = FAST_STATIC_EPIC_CAPABILITIES | {
+    "lint",
+    "ui_review",
+    "contracts",
+}
 _DOWNSTREAM_IGNORED_DIRS: frozenset[str] = frozenset(
     {
         ".git",
@@ -166,6 +182,7 @@ _PYTEST_VALUE_FLAGS: frozenset[str] = frozenset(
 )
 
 _IN_PROCESS_STATE_LOCK = threading.Lock()
+_PROCESS_SAFETY_LOCK = threading.Lock()
 
 REBIND_ALLOWED_METADATA_PATTERNS: tuple[str, ...] = (
     ".devtool/epic/<slug>/review_results.md",
@@ -477,20 +494,41 @@ def _is_pg_alive(pgid: int) -> bool:
         return False
 
 
-def _is_protected_host_or_vm_proc(proc: subprocess.Popen[Any], pgid: int) -> bool:
-    """Never kill host hypervisor, VM, or Docker processes (#2267)."""
-    scripts_dir = Path(__file__).resolve().parents[4] / "scripts"
-    ps_file = scripts_dir / "_process_safety.py"
+def _load_process_safety() -> Any | None:
+    ps_file = KIT_ROOT / "scripts" / "_process_safety.py"
     if not ps_file.is_file():
-        return False
+        return None
     spec = importlib.util.spec_from_file_location("_process_safety", str(ps_file))
     if spec is None or spec.loader is None:
-        return False
-    mod = sys.modules.get("_process_safety")
+        return None
+    # The stall monitor and an abort may ask at the same time; neither may see half a module.
+    with _PROCESS_SAFETY_LOCK:
+        mod = sys.modules.get("_process_safety")
+        if mod is None:
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules["_process_safety"] = mod
+            spec.loader.exec_module(mod)
+    return mod
+
+
+def _tree_cpu_by_pid(pid: int) -> Mapping[int, float] | None:
+    """CPU seconds of every process under `pid`, or None when they cannot be read."""
+    mod = _load_process_safety()
     if mod is None:
-        mod = importlib.util.module_from_spec(spec)
-        sys.modules["_process_safety"] = mod
-        spec.loader.exec_module(mod)
+        return None
+    snapshot = mod.collect_descendant_tree_snapshot(pid, seed_pgids=(pid,))
+    # An empty tree is a step that just ended, or one the guard never looks into (Docker, VM).
+    if not snapshot.discovery_ok or not snapshot.live_pids:
+        return None
+    cpu: Mapping[int, float] = snapshot.cpu_by_pid
+    return cpu
+
+
+def _is_protected_host_or_vm_proc(proc: subprocess.Popen[Any], pgid: int) -> bool:
+    """Never kill host hypervisor, VM, or Docker processes (#2267)."""
+    mod = _load_process_safety()
+    if mod is None:
+        return False
     raw_args = getattr(proc, "args", "")
     cmd_str = (
         " ".join(str(x) for x in raw_args)
@@ -640,9 +678,14 @@ class _QualityRunCoordinator:
         ttl_sec: int,
         planned_steps: list[tuple[str, str]] | None = None,
         head_sha: str | None = None,
+        stall_after: float = DEFAULT_STALL_SECONDS,
     ) -> None:
         self.run_id = run_id
         self.repo_root = repo_root
+        self.events = GateEvents(repo_root, run_id)
+        self.stall_monitor = StallMonitor(
+            self.events, stall_after=stall_after, read_cpu=_tree_cpu_by_pid
+        )
         self.profile = profile
         self.epic_slug = epic_slug
         self.heartbeat_interval = max(0.01, float(heartbeat_interval))
@@ -711,14 +754,49 @@ class _QualityRunCoordinator:
                 last_event=msg,
             )
 
-    def register_proc(self, proc: subprocess.Popen[Any]) -> bool:
+    def _step_log(self, provider: str, capability: str) -> tuple[Path, str]:
+        """The log of one step of this run: its path and its name inside the repository."""
+        rel = Path(
+            "build", "quality", provider, "runs", self.run_id, f"{capability}.log"
+        )
+        return (self.repo_root or Path.cwd()) / rel, str(rel)
+
+    def report_step(
+        self,
+        provider: str,
+        capability: str,
+        status: str,
+        *,
+        elapsed_sec: float,
+        reason: str = "",
+    ) -> None:
+        """Say at once how a step ended; the run state keeps the same result for later."""
+        log, log_name = self._step_log(provider, capability)
+        self.events.step(
+            provider,
+            capability,
+            "ABORTED" if self.aborted else status,
+            elapsed=elapsed_sec,
+            log=log_name if log.is_file() else "",
+            reason=reason,
+        )
+
+    def register_proc(
+        self, proc: subprocess.Popen[Any], provider: str = "", capability: str = ""
+    ) -> bool:
         with self._lock:
             if self.aborted:
                 return False
             self._active_procs[proc.pid] = proc
-            return True
+        if capability:
+            log, log_name = self._step_log(provider, capability)
+            self.stall_monitor.watch(
+                proc.pid, f"{provider}:{capability}", log, log_name
+            )
+        return True
 
     def unregister_proc(self, proc: subprocess.Popen[Any]) -> None:
+        self.stall_monitor.unwatch(proc.pid)
         with self._lock:
             self._active_procs.pop(proc.pid, None)
 
@@ -905,6 +983,7 @@ class _QualityRunCoordinator:
     ) -> None:
         if self.repo_root is None:
             return
+        self.events.alive()
         now_iso = _utc_now_iso()
         elapsed = round(max(0.0, time.monotonic() - self.start_monotonic), 3)
         with self._lock:
@@ -2145,13 +2224,29 @@ def _find_manifest_path(root: Path, provider_item: dict[str, Any]) -> Path | Non
     return next((c for c in candidates if c and c.is_file()), None)
 
 
+def _fast_before_heavy(caps: list[str], manifest_data: Mapping[str, Any]) -> list[str]:
+    """Move fast static capabilities before the first heavy one; the rest keeps its order."""
+    heavy = [is_heavy_capability(cap, manifest_data) for cap in caps]
+    if True not in heavy:
+        return caps
+    first = heavy.index(True)
+    early = [
+        cap
+        for cap, is_heavy in zip(caps[first:], heavy[first:])
+        if cap in _RUN_FIRST_CAPABILITIES and not is_heavy
+    ]
+    return caps[:first] + early + [cap for cap in caps[first:] if cap not in early]
+
+
 def _effective_profile_capabilities(
     manifest_data: Mapping[str, Any],
     profile: str,
     *,
     include_fast_epic_static: bool = True,
 ) -> list[str]:
-    """Return ordered capabilities for `profile`, expanding fast static epic-only caps on `pr`."""
+    """Return the capabilities of `profile` in run order: fast static ones before heavy ones.
+
+    On `pr` the fast static epic-only capabilities are added."""
     profiles = manifest_data.get("profiles")
     if not isinstance(profiles, Mapping):
         return []
@@ -2166,11 +2261,11 @@ def _effective_profile_capabilities(
             seen.add(cap)
 
     if profile != "pr" or not include_fast_epic_static:
-        return effective
+        return _fast_before_heavy(effective, manifest_data)
 
     epic_caps = profiles.get("epic")
     if not isinstance(epic_caps, list):
-        return effective
+        return _fast_before_heavy(effective, manifest_data)
 
     raw_heavy = manifest_data.get("heavy_capabilities")
     heavy_set = (
@@ -2193,7 +2288,7 @@ def _effective_profile_capabilities(
         if cap in rbr_set or cap in FAST_STATIC_EPIC_CAPABILITIES:
             effective.append(cap)
             seen.add(cap)
-    return effective
+    return _fast_before_heavy(effective, manifest_data)
 
 
 def _is_python_test_path(rel_path: str) -> bool:
@@ -2674,6 +2769,12 @@ def _format_host_busy_summary(cap_name: str, busy: HostBusyError) -> str:
     )
 
 
+def _blocker_code(meta: Mapping[str, Any], summary: str) -> str:
+    return str(meta.get("blocker_code") or "") or (
+        "host_busy" if summary.startswith("host_busy: ") else "capability_blocked"
+    )
+
+
 def _parse_not_applicable_output(raw_output: str) -> tuple[bool, str, str]:
     """Detect NOT_APPLICABLE stdout prefix or JSON status on zero-exit capability runs."""
     body = raw_output
@@ -2878,7 +2979,7 @@ def _run_capability_subprocess(
                 )
                 child_pid = proc.pid
                 child_pgid = proc.pid
-                if not coordinator.register_proc(proc):
+                if not coordinator.register_proc(proc, provider_id, cap_name):
                     _terminate_process_group(proc)
                     c_status = "FAIL"
                     summary = f"{cap_name}: aborted by signal"
@@ -3015,6 +3116,17 @@ def _execute_web_provider(
         nonlocal running
         running = (name, coordinator.start_step(p_id, name))
 
+    def _on_capability_result(
+        name: str, status: str, elapsed_sec: float, reason: str
+    ) -> None:
+        coordinator.report_step(
+            p_id, name, status, elapsed_sec=elapsed_sec, reason=reason
+        )
+
+    def _register_proc(proc: subprocess.Popen[Any]) -> bool:
+        step = running
+        return coordinator.register_proc(proc, p_id, step[0] if step else "")
+
     def _on_capability_complete(
         name: str,
         status: str,
@@ -3129,7 +3241,7 @@ def _execute_web_provider(
             run_caps_kwargs["host_load_max"] = host_load_max
         if "proc_hooks" in sig_params:
             run_caps_kwargs["proc_hooks"] = {
-                "register_proc": coordinator.register_proc,
+                "register_proc": _register_proc,
                 "unregister_proc": coordinator.unregister_proc,
                 "is_aborted": lambda: coordinator.aborted,
                 "terminate_group": _terminate_process_group,
@@ -3137,6 +3249,7 @@ def _execute_web_provider(
                 "on_slot_acquired": _on_web_slot_acquired,
                 "on_load_wait_tick": _on_web_load_wait_tick,
                 "on_capability_start": _on_capability_start,
+                "on_capability_result": _on_capability_result,
                 "on_capability_complete": _on_capability_complete,
                 "heartbeat_interval": coordinator.heartbeat_interval,
             }
@@ -3170,6 +3283,9 @@ def _execute_web_provider(
         return web_res
     except Exception as exc:  # noqa: BLE001
         if running is not None:
+            coordinator.report_step(
+                p_id, running[0], "FAIL", elapsed_sec=0.0, reason="provider_error"
+            )
             coordinator.complete_step(
                 p_id, running[0], status="failed", elapsed_sec=0.0
             )
@@ -3204,6 +3320,7 @@ def _execute_with_coordinator(
     has_e2e: bool,
     run_id: str | None,
     planned_steps: list[tuple[str, str]] | None = None,
+    stall_after: float = DEFAULT_STALL_SECONDS,
     fn: Callable[[_QualityRunCoordinator], dict[str, Any]],
 ) -> dict[str, Any]:
     """Run fn under signal handlers, child reaping, and finally-safe quality_active cleanup."""
@@ -3219,6 +3336,7 @@ def _execute_with_coordinator(
         step_total=step_total,
         ttl_sec=_estimate_ttl_sec(profile, has_e2e=has_e2e),
         planned_steps=planned_steps,
+        stall_after=stall_after,
     )
 
     is_main = threading.current_thread() is threading.main_thread()
@@ -3238,9 +3356,15 @@ def _execute_with_coordinator(
 
     coordinator.mark_running()
     final_status = "failed"
+    verdict = "ERROR"
     try:
+        coordinator.events.run_started(
+            profile=profile, sha=coordinator.head_sha, steps=coordinator.step_total
+        )
+        coordinator.stall_monitor.start()
         res = fn(coordinator)
-        final_status = "passed" if res.get("status") == "PASS" else "failed"
+        verdict = str(res.get("status") or "ERROR")
+        final_status = "passed" if verdict == "PASS" else "failed"
         return res
     except _SignalAbort:
         final_status = "aborted"
@@ -3253,9 +3377,13 @@ def _execute_with_coordinator(
         if is_main:
             signal.signal(signal.SIGINT, prev_sigint)
             signal.signal(signal.SIGTERM, prev_sigterm)
+        coordinator.stall_monitor.stop()
+        if coordinator.abort_signal is not None:
+            verdict = "ABORTED"
         if coordinator.aborted:
             final_status = "aborted"
         coordinator.finalize(final_status)
+        coordinator.events.run_ended(verdict)
 
 
 def execute_provider(
@@ -3477,6 +3605,9 @@ def execute_provider(
             )
             if skipping:
                 coordinator.start_step(p_id, cap_name)
+                coordinator.report_step(
+                    p_id, cap_name, "BLOCKED", elapsed_sec=0.0, reason=SKIPPED_REASON
+                )
                 coordinator.complete_step(
                     p_id, cap_name, status="failed", elapsed_sec=0.0
                 )
@@ -3585,13 +3716,24 @@ def execute_provider(
                         )
                     if cache_outcome["reason"] == "dirty_closure":
                         summary += " cache_skipped: dirty_closure"
+            cache_hit = bool(cache_outcome and cache_outcome.get("hit"))
+            step_reason = "cache_hit" if cache_hit else ""
+            if c_status == "BLOCKED":
+                step_reason = _blocker_code(cap_meta, summary)
+            coordinator.report_step(
+                p_id,
+                cap_name,
+                c_status,
+                elapsed_sec=0.0 if cache_hit else cap_duration,
+                reason=step_reason,
+            )
             coordinator.complete_step(
                 p_id,
                 cap_name,
                 status="passed" if c_status in ("PASS", "NOT_APPLICABLE") else "failed",
                 elapsed_sec=cap_duration,
                 wait_stats=cap_wait_stats,
-                cached=bool(cache_outcome and cache_outcome.get("hit")),
+                cached=cache_hit,
             )
             prior_statuses.append(c_status)
             if not first_failed and c_status in ("FAIL", "BLOCKED"):
@@ -3642,14 +3784,9 @@ def execute_provider(
             elif c_status == "BLOCKED":
                 if overall_status != "FAIL":
                     overall_status = "BLOCKED"
-                blocker_code = str(cap_meta.get("blocker_code") or "") or (
-                    "host_busy"
-                    if summary.startswith("host_busy: ")
-                    else "capability_blocked"
-                )
                 blockers.append(
                     {
-                        "code": blocker_code,
+                        "code": _blocker_code(cap_meta, summary),
                         "capability": cap_name,
                         "message": summary,
                     }
@@ -3686,6 +3823,9 @@ def execute_provider(
                 )
                 if ds_skipping:
                     coordinator.start_step(p_id, ds_cap)
+                    coordinator.report_step(
+                        p_id, ds_cap, "BLOCKED", elapsed_sec=0.0, reason=SKIPPED_REASON
+                    )
                     coordinator.complete_step(
                         p_id, ds_cap, status="failed", elapsed_sec=0.0
                     )
@@ -3752,6 +3892,15 @@ def execute_provider(
                             pass
                         targets_label = ", ".join(failed_nodes or uncovered_targets)
                         ds_summary = f"downstream_tests: failed ({targets_label})"
+                    coordinator.report_step(
+                        p_id,
+                        ds_cap,
+                        ds_status,
+                        elapsed_sec=ds_duration,
+                        reason=_blocker_code(ds_meta, ds_summary)
+                        if ds_status == "BLOCKED"
+                        else "",
+                    )
                     coordinator.complete_step(
                         p_id,
                         ds_cap,
@@ -3800,14 +3949,9 @@ def execute_provider(
                     elif ds_status == "BLOCKED":
                         if overall_status != "FAIL":
                             overall_status = "BLOCKED"
-                        blocker_code = str(ds_meta.get("blocker_code") or "") or (
-                            "host_busy"
-                            if ds_summary.startswith("host_busy: ")
-                            else "capability_blocked"
-                        )
                         blockers.append(
                             {
-                                "code": blocker_code,
+                                "code": _blocker_code(ds_meta, ds_summary),
                                 "capability": ds_cap,
                                 "message": ds_summary,
                             }
@@ -4171,6 +4315,7 @@ def verify_polyglot_execution(
     host_memory_gate: int | None = None,
     host_load_max: float | None = None,
     include_fast_epic_static: bool = True,
+    stall_after: float = DEFAULT_STALL_SECONDS,
 ) -> dict[str, Any]:
     """Verify multiple providers concurrently with live heartbeats and signal-safe cleanup."""
     results = list(provider_results) if provider_results is not None else []
@@ -4305,6 +4450,7 @@ def verify_polyglot_execution(
                 repo_root,
                 include_fast_epic_static=include_fast_epic_static,
             ),
+            stall_after=stall_after,
             fn=_execute_all,
         )
     else:
@@ -4706,7 +4852,33 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Disable default fast static epic-only capability expansion during --profile pr runs",
     )
+    parser.add_argument(
+        "--stall-after",
+        type=float,
+        default=DEFAULT_STALL_SECONDS,
+        metavar="SECONDS",
+        help="Report a running step as GATE_STALL after this time without log output and CPU use, without ending it; with --watch also the limit for a runner that gives no sign of life (0=off, default: 300)",
+    )
+    parser.add_argument(
+        "--watch-from",
+        type=int,
+        default=None,
+        metavar="OFFSET",
+        help="Continue --watch after the events already seen: the next= value of the last GATE_WATCH line",
+    )
+    parser.add_argument(
+        "--watch-start-timeout",
+        type=float,
+        default=DEFAULT_WATCH_START_SECONDS,
+        metavar="SECONDS",
+        help="End --watch with NOT_STARTED when no run starts in this time (default: 3600)",
+    )
     mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
+        "--watch",
+        action="store_true",
+        help="Follow build/quality/gate_events.log of the current or next run and return at the first failed, blocked or stalled step or at the end of the run (exit 0 only for a run that passed)",
+    )
     mode_group.add_argument(
         "--results", nargs="*", default=None, help="Paths to provider result JSON files"
     )
@@ -4745,6 +4917,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.finalize_pre_review and not args.epic_dir:
         parser.error("--finalize-pre-review needs --epic-dir")
+    if args.watch:
+        return int(
+            watch(
+                _resolve_cli_repo_root(args.registry_file) / EVENTS_REL,
+                stall_after=args.stall_after,
+                start_timeout=args.watch_start_timeout,
+                offset=args.watch_from,
+            )
+        )
     if args.mark_gate4_complete or args.mark_pre_review_complete:
         repo_root = _resolve_cli_repo_root(args.registry_file)
         res = mark_gate4_complete_on_receipt(
@@ -4905,6 +5086,7 @@ def main(argv: list[str] | None = None) -> int:
                 host_memory_gate=args.host_memory_gate,
                 host_load_max=args.host_load_max,
                 include_fast_epic_static=not args.no_fast_epic_static,
+                stall_after=args.stall_after,
             )
     except _SignalAbort as exc:
         sys.stderr.write(f"[quality_check] aborted by signal {exc.signum}\n")

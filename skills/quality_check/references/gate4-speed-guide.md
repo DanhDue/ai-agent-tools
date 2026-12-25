@@ -29,10 +29,15 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
   ran under a slot or the test-state lock, in `runs.<red|verify|measure>.rows[]` of the task
   evidence JSON. Other checks, steps and rows carry no such field, and none of them enters a
   verdict, hash or fingerprint.
-- **Capability order**: a provider runs its capabilities in the declared order. In profiles `pr` and
+- **Capability order**: a provider runs its capabilities in the declared order, with one exception in
+  every profile: a fast static capability declared after the first heavy one runs just before that
+  one. These are `format`, `lint`, `type_check`, `ui_audit`, `ui_review`, `style_audit`,
+  `divergence`, `license`, `anti_stub`, `boundaries`, `security`, `pr_diff_audit`, `contracts` and
+  `contract_diff`, unless the manifest declares the name heavy; none of them may read the output of a
+  heavy capability. `--plan` shows the resulting order. In profiles `pr` and
   `epic`, once a capability has failed, the next heavy capability and every later one are recorded
   `BLOCKED` with blocker code `skipped_after_failure`; `--no-fail-fast` runs them all, and profiles
-  `scheduled` and `release` always do. List cheap static capabilities before heavy ones.
+  `scheduled` and `release` always do. List other cheap capabilities before heavy ones.
 - **`heavy_capabilities`**: the capabilities that take a host heavy slot (`host_heavy_concurrency`,
   default 2) and that fail-fast treats as expensive. Without the key the heavy set is `test`,
   `test_unit`, `test_e2e`, `coverage`, `diff_coverage`, `acceptance`, `wasm` and `ffi`. A declared

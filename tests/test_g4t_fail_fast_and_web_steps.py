@@ -283,9 +283,9 @@ def test_g4t_hp_06_static_failure_stops_before_first_heavy_capability(
 
     provider = _provider(result, "python-core")
     assert proc.returncode == 1
-    assert _markers(repo) == {"format", "lint"}
+    assert _markers(repo) == {"format", "lint", "contracts"}
     assert provider["status"] == "FAIL"
-    _assert_skipped(provider, ["test", "coverage", "contracts"], "format")
+    _assert_skipped(provider, ["test", "coverage"], "format")
 
 
 class TestFailFastCapabilityLoops_Integration:
@@ -345,7 +345,7 @@ class TestFailFastCapabilityLoops_Integration:
         repo = _python_repo(
             tmp_path / "repo",
             heavy=["test", "coverage"],
-            epic=["format", "test", "coverage", "contracts"],
+            epic=["format", "test", "coverage", "docs"],
             failing={"test": 1},
         )
 
@@ -353,17 +353,15 @@ class TestFailFastCapabilityLoops_Integration:
 
         assert proc.returncode == 1
         assert _markers(repo) == {"format", "test"}
-        _assert_skipped(
-            _provider(result, "python-core"), ["coverage", "contracts"], "test"
-        )
+        _assert_skipped(_provider(result, "python-core"), ["coverage", "docs"], "test")
 
     def test_g4t_ec_07_failure_after_last_heavy_capability_skips_nothing(
         self, tmp_path: Path
     ) -> None:
         """[G4T-EC-07] A failure after the last heavy capability skips nothing."""
-        epic = ["format", "test", "contracts", "docs"]
+        epic = ["format", "test", "docs", "architecture"]
         repo = _python_repo(
-            tmp_path / "repo", heavy=["test"], epic=epic, failing={"contracts": 1}
+            tmp_path / "repo", heavy=["test"], epic=epic, failing={"docs": 1}
         )
 
         _, result = _run(repo, "epic")
@@ -416,10 +414,10 @@ class TestFailFastCapabilityLoops_Integration:
         _assert_skipped(
             _provider(android_result, "android-quality"), ["test", "coverage"], "lint"
         )
-        assert _markers(ios) == {"format", "lint"}
+        assert _markers(ios) == {"format", "lint", "boundaries"}
         _assert_skipped(
             _provider(ios_result, "ios-quality"),
-            ["architecture", "boundaries", "test", "coverage"],
+            ["architecture", "test", "coverage"],
             "format",
         )
 

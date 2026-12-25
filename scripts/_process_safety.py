@@ -4,8 +4,8 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable, Collection
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass, field
 import math
 import os
 import re
@@ -106,6 +106,7 @@ class ProcessTreeSnapshot:
     live_pgids: frozenset[int]
     total_cpu_seconds: float
     discovery_ok: bool = True
+    cpu_by_pid: Mapping[int, float] = field(default_factory=dict, compare=False)
 
 
 @dataclass(frozen=True)
@@ -316,6 +317,7 @@ def collect_descendant_tree_snapshot(
         live_pgids=frozenset(live_pgids_set),
         total_cpu_seconds=total_cpu,
         discovery_ok=True,
+        cpu_by_pid={p: cpu_of[p] for p in discovered},
     )
 
 

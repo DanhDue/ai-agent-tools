@@ -959,6 +959,9 @@ SUITES = [
     ("67", "pytest", "tests/test_rvi_review_run_integration.py", 20, False),
     ("67", "pytest", "tests/test_rvi_texts_integration.py", 20, True),
     ("67", "pytest", "tests/test_rvi_end_to_end_integration.py", 20, True),
+
+    # 68. Live gate step events, fast-first order, stall reports and --watch
+    ("68", "pytest", "tests/test_gate_step_events.py", 40, False),
 ]
 
 active_suites = [
@@ -979,6 +982,7 @@ TIMING_SENSITIVE_SUITES = frozenset(
         "tests/test_dtf_worker_records_integration.py",
         "tests/test_dtf_wave_integration.py",
         "tests/test_dtf_end_to_end_integration.py",
+        "tests/test_gate_step_events.py",
         # Keep the VLH path split across adjacent string literals so static
         # literal scans (VLH-HP-07) see its SUITES entry exactly once while
         # Python folds it to the exact suite path at parse/runtime.
