@@ -38,3 +38,37 @@ Position: concerns
 Strongest-Objection: The sandbox silently reopens the entire AWS SSO cache for Kiro, contradicting the approved secret-boundary contract and exposing unrelated cloud credentials to a network-enabled reviewer.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-25T15:13:57Z
+- **SHA**: 9f776fd72bc946226f4db8dd8c3494b757d2bee4
+- **Base**: main
+- **CLI**: kiro
+- **Profile**: default
+- **Model**: gpt-5.6-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: openai
+- **Kind**: principal
+- **Scope**: delta from round 1 (8ffc5b1)
+- **Position**: concerns
+- **Strongest-Objection**: The quota shutdown contract still cannot distinguish the selected server from a same-named replacement after PID reuse.
+- **Raw log**: `build/reviews/reviewer_isolation_principal_round2_9f776fd.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. A replacement `agy_quota` listener can receive SIGTERM or SIGKILL intended for the original server.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | .devtool/epic/reviewer_isolation/task_03_quota_server.md:Decisions Already Made, lines 113-117 | The Round 1 PID-reuse fix is incomplete: `_still_serves` identifies only the PID, listening range, and an `agy_quota` command line, so a reused PID belonging to a replacement `agy_quota` listener still passes; `RVI-ST-04` cannot detect this because its replacement deliberately has another name. The repository already exposes process start identity at `scripts/_worker_records.py:44-55`. Proposed: capture the selected listener’s start time, require PID, start time, listening socket, and command to match immediately before each signal, and extend `RVI-ST-04` with an injected PID-reuse case where a same-named replacement has a different start time and receives no signal. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The quota shutdown contract still cannot distinguish the selected server from a same-named replacement after PID reuse.
+Verdict: CHANGES REQUIRED
+```
