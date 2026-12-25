@@ -62,7 +62,7 @@ External reviews use `/d3nexus:dev-config limits` (default 2) and Auto-Triage ([
 2. **Four Personas** ([orchestration-roles.md](../skills/dev-lifecycle/references/orchestration-roles.md)):
    - **Role 1.0 Human Architect**: Vision, Gates 1, 2, 5, Stage 4 Finish, escalations.
    - **Role 2.1 AI Architect & Reviewer** (`ai_architect_reviewer`): Stage 1–2 design, packaging; Stage 3 `task-reviewer`, `fix-planner`. Never edits `src/`/`tests/`, runs tests, dispatches subagents, or manages the pool.
-   - **Role 2.2 Orchestrator** (`orchestrator`): Gate 3, pool, dispatches 2.1/2.3 subagents, verifies claims, marks `done`. Never reads/edits `src/`/`tests/` or HLD/BDD/Verification/DoD/`Allowed files`, or runs tests, linters, `run_task_checks.py` (except `triage-fix`/`finalize-slot`).
+   - **Role 2.2 Orchestrator** (`orchestrator`): Gate 3, pool, dispatches 2.1/2.3 subagents, verifies claims, marks `done`. Never reads/edits `src/`/`tests/` or HLD/BDD/Verification/DoD/`Allowed files`, or runs tests, linters, `run_task_checks.py` (except `base-gate`/`triage-fix`/`finalize-slot`).
    - **Role 2.3 Programmer** (`programmer`, default `gemini-4-hydrogen-xhigh`): `task-implementer`, `review-fixer`, `gate4-verifier` in `Allowed files`; no pool calls.
 3. **Session map & models**: Role 1.0 opens Stages 1–2 on `ai_architect_reviewer`, Stage 3 on `orchestrator` (`--emit-prompt implement`). Subagents use `python3 scripts/dev_config.py resolve <persona> --format argv --mode <read-only|write>` (`/d3nexus:dev-config`). Model unavailable (CLI, auth, quota): no fallback/retry; checkpoint, `--pending-decision`, stop.
 4. **Checkpoints** (`resume_context.py --checkpoint <event> --epic <slug>`): `gate2_tasks_locked` (2.1), `subagent_returned`, `wave_merged` (2.2), `model_unavailable`, `turn_budget`, `low_quota_stop`, `quota_low`.
@@ -78,7 +78,7 @@ External reviews use `/d3nexus:dev-config limits` (default 2) and Auto-Triage ([
 
 ## 10. Zero-Fluff Output Cap
 
-- Minimize discretionary prose, preamble, narration, and recaps in autonomous runs and worker handoffs.
+- Minimize discretionary prose, preamble and recaps in autonomous runs and worker handoffs.
 - **Never** omit or truncate required structured outputs: machine Verdicts, Findings tables, JSON/provider gate results, worker status contracts, or human Gate prompts.
 
 ## 11. English SSOT and Vietnamese Mirror Isolation

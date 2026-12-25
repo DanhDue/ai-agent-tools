@@ -127,7 +127,7 @@ Rows 4 and 5 only. **MANDATORY: read [references/entry-point-and-resume.md](refe
    ```bash
    python3 "$SKILL_DIR"/resources/scripts/manage_worker_pool.py init --epic-dir <epic_dir> --epic-slug <epic_slug>
    ```
-8. **Test the base branch** before Wave 1 (a script, so the Orchestrator may run it): `d3nexus base-gate run --base develop --epic-dir <epic_dir>`. On exit `1` a check is red on the base and no task owns it: record a `blocker` pending decision with the output and stop ([details](references/entry-point-and-resume.md#base-gate)).
+8. **Test the base branch** before Wave 1 (a script, so the Orchestrator may run it): `d3nexus base-gate run --base develop --epic-dir <epic_dir>`. On exit `1` a check is red on the base without an owner, or an owner line is wrong: record a `blocker` pending decision with the output and stop ([details](references/entry-point-and-resume.md#base-gate)).
 
 ### Phase 2 — Parallel Task Execution (Orchestrator + Programmer Subagents)
 
