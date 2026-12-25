@@ -26,7 +26,7 @@
 
 | # | Severity | Location | Problem | Decision |
 |---|----------|----------|---------|----------|
-| 1 | Important | scripts/agy_quota.py:4265-4277 | `claude_login_outlasts` returns true for expired or near-expiry stored credentials when the first renewal yields no token. Proposed: track whether credentials exist separately from token retrieval, return true only for genuinely absent credentials, and add failed-renewal tests below the default 60-second validity threshold. |  |
+| 1 | Important | scripts/agy_quota.py:4265-4277 | `claude_login_outlasts` returns true for expired or near-expiry stored credentials when the first renewal yields no token. Proposed: track whether credentials exist separately from token retrieval, return true only for genuinely absent credentials, and add failed-renewal tests below the default 60-second validity threshold. | fixed in 0dd7c549 |
 
 Raw output:
 
