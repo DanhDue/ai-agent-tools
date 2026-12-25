@@ -164,9 +164,9 @@ When "worktree-gc --apply" runs in the first two, and "worktree-gc --apply --qui
 Then the first worktree stays with the bucket "IN_USE_PROTECTED" and the reason "HEAD moved 60 min ago", and the other two are removed
 
 Scenario: [RVI-ST-04] [Tier C - Integration] a server that ignores the polite signal is ended, and a taken-over port is not touched
-Given the quota server in a version that ignores SIGTERM, a version that ends on SIGTERM while another program takes over the port at once, and a version that ends by itself during the protection check while another program takes over the port
+Given the quota server in a version that ignores SIGTERM, a version that ends on SIGTERM while another program takes over the port at once, a version that ends by itself during the protection check while another program takes over the port, and a version that ignores SIGTERM and whose process number belongs to a newer quota server from the protection check on, or from the first signal on
 When "stop_server" runs for each
-Then the first server has ended and the answer is True; in the other two cases the answer is True, the other program still runs, and it got no signal; and in the last one "stop_server" sent no signal at all
+Then the first server has ended and the answer is True; in the next two cases the answer is True, the other program still runs and got no signal, and in the third "stop_server" sent no signal at all; and in the last two the newer quota server still runs, and after the change of the process it got no signal
 
 Scenario: [RVI-ST-05] [Tier C - Integration] a killed review always leaves a copy that the next review removes
 Given a main checkout with "secureFiles/key.jks", and a process that creates a review copy with caches and is killed right after "git worktree add", right after the marker, right after the caches, and in the middle of the removal
