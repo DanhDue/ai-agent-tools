@@ -948,6 +948,16 @@ SUITES = [
 
     # 67. Reviewer Isolation suites
     ("67", "pytest", "tests/test_rvi_host_guard_integration.py", 20, False),
+    ("67", "pytest", "tests/test_rvi_worktree_in_use_integration.py", 20, False),
+    ("67", "pytest", "tests/test_rvi_quota_server_integration.py", 20, False),
+    ("67", "pytest", "tests/test_rvi_review_copy_integration.py", 20, False),
+    ("67", "pytest", "tests/test_rvi_stage4_integration.py", 20, False),
+    ("67", "pytest", "tests/test_rvi_provider_ready_integration.py", 20, False),
+    ("67", "pytest", "tests/test_rvi_sandbox_integration.py", 20, False),
+    ("67", "pytest", "tests/test_rvi_dispatch_integration.py", 20, False),
+    ("67", "pytest", "tests/test_rvi_review_run_integration.py", 20, False),
+    ("67", "pytest", "tests/test_rvi_texts_integration.py", 20, True),
+    ("67", "pytest", "tests/test_rvi_end_to_end_integration.py", 20, True),
 ]
 
 active_suites = [

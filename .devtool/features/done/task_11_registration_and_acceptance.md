@@ -1,13 +1,13 @@
 ---
 id: "task_11_registration_and_acceptance"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "reviewer_isolation"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T21:52:30Z"
+completedAt: "2026-12-25T21:52:30Z"
 labels: ["test", "docs"]
 order: "a11"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 11: Registration and Acceptance
 
-Epic: [reviewer_isolation](../epic/reviewer_isolation/reviewer_isolation.md)
+Epic: [reviewer_isolation](../../epic/reviewer_isolation/reviewer_isolation.md)
 
 ## Requirement Analysis
 
@@ -103,18 +103,18 @@ Then "SUITES" has one entry of the section "67" for each of these files and none
 
 ## Definition of Done
 
-- [ ] One epic is reviewed in the sandbox, archived and landed, and the other epic keeps its task and its row (V2)
-- [ ] Section `67` lists the eleven suites once each, and the change log names the changes (V2, V3)
-- [ ] The other suites of this epic and the flag test of `verify.sh` pass (V3, V4)
-- [ ] `bash -n` and `check_document.py` pass (V5)
-- [ ] The two assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-11.xml` (V6)
+- [x] One epic is reviewed in the sandbox, archived and landed, and the other epic keeps its task and its row (V2) — V2 exit 0, 2 passed, 0 skipped; `RVI-HP-12` ran
+- [x] Section `67` lists the eleven suites once each, and the change log names the changes (V2, V3) — V2 exit 0 with `RVI-ST-12` passed; V3 exit 0, `test_g4t_verify_flags.py` 15 passed
+- [x] The other suites of this epic and the flag test of `verify.sh` pass (V3, V4) — V3 exit 0, 59 passed; V4 exit 0, 31 passed
+- [x] `bash -n` and `check_document.py` pass (V5) — V5 exit 0; ruff, ruff format, mypy and `bash -n` clean, `check_document.py`: 0 findings
+- [x] The two assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-11.xml` (V6) — V6 exit 0, 2 passed, 0 skipped, report fresh
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 10](../epic/reviewer_isolation/task_10_texts.md)
+- Blocked by: [Task 10](../../epic/reviewer_isolation/task_10_texts.md)
 
 ## References & Rollback
 
-- Reference HLD: [reviewer_isolation.md](../epic/reviewer_isolation/reviewer_isolation.md)
-- Reference BDD: [bdd_scenarios.md](../epic/reviewer_isolation/bdd_scenarios.md)
+- Reference HLD: [reviewer_isolation.md](../../epic/reviewer_isolation/reviewer_isolation.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/reviewer_isolation/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its modules; no data migration is needed.
