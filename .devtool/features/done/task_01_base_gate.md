@@ -1,13 +1,13 @@
 ---
 id: "task_01_base_gate"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate_parity_round2"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T05:08:50Z"
+completedAt: "2026-12-25T05:08:50Z"
 labels: ["feature", "architecture"]
 order: "a01"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 01: Base Gate Script
 
-Epic: [gate_parity_round2](../epic/gate_parity_round2/gate_parity_round2.md)
+Epic: [gate_parity_round2](../../epic/gate_parity_round2/gate_parity_round2.md)
 
 ## Requirement Analysis
 
@@ -155,16 +155,16 @@ Then the first exits 0 and prints "BASE_GATE: RED python:test (owner task_01)"; 
 
 ## Definition of Done
 
-- [ ] The first run executes the checks once, stores one file and prints `BASE_GATE: PASS`; the second executes none (V2)
-- [ ] An old, future, foreign or unreadable result is `UNKNOWN` with its reason and exit `0` (V2)
-- [ ] A red result lists every red check with at most ten lines each, survives a `.devtool/` commit, and is replaced by `--force` (V2)
-- [ ] The receipt and the working tree are unchanged after a run (V2)
-- [ ] A busy host, changed code, uncommitted code, a checkout that changes during the run or a missing registry stores nothing, and a forced run that cannot start keeps the stored file (V2)
-- [ ] Two runs of the same code in two worktrees execute the checks once, and a forced run after a running one executes them again and keeps the last word (V2)
-- [ ] A red check without an owner, a wrong line and an owner that is no task of the epic exit `1` with the exact text (V2)
-- [ ] `d3nexus base-gate` starts the script, and the suites of the command line pass (V3, V4, V5)
-- [ ] The static checks pass on the files of this task (V5)
-- [ ] The seven assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-01.xml` (V6)
+- [x] The first run executes the checks once, stores one file and prints `BASE_GATE: PASS`; the second executes none (V2) — V2 exit 0, 7 passed
+- [x] An old, future, foreign or unreadable result is `UNKNOWN` with its reason and exit `0` (V2) — V2 exit 0, 7 passed
+- [x] A red result lists every red check with at most ten lines each, survives a `.devtool/` commit, and is replaced by `--force` (V2) — V2 exit 0, 7 passed
+- [x] The receipt and the working tree are unchanged after a run (V2) — V2 exit 0, 7 passed
+- [x] A busy host, changed code, uncommitted code, a checkout that changes during the run or a missing registry stores nothing, and a forced run that cannot start keeps the stored file (V2) — V2 exit 0, 7 passed
+- [x] Two runs of the same code in two worktrees execute the checks once, and a forced run after a running one executes them again and keeps the last word (V2) — V2 exit 0, 7 passed
+- [x] A red check without an owner, a wrong line and an owner that is no task of the epic exit `1` with the exact text (V2) — V2 exit 0, 7 passed
+- [x] `d3nexus base-gate` starts the script, and the suites of the command line pass (V3, V4, V5) — V3 exit 0, 92 passed; V4 exit 0, 111 passed; V5 exit 0
+- [x] The static checks pass on the files of this task (V5) — V5 exit 0 (ruff check, ruff format --check, mypy, base-gate --help)
+- [x] The seven assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-01.xml` (V6) — V6 exit 0, 7 passed, build/test-results/gpr-task-01.xml
 
 ## Dependencies & Blockers
 
@@ -172,6 +172,6 @@ Then the first exits 0 and prints "BASE_GATE: RED python:test (owner task_01)"; 
 
 ## References & Rollback
 
-- Reference HLD: [gate_parity_round2.md](../epic/gate_parity_round2/gate_parity_round2.md)
-- Reference BDD: [bdd_scenarios.md](../epic/gate_parity_round2/bdd_scenarios.md)
+- Reference HLD: [gate_parity_round2.md](../../epic/gate_parity_round2/gate_parity_round2.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/gate_parity_round2/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its modules; no data migration is needed.
