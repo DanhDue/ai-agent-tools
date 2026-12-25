@@ -262,6 +262,18 @@ def prune_dead_review_worktrees(primary: Path) -> list[Path]:
                 os.close(lock_fd)
 
 
+def _add_review_copy(
+    source_wt: Path, common_dir: str, path: Path, sha: str, seed_caches: bool
+) -> tuple[str, tuple[str, ...]]:
+    """Add the detached copy `path` at `sha`, mark it as a review copy and seed its caches when asked."""
+    _git(Path(common_dir).parent, "worktree", "add", "--detach", str(path), sha)
+    _ensure_excluded(Path(common_dir), REVIEW_WORKTREE_MARKER)
+    _worktree_usage.write_review_marker(path)
+    if seed_caches:
+        return _seed_caches(source_wt, path)
+    return "cold", ()
+
+
 @contextmanager
 def review_worktree(
     source_wt: Path,
@@ -285,13 +297,9 @@ def review_worktree(
         raise ProofBlocked(f"{path} exists and is not a review copy")
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        _git(primary, "worktree", "add", "--detach", str(path), target_sha)
-        _ensure_excluded(Path(common_dir), REVIEW_WORKTREE_MARKER)
-        _worktree_usage.write_review_marker(path)
-        if seed_caches:
-            cache_seed, cache_mounts = _seed_caches(source_wt, path)
-        else:
-            cache_seed, cache_mounts = "cold", ()
+        cache_seed, cache_mounts = _add_review_copy(
+            source_wt, common_dir, path, target_sha, seed_caches
+        )
         yield ProofWorkspace(path, target_sha, cache_seed, cache_mounts)
     finally:
         git = functools.partial(_git, primary, check=False)
@@ -301,6 +309,25 @@ def review_worktree(
                 file=sys.stderr,
             )
         git("worktree", "prune")
+
+
+def renew_review_worktree(
+    source_wt: Path, path: Path, sha: str, *, seed_caches: bool
+) -> None:
+    """Replace the used review copy `path` by a new one at `sha`, on the same path.
+
+    A reviewer in a sandbox may leave files in a cache or in another ignored file that `git clean` keeps, so the
+    old copy is removed and not cleaned. `ProofBlocked` when it stays.
+    """
+    common_dir = _git(
+        source_wt, "rev-parse", "--path-format=absolute", "--git-common-dir"
+    )
+    primary = Path(common_dir).parent
+    git = functools.partial(_git, primary, check=False)
+    if not _worktree_usage.remove_review_copy(path, git):
+        raise ProofBlocked("the used review copy could not be removed")
+    git("worktree", "prune")
+    _add_review_copy(source_wt, common_dir, path, sha, seed_caches)
 
 
 def reset_detached_worktree(

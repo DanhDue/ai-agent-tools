@@ -1,0 +1,281 @@
+{
+  "schema": 1,
+  "task": "task_09_review_runner",
+  "runs": {
+    "red": {
+      "head": "449cbb050092ec73bb801c06c61868223855a64b",
+      "tree": "cdd0c336b5534bad60730072864268ed5d8c2f37",
+      "patch_id": "39ec92dda4af52ae4291053e04c0c153fa50f876",
+      "started": "2026-12-25T20:48:33Z",
+      "finished": "2026-12-25T20:48:36Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_review_run_integration.py::test_rvi_hp_09_the_checks_see_the_secret_files_and_the_reviewer_does_not",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:48:33Z",
+          "finished": "2026-12-25T20:48:35Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___ test_rvi_hp_09_the_checks_see_the_secret_files_and_the_reviewer_does_not ___",
+            "tests/test_rvi_review_run_integration.py:101: in test_rvi_hp_09_the_checks_see_the_secret_files_and_the_reviewer_does_not",
+            "    assert name not in seen, f\"{provider} saw {name}\"",
+            "E   AssertionError: kiro saw secureFiles",
+            "E   assert 'secureFiles' not in '.\\n./secure...src/app.py\\n'",
+            "E     ",
+            "E     'secureFiles' is contained here:",
+            "E       .",
+            "E       ./secureFiles",
+            "E       ./secureFiles/key.jks",
+            "E       ./.d3nexus_review_worktree",
+            "E       ./local.properties...",
+            "E     ",
+            "E     ...Full output truncated, use '-vv' to show",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_rvi_review_run_integration.py::test_rvi_hp_09_the_checks_see_the_secret_files_and_the_reviewer_does_not",
+            "1 failed in 2.21s"
+          ],
+          "output_sha256": "0f3ba326c8bafbc4a5899e8023a9cbe4650b5e2a1ffff94e6c094b0fcc746fee",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "449cbb050092ec73bb801c06c61868223855a64b",
+      "tree": "3701cb6ef9c04db2f4e54bb8e105313e5797480c",
+      "patch_id": "b122e5146f39568ab5c65efdbdb3185e12572979",
+      "started": "2026-12-25T20:48:58Z",
+      "finished": "2026-12-25T20:57:42Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_review_run_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:48:58Z",
+          "finished": "2026-12-25T20:50:01Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 62.39s (0:01:02)"
+          ],
+          "output_sha256": "ddf03ce059717560db3bb33a2f9e26647a33fba45cb4ddec8d2cec29bc4f478e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_external_review.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:50:01Z",
+          "finished": "2026-12-25T20:51:47Z",
+          "output_tail": [
+            "..................................................................... [ 93%]",
+            ".....                                                                    [100%]",
+            "74 passed, 3 subtests passed in 106.41s (0:01:46)"
+          ],
+          "output_sha256": "435bbe1c5356cd571eafd18bce32b39fa82e4374af56568733749b4a4856bcd5",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_local_review.py tests/test_g4t_pre_review_gate.py tests/test_erif_scope_and_revision_integration.py tests/test_erif_runner_isolation_and_preflight_integration.py tests/test_urc_external_review_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:51:47Z",
+          "finished": "2026-12-25T20:53:29Z",
+          "output_tail": [
+            "........................................................................ [ 75%]",
+            "........................                                                 [100%]",
+            "96 passed in 101.54s (0:01:41)"
+          ],
+          "output_sha256": "96280c9930a5938275bc09e7d62497ccd5c6d6bb8099ebfa440f50bc684a7fd6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_end_to_end_integration.py tests/test_gpr_pre_review_receipt_integration.py tests/test_gpr_review_fixes_integration.py tests/test_gpr_runner_order_integration.py tests/test_dtf_external_review_refusal_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:53:29Z",
+          "finished": "2026-12-25T20:54:55Z",
+          "output_tail": [
+            "..............................................                           [100%]",
+            "46 passed in 86.05s (0:01:26)"
+          ],
+          "output_sha256": "159ab99a155299db0868ca34130cbe09f378a4434298bcee1837a044bcb4c0e3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_e2e_acceptance.py tests/test_tto_external_review.py tests/test_dtrp_critic_run_integration.py tests/test_phase1a_review_and_streaming.py tests/test_rpe_review_exhaustion.py tests/test_erif_e2e_acceptance_integration.py tests/test_aeh_review_record_and_acceptance_integration.py tests/test_dtf_reviewer_asked_again_integration.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py tests/test_rvi_provider_ready_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:54:55Z",
+          "finished": "2026-12-25T20:56:39Z",
+          "output_tail": [
+            "........................................................................ [ 47%]",
+            "........................................................................ [ 95%]",
+            ".......                                                                  [100%]",
+            "151 passed in 103.06s (0:01:43)"
+          ],
+          "output_sha256": "8aa56e527178ace279f52a8114be2649ad34c6c74c7c1040da35bf6774bef288",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V9",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_worktree_and_bookkeeping_integration.py tests/test_rvi_review_copy_integration.py tests/test_vint_proof_workspace_integration.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:56:39Z",
+          "finished": "2026-12-25T20:57:00Z",
+          "output_tail": [
+            ".................................................................        [100%]",
+            "65 passed in 21.23s"
+          ],
+          "output_sha256": "4bcf9b7c1a52bcafde0649148cfeccec6a6ddd991e91e02542968fe2dc0ce80d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/proof_workspace.py skills/dev-implementation/resources/scripts/test_run_external_review.py tests/rvi_support.py tests/test_rvi_review_run_integration.py tests/test_g4t_pre_review_gate.py tests/test_erif_scope_and_revision_integration.py tests/test_erif_runner_isolation_and_preflight_integration.py && ruff format --check skills/dev-implementation/resources/scripts/proof_workspace.py skills/dev-implementation/resources/scripts/test_run_external_review.py tests/rvi_support.py tests/test_rvi_review_run_integration.py tests/test_g4t_pre_review_gate.py tests/test_erif_scope_and_revision_integration.py tests/test_erif_runner_isolation_and_preflight_integration.py && mypy --ignore-missing-imports --follow-imports=silent skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/proof_workspace.py skills/dev-implementation/resources/scripts/test_run_external_review.py tests/rvi_support.py tests/test_rvi_review_run_integration.py tests/test_g4t_pre_review_gate.py tests/test_erif_scope_and_revision_integration.py tests/test_erif_runner_isolation_and_preflight_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:57:00Z",
+          "finished": "2026-12-25T20:57:00Z",
+          "output_tail": [
+            "All checks passed!",
+            "7 files already formatted",
+            "Success: no issues found in 8 source files"
+          ],
+          "output_sha256": "162aa991b47036e245685ef6663797f41e7f6b8617acd391a2db9c099f6139ff",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/rvi-task-09.xml tests/test_rvi_review_run_integration.py",
+          "expect": "exit 0; results build/test-results/rvi-task-09.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:57:00Z",
+          "finished": "2026-12-25T20:57:41Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 40.77s"
+          ],
+          "output_sha256": "2b6fc596895e419d61013422b259566560b357d80eced53a566c354a186ac81e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/rvi-task-09.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 6,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_rvi_hp_09_the_checks_see_the_secret_files_and_the_reviewer_does_not",
+                  "classname": "tests.test_rvi_review_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ec_12_the_record_names_the_places_that_the_strip_did_not_search",
+                  "classname": "tests.test_rvi_review_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_11_the_record_tells_how_each_reviewer_was_limited",
+                  "classname": "tests.test_rvi_review_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ar_10_the_review_runner_puts_every_run_of_kiro_and_claude_into_the_sandbox",
+                  "classname": "tests.test_rvi_review_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_fr_12_no_reviewer_starts_while_a_secret_file_is_still_in_the_copy",
+                  "classname": "tests.test_rvi_review_run_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_fr_13_the_next_provider_is_asked_when_the_sandbox_is_not_available",
+                  "classname": "tests.test_rvi_review_run_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/proof_workspace.py",
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "skills/dev-implementation/resources/scripts/test_run_external_review.py",
+            "tests/rvi_support.py",
+            "tests/test_erif_runner_isolation_and_preflight_integration.py",
+            "tests/test_erif_scope_and_revision_integration.py",
+            "tests/test_g4t_pre_review_gate.py",
+            "tests/test_rvi_review_run_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T20:48:36Z",
+      "red_seq": 1
+    }
+  }
+}
