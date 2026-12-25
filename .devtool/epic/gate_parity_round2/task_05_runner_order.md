@@ -56,7 +56,7 @@ Read-only context:
 
 ## Impact Analysis & Blast Radius
 
-- **Target Files & Symbols** (line numbers at `cb2a778b`; an earlier task may have moved them, the symbol names stay):
+- **Target Files & Symbols** (line numbers at `0689f829`; an earlier task may have moved them, the symbol names stay):
   - `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py`: `_verify_polyglot_registry` (`L375-L379`, the new loader goes beside it), `LifecycleRunner.__init__` (`L1678-L1705`), `_back_pressure_gate` (`L2556-L2609`, `_base_gate_stop` goes before it), `_run_stages` (`L2638-L2777`), `_build_gate4_verifier_prompt` (`L5848-L5944`), `run_gate4` (`L5973-L6163`), `_try_fast_path_gate4_rebind` (`L7382-L7456`).
   - `scripts/resume_context.py`: `_BRIEF_ROLE_CONTRACTS` (`L3754-L3764`, entry `gate4-verifier`).
   - `tests/test_g4t_pre_review_gate.py`: `_runner_run` (`L406-L492`), `test_g4t_hp_11_runner_runs_profile_pr_before_review_and_profile_epic_once_after` (`L495-L511`), `test_g4t_st_07_pre_review_gate_is_a_state_update_and_gate_4_is_recorded_once` (`L514-L524`), `test_g4t_fr_06_failing_gate_4_after_convergence_does_not_finish_the_stage` (`L527-L541`).

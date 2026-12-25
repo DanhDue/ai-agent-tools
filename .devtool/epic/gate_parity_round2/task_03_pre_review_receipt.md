@@ -53,7 +53,7 @@ Read-only context:
 
 ## Impact Analysis & Blast Radius
 
-- **Target Files & Symbols** (line numbers at `cb2a778b`; an earlier task may have moved them, the symbol names stay):
+- **Target Files & Symbols** (line numbers at `0689f829`; an earlier task may have moved them, the symbol names stay):
   - `skills/quality_check/resources/scripts/verify_polyglot_registry.py`: `mark_gate4_complete_on_receipt` (`L1622-L1726`), `rebind_gate4_receipt_if_code_unchanged` (`L1796-L1985`), `main` (`L4496-L4778`, mode group).
   - `skills/dev-implementation/resources/scripts/run_external_review.py`: `_has_passing_receipt` (`L7253-L7268`), `run` (`L7628-L8130`, receipt refusal), `main` (`L10602-L10811`, help of `--no-receipt-check`).
   - `tests/test_g4t_pre_review_gate.py`: `test_g4t_st_06_code_review_starts_only_on_a_sha_with_a_quality_receipt` (`L180-L218`).

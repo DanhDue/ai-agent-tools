@@ -54,7 +54,7 @@ Read-only context:
 
 ## Impact Analysis & Blast Radius
 
-- **Target Files & Symbols** (line numbers at `cb2a778b`; an earlier task may have moved them, the symbol names stay):
+- **Target Files & Symbols** (line numbers at `0689f829`; an earlier task may have moved them, the symbol names stay):
   - `skills/dev-implementation/resources/scripts/check_task_contract.py`: `check_amend` (`L449-L475`, `check_delete` goes after it), `_new_dir_base` (`L478-L482`), `_grounded_new_claims` (`L485-L544`), `check_allowed` (`L547-L603`), `_check_python_tier_b_allowed_coverage` (`L3007-L3092`), `_read_text_if_not_binary` (`L3104-L3111`), `check_surgical_anchors` (`L3281-L3311`), the new rule for Playwright specs before `L4787`, `check_task` (`L6271-L6426`).
   - `skills/dev-implementation/resources/scripts/task_contract.py`: `ALLOWED_BULLET` (`L43-L45`), `AllowedPath` (`L111-L116`), `parse_allowed_files` (`L243-L263`), `evaluate_done_gate` (`L1567-L1748`).
   - `skills/dev-implementation/resources/scripts/audit_epic.py`: `grader_text` (`L326-L346`).

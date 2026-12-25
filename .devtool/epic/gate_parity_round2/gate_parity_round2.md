@@ -62,11 +62,11 @@ This epic moves those checks forward. The base branch is tested before the first
 
 ## Findings Verified Before Design
 
-Line numbers refer to `main` at `cb2a778b`. A throwaway prototype of all eight units ran against 328 existing test files; it is not part of the epic. Every statement in `bdd_scenarios.md` was observed on it.
+Line numbers refer to `main` at `0689f829`. A throwaway prototype of all eight units, built on `cb2a778b`, ran against 328 existing test files; it is not part of the epic. Every statement in `bdd_scenarios.md` was observed on it.
 
 ### Finding 1: A Complete Receipt Already Means "Reviewed"
 
-The spec lets the Pre-Review Gate mark the receipt `gate4_complete`. Three readers take that flag as "passed, review included": `_is_gate4_receipt_certified_for_head` (`sync_task_status.py:1796`), `_has_valid_post_rebase_receipt` (`integrate_branch.py:726`) and the receipt check at `lifecycle_runner.py:8519`. With the flag set early, an epic could be closed or landed before its review. The Pre-Review Gate therefore sets a mark of its own (`[SE-01]`).
+The spec lets the Pre-Review Gate mark the receipt `gate4_complete`. Three readers take that flag as "passed, review included": `_is_gate4_receipt_certified_for_head` (`sync_task_status.py:1796`), `_has_valid_post_rebase_receipt` (`integrate_branch.py:734`) and the receipt check at `lifecycle_runner.py:8519`. With the flag set early, an epic could be closed or landed before its review. The Pre-Review Gate therefore sets a mark of its own (`[SE-01]`).
 
 ### Finding 2: The Quality Runner Overwrites the Receipt
 
@@ -201,7 +201,7 @@ The full contracts are in the tasks. This is the surface that more than one task
 
 ## Impact Analysis
 
-- **Upstream Git Conflict Analysis**: `CLEAN` against `main` (`cb2a778b`); no other epic is in flight. The branch `fix/epic-closure-guard` of another session (`04152215`) is ready to land. It changes four files of this epic: `integrate_branch.py` (`task_06`), the finishing `SKILL.md` (`task_07`), and `scripts/verify.sh` and `CHANGELOG.md` (`task_08`). It takes section `65` of `verify.sh`, so this epic takes section `66`. Both changes were combined in a scratch clone. The text patch applies on top of it, and `cmd_land` needs one conflict resolved, where both sides add a key to the result (`warnings` and `base_gate`; keep both). The landing probes of this epic and the 91 tests of `tests/test_epic_closure_guard.py` and `test_integrate_branch.py` pass on the combination.
+- **Upstream Git Conflict Analysis**: `CLEAN` against `main` (`0689f829`); no other epic is in flight. The branch `fix/epic-closure-guard` landed in `0689f829` after the prototype was built. It changed four files of this epic: `integrate_branch.py` (`task_06`), the finishing `SKILL.md` (`task_07`), and `scripts/verify.sh` and `CHANGELOG.md` (`task_08`). It takes section `65` of `verify.sh`, so this epic takes section `66`. Both changes were combined in a scratch clone. The text patch applies on top of it, and `cmd_land` needs one conflict resolved, where both sides add a key to the result (`warnings` and `base_gate`; keep both). The landing probes of this epic and the 91 tests of `tests/test_epic_closure_guard.py` and `test_integrate_branch.py` pass on the combination.
 - **Downstream Callers**:
   - `mark_gate4_complete_on_receipt`, `rebind_gate4_receipt_if_code_unchanged`: `lifecycle_runner.py`; `tests/test_vint_gate4_binding_integration.py`, `tests/test_vlh_rebind_critic_metadata_integration.py`, `tests/test_gfhs_fast_path_and_runner.py`, `tests/test_g4t_pre_review_gate.py`, `tests/test_dtf_receipt_reuse_integration.py`.
   - `_has_passing_receipt`: only `run` of the same script; through it, `tests/test_g4t_pre_review_gate.py` and `tests/test_erif_e2e_acceptance_integration.py`.
@@ -273,7 +273,7 @@ The 43 adversarial scenarios live in [bdd_scenarios.md](bdd_scenarios.md) with t
 
 ## Rollout Strategy and Mitigation
 
-1. **Order with `fix/epic-closure-guard`**: when it is ready first, it lands before the epic branch is created, and the line numbers of Task 06 are read again. Otherwise the later branch keeps both keys in `cmd_land`.
+1. **The epic branch starts from `0689f829` or later.** `land` now refuses an epic whose tasks are all done and that nobody closed, so every fixture that lands a branch keeps its task files at `todo`.
 2. **Waves**: five waves with at most two tasks each. Tasks 03, 05, 06 and 08 use the test helpers `tests/gpr_support.py` that Task 01 creates. Task 06 uses nothing of Task 04; that edge only pairs the tasks. The pairs 01 and 02, 03 and 04, and 05 and 06 share no file. Tasks 03, 05 and 07 amend `tests/test_g4t_pre_review_gate.py` one after another.
 3. **Between Wave 2 and Wave 3** the runner on the epic branch still asks for a `pr` receipt that the review refuses. Nobody runs the epic's own runner in that state, and no existing test drives both parts together.
 4. **The epic runs on the code it changes**: the installed kit runs the gates of this epic. The Pre-Review Gate of this epic therefore still uses the installed texts, and the new order takes effect after the plugin is updated.

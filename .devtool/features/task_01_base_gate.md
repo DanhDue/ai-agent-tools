@@ -55,7 +55,7 @@ Read-only context:
 
 ## Impact Analysis & Blast Radius
 
-- **Target Files & Symbols** (line numbers at `cb2a778b`; an earlier task may have moved them, the symbol names stay):
+- **Target Files & Symbols** (line numbers at `0689f829`; an earlier task may have moved them, the symbol names stay):
   - `skills/quality_check/resources/scripts/base_gate.py`: new file.
   - `bin/d3nexus`: `SUBCOMMANDS` (`L13-L53`, one entry after `"back-pressure"` at `L16`).
 - **Downstream Callers**: none yet; `task_05` calls `run_gate`, `epic_texts` and `judge`, `task_06` calls `resolve_base`, `read_state`, `judge` and the mode `store`. Suites that start `bin/d3nexus` or read its list of commands: the ones in the rows V3 and V4. Suites that name a changed symbol: `tests/test_aeh_check_exposure_integration.py`, `tests/test_aeh_keychain_rotate_integration.py`, `tests/test_kfhm_e2e_acceptance_integration.py`, `tests/test_lfwh_e2e_acceptance.py`, `tests/test_ocl_addressed_table_and_close_epic_integration.py`, `tests/test_vint_prove_reuse_and_faults_integration.py`.

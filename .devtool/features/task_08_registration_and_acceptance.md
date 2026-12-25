@@ -54,9 +54,9 @@ Read-only context:
 
 ## Impact Analysis & Blast Radius
 
-- **Target Files & Symbols** (line numbers at `cb2a778b`; an earlier task may have moved them, the symbol names stay):
-  - `scripts/verify.sh` (`L905-L945`): the list of suites, where the section goes after the last entry (section `64` at `L929`, or section `65` once `fix/epic-closure-guard` has landed); the list of timing-sensitive suites (`L940`) does not change.
-  - `CHANGELOG.md`: `## Unreleased` (`L11`, empty on `main`).
+- **Target Files & Symbols** (line numbers at `0689f829`; an earlier task may have moved them, the symbol names stay):
+  - `scripts/verify.sh` (`L905-L948`): the list of suites, where the section goes after section `65` at `L932`; the list of timing-sensitive suites (`L943`) does not change.
+  - `CHANGELOG.md`: `## Unreleased` (`L11-L68`), which already holds the entries of earlier epics: introduction `L13`, `### Added` `L15`, `### Changed` `L32`, `### Fixed` `L47`, `### After updating` `L63`.
 - **Downstream Callers**: `scripts/verify.sh` runs before a release. Suites: the ones in the row V3. Other acceptance suites check that their own entries are in the list; the full verification at Stage 4 runs them.
 - **Cross-Platform Bridges**: none.
 
@@ -112,7 +112,7 @@ Then the first exits 0, the second does not and leaves no epic receipt, and the 
 ## Decisions Already Made
 
 - **New contract (`scripts/verify.sh`)**: the comment `# 66. Gate Parity, Round 2 suites` and eight tuples `("66", "pytest", "tests/test_gpr_<name>_integration.py", 20, <bool>)` for `base_gate`, `evidence_rules`, `pre_review_receipt`, `task_checks`, `runner_order`, `readiness_and_landing`, `docs_contract` and `end_to_end`. The last field is `True` for `docs_contract` and `end_to_end`, and `False` for the others. The list of timing-sensitive suites does not change.
-- **New contract (`CHANGELOG.md`)**: under `## Unreleased` a short introduction and the headings `### Added`, `### Changed`, `### Fixed` and `### After updating`. The section names `base-gate`, `--mark-pre-review-complete`, `--repeat-each`, `(delete)`, `base_behind`, `R11` and `Base gate owner:`. `After updating` says: the gate before the review takes the time of the full profile; a base that is red today stops the next epic until a task owns the check; a `pr` receipt no longer admits a review; epics past Gate 2 are not asked for `--repeat-each`. The version in the plugin manifests does not change.
+- **New contract (`CHANGELOG.md`)**: one sentence more in the introduction of `## Unreleased`, and new entries under its existing headings `### Added`, `### Changed`, `### Fixed` and `### After updating`, in the style of the entries there. No existing entry changes, and no heading is added. The section names `base-gate`, `--mark-pre-review-complete`, `--repeat-each`, `(delete)`, `base_behind`, `R11` and `Base gate owner:`. `After updating` gains one paragraph that says: the gate before the review takes the time of the full profile; a base that is red today stops the next epic until a task owns the check; a `pr` receipt no longer admits a review; epics past Gate 2 are not asked for `--repeat-each`. The version in the plugin manifests does not change.
 - **New contract (`GPR-AR-08`)**: the test compares the entries of section `66` with the files `tests/test_gpr_*_integration.py` on disk, so that it also sees a file that is not committed yet, and reads the change log between `## Unreleased` and the next `## ` heading.
 - **New contract (`GPR-HP-08`)**: the check counts its runs in a file outside the repository, so that the count changes neither the code key nor the working tree. The task file `task_01_fix.md` keeps the status `todo`, so that no landing meets a finished epic that nobody closed. The review is recorded by the stub reviewer of `tests/test_g4t_pre_review_gate.py`, and the proof receipt is written as in `tests/gpr_support.py`.
 - **New contract (`GPR-ST-08`)**: the linked worktree is created with `git worktree add` inside `tmp_path`, and the test counts the files of `d3nexus/base-gate/` in the common git directory.

@@ -63,7 +63,7 @@ Read-only context:
 ## Design Rationale & Applicable Skills
 
 - Apply `d3nexus:test-driven-development` and `d3nexus:python-quality-check`.
-- The patch was written against `cb2a778b`, checked against the prototype of the code and measured against the size limits. Apply it as it is. When it does not apply, stop and report; do not rebuild the edits by hand.
+- The patch was written against `cb2a778b`, checked against the prototype of the code and measured against the size limits, and it applies to `0689f829`. Apply it as it is. When it does not apply, stop and report; do not rebuild the edits by hand.
 - The bulk goes to `references/`. Four `SKILL.md` files grow by a few words (`[SE-09]`), and no size limit is raised.
 - `skills/pr_review/SKILL.md` keeps `profile pr`: a pull request review is not a lifecycle gate.
 - The texts name the condition for a rebind after the review, because an orchestrator without the runner has no code that checks it (`LCD-3`).
@@ -71,7 +71,7 @@ Read-only context:
 
 ## Impact Analysis & Blast Radius
 
-- **Target Files & Symbols** (line numbers at `cb2a778b`; an earlier task may have moved them, the symbol names stay):
+- **Target Files & Symbols** (line numbers at `0689f829`; an earlier task may have moved them, the symbol names stay):
   - `rules/CRITICAL_RULES.md` (section 5), `docs/lifecycles.en.md` (diagram and the paragraph on the gates), `README.md` (`L255-L270`, table of commands).
   - `skills/dev-implementation/SKILL.md` (`L129-L300`): Phase 1 step 8, Phase 4 introduction and step 5, transition to the review, rebind and Gate 4. `skills/dev-implementation/references/entry-point-and-resume.md`: new section `Base Gate`. `skills/dev-implementation/references/worker-execution-rules.md` (`L20-L96`): order of an `(amend)` bullet, contract acknowledgement.
   - `skills/dev-lifecycle/SKILL.md` (`L24-L119`) and its references `autonomous-mode.md`, `governance-checklists.md` and `orchestration-roles.md`.

@@ -53,7 +53,7 @@ Read-only context:
 
 ## Impact Analysis & Blast Radius
 
-- **Target Files & Symbols** (line numbers at `cb2a778b`; an earlier task may have moved them, the symbol names stay):
+- **Target Files & Symbols** (line numbers at `0689f829`; an earlier task may have moved them, the symbol names stay):
   - `skills/dev-implementation/resources/scripts/result_reports.py`: after the function at `L125-L127`, which decides whether a case belongs to an identifier.
   - `skills/dev-implementation/resources/scripts/check_bdd_traceability.py`: `ID_SHAPE` (`L37`), the two suffix patterns (`L336-L337`), `_normalize_case_name` (`L340-L374`), `report_results` (`L377-L436`, duplicate block `L400-L409`).
   - `skills/dev-implementation/resources/scripts/task_contract.py`: the import (`L31`), `ExistingTestChange` (`L120-L122`), `_line_change_kind` (`L1298-L1323`), `existing_test_modifications` (`L1347-L1380`), `_is_devtool_only_ancestor` (`L1462-L1540`), `evaluate_done_gate` (`L1567-L1748`, condition 6).
