@@ -482,7 +482,12 @@ def audit_existing_tests(
     for change in existing_test_modifications(root, merge_base, "HEAD"):
         if change.path in authorised:
             stem, reason = authorised[change.path]
-            items.append(f"{change.path} — amended, authorised by {stem}: {reason}")
+            seen = (
+                f"base lines {change.base_lines}" if change.base_lines else change.kind
+            )
+            items.append(
+                f"{change.path} — amended, authorised by {stem}: {reason} ({seen})"
+            )
         else:
             items.append(f"{change.path} — unauthorised ({change.kind})")
             failed = True
