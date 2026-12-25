@@ -21,7 +21,7 @@ Epic: [gate_parity_round2](gate_parity_round2.md)
 
 The design check accepts a browser test after one green run, cannot express a deleted file, and refuses the files of a new package (Units 5 and 6 of the spec):
 
-1. **Repeats**: a task that adds or changes a Playwright spec needs one `GREEN` or `TIER-C` row that runs it with `--repeat-each` of 3 or more.
+1. **Repeats**: a task that adds or changes a Playwright spec needs one `GREEN` or `TIER-C` row that runs Playwright on it with `--repeat-each` of 3 or more.
 2. **`(delete)`**: the marker says that a task only deletes a file. The done gate refuses the task while the file exists.
 3. **New package**: a grounded `(new)` file whose parent folder does not exist grounds that folder, so the files deeper in a new package are accepted.
 
@@ -46,7 +46,7 @@ Read-only context:
 ## Design Rationale & Applicable Skills
 
 - Apply `d3nexus:test-driven-development` and `d3nexus:python-quality-check`.
-- The rule reads the command as text. It does not start Playwright, and a wrapper such as `run_web_e2e.py` counts when the option and the spec stand in its command.
+- The rule reads the command as text. It does not start Playwright. A wrapper such as `run_web_e2e.py` counts because it takes the Playwright command itself as its argument (`--test-cmd npx --no-install playwright test <spec>`); the kit's `run_playwright_harness.py` does the same. A command without these words proves nothing about Playwright, so it does not count (`[SE-05]`).
 - Whether a spec belongs to Playwright is decided by three signals (`LCD-2`, `[SE-05]`), because the file name alone also fits Vitest and Jest.
 - Epics past Gate 2 run the check with `--allow-existing-done-new` and are not asked again.
 - `compute_execution_order.py`, `estimate_heartbeat.py`, `resolve_task_quality_plan.py` and `_stack_lifecycle_registry.py` read the bullets with patterns of their own. They were tried with `(delete)` and need no change.
@@ -63,11 +63,11 @@ Read-only context:
 
 ### BDD SCENARIOS
 
-Covers: GPR-HP-04, GPR-EC-04, GPR-ST-04, GPR-AR-04, GPR-FR-04, GPR-FR-10
+Covers: GPR-HP-04, GPR-EC-04, GPR-ST-04, GPR-AR-04, GPR-FR-04, GPR-FR-10, GPR-FR-13
 
 ```gherkin
 Scenario: [GPR-HP-04] [Tier C - Integration] a Playwright spec that a row repeats three times passes the design check
-Given a task that changes "tests/e2e/a.spec.ts", which imports "@playwright/test", and four variants of its row: GREEN with "playwright test tests/e2e/a.spec.ts --repeat-each=3", TIER-C with the same command and "--repeat-each 3", GREEN with "python3 scripts/run_web_e2e.py --repeat-each=3 tests/e2e/a.spec.ts", and GREEN with "playwright test --repeat-each=3" without a file
+Given a task that changes "tests/e2e/a.spec.ts", which imports "@playwright/test", and four variants of its row: GREEN with "playwright test tests/e2e/a.spec.ts --repeat-each=3", TIER-C with the same command and "--repeat-each 3", GREEN with "python3 scripts/run_web_e2e.py --cwd . --test-cmd npx --no-install playwright test tests/e2e/a.spec.ts --repeat-each=3", and GREEN with "playwright test --repeat-each=3" without a file
 When "check_task_contract.py --design" checks each variant
 Then no output contains "that no GREEN or TIER-C row repeats"
 
@@ -87,7 +87,7 @@ When "check_task_contract.py --design" checks the first two, and the third is ch
 Then no output contains "that no GREEN or TIER-C row repeats"
 
 Scenario: [GPR-FR-04] [Tier C - Integration] a Playwright spec that is not repeated three times is refused
-Given five tasks: a spec that imports "@playwright/test" with a GREEN row without the option; the same with "--repeat-each=2"; the same whose only "--repeat-each=3" stands in a REGRESSION row; a spec that imports "test" from "./fixtures", which imports "@playwright/test"; and a new spec beside an existing Playwright spec, run by "python3 scripts/run_web_e2e.py"
+Given five tasks: a spec that imports "@playwright/test" with a GREEN row without the option; the same with "--repeat-each=2"; the same whose only "--repeat-each=3" stands in a REGRESSION row; a spec that imports "test" from "./fixtures", which imports "@playwright/test"; and a new spec beside an existing Playwright spec, run by "python3 scripts/run_web_e2e.py --cwd . --test-cmd npx --no-install playwright test"
 When "check_task_contract.py --design" checks each task
 Then each output contains the path of the spec and " is a Playwright spec that no GREEN or TIER-C row repeats; add --repeat-each=3 to a row that runs it"
 
@@ -95,6 +95,11 @@ Scenario: [GPR-FR-10] [Tier C - Integration] a (delete) bullet that names no sin
 Given a repository with "src/b.py" and four tasks with the bullets "`src/a.py` (delete) (new)", "`src/*.py` (delete)", "`src` (delete)" and "`src/gone.py` (delete)"
 When "check_task_contract.py --design" checks each task
 Then the outputs contain "(delete) cannot be combined with (new): src/a.py", "(delete) requires an exact path: src/*.py", "(delete) requires an exact path: src" and "(delete) path does not exist: src/gone.py"
+
+Scenario: [GPR-FR-13] [Tier C - Integration] a command that does not run Playwright on the spec repeats nothing
+Given a task that changes "tests/e2e/a.spec.ts", which imports "@playwright/test", and six variants of its GREEN row: "echo --repeat-each=3"; "echo playwright test tests/e2e/a.spec.ts --repeat-each=3"; "python3 scripts/smoke.py --repeat-each=3 tests/e2e/a.spec.ts"; "python3 scripts/run_web_e2e.py --repeat-each=3"; "npx --no-install vitest run tests/e2e/a.spec.ts --repeat-each=3"; and "python3 scripts/run_web_e2e.py --cwd . --test-cmd npx --no-install playwright test tests/e2e/other.spec.ts --repeat-each=3"
+When "check_task_contract.py --design" checks each variant
+Then each output contains "tests/e2e/a.spec.ts is a Playwright spec that no GREEN or TIER-C row repeats; add --repeat-each=3 to a row that runs it"
 ```
 
 ## Verification
@@ -125,21 +130,23 @@ Then the outputs contain "(delete) cannot be combined with (new): src/a.py", "(d
 - **Source (`check_allowed`, `_check_python_tier_b_allowed_coverage`, `check_surgical_anchors`, `check_task`)**: a `(delete)` entry is left out of the check that a listed path exists, of the expected files of the `TIER-B` row (also in the list that `TierBContractAdapter.validate_tier_b` gets), and of the anchor rule.
 - **Source (`_grounded_new_claims`)**: when a claim is grounded and `_new_dir_base` returns `None`, the base is its parent folder if that folder does not exist on disk. A `(new)` file in an existing folder or in the repository root grounds nothing but itself. The rest of the function does not change, so two ungrounded files still cannot ground each other.
 - **New contract (which path is a Playwright spec)**: the entry is no `(delete)`, holds no glob, matches `\.(?:spec|test)\.[cm]?[jt]sx?$`, and one of these holds: a `playwright test` command of any row names it; the file on disk imports `@playwright/test`, directly or through one relative import of a file of the project (suffixes none, `.ts`, `.tsx`, `.js`, `.mjs`); or the file is not on disk yet and a file with the same two suffixes in the same existing folder does.
-- **New contract (when it counts as repeated)**: a command of a `GREEN` or `TIER-C` row counts when the last `--repeat-each N` or `--repeat-each=N` in it is at least `MIN_REPEATS = 3`. For a `playwright test` command its arguments that are no options and no option values are the filters; Playwright reads them as regular expressions on the path, with an optional `:line`. Without a filter the command covers every spec. For any other command, such as a wrapper, the arguments that look like a spec are the filters, and without one the command covers every spec. Commands are split with `_split_sequential_subcommands` (`L2606-L2638`).
+- **New contract (when it counts as repeated)**: a command of a `GREEN` or `TIER-C` row counts when the last `--repeat-each N` or `--repeat-each=N` in it is at least `MIN_REPEATS = 3`. It must also run `playwright test`; any other command never counts. The arguments behind these words that are no options and no option values are the filters; Playwright reads them as regular expressions on the path, with an optional `:line`. Without a filter the command covers every spec. Commands are split with `_split_sequential_subcommands` (`L2606-L2638`).
+- **New contract (`_playwright_filters(tokens: list[str]) -> list[str] | None`)**: `None` for a command that does not run `playwright test`. It skips the launcher with `_unwrap_launcher_index` (`L1003`). The program after it must be Playwright itself (`PLAYWRIGHT_BIN`: `playwright`, `playwright@<version>` or `@playwright/test/cli.js`), one of `PLAYWRIGHT_STARTERS` (`npm`, `pnpm`, `yarn`, `bun`, `bunx`, `timeout`, `xvfb-run`), an interpreter (`_interpreter_family`, `L992`), or a script file (`.py`, `.sh`, `.js`, `.mjs`, `.cjs`, `.ts`). Among its arguments a `PLAYWRIGHT_BIN` word must stand directly before `test`. Only the options in `PLAYWRIGHT_VALUE_FLAGS` take the next word as their value: `-c`, `--config`, `-g`, `--grep`, `-gv`, `--grep-invert`, `-j`, `--workers`, `--browser`, `--global-timeout`, `--max-failures`, `--name`, `--output`, `--project`, `--repeat-each`, `--reporter`, `--retries`, `--shard`, `--timeout`, `--trace`, `--tsconfig`, `--ui-host`, `--ui-port`, `--update-source-method`. So the spec behind `--headed` is a filter.
 - **New contract (finding, under `<stem>:Verification`)**: `<path> is a Playwright spec that no GREEN or TIER-C row repeats; add --repeat-each=3 to a row that runs it`. The check `check_playwright_repeats(check, stem, entries, rows)` runs in the design branch of `check_task`, after `check_full_verify_sh_rows` (`L4787-L4803`), and not with `--allow-existing-done-new`.
 - **New contract (tests)**: Each test function carries its scenario id in its name (`test_gpr_hp_04_...`) and in its docstring (`[GPR-HP-04] [Tier C - Integration] ...`), and each scenario id is on exactly one test function; the cases of a scenario are parametrised or run in a loop inside it. The module under test is imported inside the test function or a fixture, never at the top of the test file, so a missing module or function makes the test fail (exit `1`) and not the collection. Every test sets `REAL_HOME` and `HOME` to a folder under `tmp_path`. No test starts a real agent CLI, reads `~/.d3nexus/` of the host, or opens a keychain. A process that a test starts is ended by that test through its own process id, also when an assertion fails. No test file holds an address outside the reserved domains (`example.com`, `example.net`, `example.org`, `.example`, `.invalid`, `.test`). The row V1 names `GPR-FR-04`, because `GPR-HP-04` also passes without the new rule. `GPR-ST-04` ticks the Definition of Done only after the second `verify`; an earlier tick changes the graded text of the task.
 
 ## Definition of Done
 
 - [ ] A spec without three repeats is refused in all five cases with the exact text (V2)
-- [ ] The option counts in both forms, behind a wrapper and without a file filter (V2)
+- [ ] The option counts in both forms, in the command that a wrapper gets, and without a file filter (V2)
+- [ ] `echo`, another test runner, a wrapper without `playwright test` and a run of another spec do not count (V2)
 - [ ] A Vitest file, a deleted spec, a check without `--design` and an epic past Gate 2 give no finding (V2)
 - [ ] The files of a new package are grounded by its manifest, and the other three lists are refused (V2)
 - [ ] The done gate names a `(delete)` file that still exists and passes after its removal (V2)
 - [ ] The four malformed `(delete)` bullets are refused with the exact text (V2)
 - [ ] The suites of the callers pass (V3, V4, V5)
 - [ ] The static checks pass on the files of this task (V6)
-- [ ] The six assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-04.xml` (V7)
+- [ ] The seven assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-04.xml` (V7)
 
 ## Dependencies & Blockers
 

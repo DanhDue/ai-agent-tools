@@ -23,7 +23,7 @@ The runner starts the first wave without a look at the base, runs the smaller pr
 
 1. **Base gate before Wave 1**: the runner tests the base once. A red check without an owner stops it with `BASE_GATE_RED`. A base that cannot be read never stops it (`[SE-08]`).
 2. **Full gate before the review**: the Pre-Review Gate runs the profile `epic` and marks the receipt `pre_review_complete`.
-3. **After the review**: a receipt with this mark is rebound when only metadata changed. Any code change leads to a second full gate.
+3. **After the review**: a receipt with this mark is completed when only metadata changed and the review record and the audit pass. Any code change leads to a second full gate.
 
 ## Files
 
@@ -49,7 +49,7 @@ Read-only context:
 
 - Apply `d3nexus:test-driven-development` and `d3nexus:python-quality-check`.
 - The two gates now run the same steps, so one verifier brief serves both. Only the audit flag and the mark differ.
-- The rebind is safe only behind the checks that the runner already does before it: the review record (`run_external_review.py check`) and the audit. Do not move them (`LCD-3`).
+- The checks before a completed receipt are in `finalize_pre_review_receipt` (`task_03`). The runner calls it and does not repeat them (`LCD-3`).
 - The runner decides with the values of `base_gate`; it does not start `d3nexus base-gate` as a process (`LCD-1`).
 - `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` is not formatted on `main`. Do not run `ruff format` on it: a reformatted line is a change outside this task.
 - The worker never prints, logs or returns the keychain password, an account address or the name of a host profile. It runs no `ag_run`, no `<profile>-cli` alias and no real agent CLI.
@@ -71,12 +71,12 @@ Covers: GPR-HP-05, GPR-EC-05, GPR-ST-05, GPR-AR-05, GPR-FR-05, GPR-FR-11
 
 ```gherkin
 Scenario: [GPR-HP-05] [Tier C - Integration] a review without code changes needs no second gate
-Given a runner at the stage "implementation" in a quality repository, whose implementation step commits code, whose verifier stub does an epic run and writes the proof, and whose reviewer stub records a passing round
+Given a runner at the stage "implementation" in the audited epic, whose implementation step commits the code and finishes the task, whose verifier stub does an epic run and writes the proof, and whose reviewer stub leaves a recorded review
 When "LifecycleRunner.run" runs
 Then it returns 0 at the stage "awaiting_finish"; the order of events is implementation, one verifier brief with "--critic-not-due", review, audit, ledger entry for Gate 4; the brief contains "--profile epic --execute"; and the receipt has "gate4_complete" and "pre_review_complete" true and a "rebound_from_sha"
 
 Scenario: [GPR-EC-05] [Tier C - Integration] a base that cannot be read does not stop the runner
-Given a runner at the stage "implementation" whose "base_gate_run" raises an OSError with the text "disk gone"
+Given the runner of "GPR-HP-05" whose "base_gate_run" raises an OSError with the text "disk gone"
 When "LifecycleRunner.run" runs
 Then stdout contains "BASE_GATE: UNKNOWN (disk gone)", the implementation step runs, and the run returns 0 at the stage "awaiting_finish"
 
@@ -86,7 +86,7 @@ When "LifecycleRunner.run" runs
 Then it returns 0; the order of events is implementation, verifier brief with "--critic-not-due", review, verifier brief without it, ledger entry for Gate 4; and the two briefs are equal except for " --critic-not-due" and the attempt number
 
 Scenario: [GPR-AR-05] [Tier C - Integration] a red base with an owner does not stop the runner
-Given a runner at the stage "implementation" in a quality repository whose check "test" fails on "main", an HLD with "Base gate owner: python:test -> task_01", and an implementation step that repairs the check
+Given the runner of "GPR-HP-05" in a repository whose check "test" fails until the task is done, and an HLD with "Base gate owner: python:test -> task_01"
 When "LifecycleRunner.run" runs
 Then stdout contains "BASE_GATE: RED python:test (owner task_01)", the implementation step runs, and the run returns 0 at the stage "awaiting_finish"
 
@@ -131,16 +131,17 @@ Then it returns 1, only verifier briefs with "--critic-not-due" were sent, no re
 - **Source (`_run_stages`, call before the review)**: `self.run_gate4(profile="pr")` becomes `self.run_gate4(pre_review=True)`.
 - **Source (`_build_gate4_verifier_prompt(self, attempt_num, pre_review: bool = False)`)**: the parameter replaces `profile`. The audit line carries ` --critic-not-due` when `pre_review` is true, and the quality line always holds `--profile epic`. Nothing else of the brief changes.
 - **Source (`run_gate4(self, pre_review: bool = False)`)**: the parameter replaces `profile`, and the early return for `pr` goes. A passing report is marked on the receipt with `pre_review=pre_review` added to the existing call of `mark_gate4_complete_on_receipt`; a refused mark is a failed attempt as today. After the mark a pre-review pass sets `last_commit_sha`, sets `last_verdict` to `Pre-Review Gate PASS (<first 7 characters>)`, saves the state and returns `(True, "Pre-Review Gate PASS")` without a ledger entry. The number of attempts does not change.
-- **Source (`_try_fast_path_gate4_rebind`)**: the receipt check returns `gate4_incomplete` only when neither `gate4_complete` nor `pre_review_complete` is `True`. The rest of the function does not change.
+- **Source (`_try_fast_path_gate4_rebind`)**: a receipt whose `status` is not `PASS` still returns `(False, "gate4_incomplete")`. When its `gate4_complete` is not `True`, the function returns the result of `_verify_polyglot_registry().finalize_pre_review_receipt(self.root, epic_dir=self.epic_slug, base_ref=self.config.base_branch)`: `(True, <repository_sha>)` for `PASS`, else `(False, <reason>)`. The path for a receipt that is already `gate4_complete` does not change, with its review check, its audit and its rebind.
+- **Source (`_complete_post_review_gate4`, `L7458`)**: it does not change. A refused completion leads to a full gate, as a refused rebind does today; after a code change that is the second full gate of `GPR-ST-05`.
 - **New contract (brief `gate4-verifier` of `resume_context.py`)**: the sentence on the Pre-Review Gate becomes ``The Pre-Review Gate runs the same steps with `--critic-not-due` on the audit and ends with `verify_polyglot_registry.py --mark-pre-review-complete`; Gate 4 runs without the flag and ends with `--mark-gate4-complete`.``
 - **Amended tests (`tests/test_g4t_pre_review_gate.py`)**: `_runner_run` tells the two briefs apart by `--critic-not-due` and records `brief:pre-review` and `brief:gate4`. The three tests expect these events, and the profile `epic` in both briefs. The functions keep their names, because the RED rows of the finished epic `gate4_throughput` name them. No other assertion changes.
 - **Amended tests (`tests/test_dtrp_runner_critic_and_reports_integration.py`)**: `run_gate4(profile="epic")` becomes `run_gate4()`, `run_gate4(profile="pr")` becomes `run_gate4(pre_review=True)`; the parametrised test takes `pre_review: bool` with the ids `pre-review` and `gate4`; the brief test expects `--mark-pre-review-complete` instead of `` `--profile pr` ``.
 - **Amended test (`tests/test_pcb_runner_integration.py`)**: `run_gate4(profile="epic")` becomes `run_gate4()`.
-- **New contract (tests)**: Each test function carries its scenario id in its name (`test_gpr_hp_05_...`) and in its docstring (`[GPR-HP-05] [Tier C - Integration] ...`), and each scenario id is on exactly one test function; the cases of a scenario are parametrised or run in a loop inside it. The module under test is imported inside the test function or a fixture, never at the top of the test file, so a missing module or function makes the test fail (exit `1`) and not the collection. Every test sets `REAL_HOME` and `HOME` to a folder under `tmp_path`. No test starts a real agent CLI, reads `~/.d3nexus/` of the host, or opens a keychain. A process that a test starts is ended by that test through its own process id, also when an assertion fails. No test file holds an address outside the reserved domains (`example.com`, `example.net`, `example.org`, `.example`, `.invalid`, `.test`). The repositories come from `epic_repo` of `tests/gpr_support.py`. The runner is real; only `_dispatch_persona`, the implementation step and the start of the reviewer are replaced. The verifier stub of a scenario really runs the `epic` profile and writes the proof receipt, so the marks are set by the production code.
+- **New contract (tests)**: Each test function carries its scenario id in its name (`test_gpr_hp_05_...`) and in its docstring (`[GPR-HP-05] [Tier C - Integration] ...`), and each scenario id is on exactly one test function; the cases of a scenario are parametrised or run in a loop inside it. The module under test is imported inside the test function or a fixture, never at the top of the test file, so a missing module or function makes the test fail (exit `1`) and not the collection. Every test sets `REAL_HOME` and `HOME` to a folder under `tmp_path`. No test starts a real agent CLI, reads `~/.d3nexus/` of the host, or opens a keychain. A process that a test starts is ended by that test through its own process id, also when an assertion fails. No test file holds an address outside the reserved domains (`example.com`, `example.net`, `example.org`, `.example`, `.invalid`, `.test`). The repositories come from `audited_epic` of `tests/gpr_support.py` with `done=False`; the implementation step calls `finish_task` of `tests/vint_support.py`. The runner is real; only `_dispatch_persona`, the implementation step and the start of the reviewer are replaced. The verifier stub of a scenario really runs the `epic` profile and writes the proof receipt, the reviewer stub commits a record for HEAD, and the review check and the audit are the real scripts, so the marks are set by the production code. The event `audit` is recorded when a process with `audit_epic.py` starts.
 
 ## Definition of Done
 
-- [ ] A review without code changes leads to one verifier brief and a rebound receipt (V2)
+- [ ] A review without code changes leads to one verifier brief and a completed receipt (V2)
 - [ ] A review that changes code leads to a second full gate with the same brief but for the flag (V2)
 - [ ] A red check of the base stops the runner before the first wave unless a task owns it (V2)
 - [ ] A base that cannot be read is reported and does not stop the runner (V2)

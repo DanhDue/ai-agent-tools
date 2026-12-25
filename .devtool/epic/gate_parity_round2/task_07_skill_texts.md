@@ -21,8 +21,8 @@ Epic: [gate_parity_round2](gate_parity_round2.md)
 
 The agents follow the texts, so each new rule and command has to stand where the agent acts on it (Units 1 to 8 of the spec). The edits exist as one patch; this task applies it and adds the tests that hold the texts to the design:
 
-1. **New order**: base gate before Wave 1, full gate before the review, rebind or Gate 4 after it.
-2. **New marks and lines**: `--mark-pre-review-complete`, `(delete)`, the repeat rule, `Base gate owner:`, `base_behind`.
+1. **New order**: base gate before Wave 1, full gate before the review, `--finalize-pre-review` or Gate 4 after it.
+2. **New commands and lines**: `--mark-pre-review-complete`, `--finalize-pre-review`, `(delete)`, the repeat rule, `Base gate owner:`, `base_behind`.
 3. **Four questions for the author and the reviewer** of a design: exact file sets, old values of a changed rule, the scope of a check, comparison experiments.
 4. **Three routes of Stage 3**: a blocker against a frozen fact, a fixer that needs an `(amend)` bullet, a contract acknowledgement between `RED` and `verify`.
 
@@ -63,10 +63,10 @@ Read-only context:
 ## Design Rationale & Applicable Skills
 
 - Apply `d3nexus:test-driven-development` and `d3nexus:python-quality-check`.
-- The patch was written against `cb2a778b`, checked against the prototype of the code and measured against the size limits, and it applies to `0689f829`. Apply it as it is. When it does not apply, stop and report; do not rebuild the edits by hand.
+- The patch was written against `cb2a778b`, checked against the prototype of the code and measured against the size limits, and it applies to `70106680`. Apply it as it is. When it does not apply, stop and report; do not rebuild the edits by hand.
 - The bulk goes to `references/`. Four `SKILL.md` files grow by a few words (`[SE-09]`), and no size limit is raised.
 - `skills/pr_review/SKILL.md` keeps `profile pr`: a pull request review is not a lifecycle gate.
-- The texts name the condition for a rebind after the review, because an orchestrator without the runner has no code that checks it (`LCD-3`).
+- The texts send an agent to `--finalize-pre-review` and keep `--rebind-if-code-unchanged` for receipts that are already final, because the command and not the text makes the checks (`LCD-3`).
 - The worker never prints, logs or returns the keychain password, an account address or the name of a host profile. It runs no `ag_run`, no `<profile>-cli` alias and no real agent CLI.
 
 ## Impact Analysis & Blast Radius
@@ -86,10 +86,10 @@ Read-only context:
 Covers: GPR-HP-07, GPR-EC-07, GPR-ST-07, GPR-AR-07, GPR-FR-07
 
 ```gherkin
-Scenario: [GPR-HP-07] [Tier C - Integration] the texts tell the orchestrator to test the base and to mark the receipt
-Given the files "skills/dev-implementation/SKILL.md", "skills/dev-implementation/references/entry-point-and-resume.md", "skills/quality_check/SKILL.md", "skills/dev-lifecycle/references/orchestration-roles.md" and "README.md"
+Scenario: [GPR-HP-07] [Tier C - Integration] the texts tell the orchestrator to test the base, to mark the receipt and to complete it after the review
+Given the files "skills/dev-implementation/SKILL.md", "skills/dev-implementation/references/entry-point-and-resume.md", "skills/quality_check/SKILL.md", "skills/dev-lifecycle/references/orchestration-roles.md", "skills/cross-model-review/SKILL.md" and "README.md"
 When the test reads them
-Then the first names "d3nexus base-gate run --base develop --epic-dir <epic_dir>", "--mark-pre-review-complete" and "--mark-gate4-complete"; the second has the heading "## Base Gate" and names "Base gate owner: <provider>:<capability> -> task_NN", "--force" and the four words "PASS", "RED", "UNKNOWN" and "NOT_CONFIGURED" after "BASE_GATE: "; the third names "--mark-pre-review-complete"; the fourth and the fifth name "d3nexus base-gate run"
+Then the first names "d3nexus base-gate run --base develop --epic-dir <epic_dir>", "--mark-pre-review-complete", "--finalize-pre-review --epic-dir <epic_dir>" and "--mark-gate4-complete"; the second has the heading "## Base Gate" and names "Base gate owner: <provider>:<capability> -> task_NN", "--force" and the four words "PASS", "RED", "UNKNOWN" and "NOT_CONFIGURED" after "BASE_GATE: "; the third, the fourth and the fifth name "--finalize-pre-review"; the third also names "--mark-pre-review-complete"; the fourth and the sixth name "d3nexus base-gate run"
 
 Scenario: [GPR-EC-07] [Tier C - Integration] the edited texts keep their size limits and their links
 Given the 20 text files of the epic
@@ -116,7 +116,7 @@ Then the first names "Exact File Sets", "Old Values of a Changed Rule", "Scope o
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_docs_contract_integration.py::test_gpr_hp_07_the_texts_tell_the_orchestrator_to_test_the_base_and_to_mark_the_receipt` | exit 1; contains "FAILED" | — |
+| V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_docs_contract_integration.py::test_gpr_hp_07_the_texts_tell_the_orchestrator_to_test_the_base_and_to_complete_the_receipt` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_docs_contract_integration.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_pre_review_gate.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_dtrp_docs_contract_integration.py tests/test_pcb_docs_contract_integration.py tests/test_fpg_governance_text.py tests/test_fpg_english_only_text.py tests/test_tto_docs_and_slimming.py tests/test_lte_docs_and_rules.py tests/test_g4t_end_to_end_acceptance.py tests/test_ghc_docs_and_rules.py tests/test_gfhs_end_to_end_acceptance.py tests/test_mrtr_docs_and_stage1_pointer_integration.py tests/test_rpe_lifecycle_and_docs.py tests/test_workflow_anti_rationalization.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_fam_skill_contracts.py tests/test_assistant_orchestrator_handoff.py` | exit 0; contains "passed" | — |
 | V4 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_lfwh_e2e_acceptance.py tests/test_qpbs_e2e_acceptance_integration.py tests/test_plq_end_to_end_acceptance.py tests/test_phase1a_review_and_streaming.py tests/test_phase2a_validator_parity.py tests/test_urc_end_to_end_acceptance.py tests/test_dtf_end_to_end_integration.py tests/test_erif_e2e_acceptance_integration.py` | exit 0; contains "passed" | — |
@@ -135,7 +135,7 @@ Then the first names "Exact File Sets", "Old Values of a Changed Rule", "Scope o
 ## Decisions Already Made
 
 - **New contract (the edits)**: `git apply --check .devtool/epic/gate_parity_round2/assets/skill_texts.patch` and then `git apply .devtool/epic/gate_parity_round2/assets/skill_texts.patch`, run in the root of the checkout. The patch touches the 20 text files under Allowed files and nothing else.
-- **Source (size limits)**: `rules/CRITICAL_RULES.md` 8192 bytes and 1000 words, `skills/dev-lifecycle/SKILL.md` 2495 words, `skills/dev-implementation/SKILL.md` 4470 words. After the patch they hold 8192 bytes and 975 words, 2493 words and 4385 words.
+- **Source (size limits)**: `rules/CRITICAL_RULES.md` 8192 bytes and 1000 words, `skills/dev-lifecycle/SKILL.md` 2495 words, `skills/dev-implementation/SKILL.md` 4470 words. After the patch they hold 8192 bytes and 972 words, 2493 words and 4394 words.
 - **Source (pinned phrase)**: `tests/test_dtrp_design_risk_consumers_integration.py` pins the words on `R1`–`R9` in `principal-review-rules.md`. The patch keeps them and names `R10` and `R11` behind them.
 - **New contract (`GPR-AR-07`)**: the test walks the folders with `Path.rglob("*.md")` and skips every name that ends with `.vi.md` before it opens a file.
 - **New contract (`GPR-EC-07`)**: the test holds the list of the 20 files, runs `check_document.py` once with all of them, and counts words with `len(text.split())` and bytes with `len(text.encode("utf-8"))`.
@@ -145,7 +145,7 @@ Then the first names "Exact File Sets", "Old Values of a Changed Rule", "Scope o
 ## Definition of Done
 
 - [ ] The patch applies without a change and touches the 20 listed files only (V2)
-- [ ] The texts name the base gate, both marks and the owner line (V2)
+- [ ] The texts name the base gate, both marks, the command that completes the first one, and the owner line (V2)
 - [ ] The size limits hold and `check_document.py` finds nothing in the 20 files (V2, V5)
 - [ ] The three routes of Stage 3 and `base_behind` are described (V2)
 - [ ] No lifecycle text sends the gate before the review to the profile `pr` (V2)

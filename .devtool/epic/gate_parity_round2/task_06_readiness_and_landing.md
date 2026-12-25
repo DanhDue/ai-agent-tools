@@ -22,7 +22,7 @@ Epic: [gate_parity_round2](gate_parity_round2.md)
 The result of the base has to be visible at Gate 2 and stored at the landing (Unit 1 of the spec), and `verify-tier` has to say when the base has moved (Unit 8):
 
 1. **`R11`**: readiness prints the stored `BASE_GATE:` line. It fails on a red check without an owner and on an owner line that names no task of the epic. It never runs a check.
-2. **Landing**: after a merge, `land` stores the certified receipt as the result of the new base. A failure is a warning.
+2. **Landing**: after a merge, `land` stores the certified receipt as the result of the new base. A failure is a warning, and a base run in another worktree does not hold the landing up.
 3. **`base_behind`**: `verify-tier` reports how many commits of the base the branch lacks, and warns when there are any.
 
 ## Files
@@ -59,7 +59,7 @@ Read-only context:
 
 ### BDD SCENARIOS
 
-Covers: GPR-HP-06, GPR-EC-06, GPR-ST-06, GPR-AR-06, GPR-FR-06
+Covers: GPR-HP-06, GPR-EC-06, GPR-ST-06, GPR-ST-10, GPR-AR-06, GPR-FR-06
 
 ```gherkin
 Scenario: [GPR-HP-06] [Tier C - Integration] readiness shows the stored result of the base
@@ -76,6 +76,11 @@ Scenario: [GPR-ST-06] [Tier C - Integration] a landing stores the result for the
 Given the epic branch with a passing epic run, the proof and a receipt marked with "--mark-gate4-complete"
 When "integrate_branch.py land --base main --verified <HEAD> --format json" runs and then "base-gate show" runs
 Then the landing exits 0 with "base_gate" equal to "base-gate: stored", "base-gate show" prints "BASE_GATE: PASS", and the stored file has "source" equal to "land" and "base_sha" equal to the new commit of "main"
+
+Scenario: [GPR-ST-10] [Tier C - Integration] a landing neither waits for a base run nor replaces a newer result
+Given the epic branch with a passing epic run, the proof and a receipt marked with "--mark-gate4-complete", and a "base-gate run --base epic/demo" in a second worktree of the same commit, whose check waits for a flag file
+When "integrate_branch.py land --base main --verified <HEAD> --format json" runs, the flag file is created, the base run ends, and "base-gate store --base main" runs
+Then the landing exits 0 with "base_gate" equal to "base-gate: a run for the code of main is in progress" while the check still waits, the one stored result has "source" equal to "run", and the last command exits 0 and prints "base-gate: a newer result is stored"
 
 Scenario: [GPR-AR-06] [Tier C - Integration] verify-tier reports how far the base has moved and keeps the tier
 Given the epic branch, first level with "main" and then with one newer commit on "main"
@@ -116,8 +121,8 @@ Then both exit 0 and "main" holds the merge; "base_gate" is "base-gate: no compl
 - **New contract (`verify-tier`)**: the key `base_behind` holds `int(git rev-list --count <head>..<base>)`, or `0` when the base has no tip. When it is not `0`, `warnings` gains `<base> has <n> commit(s) that <branch> lacks; run preflight and rebase again before you verify`. The tier and the exit code do not change.
 - **New contract (`store_base_gate(base: str) -> str` in `integrate_branch.py`)**: starts `base_gate.py store --base <base>` with the interpreter of the script and a time limit of 60 seconds. It returns the printed line on exit `0`, and `warning: not stored: <text>` on another exit code, an `OSError` or a `subprocess.SubprocessError`. `BASE_GATE_SCRIPT` is the path found from `Path(__file__).resolve().parents[3]`.
 - **Source (`cmd_land`)**: it calls `store_base_gate(args.base)` after `check_landed` and before the pool clean-up, and returns the text under the key `base_gate`, beside `pool_cleanup` and `warnings`. The exit code stays `0`, and `warnings` keeps its meaning.
-- **Source (`base_gate.py store`, from `task_01`)**: without `--receipt` it reads `build/quality/gate4_receipt.json` of the folder it runs in, which is the epic worktree during a landing. It prints `base-gate: no complete receipt` when the receipt has no `gate4_complete`.
-- **New contract (tests)**: Each test function carries its scenario id in its name (`test_gpr_hp_06_...`) and in its docstring (`[GPR-HP-06] [Tier C - Integration] ...`), and each scenario id is on exactly one test function; the cases of a scenario are parametrised or run in a loop inside it. The module under test is imported inside the test function or a fixture, never at the top of the test file, so a missing module or function makes the test fail (exit `1`) and not the collection. Every test sets `REAL_HOME` and `HOME` to a folder under `tmp_path`. No test starts a real agent CLI, reads `~/.d3nexus/` of the host, or opens a keychain. A process that a test starts is ended by that test through its own process id, also when an assertion fails. No test file holds an address outside the reserved domains (`example.com`, `example.net`, `example.org`, `.example`, `.invalid`, `.test`). The base of a readiness fixture holds only `.agents/quality/check_quality.json` with an empty provider list, and the test writes the stored result through the store function of `base_gate.py`; the epic itself comes from `make_design_repo`, `readiness` and `feature_hld` of `tests/dtrp_support.py`. The landing tests use `epic_repo`, `epic_run` and `receipt` of `tests/gpr_support.py`; its task files keep the status `todo`, because `land` refuses a finished epic that nobody closed.
+- **Source (`base_gate.py store`, from `task_01`)**: without `--receipt` it reads `build/quality/gate4_receipt.json` of the folder it runs in, which is the epic worktree during a landing. It prints `base-gate: no complete receipt` when the receipt has no `gate4_complete`, `base-gate: a run for the code of <base> is in progress` when another process holds the lock, and `base-gate: a newer result is stored` when a later run has written one. Each of them exits `0`, so `store_base_gate` returns the line as it is, and the landing does not wait.
+- **New contract (tests)**: Each test function carries its scenario id in its name (`test_gpr_hp_06_...`) and in its docstring (`[GPR-HP-06] [Tier C - Integration] ...`), and each scenario id is on exactly one test function; the cases of a scenario are parametrised or run in a loop inside it. The module under test is imported inside the test function or a fixture, never at the top of the test file, so a missing module or function makes the test fail (exit `1`) and not the collection. Every test sets `REAL_HOME` and `HOME` to a folder under `tmp_path`. No test starts a real agent CLI, reads `~/.d3nexus/` of the host, or opens a keychain. A process that a test starts is ended by that test through its own process id, also when an assertion fails. No test file holds an address outside the reserved domains (`example.com`, `example.net`, `example.org`, `.example`, `.invalid`, `.test`). The base of a readiness fixture holds only `.agents/quality/check_quality.json` with an empty provider list, and the test writes the stored result with `put_state` of `tests/gpr_support.py`; the epic itself comes from `make_design_repo`, `readiness` and `feature_hld` of `tests/dtrp_support.py`. The landing tests use `epic_repo`, `epic_run` and `receipt` of `tests/gpr_support.py`; its task files keep the status `todo`, because `land` refuses a finished epic that nobody closed. `GPR-ST-10` uses `start`, `until` and `waiting_check` of the same file; the flag file exists during the epic run that certifies the receipt and is removed before the base run starts.
 
 ## Definition of Done
 
@@ -125,10 +130,11 @@ Then both exit 0 and "main" holds the merge; "base_gate" is "base-gate: no compl
 - [ ] Readiness fails on a red check without an owner, and on an owner line that names no task, also with a stored `PASS` (V2)
 - [ ] A landing stores the result for the new base commit (V2)
 - [ ] A landing keeps exit code `0` when nothing can be stored (V2)
+- [ ] A landing does not wait for a running base run, and a later result is not replaced (V2)
 - [ ] `verify-tier` reports `base_behind` and keeps the tier (V2)
 - [ ] The suites of the callers pass (V3, V4, V5)
 - [ ] The static checks pass on the files of this task (V6)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-06.xml` (V7)
+- [ ] The six assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-06.xml` (V7)
 
 ## Dependencies & Blockers
 

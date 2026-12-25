@@ -8,7 +8,7 @@
 - [Architectural and Boundary Rules (AR)](#architectural-and-boundary-rules-ar)
 - [Fault Injection and Rejection Paths (FR)](#fault-injection-and-rejection-paths-fr)
 
-In every scenario "the temporary home" is a folder under the test's temporary directory that the test sets as "REAL_HOME" and "HOME". "A quality repository" is a temporary git repository on the branch "main" with the file "src/app.py", a ".gitignore" for "build/", ".devtool/state/" and ".devtool/logs/", and a registry ".agents/quality/check_quality.json" with the one provider "python", whose checks are short Python commands; the profile "epic" holds all of them. "base-gate" is the script "base_gate.py", started in that repository with "--base main". "The store" is the folder "d3nexus/base-gate" in the git common directory of the repository. "The epic branch" is "epic/demo", cut from "main", with the epic folder ".devtool/epic/demo". "The receipt" is "build/quality/gate4_receipt.json", "an epic run" is "verify_polyglot_registry.py .agents/quality/check_quality.json --profile epic --execute --base-ref main", and "the proof" is a passing "build/quality/negative_proof.json" for the code of HEAD. "The demo task" is a task of a temporary epic that covers "DEMO-HP-01" with one test in "tests/test_app_integration.py". No scenario starts a real agent.
+In every scenario "the temporary home" is a folder under the test's temporary directory that the test sets as "REAL_HOME" and "HOME". "A quality repository" is a temporary git repository on the branch "main" with the file "src/app.py", a ".gitignore" for "build/", ".devtool/state/" and ".devtool/logs/", and a registry ".agents/quality/check_quality.json" with the one provider "python", whose checks are short Python commands; the profile "epic" holds all of them. "base-gate" is the script "base_gate.py", started in that repository with "--base main". "The store" is the folder "d3nexus/base-gate" in the git common directory of the repository. "The epic branch" is "epic/demo", cut from "main", with the epic folder ".devtool/epic/demo". "The receipt" is "build/quality/gate4_receipt.json", "an epic run" is "verify_polyglot_registry.py .agents/quality/check_quality.json --profile epic --execute --base-ref main", and "the proof" is a passing "build/quality/negative_proof.json" for the code of HEAD. "The audited epic" is an epic "demo" on the epic branch of such a repository, whose one task "task_01_app" changes "src/app.py", is done and has its evidence, so that "audit_epic.py --require-proof" passes. "A recorded review" is a passing round for HEAD in ".devtool/epic/demo/review_results.md", written by the stub reviewer and committed. "The demo task" is a task of a temporary epic that covers "DEMO-HP-01" with one test in "tests/test_app_integration.py". No scenario starts a real agent.
 
 ## Happy Path (HP)
 
@@ -23,18 +23,18 @@ Given the demo task with a passing RED record, a fixed source file, and two test
 When "run_task_checks.py verify" and then "run_task_checks.py status" run
 Then "status" exits with a code other than 0 and prints "condition 6: DEMO-HP-01: duplicate scenario ID tagged on 2 distinct test cases (tests.test_app_integration::test_demo_hp_01_app, tests.test_app_integration::test_demo_hp_01_other)"
 
-Scenario: [GPR-HP-03] [Tier C - Integration] the full gate before the review is completed by the rebind after it
-Given the epic branch with a changed "src/app.py", a passing epic run and the proof
-When "--mark-pre-review-complete --base-ref main" runs, a commit adds ".devtool/epic/demo/review_results.md", and "--rebind-if-code-unchanged --profile epic --base-ref main" runs
-Then both commands exit 0; after the first the receipt has "pre_review_complete" true, "gate4_complete" false and no "gate4_completed_at"; after the second it has "gate4_complete" true, "repository_sha" equal to HEAD and "rebound_from_sha" equal to the commit before
+Scenario: [GPR-HP-03] [Tier C - Integration] the full gate before the review is completed by the command that checks the review
+Given the audited epic with a passing epic run and the proof
+When "--mark-pre-review-complete --base-ref main" runs, a recorded review follows, and "--finalize-pre-review --epic-dir demo --base-ref main" runs
+Then both commands exit 0; after the first the receipt has "pre_review_complete" true, "gate4_complete" false and no "gate4_completed_at"; after the second it has "gate4_complete" true, a "gate4_completed_at", "repository_sha" equal to HEAD and "rebound_from_sha" equal to the commit before the review
 
 Scenario: [GPR-HP-04] [Tier C - Integration] a Playwright spec that a row repeats three times passes the design check
-Given a task that changes "tests/e2e/a.spec.ts", which imports "@playwright/test", and four variants of its row: GREEN with "playwright test tests/e2e/a.spec.ts --repeat-each=3", TIER-C with the same command and "--repeat-each 3", GREEN with "python3 scripts/run_web_e2e.py --repeat-each=3 tests/e2e/a.spec.ts", and GREEN with "playwright test --repeat-each=3" without a file
+Given a task that changes "tests/e2e/a.spec.ts", which imports "@playwright/test", and four variants of its row: GREEN with "playwright test tests/e2e/a.spec.ts --repeat-each=3", TIER-C with the same command and "--repeat-each 3", GREEN with "python3 scripts/run_web_e2e.py --cwd . --test-cmd npx --no-install playwright test tests/e2e/a.spec.ts --repeat-each=3", and GREEN with "playwright test --repeat-each=3" without a file
 When "check_task_contract.py --design" checks each variant
 Then no output contains "that no GREEN or TIER-C row repeats"
 
 Scenario: [GPR-HP-05] [Tier C - Integration] a review without code changes needs no second gate
-Given a runner at the stage "implementation" in a quality repository, whose implementation step commits code, whose verifier stub does an epic run and writes the proof, and whose reviewer stub records a passing round
+Given a runner at the stage "implementation" in the audited epic, whose implementation step commits the code and finishes the task, whose verifier stub does an epic run and writes the proof, and whose reviewer stub leaves a recorded review
 When "LifecycleRunner.run" runs
 Then it returns 0 at the stage "awaiting_finish"; the order of events is implementation, one verifier brief with "--critic-not-due", review, audit, ledger entry for Gate 4; the brief contains "--profile epic --execute"; and the receipt has "gate4_complete" and "pre_review_complete" true and a "rebound_from_sha"
 
@@ -43,15 +43,15 @@ Given an epic that passes readiness, and three states of the store: no result, a
 When "check_epic_readiness.py demo" runs in each state
 Then each run exits 0 and prints "R11 PASS", followed by "R11 NOTE BASE_GATE: UNKNOWN (no stored result for this code)", "R11 NOTE BASE_GATE: PASS" and "R11 NOTE BASE_GATE: RED python:test (owner task_02)" in this order of the states
 
-Scenario: [GPR-HP-07] [Tier C - Integration] the texts tell the orchestrator to test the base and to mark the receipt
-Given the files "skills/dev-implementation/SKILL.md", "skills/dev-implementation/references/entry-point-and-resume.md", "skills/quality_check/SKILL.md", "skills/dev-lifecycle/references/orchestration-roles.md" and "README.md"
+Scenario: [GPR-HP-07] [Tier C - Integration] the texts tell the orchestrator to test the base, to mark the receipt and to complete it after the review
+Given the files "skills/dev-implementation/SKILL.md", "skills/dev-implementation/references/entry-point-and-resume.md", "skills/quality_check/SKILL.md", "skills/dev-lifecycle/references/orchestration-roles.md", "skills/cross-model-review/SKILL.md" and "README.md"
 When the test reads them
-Then the first names "d3nexus base-gate run --base develop --epic-dir <epic_dir>", "--mark-pre-review-complete" and "--mark-gate4-complete"; the second has the heading "## Base Gate" and names "Base gate owner: <provider>:<capability> -> task_NN", "--force" and the four words "PASS", "RED", "UNKNOWN" and "NOT_CONFIGURED" after "BASE_GATE: "; the third names "--mark-pre-review-complete"; the fourth and the fifth name "d3nexus base-gate run"
+Then the first names "d3nexus base-gate run --base develop --epic-dir <epic_dir>", "--mark-pre-review-complete", "--finalize-pre-review --epic-dir <epic_dir>" and "--mark-gate4-complete"; the second has the heading "## Base Gate" and names "Base gate owner: <provider>:<capability> -> task_NN", "--force" and the four words "PASS", "RED", "UNKNOWN" and "NOT_CONFIGURED" after "BASE_GATE: "; the third, the fourth and the fifth name "--finalize-pre-review"; the third also names "--mark-pre-review-complete"; the fourth and the sixth name "d3nexus base-gate run"
 
 Scenario: [GPR-HP-08] [Tier C - Integration] an epic repairs a red base and leaves a green one behind
-Given a quality repository whose check "test" fails until "src/app.py" holds "VALUE = 2" and counts its runs, and the epic branch with one task "task_01_fix"
-When "base-gate run --epic-dir demo" runs, the HLD gains "Base gate owner: python:test -> task_01", "base-gate show --epic-dir demo" runs, a commit repairs the file, an epic run passes, the receipt is marked with "--mark-pre-review-complete", a stub review is recorded and committed, the receipt is rebound, and "integrate_branch.py land" lands the branch
-Then the first command exits 1 and the second exits 0 with "BASE_GATE: RED python:test (owner task_01)", the landing reports "base_gate" equal to "base-gate: stored", and "base-gate show" afterwards prints "BASE_GATE: PASS" while the counter did not change after the epic run
+Given the audited epic before its task is done, in a repository whose check "test" fails until "src/app.py" holds "VALUE = 2" and counts its runs
+When "base-gate run --epic-dir demo" runs, the HLD gains "Base gate owner: python:test -> task_01", "base-gate show --epic-dir demo" runs, the task repairs the file and is done, an epic run passes, the receipt is marked with "--mark-pre-review-complete", a recorded review follows, "--finalize-pre-review --epic-dir demo" completes the receipt, and "integrate_branch.py land --allow-open-epic demo" lands the branch
+Then the first command exits 1 and the second exits 0 with "BASE_GATE: RED python:test (owner task_01)", the landing exits 0 with "base_gate" equal to "base-gate: stored", and "base-gate show" afterwards prints "BASE_GATE: PASS" while the counter did not change after the epic run
 ```
 
 ## Edge Cases and Boundary Conditions (EC)
@@ -78,7 +78,7 @@ When "check_task_contract.py --design" checks each list
 Then the first list has no finding about a missing directory, and the other three have "crates/api/src/http/routes/users.rs (new) has no parent or grandparent directory", "src/x/y/z.py (new) has no parent or grandparent directory" and "x/y/z/w.py (new) has no parent or grandparent directory"
 
 Scenario: [GPR-EC-05] [Tier C - Integration] a base that cannot be read does not stop the runner
-Given a runner at the stage "implementation" whose "base_gate_run" raises an OSError with the text "disk gone"
+Given the runner of "GPR-HP-05" whose "base_gate_run" raises an OSError with the text "disk gone"
 When "LifecycleRunner.run" runs
 Then stdout contains "BASE_GATE: UNKNOWN (disk gone)", the implementation step runs, and the run returns 0 at the stage "awaiting_finish"
 
@@ -112,9 +112,9 @@ When the source file is fixed and "verify" and "status" run in each case
 Then the first two cases print "done gate: PASS", and the third prints "condition 5: red and verify were recorded on different commits"
 
 Scenario: [GPR-ST-03] [Tier C - Integration] nobody takes the gate before the review for the final one
-Given the epic branch with a passing epic run and the proof
-When "--mark-pre-review-complete" runs, a commit adds ".devtool/epic/demo/review_results.md", and "--rebind-if-code-unchanged" runs
-Then "_is_gate4_receipt_certified_for_head" of "sync_task_status.py" and "_has_valid_post_rebase_receipt" of "integrate_branch.py" return False after the mark and True after the rebind
+Given the audited epic with a passing epic run and the proof
+When "--mark-pre-review-complete" runs, a recorded review follows, and "--finalize-pre-review --epic-dir demo" runs
+Then "_is_gate4_receipt_certified_for_head" of "sync_task_status.py" and "_has_valid_post_rebase_receipt" of "integrate_branch.py" return False after the mark and after the review, and True after the last command
 
 Scenario: [GPR-ST-04] [Tier C - Integration] a task that promises to delete a file is done only when the file is gone
 Given the demo task with the additional bullet "`src/old.py` (delete)" and the committed file "src/old.py"
@@ -139,7 +139,17 @@ Then the first names "A fixer that needs a new `(amend)` bullet" and "A blocker 
 Scenario: [GPR-ST-08] [Tier C - Integration] the next epic starts from the stored result in its own worktree
 Given a quality repository with a counting check, a stored PASS, and a linked git worktree on a new branch "epic/next"
 When "base-gate run" runs in the linked worktree, and then "base-gate run --force" runs there
-Then both exit 0 with "BASE_GATE: PASS", the counter does not change in the first run and grows by one line in the second, and the store still holds one file
+Then both exit 0 with "BASE_GATE: PASS", the counter does not change in the first run and grows by one line in the second, and the store still holds one JSON file
+
+Scenario: [GPR-ST-09] [Tier C - Integration] two worktrees with the same code run one after the other
+Given a quality repository with a linked git worktree, and a counting check that waits for a flag file and fails from its second run on
+When "base-gate run" starts in the repository, a second "base-gate run" starts in the worktree while the check of the first one waits, and the flag file is created; and the same in a new repository with "--force" for the second run
+Then in both cases the second prints "base-gate: waiting for a run of the same code" on stderr before the flag file exists, and the first exits 0 with "BASE_GATE: PASS"; without "--force" the second exits 0 with "BASE_GATE: PASS" and the counter holds one line; with it the second exits 1 with the first line "BASE_GATE: RED python:test", the counter holds two lines, and the one stored result has the verdict "RED"
+
+Scenario: [GPR-ST-10] [Tier C - Integration] a landing neither waits for a base run nor replaces a newer result
+Given the epic branch with a passing epic run, the proof and a receipt marked with "--mark-gate4-complete", and a "base-gate run --base epic/demo" in a second worktree of the same commit, whose check waits for a flag file
+When "integrate_branch.py land --base main --verified <HEAD> --format json" runs, the flag file is created, the base run ends, and "base-gate store --base main" runs
+Then the landing exits 0 with "base_gate" equal to "base-gate: a run for the code of main is in progress" while the check still waits, the one stored result has "source" equal to "run", and the last command exits 0 and prints "base-gate: a newer result is stored"
 ```
 
 ## Architectural and Boundary Rules (AR)
@@ -155,10 +165,10 @@ Given the report of "GPR-HP-02" with the two test cases for "DEMO-HP-01"
 When "check_bdd_traceability.py tests --results" reads it
 Then it exits 1 and prints the text that "status" prints after "condition 6: "
 
-Scenario: [GPR-AR-03] [Tier C - Integration] a receipt is not rebound over changed code or without a mark
-Given the epic branch with a passing epic run and the proof, first without any mark, and then marked with "--mark-pre-review-complete" and followed by a commit that changes "src/app.py"
-When "--rebind-if-code-unchanged --profile epic --base-ref main" runs in each case
-Then both exit 1 with the status "REBIND_INELIGIBLE", the reasons are "gate4_incomplete" and "non_metadata_paths_changed: src/app.py", and the receipt is byte-identical after each of the two calls
+Scenario: [GPR-AR-03] [Tier C - Integration] no other command completes the receipt of the gate before the review
+Given the audited epic with a passing epic run and the proof, first without any mark, and then marked with "--mark-pre-review-complete" and followed by a commit that adds ".devtool/GATE_LEDGER.md"
+When "--rebind-if-code-unchanged --profile epic --base-ref main" runs in each case, and "--mark-gate4-complete --base-ref main" runs in the second
+Then the two rebinds exit 1 with the status "REBIND_INELIGIBLE" and the reason "gate4_incomplete", the mark exits 1 with the reason "pre_review_receipt: run --finalize-pre-review after the review, or the epic profile again", and the receipt is byte-identical after each of the three calls
 
 Scenario: [GPR-AR-04] [Tier C - Integration] the repeat rule covers Playwright specs of new designs only
 Given a task that changes "src/a.test.ts", which imports "vitest"; a task whose only spec is "`tests/e2e/a.spec.ts` (delete) (amend) — replaced"; and a task that changes a Playwright spec and has no repeating row
@@ -166,7 +176,7 @@ When "check_task_contract.py --design" checks the first two, and the third is ch
 Then no output contains "that no GREEN or TIER-C row repeats"
 
 Scenario: [GPR-AR-05] [Tier C - Integration] a red base with an owner does not stop the runner
-Given a runner at the stage "implementation" in a quality repository whose check "test" fails on "main", an HLD with "Base gate owner: python:test -> task_01", and an implementation step that repairs the check
+Given the runner of "GPR-HP-05" in a repository whose check "test" fails until the task is done, and an HLD with "Base gate owner: python:test -> task_01"
 When "LifecycleRunner.run" runs
 Then stdout contains "BASE_GATE: RED python:test (owner task_01)", the implementation step runs, and the run returns 0 at the stage "awaiting_finish"
 
@@ -183,16 +193,16 @@ Then none of the files before the last contains "--profile pr", "(`pr`)" or "qua
 Scenario: [GPR-AR-08] [Tier C - Integration] the new suites are registered and the change log names every change
 Given "scripts/verify.sh" and "CHANGELOG.md" of the repository
 When the test reads the suite list and the section "Unreleased"
-Then the list holds every tracked file "tests/test_gpr_*.py" once with the section "66", and the section names "base-gate", "--mark-pre-review-complete", "--repeat-each", "(delete)", "base_behind", "R11" and "Base gate owner:"
+Then the list holds every tracked file "tests/test_gpr_*.py" once with the section "66", and the section names "base-gate", "--mark-pre-review-complete", "--finalize-pre-review", "--repeat-each", "(delete)", "base_behind", "R11" and "Base gate owner:"
 ```
 
 ## Fault Injection and Rejection Paths (FR)
 
 ```gherkin
 Scenario: [GPR-FR-01] [Tier C - Integration] a base run that cannot judge the base stores nothing
-Given a quality repository with a counting check and five cases: "D3NEXUS_HOST_LOAD_MAX" equal to "0.000001" with "D3NEXUS_HOST_LOAD_WAIT" equal to "0"; the epic branch with a changed "src/app.py"; an uncommitted change of "src/app.py" on "main"; a repository without a registry; and a stored PASS with an uncommitted change of "src/app.py" and the option "--force"
+Given a quality repository with a counting check and six cases: "D3NEXUS_HOST_LOAD_MAX" equal to "0.000001" with "D3NEXUS_HOST_LOAD_WAIT" equal to "0"; the epic branch with a changed "src/app.py"; an uncommitted change of "src/app.py" on "main"; a repository without a registry; a stored PASS with an uncommitted change of "src/app.py" and the option "--force"; and a check that itself changes "src/app.py"
 When "base-gate run" runs in each case
-Then each exits 0 and the check does not run; stdout starts with "BASE_GATE: UNKNOWN (not evaluated: host_busy", "BASE_GATE: UNKNOWN (nothing was run: HEAD holds code changes that main lacks)", "BASE_GATE: UNKNOWN (nothing was run: uncommitted changes in src/app.py)", "BASE_GATE: NOT_CONFIGURED (.agents/quality/check_quality.json not found)" and "BASE_GATE: PASS"; the first four leave the store empty, and the fifth leaves the stored file byte-identical and prints "warning: nothing was run: uncommitted changes in src/app.py" on stderr
+Then each exits 0, and the check runs in the last case only; stdout starts with "BASE_GATE: UNKNOWN (not evaluated: host_busy", "BASE_GATE: UNKNOWN (nothing was run: HEAD holds code changes that main lacks)", "BASE_GATE: UNKNOWN (nothing was run: uncommitted changes in src/app.py)", "BASE_GATE: NOT_CONFIGURED (.agents/quality/check_quality.json not found)", "BASE_GATE: PASS" and "BASE_GATE: UNKNOWN (not evaluated: after the run, uncommitted changes in src/app.py)"; the fifth leaves the stored result byte-identical and prints "warning: nothing was run: uncommitted changes in src/app.py" on stderr, and the others leave no JSON file in the store
 
 Scenario: [GPR-FR-02] [Tier C - Integration] the audit names the changed lines of an amended test
 Given an epic that changes the lines 3, 4 and 8 of the old test "tests/test_old.py", once with an "(amend)" bullet and a reason in the task "task_01_demo" and once without
@@ -205,7 +215,7 @@ When "--mark-pre-review-complete --base-ref main" runs in each case
 Then each exits 1 and names "negative_proof_missing", "dirty_working_tree: src/app.py" and "receipt_profile_not_epic", and the receipt has no key "pre_review_complete"
 
 Scenario: [GPR-FR-04] [Tier C - Integration] a Playwright spec that is not repeated three times is refused
-Given five tasks: a spec that imports "@playwright/test" with a GREEN row without the option; the same with "--repeat-each=2"; the same whose only "--repeat-each=3" stands in a REGRESSION row; a spec that imports "test" from "./fixtures", which imports "@playwright/test"; and a new spec beside an existing Playwright spec, run by "python3 scripts/run_web_e2e.py"
+Given five tasks: a spec that imports "@playwright/test" with a GREEN row without the option; the same with "--repeat-each=2"; the same whose only "--repeat-each=3" stands in a REGRESSION row; a spec that imports "test" from "./fixtures", which imports "@playwright/test"; and a new spec beside an existing Playwright spec, run by "python3 scripts/run_web_e2e.py --cwd . --test-cmd npx --no-install playwright test"
 When "check_task_contract.py --design" checks each task
 Then each output contains the path of the spec and " is a Playwright spec that no GREEN or TIER-C row repeats; add --repeat-each=3 to a row that runs it"
 
@@ -243,4 +253,14 @@ Scenario: [GPR-FR-11] [Tier C - Integration] a gate before the review that canno
 Given the runner of "GPR-HP-05" whose verifier stub does the epic run and writes no proof
 When "LifecycleRunner.run" runs
 Then it returns 1, only verifier briefs with "--critic-not-due" were sent, no review started, and the receipt has no key "pre_review_complete"
+
+Scenario: [GPR-FR-12] [Tier C - Integration] a receipt is not completed without a decided review of the same code
+Given the audited epic with a passing epic run, the proof and the mark of "--mark-pre-review-complete", and six cases: a commit of ".devtool/GATE_LEDGER.md" and no review; a review record with an undecided "Important" finding; a review record for the commit of "main"; a recorded review and a later commit that changes "src/app.py"; a recorded review and a receipt without the mark; and a recorded review of an epic whose task has no evidence file
+When "--finalize-pre-review --epic-dir demo --base-ref main" runs in each case, and once without "--epic-dir"
+Then the six calls exit 1 with the status "REBIND_INELIGIBLE" and the reasons "review_missing", "review_check_failed: exit 1", "review_missing", "non_metadata_paths_changed: src/app.py", "gate4_incomplete" and "audit_epic_failed: exit 1", and leave the receipt byte-identical; the call without "--epic-dir" exits 2 with "--finalize-pre-review needs --epic-dir" on stderr
+
+Scenario: [GPR-FR-13] [Tier C - Integration] a command that does not run Playwright on the spec repeats nothing
+Given a task that changes "tests/e2e/a.spec.ts", which imports "@playwright/test", and six variants of its GREEN row: "echo --repeat-each=3"; "echo playwright test tests/e2e/a.spec.ts --repeat-each=3"; "python3 scripts/smoke.py --repeat-each=3 tests/e2e/a.spec.ts"; "python3 scripts/run_web_e2e.py --repeat-each=3"; "npx --no-install vitest run tests/e2e/a.spec.ts --repeat-each=3"; and "python3 scripts/run_web_e2e.py --cwd . --test-cmd npx --no-install playwright test tests/e2e/other.spec.ts --repeat-each=3"
+When "check_task_contract.py --design" checks each variant
+Then each output contains "tests/e2e/a.spec.ts is a Playwright spec that no GREEN or TIER-C row repeats; add --repeat-each=3 to a row that runs it"
 ```

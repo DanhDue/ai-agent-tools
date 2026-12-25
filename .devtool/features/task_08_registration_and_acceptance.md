@@ -21,7 +21,7 @@ Epic: [gate_parity_round2](../epic/gate_parity_round2/gate_parity_round2.md)
 
 The parts are tested one by one in the earlier tasks. This task proves that they fit together, registers the eight suites and writes the change log:
 
-1. **End to end**: an epic with a red base names an owner, repairs the check, passes the full gate, is reviewed, rebound and landed, and leaves a green result for the next epic.
+1. **End to end**: an epic with a red base names an owner, repairs the check, passes the full gate, is reviewed, completed and landed, and leaves a green result for the next epic.
 2. **`scripts/verify.sh`**: section `66` with the eight suites of this epic.
 3. **`CHANGELOG.md`**: the entry under `Unreleased`, with what a project has to do after the update.
 
@@ -66,9 +66,9 @@ Covers: GPR-HP-08, GPR-EC-08, GPR-ST-08, GPR-AR-08, GPR-FR-08
 
 ```gherkin
 Scenario: [GPR-HP-08] [Tier C - Integration] an epic repairs a red base and leaves a green one behind
-Given a quality repository whose check "test" fails until "src/app.py" holds "VALUE = 2" and counts its runs, and the epic branch with one task "task_01_fix"
-When "base-gate run --epic-dir demo" runs, the HLD gains "Base gate owner: python:test -> task_01", "base-gate show --epic-dir demo" runs, a commit repairs the file, an epic run passes, the receipt is marked with "--mark-pre-review-complete", a stub review is recorded and committed, the receipt is rebound, and "integrate_branch.py land" lands the branch
-Then the first command exits 1 and the second exits 0 with "BASE_GATE: RED python:test (owner task_01)", the landing reports "base_gate" equal to "base-gate: stored", and "base-gate show" afterwards prints "BASE_GATE: PASS" while the counter did not change after the epic run
+Given the audited epic before its task is done, in a repository whose check "test" fails until "src/app.py" holds "VALUE = 2" and counts its runs
+When "base-gate run --epic-dir demo" runs, the HLD gains "Base gate owner: python:test -> task_01", "base-gate show --epic-dir demo" runs, the task repairs the file and is done, an epic run passes, the receipt is marked with "--mark-pre-review-complete", a recorded review follows, "--finalize-pre-review --epic-dir demo" completes the receipt, and "integrate_branch.py land --allow-open-epic demo" lands the branch
+Then the first command exits 1 and the second exits 0 with "BASE_GATE: RED python:test (owner task_01)", the landing exits 0 with "base_gate" equal to "base-gate: stored", and "base-gate show" afterwards prints "BASE_GATE: PASS" while the counter did not change after the epic run
 
 Scenario: [GPR-EC-08] [Tier C - Integration] a repeated report still shows a second test with the same ID
 Given a JUnit report with three repeats each of "test_demo_hp_01_x" and "test_demo_hp_01_y", written as "[1]", "[2]" and "[3]" behind the names
@@ -78,12 +78,12 @@ Then it exits 1 and prints "DEMO-HP-01: duplicate scenario ID tagged on 2 distin
 Scenario: [GPR-ST-08] [Tier C - Integration] the next epic starts from the stored result in its own worktree
 Given a quality repository with a counting check, a stored PASS, and a linked git worktree on a new branch "epic/next"
 When "base-gate run" runs in the linked worktree, and then "base-gate run --force" runs there
-Then both exit 0 with "BASE_GATE: PASS", the counter does not change in the first run and grows by one line in the second, and the store still holds one file
+Then both exit 0 with "BASE_GATE: PASS", the counter does not change in the first run and grows by one line in the second, and the store still holds one JSON file
 
 Scenario: [GPR-AR-08] [Tier C - Integration] the new suites are registered and the change log names every change
 Given "scripts/verify.sh" and "CHANGELOG.md" of the repository
 When the test reads the suite list and the section "Unreleased"
-Then the list holds every tracked file "tests/test_gpr_*.py" once with the section "66", and the section names "base-gate", "--mark-pre-review-complete", "--repeat-each", "(delete)", "base_behind", "R11" and "Base gate owner:"
+Then the list holds every tracked file "tests/test_gpr_*.py" once with the section "66", and the section names "base-gate", "--mark-pre-review-complete", "--finalize-pre-review", "--repeat-each", "(delete)", "base_behind", "R11" and "Base gate owner:"
 
 Scenario: [GPR-FR-08] [Tier C - Integration] a failure that only the full profile sees is found before the review
 Given the epic branch in a quality repository whose check "test_coverage" fails and is in the profile "epic" but not in "pr"
@@ -112,9 +112,9 @@ Then the first exits 0, the second does not and leaves no epic receipt, and the 
 ## Decisions Already Made
 
 - **New contract (`scripts/verify.sh`)**: the comment `# 66. Gate Parity, Round 2 suites` and eight tuples `("66", "pytest", "tests/test_gpr_<name>_integration.py", 20, <bool>)` for `base_gate`, `evidence_rules`, `pre_review_receipt`, `task_checks`, `runner_order`, `readiness_and_landing`, `docs_contract` and `end_to_end`. The last field is `True` for `docs_contract` and `end_to_end`, and `False` for the others. The list of timing-sensitive suites does not change.
-- **New contract (`CHANGELOG.md`)**: one sentence more in the introduction of `## Unreleased`, and new entries under its existing headings `### Added`, `### Changed`, `### Fixed` and `### After updating`, in the style of the entries there. No existing entry changes, and no heading is added. The section names `base-gate`, `--mark-pre-review-complete`, `--repeat-each`, `(delete)`, `base_behind`, `R11` and `Base gate owner:`. `After updating` gains one paragraph that says: the gate before the review takes the time of the full profile; a base that is red today stops the next epic until a task owns the check; a `pr` receipt no longer admits a review; epics past Gate 2 are not asked for `--repeat-each`. The version in the plugin manifests does not change.
+- **New contract (`CHANGELOG.md`)**: one sentence more in the introduction of `## Unreleased`, and new entries under its existing headings `### Added`, `### Changed`, `### Fixed` and `### After updating`, in the style of the entries there. No existing entry changes, and no heading is added. The section names `base-gate`, `--mark-pre-review-complete`, `--finalize-pre-review`, `--repeat-each`, `(delete)`, `base_behind`, `R11` and `Base gate owner:`. `After updating` gains one paragraph that says: the gate before the review takes the time of the full profile; a base that is red today stops the next epic until a task owns the check; a `pr` receipt no longer admits a review; after a review without code changes `--finalize-pre-review --epic-dir <name>` completes the receipt, and a rebind does not; epics past Gate 2 are not asked for `--repeat-each`. The version in the plugin manifests does not change.
 - **New contract (`GPR-AR-08`)**: the test compares the entries of section `66` with the files `tests/test_gpr_*_integration.py` on disk, so that it also sees a file that is not committed yet, and reads the change log between `## Unreleased` and the next `## ` heading.
-- **New contract (`GPR-HP-08`)**: the check counts its runs in a file outside the repository, so that the count changes neither the code key nor the working tree. The task file `task_01_fix.md` keeps the status `todo`, so that no landing meets a finished epic that nobody closed. The review is recorded by the stub reviewer of `tests/test_g4t_pre_review_gate.py`, and the proof receipt is written as in `tests/gpr_support.py`.
+- **New contract (`GPR-HP-08`)**: the check counts its runs in a file outside the repository, so that the count changes neither the code key nor the working tree. The epic comes from `audited_epic` with `done=False` and is finished with `finish_task`, because the command that completes the receipt runs the real audit. Its task is then done and the epic is not closed, so the landing passes `--allow-open-epic demo`. The review comes from `record_review`, and the proof receipt is written as in `tests/gpr_support.py`.
 - **New contract (`GPR-ST-08`)**: the linked worktree is created with `git worktree add` inside `tmp_path`, and the test counts the files of `d3nexus/base-gate/` in the common git directory.
 - **New contract (tests)**: Each test function carries its scenario id in its name (`test_gpr_hp_08_...`) and in its docstring (`[GPR-HP-08] [Tier C - Integration] ...`), and each scenario id is on exactly one test function; the cases of a scenario are parametrised or run in a loop inside it. The module under test is imported inside the test function or a fixture, never at the top of the test file, so a missing module or function makes the test fail (exit `1`) and not the collection. Every test sets `REAL_HOME` and `HOME` to a folder under `tmp_path`. No test starts a real agent CLI, reads `~/.d3nexus/` of the host, or opens a keychain. A process that a test starts is ended by that test through its own process id, also when an assertion fails. No test file holds an address outside the reserved domains (`example.com`, `example.net`, `example.org`, `.example`, `.invalid`, `.test`).
 

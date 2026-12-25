@@ -1,0 +1,38 @@
+# Principal Review: gate_parity_round2
+
+## Round 1
+
+- **Date**: 2026-12-25T02:38:45Z
+- **SHA**: 70106680a23e44b590f7c3460af75c4c760d541b
+- **Base**: main
+- **CLI**: kiro
+- **Profile**: default
+- **Model**: gpt-5.6-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: openai
+- **Kind**: principal
+- **Position**: oppose
+- **Strongest-Objection**: The public rebind command can promote a pre-review receipt to final Gate 4 certification without verifying that any review occurred.
+- **Raw log**: `build/reviews/gate_parity_round2_principal_round1_7010668.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. A metadata-only commit can obtain `gate4_complete: true` without a review or audit.
+2. An unrelated passing command containing `--repeat-each=3` can falsely satisfy the Playwright stability rule.
+3. Concurrent worktrees can duplicate base-gate runs and overwrite newer stored results.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Critical | `.devtool/epic/gate_parity_round2/gate_parity_round2.md:Least-Confident Decisions / LCD-3 (lines 196-200)` | The assumption that every rebind path checks the review and audit is false: Task 03 explicitly leaves review validation outside the rebind, while the public CLI calls `rebind_gate4_receipt_if_code_unchanged` directly (`skills/quality_check/resources/scripts/verify_polyglot_registry.py:4607-4633`) and final consumers trust `gate4_complete` (`skills/dev-implementation/resources/scripts/sync_task_status.py:1809-1814`; `skills/finishing-a-development-branch/resources/scripts/integrate_branch.py:745-757`). Proposed: keep the generic rebind restricted to receipts already marked `gate4_complete`, and add a separate `--finalize-pre-review --epic-dir` path that validates `run_external_review.py check` and `audit_epic.py --require-proof` itself before promotion; revise GPR-HP-03, GPR-ST-03, and GPR-AR-03 to prove direct promotion is refused. |  |
+| 2 | Important | `.devtool/epic/gate_parity_round2/task_04_task_list_checks.md:Decisions Already Made / when it counts as repeated (lines 127-129)` | The contract treats any non-Playwright command without a spec-looking argument as covering every spec, so a passing unrelated row such as `echo --repeat-each=3` satisfies the rule without running Playwright. Proposed: accept only direct `playwright test` commands or explicitly recognized wrappers whose implementation or registry contract proves Playwright invocation and argument forwarding; add rejection scenarios for unrelated commands, wrappers that consume the flag without invoking Playwright, and wrappers without an explicit spec filter. |  |
+| 3 | Important | `.devtool/epic/gate_parity_round2/task_01_base_gate.md:Decisions Already Made / key and store and run_gate (lines 124-131)` | The git-common shared store has atomic replacement but no lock or single-flight protocol, so concurrent worktrees can both observe a miss, run the full profile, and overwrite each other, violating the promised once-per-code-state behavior. The selected helper only performs atomic replacement (`skills/quality_check/resources/scripts/verify_polyglot_registry.py:302-324`), while the repository’s existing shared cache uses `fcntl.flock` (`skills/quality_check/resources/scripts/_capability_cache.py:267-276`). Proposed: lock the shared base-gate store across check, re-read, run, and write; define force and landing ordering under that lock; add concurrent linked-worktree tests for run/run, run/force, and run/land. |  |
+
+Raw output:
+
+```text
+Position: oppose
+Strongest-Objection: The public rebind command can promote a pre-review receipt to final Gate 4 certification without verifying that any review occurred.
+Verdict: CHANGES REQUIRED
+```
