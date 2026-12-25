@@ -135,8 +135,8 @@ Then none calls "archive-done" without "--epic-dir" or "--all", and none contain
 - [ ] Each text names its new command or reason (V2)
 - [ ] Both reviewer instructions explain a refused command, and the size limits hold (V2)
 - [ ] No tracked English text calls `archive-done` without an epic or advises to copy foreign rows onto the branch (V2)
-- [ ] The suites that read these texts pass (V3, V4, V5)
-- [ ] `check_document.py` finds nothing in the changed files (V6)
+- [ ] The suites that read these texts pass (V3, V4, V5, V6)
+- [ ] `check_document.py` finds nothing in the changed files (V7)
 - [ ] The three assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-10.xml` (V8)
 
 ## Dependencies & Blockers
