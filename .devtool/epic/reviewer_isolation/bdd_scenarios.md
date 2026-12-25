@@ -139,10 +139,10 @@ Given an epic whose "Integration results:" command copies "secureFiles/key.jks" 
 When a review runs with a stub reviewer
 Then the line "- **Secrets**:" of the record is "1 removed by name; not searched: target, files and output of the checks", and neither the name "key.jks" nor its content stands in the record
 
-Scenario: [RVI-EC-13] [Tier C - Integration] a here document works where the project cannot be written
-Given a stub "kiro-cli" that is started without a review copy in the main checkout, and that gives a here document with the text "42" to "/bin/cat" from "/bin/sh", from "/bin/bash" and from "/bin/zsh"
-When it runs in the sandbox, and then tries to create the files "/private/tmp/rvi-<pid>" and "/private/var/tmp/rvi-<pid>"
-Then each of the three shells prints "42", and both files are refused
+Scenario: [RVI-EC-13] [Tier C - Integration] a here document never leaves the places of the reviewer
+Given a stub "kiro-cli" that gives a here document with the text "42" to "/bin/cat" from "/bin/sh", from "/bin/bash" and from "/bin/zsh"
+When it runs in the sandbox with a review copy as its working folder and then without a review copy in the main checkout, and each time tries to create the files "/private/tmp/rvi-<pid>", "/private/var/tmp/rvi-<pid>" and "/private/var/tmp/sh-thd-rvi-<pid>"
+Then all three shells print "42" in the copy, in the main checkout "/bin/zsh" prints "42" and the other two print "cannot create temp file for here document", and all three files are refused both times
 ```
 
 ## State Transitions and Multi-Step Flows (ST)
