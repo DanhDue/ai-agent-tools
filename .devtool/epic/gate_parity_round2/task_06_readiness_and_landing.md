@@ -1,13 +1,13 @@
 ---
 id: "task_06_readiness_and_landing"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate_parity_round2"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T06:37:23Z"
+completedAt: "2026-12-25T06:37:23Z"
 labels: ["feature", "contract"]
 order: "a06"
 review_tier: "full"
@@ -126,15 +126,15 @@ Then both exit 0 and "main" holds the merge; "base_gate" is "base-gate: no compl
 
 ## Definition of Done
 
-- [ ] Readiness prints the stored state and passes on `UNKNOWN`, `PASS` and an owned `RED` (V2)
-- [ ] Readiness fails on a red check without an owner, and on an owner line that names no task, also with a stored `PASS` (V2)
-- [ ] A landing stores the result for the new base commit (V2)
-- [ ] A landing keeps exit code `0` when nothing can be stored (V2)
-- [ ] A landing does not wait for a running base run, and a later result is not replaced (V2)
-- [ ] `verify-tier` reports `base_behind` and keeps the tier (V2)
-- [ ] The suites of the callers pass (V3, V4, V5)
-- [ ] The static checks pass on the files of this task (V6)
-- [ ] The six assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-06.xml` (V7)
+- [x] Readiness prints the stored state and passes on `UNKNOWN`, `PASS` and an owned `RED` (V2) — exit 0, 6 passed (GPR-HP-06)
+- [x] Readiness fails on a red check without an owner, and on an owner line that names no task, also with a stored `PASS` (V2) — exit 0, 6 passed (GPR-EC-06)
+- [x] A landing stores the result for the new base commit (V2) — exit 0, 6 passed (GPR-ST-06)
+- [x] A landing keeps exit code `0` when nothing can be stored (V2) — exit 0, 6 passed (GPR-FR-06)
+- [x] A landing does not wait for a running base run, and a later result is not replaced (V2) — exit 0, 6 passed (GPR-ST-10)
+- [x] `verify-tier` reports `base_behind` and keeps the tier (V2) — exit 0, 6 passed (GPR-AR-06)
+- [x] The suites of the callers pass (V3, V4, V5) — exit 0, 102 + 169 + 32 passed
+- [x] The static checks pass on the files of this task (V6) — exit 0, ruff check, ruff format --check and mypy clean on 3 files
+- [x] The six assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-06.xml` (V7) — exit 0, 6 passed
 
 ## Dependencies & Blockers
 

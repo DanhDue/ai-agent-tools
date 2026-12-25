@@ -1,0 +1,182 @@
+{
+  "schema": 1,
+  "task": "task_08_registration_and_acceptance",
+  "runs": {
+    "red": {
+      "head": "aa2ab371f68c9cb012ec50379544396c6d8d63c8",
+      "tree": "0531b47b8c1782d5f165add0188ff59b2d105a31",
+      "patch_id": "f38a0c3c21cd06b27b46322276295c4e89ea875d",
+      "started": "2026-12-25T06:59:03Z",
+      "finished": "2026-12-25T06:59:03Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_end_to_end_integration.py::test_gpr_ar_08_the_new_suites_are_registered_and_the_change_log_names_every_change",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:59:03Z",
+          "finished": "2026-12-25T06:59:03Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_gpr_ar_08_the_new_suites_are_registered_and_the_change_log_names_every_change _",
+            "tests/test_gpr_end_to_end_integration.py:274: in test_gpr_ar_08_the_new_suites_are_registered_and_the_change_log_names_every_change",
+            "    assert SECTION_COMMENT in verify",
+            "E   assert '# 66. Gate Parity, Round 2 suites' in '#!/usr/bin/env bash\\n# Pre-release checks for the agent kit. Run before publishing — a broken skill\\n# propagates to ...; then\\n  echo \"PASS — safe to publish\"\\nelse\\n  echo \"FAILED — fix the above before publishing\"\\nfi\\nexit \"$FAILED\"\\n'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gpr_end_to_end_integration.py::test_gpr_ar_08_the_new_suites_are_registered_and_the_change_log_names_every_change",
+            "1 failed in 0.05s"
+          ],
+          "output_sha256": "4557547da87bd25b8ce1996325c2cc32b33ffa87ef8075a0fbface526f673957",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "aa2ab371f68c9cb012ec50379544396c6d8d63c8",
+      "tree": "0a498c7e9dac1940c8b0385da978a65144da8a04",
+      "patch_id": "87ce085b005a4c5100c826912fb091512d5677cc",
+      "started": "2026-12-25T07:03:56Z",
+      "finished": "2026-12-25T07:06:27Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_end_to_end_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T07:03:56Z",
+          "finished": "2026-12-25T07:04:05Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 9.02s"
+          ],
+          "output_sha256": "fb0b8c097a6310233128241267a1178222c2cf3a79844ae30d437c9d9e4adcb6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_verify_flags.py tests/test_gpr_base_gate_integration.py tests/test_gpr_evidence_rules_integration.py tests/test_gpr_pre_review_receipt_integration.py tests/test_gpr_task_checks_integration.py tests/test_gpr_runner_order_integration.py tests/test_gpr_readiness_and_landing_integration.py tests/test_gpr_docs_contract_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T07:04:05Z",
+          "finished": "2026-12-25T07:06:14Z",
+          "output_tail": [
+            "..............................................................           [100%]",
+            "62 passed in 128.26s (0:02:08)"
+          ],
+          "output_sha256": "55f7bd59ac0c30cd1d16e029de0ed28f474bc413d1f4f202f97002d196744169",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_gpr_end_to_end_integration.py && ruff format --check tests/test_gpr_end_to_end_integration.py && mypy tests/test_gpr_end_to_end_integration.py --ignore-missing-imports --follow-imports=silent && bash -n scripts/verify.sh && python3 skills/doc_quality_check/resources/scripts/check_document.py CHANGELOG.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T07:06:14Z",
+          "finished": "2026-12-25T07:06:14Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 1 source file",
+            "  checked 1 documents, 0 findings"
+          ],
+          "output_sha256": "823f639500ee81a956e50d08d912a78c32e803150be90b38495149f0b0e148f7",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gpr-task-08.xml tests/test_gpr_end_to_end_integration.py",
+          "expect": "exit 0; results build/test-results/gpr-task-08.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T07:06:14Z",
+          "finished": "2026-12-25T07:06:26Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 11.41s"
+          ],
+          "output_sha256": "0c64859f11f01851b89315208e49e574dff47917abcf4b8dab8b8887fbc8b509",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/gpr-task-08.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gpr_hp_08_an_epic_repairs_a_red_base_and_leaves_a_green_one_behind",
+                  "classname": "tests.test_gpr_end_to_end_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_ec_08_a_repeated_report_still_shows_a_second_test_with_the_same_id",
+                  "classname": "tests.test_gpr_end_to_end_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_st_08_the_next_epic_starts_from_the_stored_result_in_its_own_worktree",
+                  "classname": "tests.test_gpr_end_to_end_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_ar_08_the_new_suites_are_registered_and_the_change_log_names_every_change",
+                  "classname": "tests.test_gpr_end_to_end_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_fr_08_a_failure_that_only_the_full_profile_sees_is_found_before_the_review",
+                  "classname": "tests.test_gpr_end_to_end_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "CHANGELOG.md",
+            "scripts/verify.sh",
+            "tests/test_gpr_end_to_end_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T06:59:03Z",
+      "red_seq": 1
+    }
+  }
+}

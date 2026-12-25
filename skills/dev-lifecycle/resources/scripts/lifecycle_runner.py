@@ -379,6 +379,12 @@ def _verify_polyglot_registry() -> Any:
     )
 
 
+def _base_gate() -> Any:
+    return _load_kit_module(
+        "base_gate", "skills/quality_check/resources/scripts/base_gate.py"
+    )
+
+
 def _worktree_storage() -> Any:
     return _load_kit_module("_worktree_storage", "scripts/_worktree_storage.py")
 
@@ -1692,6 +1698,7 @@ class LifecycleRunner:
         )
         self.quota_gate: Any = _dev_config().cmd_quota_check
         self.back_pressure_eval: Any = _back_pressure().evaluate
+        self.base_gate_run: Any = _base_gate().run_gate
         self.checkpoint_writer: Any = _state_envelope().update_epic_checkpoint
         self._turns_since_budget_checkpoint: int = 0
         self._checkpoint_lock = threading.Lock()
@@ -2553,6 +2560,36 @@ class LifecycleRunner:
         except OSError:
             return False
 
+    def _base_gate_stop(self) -> bool:
+        """Test the base before Wave 1; True means go on. A red check without an owner halts, a base that cannot be read never does."""
+        base_gate = _base_gate()
+        try:
+            state = self.base_gate_run(self.root, self.config.base_branch)
+        except (RuntimeError, OSError) as error:
+            state = base_gate.BaseState("unknown", detail=str(error))
+        try:
+            hld_text, task_stems = base_gate.epic_texts(self.root, self.epic_slug)
+        except (RuntimeError, OSError):
+            hld_text, task_stems = "", []
+        line, problems = base_gate.judge(state, hld_text, task_stems)
+        print(line)
+        if not problems:
+            if self.state.halt_reason == "BASE_GATE_RED":
+                self.state.halt_reason = None
+                self.state.last_error = None
+                _state_envelope().clear_pending_decision(self.root, self.epic_slug)
+                self.save_state()
+            return True
+        self._halt_with_decision(
+            halt_reason="BASE_GATE_RED",
+            checkpoint_event="runner_halted",
+            decision_kind="blocker",
+            decision_reason="\n".join([line, *problems]),
+        )
+        self.state.active_stage = StageName.IMPLEMENTATION.value
+        self.save_state()
+        return False
+
     def _back_pressure_gate(self) -> bool:
         """Run the back-pressure check once per epic before Stage 3 begins."""
         if self.state.back_pressure_checked:
@@ -2727,7 +2764,7 @@ class LifecycleRunner:
             else:
                 if self._check_full_auto_ttl_or_halt():
                     return 1
-                if not self._back_pressure_gate():
+                if not (self._back_pressure_gate() and self._base_gate_stop()):
                     return 1
                 ok = self.step_implementation()
                 if not ok:
@@ -2735,7 +2772,7 @@ class LifecycleRunner:
                 if self.state.active_stage == StageName.IMPLEMENTATION.value:
                     if self._check_full_auto_ttl_or_halt():
                         return 1
-                    gate4_ok, _ = self.run_gate4(profile="pr")
+                    gate4_ok, _ = self.run_gate4(pre_review=True)
                     if not gate4_ok:
                         return 1
                 self.state.active_stage = StageName.CROSS_MODEL_REVIEW.value
@@ -5846,7 +5883,7 @@ class LifecycleRunner:
         return True
 
     def _build_gate4_verifier_prompt(
-        self, attempt_num: int, profile: str = "epic"
+        self, attempt_num: int, pre_review: bool = False
     ) -> str:
         """Build the Role 2.3 gate4-verifier brief carrying Gate 4 commands verbatim."""
         ed = _epic_docs()
@@ -5898,7 +5935,7 @@ class LifecycleRunner:
             f"tests --roots tests --scenarios {scenarios_rel}{results_opt}"
         )
 
-        critic_flag = " --critic-not-due" if profile == "pr" else ""
+        critic_flag = " --critic-not-due" if pre_review else ""
         lines = [
             f"You are Role 2.3 Programmer (`gate4-verifier`, attempt {attempt_num}) inside `{self.root}`.",
             "Execute the complete Stage 3 Gate 4 verification sequence without modifying source or test files (commit only any generated smoke checklist so the working tree is clean):",
@@ -5920,7 +5957,7 @@ class LifecycleRunner:
         if has_quality_registry:
             step5_line = (
                 "5. `python3 skills/quality_check/resources/scripts/verify_polyglot_registry.py "
-                f".agents/quality/check_quality.json --profile {profile} --execute --base-ref {self.config.base_branch}`"
+                f".agents/quality/check_quality.json --profile epic --execute --base-ref {self.config.base_branch}`"
             )
             report_line = (
                 'Report `"quality_check_report": "build/quality/gate4_receipt.json"`.'
@@ -5970,18 +6007,18 @@ class LifecycleRunner:
             return False, f"quality_check_report unbound to SHA {candidate_sha}"
         return True, ""
 
-    def run_gate4(self, profile: str = "epic") -> tuple[bool, str]:
+    def run_gate4(self, pre_review: bool = False) -> tuple[bool, str]:
         """Execute Stage 3 Gate 4 via a fresh Role 2.3 gate4-verifier with SHA and clean-tree checks.
 
-        With profile "pr" this is the Pre-Review Gate: a state update only, no receipt
-        certification and no ledger entry.
+        With `pre_review` this is the Pre-Review Gate: the same steps, the receipt gets
+        `pre_review_complete` instead of `gate4_complete`, and there is no ledger entry.
         """
         max_attempts = max(4, self._resolve_external_review_bounds("code") + 1)
         prev_checks: set[str] = set()
         last_detail = "Gate 4 verification failed"
 
         for attempt_idx in range(max_attempts):
-            prompt = self._build_gate4_verifier_prompt(attempt_idx + 1, profile)
+            prompt = self._build_gate4_verifier_prompt(attempt_idx + 1, pre_review)
             exit_code, stdout, stderr, disp_ok = self._dispatch_persona(
                 "programmer",
                 "write",
@@ -6039,14 +6076,6 @@ class LifecycleRunner:
                 if not report_ok:
                     reasons.append(report_reason)
 
-                if not reasons and profile == "pr":
-                    self.state.last_commit_sha = candidate_sha
-                    self.state.last_verdict = (
-                        f"Pre-Review Gate PASS ({candidate_sha[:7]})"
-                    )
-                    self.save_state()
-                    return True, "Pre-Review Gate PASS"
-
                 if not reasons:
                     receipt_file = (
                         self.root / "build" / "quality" / "gate4_receipt.json"
@@ -6058,6 +6087,7 @@ class LifecycleRunner:
                             sha=candidate_sha,
                             base_ref=self.config.base_branch,
                             require_negative_proof=True,
+                            pre_review=pre_review,
                         )
                         if mark_res.get("status") != "PASS":
                             last_detail = (
@@ -6070,6 +6100,12 @@ class LifecycleRunner:
                             )
                             continue
                     self.state.last_commit_sha = candidate_sha
+                    if pre_review:
+                        self.state.last_verdict = (
+                            f"Pre-Review Gate PASS ({candidate_sha[:7]})"
+                        )
+                        self.save_state()
+                        return True, "Pre-Review Gate PASS"
                     if not self.sync_gate_ledger(
                         4,
                         f"Gate 4 verification passed for candidate SHA {candidate_sha}",
@@ -7380,7 +7416,11 @@ class LifecycleRunner:
         return KIT_ROOT / rel_path
 
     def _try_fast_path_gate4_rebind(self) -> tuple[bool, str]:
-        """Attempt <2s Gate 4 fast-path receipt re-bind when code tree is unchanged."""
+        """Attempt the Gate 4 fast-path receipt re-bind when the code tree is unchanged.
+
+        The review check and the audit run before the re-bind (for a receipt that is only marked before
+        the review, inside `finalize_pre_review_receipt`), so it takes as long as they do, not under 2 s.
+        """
         receipt_file = self.root / "build" / "quality" / "gate4_receipt.json"
         if not receipt_file.is_file():
             return False, "missing_receipt"
@@ -7388,12 +7428,17 @@ class LifecycleRunner:
             raw_receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return False, "corrupt_receipt"
-        if (
-            not isinstance(raw_receipt, dict)
-            or raw_receipt.get("status") != "PASS"
-            or raw_receipt.get("gate4_complete") is not True
-        ):
+        if not isinstance(raw_receipt, dict) or raw_receipt.get("status") != "PASS":
             return False, "gate4_incomplete"
+        if raw_receipt.get("gate4_complete") is not True:
+            finalized = _verify_polyglot_registry().finalize_pre_review_receipt(
+                self.root,
+                epic_dir=self.epic_slug,
+                base_ref=self.config.base_branch,
+            )
+            if finalized.get("status") == "PASS":
+                return True, str(finalized.get("repository_sha") or "")
+            return False, str(finalized.get("reason") or "rebind_ineligible")
 
         review_script = self._resolve_kit_script(
             "skills/dev-implementation/resources/scripts/run_external_review.py"

@@ -14,6 +14,7 @@ SUBCOMMANDS: dict[str, str] = {
     "audit-account-block": "skills/audit-account-block/resources/scripts/audit_account_block.py",
     "audit-epic": "skills/dev-implementation/resources/scripts/audit_epic.py",
     "back-pressure": "scripts/back_pressure.py",
+    "base-gate": "skills/quality_check/resources/scripts/base_gate.py",
     "charter": "scripts/project_charter.py",
     "check-bdd": "skills/dev-implementation/resources/scripts/check_bdd_traceability.py",
     "check-contract": "skills/dev-implementation/resources/scripts/check_task_contract.py",

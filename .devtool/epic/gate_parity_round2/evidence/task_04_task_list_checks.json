@@ -1,0 +1,240 @@
+{
+  "schema": 1,
+  "task": "task_04_task_list_checks",
+  "runs": {
+    "red": {
+      "head": "135337225f952274200f8e0e8c61dd3d7e2423da",
+      "tree": "cf33811abb3db77569443c545204ec990d67ee79",
+      "patch_id": "17291f2ad0a17922d9e15a995d198b4654e0c7e5",
+      "started": "2026-12-25T05:18:51Z",
+      "finished": "2026-12-25T05:18:52Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_task_checks_integration.py::test_gpr_fr_04_a_playwright_spec_that_is_not_repeated_is_refused",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T05:18:51Z",
+          "finished": "2026-12-25T05:18:52Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_______ test_gpr_fr_04_a_playwright_spec_that_is_not_repeated_is_refused _______",
+            "tests/test_gpr_task_checks_integration.py:316: in test_gpr_fr_04_a_playwright_spec_that_is_not_repeated_is_refused",
+            "    assert f\"{spec}{REPEAT_FINDING}\" in output, (name, output)",
+            "E   AssertionError: ('no_option', 'task_01_no_option:Verification: no RED row and no RED: n/a line with a reason",
+            "E     Implicit protected paths...eeds: PLAYWRIGHT_BROWSER and `# tier: C2`",
+            "E     warning: task_01_no_option:V1: executable --no-install not found on PATH",
+            "E     ')",
+            "E   assert 'tests/e2e/a.spec.ts is a Playwright spec that no GREEN or TIER-C row repeats; add --repeat-each=3 to a row that runs it' in 'task_01_no_option:Verification: no RED row and no RED: n/a line with a reason\\nImplicit protected paths: none\\nResult...Needs: PLAYWRIGHT_BROWSER and `# tier: C2`\\nwarning: task_01_no_option:V1: executable --no-install not found on PATH\\n'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gpr_task_checks_integration.py::test_gpr_fr_04_a_playwright_spec_that_is_not_repeated_is_refused",
+            "1 failed in 0.42s"
+          ],
+          "output_sha256": "bb5d3fb22f6f97c31f7f9df196a5e150ba574d28c08b47efa8c7a0c7589f29c8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "135337225f952274200f8e0e8c61dd3d7e2423da",
+      "tree": "ea1208087032ce3174f2372c38fa4348752643ce",
+      "patch_id": "bea301ecf0ef609dcb80b482ac7637d2737cb4c9",
+      "started": "2026-12-25T05:54:30Z",
+      "finished": "2026-12-25T06:01:20Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_task_checks_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T05:54:30Z",
+          "finished": "2026-12-25T05:54:45Z",
+          "output_tail": [
+            "...........                                                              [100%]",
+            "11 passed in 14.71s"
+          ],
+          "output_sha256": "79c040c77bb19ee715f0c0ad903cf0e6addf9692d76523abdc15cdc1fb8bf92f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_check_task_contract.py skills/dev-implementation/resources/scripts/test_run_task_checks.py skills/dev-implementation/resources/scripts/test_sync_task_status.py tests/test_tpdr_done_gate_and_scope_integration.py tests/test_tpdr_provenance_and_c2_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T05:54:45Z",
+          "finished": "2026-12-25T05:56:32Z",
+          "output_tail": [
+            "...................................................................................................................... [ 54%]",
+            "................................................................... [ 85%]",
+            "................................                                         [100%]",
+            "217 passed, 31 subtests passed in 107.53s (0:01:47)"
+          ],
+          "output_sha256": "85feaaf91e15858ea50b64c114b95b2ea83c43f844226e997e95b2a13e634fc9",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpcph_design_gates_and_rust_grammar_integration.py tests/test_rpcph_parser_and_cli_flags_integration.py tests/test_plq_end_to_end_acceptance.py tests/test_plq_task_contract_polyglot.py tests/test_lfwh_task_review_policy_integration.py tests/test_v142_task_contract_and_dispatch.py tests/test_vint_amend_and_test_lock_integration.py tests/test_task_contract_ergonomics_e2e.py tests/test_slqr_task_and_plan_contracts.py tests/test_dtf_scope_integration.py skills/dev-implementation/resources/scripts/test_compute_execution_order.py skills/dev-implementation/resources/scripts/test_replay_and_measure.py tests/test_phase2a_validator_parity.py tests/test_vlh_host_gate_and_contract_warn_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T05:56:32Z",
+          "finished": "2026-12-25T05:58:43Z",
+          "output_tail": [
+            "........................................................................ [ 27%]",
+            "........................................................................ [ 54%]",
+            "......................................................................ss [ 81%]",
+            "s................................................                        [100%]",
+            "262 passed, 3 skipped in 130.06s (0:02:10)"
+          ],
+          "output_sha256": "af744c7a4c2fa8c186fd065a7e5cd2ca7d2c248736f2bb1d98e558142bb12d0c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_audit_epic.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py tests/test_dtrp_audit_critic_integration.py tests/test_rpcph_e2e_acceptance_integration.py tests/test_tpdr_revise_links_and_readiness_integration.py tests/test_gpr_evidence_rules_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T05:58:43Z",
+          "finished": "2026-12-25T06:01:04Z",
+          "output_tail": [
+            ".......................................................... [ 80%]",
+            "..............                                                           [100%]",
+            "72 passed, 14 subtests passed in 141.66s (0:02:21)"
+          ],
+          "output_sha256": "68938df13461f140d9431c7b07a9b40cbe947df918f8bd7b056e8620168da3ec",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/check_task_contract.py skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/audit_epic.py tests/test_gpr_task_checks_integration.py && ruff format --check skills/dev-implementation/resources/scripts/check_task_contract.py skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/audit_epic.py tests/test_gpr_task_checks_integration.py && mypy skills/dev-implementation/resources/scripts/check_task_contract.py skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/audit_epic.py tests/test_gpr_task_checks_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:01:04Z",
+          "finished": "2026-12-25T06:01:05Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 4 source files"
+          ],
+          "output_sha256": "ca22f238bb26b683368f63c3d679af0d21dfb839ea49d44654d17f5c36e93e69",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gpr-task-04.xml tests/test_gpr_task_checks_integration.py",
+          "expect": "exit 0; results build/test-results/gpr-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:01:05Z",
+          "finished": "2026-12-25T06:01:19Z",
+          "output_tail": [
+            "...........                                                              [100%]",
+            "11 passed in 13.66s"
+          ],
+          "output_sha256": "5cc0f9055ef2b6da9389e28ebe0bd141e6dca47fe1e3c668f0cc6be11b8762a0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/gpr-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 7,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gpr_hp_04_a_playwright_spec_that_a_row_repeats_three_times_passes_the_design_check",
+                  "classname": "tests.test_gpr_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_ec_04_a_new_package_grounds_its_own_files_and_nothing_else_does",
+                  "classname": "tests.test_gpr_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_st_04_a_task_that_promises_to_delete_a_file_is_done_only_when_the_file_is_gone",
+                  "classname": "tests.test_gpr_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_ar_04_the_repeat_rule_covers_playwright_specs_of_new_designs_only",
+                  "classname": "tests.test_gpr_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_fr_04_a_playwright_spec_that_is_not_repeated_is_refused",
+                  "classname": "tests.test_gpr_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_fr_10_a_delete_bullet_that_names_no_single_existing_file_is_refused",
+                  "classname": "tests.test_gpr_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_fr_13_a_command_that_does_not_run_playwright_on_the_spec_repeats_nothing",
+                  "classname": "tests.test_gpr_task_checks_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/audit_epic.py",
+            "skills/dev-implementation/resources/scripts/check_task_contract.py",
+            "skills/dev-implementation/resources/scripts/task_contract.py",
+            "tests/test_gpr_task_checks_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T05:18:52Z",
+      "red_seq": 1
+    }
+  }
+}

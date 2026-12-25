@@ -71,3 +71,4 @@
 - **[2026-12-24] `observation_closure_loop`**: Observation closure loop: obs-close status and parked conditions, Observations Addressed table and obs-close-epic, obs-check for landed epics and staged batches, readiness/audit/Gate 5 line, task-observer references, lifecycle wiring
 - **[2026-12-24] `account_exposure_hardening`**: Keychain password read from the environment or a private file with a rotate command, dashboard state outside the repository, example addresses in tracked files, and an exposure check in verify.sh
 - **[2026-12-25] `dispatch_truthfulness`**: Every dispatch now says what really happened: blank answers and refused runs fail, workers leave a record and orphans are ended, unfinished work is saved before a reset, and files outside the allowed list are reported
+- **[2026-12-25] `gate_parity_round2`**: Base gate before Wave 1, full gate before the review, finalize after it, earlier task list checks; 13 observations resolved

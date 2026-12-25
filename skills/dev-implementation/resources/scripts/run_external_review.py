@@ -7251,7 +7251,7 @@ def _completed_rounds_count(root: Path, epic_dir: str | None, kind: str) -> int:
 
 
 def _has_passing_receipt(root: Path) -> bool:
-    """True when build/quality/gate4_receipt.json is a PASS pr or epic receipt bound to HEAD."""
+    """True when build/quality/gate4_receipt.json is a PASS epic receipt bound to HEAD."""
     try:
         receipt = json.loads(
             (root / "build" / "quality" / "gate4_receipt.json").read_text(
@@ -7263,7 +7263,7 @@ def _has_passing_receipt(root: Path) -> bool:
     return (
         isinstance(receipt, dict)
         and receipt.get("status") == "PASS"
-        and receipt.get("profile") in ("pr", "epic")
+        and receipt.get("profile") == "epic"
         and receipt.get("repository_sha") == head_of(root)
     )
 
@@ -7786,8 +7786,11 @@ def run(args: argparse.Namespace) -> int:
                 and not _has_passing_receipt(root)
             ):
                 print(
-                    "no passing quality receipt for HEAD (run the pr or epic profile first, "
-                    "or pass --no-receipt-check)",
+                    "no passing epic quality receipt for HEAD; run "
+                    "`python3 skills/quality_check/resources/scripts/verify_polyglot_registry.py "
+                    ".agents/quality/check_quality.json --profile epic --execute "
+                    f"--base-ref {getattr(args, 'base', None) or '<base>'}`, "
+                    "or pass --no-receipt-check",
                     file=sys.stderr,
                 )
                 return 2
@@ -10654,7 +10657,7 @@ def main(argv: list[str] | None = None) -> int:
     runner.add_argument(
         "--no-receipt-check",
         action="store_true",
-        help="review a code round 1 SHA that has no passing pr or epic quality receipt",
+        help="review a code round 1 SHA that has no passing epic quality receipt",
     )
     runner.add_argument(
         "--auto-quota",

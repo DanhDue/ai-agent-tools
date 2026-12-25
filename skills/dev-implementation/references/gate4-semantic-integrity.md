@@ -99,7 +99,7 @@ A change is a modification when a line of that content is deleted or changed (wh
 
 `audit_epic.py --epic-dir <epic_dir> --base <base_ref> [--require-proof] [--review-not-due|--critic-not-due]`. Gate 4 passes `--require-proof`. Sections, in order: `Evidence`, `Legacy tasks`, `Protected paths`, `Anti-stub check`, `Existing tests`, `Negative proof`, `Grader amendments`, `Commits outside tasks`, `Gate 5 items`, `Load-bearing paths`, `Red-Team Review`.
 
-- `Existing tests`: `<path> — amended, authorised by <task_stem>: <reason>` or `<path> — unauthorised (<kind>)`; an unauthorised item fails the audit in `enforce` mode.
+- `Existing tests`: `<path> — amended, authorised by <task_stem>: <reason> (base lines <ranges>)`, with `(<kind>)` in place of the ranges when the change has none, or `<path> — unauthorised (<kind>)`; an unauthorised item fails the audit in `enforce` mode.
 - `Negative proof`: every row that is not `PROVEN`, in the proof's line format; with `--require-proof`, `missing receipt` or `stale receipt (<key>)` fails the audit in `enforce` mode; without the flag the section reads `not run`.
 - `Evidence`: recorded RED evidence with exit 126 or 127 fails it.
 - `Grader amendments`: renders `(amend)` and its reason, so a late opt-in is disclosed.

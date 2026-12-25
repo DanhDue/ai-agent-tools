@@ -1,0 +1,225 @@
+{
+  "schema": 1,
+  "task": "task_07_skill_texts",
+  "runs": {
+    "red": {
+      "head": "6afbb8e698b3b72b56aa4989fa38e29efbc09631",
+      "tree": "bdb10edb28c235f34df494d955f3c9ec6d30a6c0",
+      "patch_id": "87c4a79b027de06eb810d36b2e8c6dd4ecbbe59b",
+      "started": "2026-12-25T06:39:34Z",
+      "finished": "2026-12-25T06:39:35Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_docs_contract_integration.py::test_gpr_hp_07_the_texts_tell_the_orchestrator_to_test_the_base_and_to_complete_the_receipt",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:39:34Z",
+          "finished": "2026-12-25T06:39:34Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_gpr_hp_07_the_texts_tell_the_orchestrator_to_test_the_base_and_to_complete_the_receipt _",
+            "tests/test_gpr_docs_contract_integration.py:148: in test_gpr_hp_07_the_texts_tell_the_orchestrator_to_test_the_base_and_to_complete_the_receipt",
+            "    assert not missing, missing",
+            "E   AssertionError: ['skills/dev-implementation/SKILL.md: d3nexus base-gate run --base develop --epic-dir <epic_dir>', 'skills/dev-impleme...and-resume.md: BASE_GATE: PASS', 'skills/dev-implementation/references/entry-point-and-resume.md: BASE_GATE: RED', ...]",
+            "E   assert not ['skills/dev-implementation/SKILL.md: d3nexus base-gate run --base develop --epic-dir <epic_dir>', 'skills/dev-impleme...and-resume.md: BASE_GATE: PASS', 'skills/dev-implementation/references/entry-point-and-resume.md: BASE_GATE: RED', ...]",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gpr_docs_contract_integration.py::test_gpr_hp_07_the_texts_tell_the_orchestrator_to_test_the_base_and_to_complete_the_receipt",
+            "1 failed in 0.11s"
+          ],
+          "output_sha256": "6f75db6b3c8e996229b38abc6856b278fc2bd46cc2f1e99865dd19cf6c441a05",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "6afbb8e698b3b72b56aa4989fa38e29efbc09631",
+      "tree": "096a5c7b6430d1a9074c5eff28d398195f5b3288",
+      "patch_id": "099e5c2609c9b80689ad469aac398f87a5dd4f8b",
+      "started": "2026-12-25T06:53:33Z",
+      "finished": "2026-12-25T06:55:36Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_docs_contract_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:53:33Z",
+          "finished": "2026-12-25T06:53:33Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 0.08s"
+          ],
+          "output_sha256": "fac8aaadc73a18f429accef33900b10cfd78bd95c7687ad6e7c91bc437aa1b8d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_pre_review_gate.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_dtrp_docs_contract_integration.py tests/test_pcb_docs_contract_integration.py tests/test_fpg_governance_text.py tests/test_fpg_english_only_text.py tests/test_tto_docs_and_slimming.py tests/test_lte_docs_and_rules.py tests/test_g4t_end_to_end_acceptance.py tests/test_ghc_docs_and_rules.py tests/test_gfhs_end_to_end_acceptance.py tests/test_mrtr_docs_and_stage1_pointer_integration.py tests/test_rpe_lifecycle_and_docs.py tests/test_workflow_anti_rationalization.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_fam_skill_contracts.py tests/test_assistant_orchestrator_handoff.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:53:33Z",
+          "finished": "2026-12-25T06:54:24Z",
+          "output_tail": [
+            "........................................................................ [ 30%]",
+            "........................................................................ [ 61%]",
+            "........................................................................ [ 91%]",
+            "....................                                                     [100%]",
+            "236 passed in 51.26s"
+          ],
+          "output_sha256": "51f7806fb3bd60b81fbff883c13e300337292572fa631ba7cf7391433f18e8af",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lfwh_e2e_acceptance.py tests/test_qpbs_e2e_acceptance_integration.py tests/test_plq_end_to_end_acceptance.py tests/test_phase1a_review_and_streaming.py tests/test_phase2a_validator_parity.py tests/test_urc_end_to_end_acceptance.py tests/test_dtf_end_to_end_integration.py tests/test_erif_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:54:24Z",
+          "finished": "2026-12-25T06:55:34Z",
+          "output_tail": [
+            "........................................................................ [ 96%]",
+            "...                                                                      [100%]",
+            "75 passed in 69.85s (0:01:09)"
+          ],
+          "output_sha256": "024095c6350a768f81379fda21fc5c05afe923775a8cb39393962116b1e9a086",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_g4t_pre_review_gate.py tests/test_gpr_docs_contract_integration.py && ruff format --check tests/test_g4t_pre_review_gate.py tests/test_gpr_docs_contract_integration.py && mypy tests/test_g4t_pre_review_gate.py tests/test_gpr_docs_contract_integration.py --ignore-missing-imports --follow-imports=silent && python3 skills/doc_quality_check/resources/scripts/check_document.py README.md docs/lifecycles.en.md rules/CRITICAL_RULES.md skills/cross-model-review/SKILL.md skills/cross-model-review/references/review-triage.md skills/dev-designer/references/design-grounding-checklists.md skills/dev-designer/references/design-risk-sections.md skills/dev-designer/references/verification-row-grammar.md skills/dev-implementation/SKILL.md skills/dev-implementation/references/entry-point-and-resume.md skills/dev-implementation/references/worker-execution-rules.md skills/dev-lifecycle/SKILL.md skills/dev-lifecycle/references/autonomous-mode.md skills/dev-lifecycle/references/governance-checklists.md skills/dev-lifecycle/references/orchestration-roles.md skills/finishing-a-development-branch/SKILL.md skills/principal-review/SKILL.md skills/principal-review/references/principal-review-rules.md skills/quality_check/SKILL.md skills/sync-shared-contracts/SKILL.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:55:34Z",
+          "finished": "2026-12-25T06:55:35Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files",
+            "  checked 20 documents, 0 findings"
+          ],
+          "output_sha256": "df7208007539a9be4d53c78983293ea6c791737a5d2aa50a915f5a2abe75f62f",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gpr-task-07.xml tests/test_gpr_docs_contract_integration.py",
+          "expect": "exit 0; results build/test-results/gpr-task-07.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:55:35Z",
+          "finished": "2026-12-25T06:55:35Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 0.25s"
+          ],
+          "output_sha256": "0b0f944787b74eb2f646db3fee5e1b26b43ab1bdfd66a7442728b825a538f187",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/gpr-task-07.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gpr_hp_07_the_texts_tell_the_orchestrator_to_test_the_base_and_to_complete_the_receipt",
+                  "classname": "tests.test_gpr_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_ec_07_the_edited_texts_keep_their_size_limits_and_their_links",
+                  "classname": "tests.test_gpr_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_st_07_the_texts_hold_the_three_missing_routes_of_stage_3",
+                  "classname": "tests.test_gpr_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_ar_07_no_lifecycle_text_sends_the_gate_before_the_review_to_the_smaller_profile",
+                  "classname": "tests.test_gpr_docs_contract_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_fr_07_the_author_and_the_reviewer_are_asked_the_same_four_questions",
+                  "classname": "tests.test_gpr_docs_contract_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "README.md",
+            "docs/lifecycles.en.md",
+            "rules/CRITICAL_RULES.md",
+            "skills/cross-model-review/SKILL.md",
+            "skills/cross-model-review/references/review-triage.md",
+            "skills/dev-designer/references/design-grounding-checklists.md",
+            "skills/dev-designer/references/design-risk-sections.md",
+            "skills/dev-designer/references/verification-row-grammar.md",
+            "skills/dev-implementation/SKILL.md",
+            "skills/dev-implementation/references/entry-point-and-resume.md",
+            "skills/dev-implementation/references/worker-execution-rules.md",
+            "skills/dev-lifecycle/SKILL.md",
+            "skills/dev-lifecycle/references/autonomous-mode.md",
+            "skills/dev-lifecycle/references/governance-checklists.md",
+            "skills/dev-lifecycle/references/orchestration-roles.md",
+            "skills/finishing-a-development-branch/SKILL.md",
+            "skills/principal-review/SKILL.md",
+            "skills/principal-review/references/principal-review-rules.md",
+            "skills/quality_check/SKILL.md",
+            "skills/sync-shared-contracts/SKILL.md",
+            "tests/test_g4t_pre_review_gate.py",
+            "tests/test_gpr_docs_contract_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T06:39:35Z",
+      "red_seq": 1
+    }
+  }
+}

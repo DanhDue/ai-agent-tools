@@ -45,6 +45,25 @@ d3nexus back-pressure --epic <epic_slug>
 
 Quote a `warn` line verbatim to Role 1.0 and continue. On exit code `2`, record `python3 scripts/resume_context.py --pending-decision "<the line>" --decision-kind blocker --epic <epic_slug>` and stop. Role 1.0 releases a full queue with `d3nexus back-pressure --epic <epic_slug> --release --confirm-text "<words>"`; a release is accepted whenever the queue is full.
 
+## Base Gate
+
+After the bootstrap of the new epic worktree and before Wave 1, run in that worktree:
+
+```bash
+d3nexus base-gate run --base develop --epic-dir <epic_dir>
+```
+
+It prints the stored result of the base code when one exists, and otherwise runs the `epic` profile once without fail-fast. A result is kept per state of the code (`.devtool/` left out) under `d3nexus/base-gate/` in the git common directory, for seven days and for one kit version. Worktrees with the same code run one after the other: the second one prints `base-gate: waiting for a run of the same code` and takes the result of the first. It is an early warning: no gate accepts it as evidence.
+
+| Line | Meaning | Next |
+|---|---|---|
+| `BASE_GATE: PASS` | Every check of the final profile passes on the base | Continue |
+| `BASE_GATE: RED <provider>:<capability>` | These checks fail before the epic has changed anything | Exit `0` when each one has an owner. Exit `1` when one has none, or when an owner line names no task of the epic: record `--pending-decision` with the output (`--decision-kind blocker`) and stop |
+| `BASE_GATE: UNKNOWN (<reason>)` | Nothing was evaluated: a busy host, or code changes in the worktree, as after a resume | Quote the line and continue |
+| `BASE_GATE: NOT_CONFIGURED` | The project has no quality registry | Continue |
+
+An owner is the HLD line `Base gate owner: <provider>:<capability> -> task_NN`, which names the task of this epic that repairs the check. The other way is to repair the base first. A note that the failure is known is not an owner, because Gate 4 would still stop on it. `--force` runs the checks again for the same code and replaces the result, for a red result that came from a flaky check. Exit `2` means that the base could not be read: report it.
+
 ## Resume Procedure
 
 For rows 4 and 5. Phase 1 step 4's `git worktree add -b` never runs here.

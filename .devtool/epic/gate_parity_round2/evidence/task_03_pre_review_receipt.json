@@ -1,0 +1,246 @@
+{
+  "schema": 1,
+  "task": "task_03_pre_review_receipt",
+  "runs": {
+    "red": {
+      "head": "135337225f952274200f8e0e8c61dd3d7e2423da",
+      "tree": "093218a6da5cf1743a1bd46d06e2c22c359c8f23",
+      "patch_id": "54eaa737440887936c19fab7fdd3281aa896e972",
+      "started": "2026-12-25T05:17:48Z",
+      "finished": "2026-12-25T05:17:50Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_pre_review_receipt_integration.py::test_gpr_hp_03_the_gate_before_the_review_is_completed_after_the_review",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T05:17:48Z",
+          "finished": "2026-12-25T05:17:49Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___ test_gpr_hp_03_the_gate_before_the_review_is_completed_after_the_review ____",
+            "tests/test_gpr_pre_review_receipt_integration.py:124: in test_gpr_hp_03_the_gate_before_the_review_is_completed_after_the_review",
+            "    assert marked.returncode == 0, _output(marked)",
+            "E   AssertionError: exit 2",
+            "E     usage: verify_polyglot_registry.py [-h] [--profile PROFILE] [--sha SHA]",
+            "E                                        [--base-ref BASE_REF] [--execute]",
+            "E                                        [--no-cache] [--host-memory-gate {0,2,4}]",
+            "E                                        [--host-load-max HOST_LOAD_MAX] [--compact]",
+            "E                                        [--heartbeat-interval HEARTBEAT_INTERVAL]",
+            "E                                        [--epic EPIC] [--no-fail-fast]",
+            "E                                        [--no-fast-epic-static]",
+            "E                                        [--results [RESULTS ...] | --plan |",
+            "E                                        --mark-gate4-complete |",
+            "E                                        --rebind-if-code-unchanged |",
+            "E                                        --reuse-receipt-since TIME]",
+            "E                                        [registry_file]",
+            "E     verify_polyglot_registry.py: error: unrecognized arguments: --mark-pre-review-complete",
+            "E     ",
+            "E   assert 2 == 0",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...            [registry_file]\\nverify_polyglot_registry.py: error: unrecognized arguments: --mark-pre-review-complete\\n').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gpr_pre_review_receipt_integration.py::test_gpr_hp_03_the_gate_before_the_review_is_completed_after_the_review",
+            "1 failed in 1.44s"
+          ],
+          "output_sha256": "33836e1cf915ce2df0dba94935ec5ea0d32dd9d2d4dd38b8d1f67d7b05059ae3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "135337225f952274200f8e0e8c61dd3d7e2423da",
+      "tree": "80e3b134b043f1a0f9557d072bd747765f2cd1b2",
+      "patch_id": "b7eaaff33fa539f8f95e5090320569f25a81caa6",
+      "started": "2026-12-25T05:27:03Z",
+      "finished": "2026-12-25T05:39:57Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_pre_review_receipt_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T05:27:03Z",
+          "finished": "2026-12-25T05:27:39Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 35.88s"
+          ],
+          "output_sha256": "a846eaa9cac78cf8c679d1185d5ce112ddd59afa6096308c697e985e443f144a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_pre_review_gate.py tests/test_vint_gate4_binding_integration.py tests/test_vlh_rebind_critic_metadata_integration.py tests/test_gfhs_fast_path_and_runner.py tests/test_dtf_receipt_reuse_integration.py tests/test_polyglot_gate4.py tests/test_qgcch_polyglot_runner_integration.py tests/test_dwpc_clean_tree_and_headless_env.py tests/test_phase2b_cli_and_stage4.py tests/test_v142_review_contracts_and_title.py tests/test_vint_e2e_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T05:27:39Z",
+          "finished": "2026-12-25T05:30:07Z",
+          "output_tail": [
+            "........................................................................ [ 41%]",
+            "........................................................................ [ 82%]",
+            "..............................                                           [100%]",
+            "174 passed in 147.31s (0:02:27)"
+          ],
+          "output_sha256": "fd6b0b81c779540fe17183635acb573e7fff24f1ce5daa4d550c893142a614d4",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_e2e_acceptance_integration.py tests/test_vlh_review_dirty_check_integration.py tests/test_rpe_review_exhaustion.py tests/test_mrtr_cross_family_routing_integration.py tests/test_erif_scope_and_revision_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T05:30:07Z",
+          "finished": "2026-12-25T05:31:22Z",
+          "output_tail": [
+            "........................................................................ [ 92%]",
+            "......                                                                   [100%]",
+            "78 passed in 74.58s (0:01:14)"
+          ],
+          "output_sha256": "ef93790522e698af091f6df96c3aa4de4dc0cf641b58c2984c4e6a840bd7684c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_external_review.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T05:31:22Z",
+          "finished": "2026-12-25T05:32:59Z",
+          "output_tail": [
+            "..................................................................... [ 93%]",
+            ".....                                                                    [100%]",
+            "74 passed, 3 subtests passed in 96.97s (0:01:36)"
+          ],
+          "output_sha256": "f90232393b9de401a05e6b3ff3312b672b856170579cd939292ac49f28ce1ff2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-B",
+          "command": "ruff check skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/dev-implementation/resources/scripts/run_external_review.py tests/test_g4t_pre_review_gate.py tests/test_erif_e2e_acceptance_integration.py tests/test_gpr_pre_review_receipt_integration.py && ruff format --check skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_g4t_pre_review_gate.py tests/test_erif_e2e_acceptance_integration.py tests/test_gpr_pre_review_receipt_integration.py && mypy skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/dev-implementation/resources/scripts/run_external_review.py tests/test_g4t_pre_review_gate.py tests/test_erif_e2e_acceptance_integration.py tests/test_gpr_pre_review_receipt_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T05:32:59Z",
+          "finished": "2026-12-25T05:33:00Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 5 source files"
+          ],
+          "output_sha256": "cc81367ef17452c72de0e6f6e08b2028587f76043521337bb887ce4c928d1e32",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gpr-task-03.xml tests/test_gpr_pre_review_receipt_integration.py",
+          "expect": "exit 0; results build/test-results/gpr-task-03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T05:33:00Z",
+          "finished": "2026-12-25T05:39:56Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 35.55s"
+          ],
+          "output_sha256": "9f321c8e201d30536c9c7cf71750c42d016ca88920a7f0eb8dedb5d5f317343e",
+          "test_state_wait_seconds": 380.771,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/gpr-task-03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 6,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gpr_hp_03_the_gate_before_the_review_is_completed_after_the_review",
+                  "classname": "tests.test_gpr_pre_review_receipt_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_ec_03_only_the_full_profile_admits_the_first_review_round",
+                  "classname": "tests.test_gpr_pre_review_receipt_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_st_03_nobody_takes_the_gate_before_the_review_for_the_final_one",
+                  "classname": "tests.test_gpr_pre_review_receipt_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_ar_03_no_other_command_completes_the_receipt_of_the_gate_before_the_review",
+                  "classname": "tests.test_gpr_pre_review_receipt_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_fr_03_the_mark_before_the_review_is_as_strict_as_the_final_one",
+                  "classname": "tests.test_gpr_pre_review_receipt_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_fr_12_a_receipt_is_not_completed_without_a_decided_review_of_the_same_code",
+                  "classname": "tests.test_gpr_pre_review_receipt_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+            "tests/test_erif_e2e_acceptance_integration.py",
+            "tests/test_g4t_pre_review_gate.py",
+            "tests/test_gpr_pre_review_receipt_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T05:17:50Z",
+      "red_seq": 1
+    }
+  }
+}

@@ -3757,8 +3757,10 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
         "`audit_epic.py --require-proof`, HLD integration results, `check_bdd_traceability.py`, "
         "`@quality_check --profile epic`) without editing code, and quote the `NEGATIVE_PROOF:` "
         "and `EPIC_AUDIT:` lines verbatim in your result. "
-        "The Pre-Review Gate (`--profile pr`) runs the audit with `--critic-not-due`; "
-        "Gate 4 does not. " + _COLD_DIFF_RULE,
+        "The Pre-Review Gate runs the same steps with `--critic-not-due` on the audit "
+        "and ends with `verify_polyglot_registry.py --mark-pre-review-complete`; "
+        "Gate 4 runs without the flag and ends with `--mark-gate4-complete`. "
+        + _COLD_DIFF_RULE,
         '{"candidate_sha": "...", "verdict": "PASS|FAIL", "audit_exit": 0, '
         '"quality_check_report": "...", "failures": [...]}',
     ),

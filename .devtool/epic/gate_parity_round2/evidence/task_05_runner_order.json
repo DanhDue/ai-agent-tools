@@ -1,0 +1,252 @@
+{
+  "schema": 1,
+  "task": "task_05_runner_order",
+  "runs": {
+    "red": {
+      "head": "7dd661778a5cc607498e28fd0c823903d21da3a0",
+      "tree": "44d5a96c1fab9deec3c1058ef587611b4f705f76",
+      "patch_id": "c46fd0efb1da72829279be09e76924f5dbdc9a00",
+      "started": "2026-12-25T06:07:05Z",
+      "finished": "2026-12-25T06:07:10Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_runner_order_integration.py::test_gpr_hp_05_a_review_without_code_changes_needs_no_second_gate",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:07:05Z",
+          "finished": "2026-12-25T06:07:10Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______ test_gpr_hp_05_a_review_without_code_changes_needs_no_second_gate _______",
+            "tests/test_gpr_runner_order_integration.py:215: in test_gpr_hp_05_a_review_without_code_changes_needs_no_second_gate",
+            "    assert driven.events == [",
+            "E   AssertionError: assert ['implementat...', 'ledger:4'] == ['implementat...', 'ledger:4']",
+            "E     ",
+            "E     At index 3 diff: 'brief:gate4' != 'audit'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gpr_runner_order_integration.py::test_gpr_hp_05_a_review_without_code_changes_needs_no_second_gate",
+            "1 failed in 4.66s"
+          ],
+          "output_sha256": "ec360b8503c6773375359bb16c5acf75a3ae07377b49796c2f3279fe7b579004",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "7dd661778a5cc607498e28fd0c823903d21da3a0",
+      "tree": "e0e4257b5e8a3e9f935fed95016a1c4848b7c8b6",
+      "patch_id": "a2d780f4eabc330bbc8c281d5f18f301033fa57c",
+      "started": "2026-12-25T06:18:30Z",
+      "finished": "2026-12-25T06:27:47Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_runner_order_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:18:30Z",
+          "finished": "2026-12-25T06:19:16Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 29.60s"
+          ],
+          "output_sha256": "554f1e2479bb5c1a8748f19e62486bd1379e43ade3f23e41993f113a279cc49f",
+          "test_state_wait_seconds": 16.239,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_pre_review_gate.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_pcb_runner_integration.py tests/test_lifecycle_runner.py tests/test_gfhs_fast_path_and_runner.py tests/test_vint_reports_and_briefs_integration.py tests/test_fpg_checkpoint_and_briefs.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_slqr_receipt_coverage_and_scaffolder.py tests/test_urc_lifecycle_runner_review_config.py tests/test_lfwh_runner_worktree_and_release_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:19:16Z",
+          "finished": "2026-12-25T06:21:51Z",
+          "output_tail": [
+            "........................................................................ [ 30%]",
+            "........................................................................ [ 60%]",
+            "........................................................................ [ 90%]",
+            "......................                                                   [100%]",
+            "238 passed in 154.96s (0:02:34)"
+          ],
+          "output_sha256": "c0491ccdc4c3749189667d08b438a9a5176ee50ae68035f1ab7e68b65903fe83",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_runner_personas.py tests/test_trc_runner_and_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:21:51Z",
+          "finished": "2026-12-25T06:24:10Z",
+          "output_tail": [
+            "................................................................         [100%]",
+            "64 passed in 138.76s (0:02:18)"
+          ],
+          "output_sha256": "49cbbe5356f7abfe4174452bbe4e5fd6dbc3ec260c1fdd508f0eb604e5ba89ee",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_runner_arbiter.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:24:10Z",
+          "finished": "2026-12-25T06:24:57Z",
+          "output_tail": [
+            ".........................                                                [100%]",
+            "25 passed in 46.71s"
+          ],
+          "output_sha256": "399f4fd9a041616a1e4617f69177b90518f09f88bcc8e5d69058db587cd83698",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:24:57Z",
+          "finished": "2026-12-25T06:26:56Z",
+          "output_tail": [
+            ".......................................                                  [100%]",
+            "39 passed in 118.30s (0:01:58)"
+          ],
+          "output_sha256": "4fd0c7f5f944ccfa3efcd10e5f736962c18c549e4d6d27bbf7ea764197d29363",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/resume_context.py tests/test_g4t_pre_review_gate.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_pcb_runner_integration.py tests/test_gpr_runner_order_integration.py && ruff format --check scripts/resume_context.py tests/test_g4t_pre_review_gate.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_pcb_runner_integration.py tests/test_gpr_runner_order_integration.py && mypy skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/resume_context.py tests/test_g4t_pre_review_gate.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_pcb_runner_integration.py tests/test_gpr_runner_order_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:26:56Z",
+          "finished": "2026-12-25T06:26:57Z",
+          "output_tail": [
+            "All checks passed!",
+            "5 files already formatted",
+            "Success: no issues found in 6 source files"
+          ],
+          "output_sha256": "5816142dd44b87c7e05c704a60e06222d3f21941f980489abaa5e1f0a147c64e",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gpr-task-05.xml tests/test_gpr_runner_order_integration.py",
+          "expect": "exit 0; results build/test-results/gpr-task-05.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:26:57Z",
+          "finished": "2026-12-25T06:27:45Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 32.53s"
+          ],
+          "output_sha256": "669de9837f04d08ebd01c1eb201fa8c3ad2220971ef9a02c29aa66d0dd005d90",
+          "test_state_wait_seconds": 15.589,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/gpr-task-05.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 6,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gpr_hp_05_a_review_without_code_changes_needs_no_second_gate",
+                  "classname": "tests.test_gpr_runner_order_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_ec_05_a_base_that_cannot_be_read_does_not_stop_the_runner",
+                  "classname": "tests.test_gpr_runner_order_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_st_05_a_review_that_changes_code_leads_to_a_second_full_gate",
+                  "classname": "tests.test_gpr_runner_order_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_ar_05_a_red_base_with_an_owner_does_not_stop_the_runner",
+                  "classname": "tests.test_gpr_runner_order_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_fr_05_a_red_base_without_an_owner_stops_the_runner_before_the_first_wave",
+                  "classname": "tests.test_gpr_runner_order_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_fr_11_a_gate_before_the_review_that_cannot_be_marked_starts_no_review",
+                  "classname": "tests.test_gpr_runner_order_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/resume_context.py",
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/test_dtrp_runner_critic_and_reports_integration.py",
+            "tests/test_g4t_pre_review_gate.py",
+            "tests/test_gpr_runner_order_integration.py",
+            "tests/test_pcb_runner_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T06:07:10Z",
+      "red_seq": 1
+    }
+  }
+}

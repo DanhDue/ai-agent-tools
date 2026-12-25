@@ -1661,6 +1661,29 @@ def check_charter(ctx: Context) -> list[Finding]:
     return findings
 
 
+def base_gate_module() -> Any:
+    """`base_gate.py` of the quality_check skill, found beside this skill."""
+    scripts = str(SCRIPTS_DIR.parents[2] / "quality_check" / "resources" / "scripts")
+    if scripts not in sys.path:
+        sys.path.append(scripts)
+    return importlib.import_module("base_gate")
+
+
+def check_base_gate(ctx: Context) -> list[Finding]:
+    """R11: the stored result of the base; it reads the store and never runs a check."""
+    base_gate = base_gate_module()
+    try:
+        base = base_gate.resolve_base(ctx.root, None)
+        state = base_gate.read_state(ctx.root, base)
+    except (RuntimeError, OSError) as error:
+        state = base_gate.BaseState("unknown", detail=str(error))
+    line, problems = base_gate.judge(state, ctx.hld_text, [p.stem for p in ctx.tasks])
+    return [
+        Finding("R11", "NOTE", line),
+        *(Finding("R11", "FAIL", problem) for problem in problems),
+    ]
+
+
 CHECKS: tuple[tuple[str, Callable[[Context], list[Finding]]], ...] = (
     ("R1", check_preflight),
     ("R2", check_task_mirrors),
@@ -1672,6 +1695,7 @@ CHECKS: tuple[tuple[str, Callable[[Context], list[Finding]]], ...] = (
     ("R8", check_baseline),
     ("R9", check_design_risks),
     ("R10", check_charter),
+    ("R11", check_base_gate),
 )
 
 
@@ -1759,6 +1783,12 @@ def render_report(ctx: Context, findings: list[Finding]) -> str:
     if not any(f.severity == "FAIL" for f in r10_findings):
         lines.append("R10 PASS")
     for f in r10_findings:
+        lines.append(f"{f.check} {f.severity} {f.message}")
+
+    r11_findings = by_check.get("R11", [])
+    if not any(f.severity == "FAIL" for f in r11_findings):
+        lines.append("R11 PASS")
+    for f in r11_findings:
         lines.append(f"{f.check} {f.severity} {f.message}")
 
     lines.extend(f.message for f in r9_findings if f.severity == "BLOCK")

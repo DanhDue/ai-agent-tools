@@ -38,7 +38,7 @@ Never create native plans (`implementation_plan.md`, Composer/Cascade/Codex) unl
 1. **Gate 2 Unified Confirmation**: After Gate 2 readiness passes, stop before `package_epic.py`, record Gate 2, read `/d3nexus:dev-config review` (`.devtool/review_config.json` fallback), record `--pending-decision` (Choice A), and present provider priority:
    - **Option 1 (Recommended) — `Triển khai (tự động)`**: `/principal-review` -> `package_epic.py` -> Gate 3 -> `dev-implementation` (`--parallel`) -> `/cross-model-review`, pausing only on Circuit Breakers, `ESCALATE`, model/quota stops or Gate 5. Stage 3 runs here as Role 2.2 (`orchestrator`).
    - **Option 2 — `Dừng lại`**: Stop after packaging; print `--emit-prompt implement`.
-2. **Cross-Model Review**: Once the Pre-Review Gate (`pr`) passes, run `/cross-model-review` (`run_external_review.py run --epic-dir <epic_dir> --auto-quota --base <ref>`), no Review Choice prompt; Gate 4 (`epic`, `--mark-gate4-complete`) runs once after convergence; after Gate 4 passes, Cross-model review must return to a full Gate 4 run — or `--rebind-if-code-unchanged` on metadata-only commits on a clean tree.
+2. **Cross-Model Review**: Once the Pre-Review Gate (`epic`) passes, run `/cross-model-review` (`run_external_review.py run --epic-dir <epic_dir> --auto-quota --base <ref>`), no Review Choice prompt; then `--finalize-pre-review` (same code) or Gate 4 (`epic`, `--mark-gate4-complete`); after Gate 4 passes, Cross-model review must return to a full Gate 4 run, or `--rebind-if-code-unchanged` (metadata only, clean tree).
 3. **Stage 4 Finish & Gate 5**: After convergence + Gate 4 PASS on HEAD, record `--pending-decision`, stop ONCE with unified Gate 5 + Finish menu (never double-prompt). Never auto-merge or push.
 
 ## 6. Auto-Triage Gate, 2-Round Funnel & Remediation Protocol
@@ -62,7 +62,7 @@ External reviews use `/d3nexus:dev-config limits` (default 2) and Auto-Triage ([
 2. **Four Personas** ([orchestration-roles.md](../skills/dev-lifecycle/references/orchestration-roles.md)):
    - **Role 1.0 Human Architect**: Vision, Gates 1, 2, 5, Stage 4 Finish, escalations.
    - **Role 2.1 AI Architect & Reviewer** (`ai_architect_reviewer`): Stage 1–2 design, packaging; Stage 3 `task-reviewer`, `fix-planner`. Never edits `src/`/`tests/`, runs tests, dispatches subagents, or manages the pool.
-   - **Role 2.2 Orchestrator** (`orchestrator`): Gate 3, pool, dispatches 2.1/2.3 subagents, verifies claims, marks `done`. Never reads/edits `src/`/`tests/` or HLD/BDD/Verification/DoD/`Allowed files`, or runs tests, linters, `run_task_checks.py` (except `triage-fix`/`finalize-slot`).
+   - **Role 2.2 Orchestrator** (`orchestrator`): Gate 3, pool, dispatches 2.1/2.3 subagents, verifies claims, marks `done`. Never reads/edits `src/`/`tests/` or HLD/BDD/Verification/DoD/`Allowed files`, or runs tests, linters, `run_task_checks.py` (except `base-gate`/`triage-fix`/`finalize-slot`).
    - **Role 2.3 Programmer** (`programmer`, default `gemini-4-hydrogen-xhigh`): `task-implementer`, `review-fixer`, `gate4-verifier` in `Allowed files`; no pool calls.
 3. **Session map & models**: Role 1.0 opens Stages 1–2 on `ai_architect_reviewer`, Stage 3 on `orchestrator` (`--emit-prompt implement`). Subagents use `python3 scripts/dev_config.py resolve <persona> --format argv --mode <read-only|write>` (`/d3nexus:dev-config`). Model unavailable (CLI, auth, quota): no fallback/retry; checkpoint, `--pending-decision`, stop.
 4. **Checkpoints** (`resume_context.py --checkpoint <event> --epic <slug>`): `gate2_tasks_locked` (2.1), `subagent_returned`, `wave_merged` (2.2), `model_unavailable`, `turn_budget`, `low_quota_stop`, `quota_low`.
@@ -78,7 +78,7 @@ External reviews use `/d3nexus:dev-config limits` (default 2) and Auto-Triage ([
 
 ## 10. Zero-Fluff Output Cap
 
-- Minimize discretionary prose, preamble, narration, and recaps in autonomous runs and worker handoffs.
+- Minimize discretionary prose, preamble and recaps in autonomous runs and worker handoffs.
 - **Never** omit or truncate required structured outputs: machine Verdicts, Findings tables, JSON/provider gate results, worker status contracts, or human Gate prompts.
 
 ## 11. English SSOT and Vietnamese Mirror Isolation

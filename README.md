@@ -259,6 +259,7 @@ kiro-cli powers install https://github.com/DanhDue/ai-agent-tools.git
 | `d3nexus charter show\|validate\|init` | Inspect, validate, or scaffold a stack-aware `.agents/config/charter.json` |
 | `d3nexus doctor [--base <ref>] [--json]` | Run `< 2 s` local pre-flight checks (charter, quality manifests, workspace hygiene, base branch/back-pressure, cross-family review & cached quota) |
 | `d3nexus tune [--epics <n>] [--json]` | Read-only post-merge Comprehension Drift, `ADR 0002` telemetry, and threshold advisor |
+| `d3nexus base-gate run [--base <ref>] [--epic-dir <name>] [--force]` or `d3nexus base-gate show [--base <ref>] [--epic-dir <name>]` | Run the final quality profile on the base branch, or show its stored result |
 | `codex plugin list` | List Codex plugins |
 | `codex plugin marketplace list` | List Codex marketplace sources |
 | `codex plugin remove d3nexus@danhdue-agent-tools` | Uninstall from Codex |

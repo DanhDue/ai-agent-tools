@@ -1,13 +1,13 @@
 ---
 id: "task_03_pre_review_receipt"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate_parity_round2"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T05:47:40Z"
+completedAt: "2026-12-25T05:47:40Z"
 labels: ["feature", "contract"]
 order: "a03"
 review_tier: "full"
@@ -134,15 +134,15 @@ Then the six calls exit 1 with the status "REBIND_INELIGIBLE" and the reasons "r
 
 ## Definition of Done
 
-- [ ] `--mark-pre-review-complete` sets only its own key, and `--finalize-pre-review` completes the receipt after a recorded review (V2)
-- [ ] The readers of `sync_task_status.py` and `integrate_branch.py` refuse the receipt before it is completed and accept it after (V2)
-- [ ] `--rebind-if-code-unchanged` and `--mark-gate4-complete` refuse the receipt of the gate before the review and leave it byte-identical (V2)
-- [ ] A missing, undecided or outdated review, a failing audit, changed code and a missing mark are refused with their reasons (V2)
-- [ ] The new mark refuses a missing proof, an uncommitted change and a `pr` receipt with the reasons of the old one (V2)
-- [ ] A `pr` receipt no longer admits a review, and the refusal names the command (V2, V3)
-- [ ] The suites of the callers pass (V3, V4, V5)
-- [ ] The static checks pass on the files of this task (V6)
-- [ ] The six assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-03.xml` (V7)
+- [x] `--mark-pre-review-complete` sets only its own key, and `--finalize-pre-review` completes the receipt after a recorded review (V2) — exit 0, 6 passed
+- [x] The readers of `sync_task_status.py` and `integrate_branch.py` refuse the receipt before it is completed and accept it after (V2) — exit 0, 6 passed
+- [x] `--rebind-if-code-unchanged` and `--mark-gate4-complete` refuse the receipt of the gate before the review and leave it byte-identical (V2) — exit 0, 6 passed
+- [x] A missing, undecided or outdated review, a failing audit, changed code and a missing mark are refused with their reasons (V2) — exit 0, 6 passed
+- [x] The new mark refuses a missing proof, an uncommitted change and a `pr` receipt with the reasons of the old one (V2) — exit 0, 6 passed
+- [x] A `pr` receipt no longer admits a review, and the refusal names the command (V2, V3) — exit 0, V2 6 passed; V3 g4t 22 passed
+- [x] The suites of the callers pass (V3, V4, V5) — exit 0, V3 V4 V5 suites passed
+- [x] The static checks pass on the files of this task (V6) — exit 0, ruff check, ruff format and mypy clean
+- [x] The six assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-03.xml` (V7) — exit 0, build/test-results/gpr-task-03.xml written
 
 ## Dependencies & Blockers
 

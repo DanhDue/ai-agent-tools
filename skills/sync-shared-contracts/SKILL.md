@@ -80,7 +80,7 @@ Enter `d3nexus:dev-lifecycle` using the brief as grounding context:
 Execute tasks inside an isolated worktree (`.worktrees/<epic_dir>`) through `d3nexus:dev-implementation`:
 - Run TDD verification for each task.
 - The final task executes `sync_contracts.py ack` and confirms strict check passes.
-- Run the Pre-Review Gate (`audit_epic.py` + traceability + `@quality_check --profile pr`), transition automatically into `/cross-model-review` (no intermediate Review Choice prompt), run Gate 4 (`@quality_check --profile epic`) on convergence, and present the unified Gate 5 + Stage 4 Finish prompt.
+- Run the Pre-Review Gate (`audit_epic.py` + traceability + `@quality_check --profile epic`), transition automatically into `/cross-model-review` (no intermediate Review Choice prompt), pass Gate 4 on convergence (`--finalize-pre-review`, or a full run after a code change), and present the unified Gate 5 + Stage 4 Finish prompt.
 
 ### Step 5: Branch Finishing (Stage 4)
 Invoke `d3nexus:finishing-a-development-branch` to merge the branch and archive epic artifacts.

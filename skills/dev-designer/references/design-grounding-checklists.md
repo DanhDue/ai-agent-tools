@@ -26,7 +26,9 @@ Read when: running `dev-designer` Step 1 (HLD, Check 1, Shared Contracts, BDD), 
    - **Read-Only Built-App Probe**: For Web epics whose BDD scenarios assert existing visible UI state (selectors, shortcuts, attributes, HTTP error effects), run one short read-only Playwright probe against the built app before the Checkpoint, quote measured facts beside grounded scenarios, and trace HTTP error branches through the API client wrapper.
    - **Transient-State / No-Flicker Scenarios**: Navigation, transition, or `"keeps state"` UI epics must include a transient-state scenario sampling shared chrome every animation frame (`requestAnimationFrame`) from click to settle under delayed session/data mocks (`~100–200ms`) across every principal auth/UI state.
    - **Prototype-to-Backend-DTO/SQL Field Matrix**: Whenever Stage 1 persisted `assets/*.html` visual mockups, cross-check every dynamic field displayed in the mockup against the live backend DTO struct and SQL/repository query before scoping the epic frontend-only.
-7. **Checkpoint Disclosures**: At the task-breakdown Checkpoint, explicitly surface (a) any `[SE-NN]` Spec Erratum that changes an approved acceptance criterion, and (b) any post-confirmation scenario edits before Gate 2.
+7. **Exact File Sets**: When the epic adds or removes a file, search all tests for one that compares the whole content of that folder (a sorted listing, a file count, a snapshot of names). Include suites that a marker or a tag leaves out by default. List each hit in `## Impact Analysis` and in the `Allowed files` of the task that changes the folder.
+8. **Old Values of a Changed Rule**: When the epic changes a status code or an access rule, search all tests for the route together with the *old* value. List each hit as a pre-existing test that changes (`(amend)`), not only the tests of the module.
+9. **Checkpoint Disclosures**: At the task-breakdown Checkpoint, explicitly surface (a) any `[SE-NN]` Spec Erratum that changes an approved acceptance criterion, and (b) any post-confirmation scenario edits before Gate 2.
 
 ## 2. Step 2 Task Contract & Allowed-Files Checklists
 
@@ -42,6 +44,7 @@ Read when: running `dev-designer` Step 1 (HLD, Check 1, Shared Contracts, BDD), 
 3. **Grounded `Decisions Already Made`**:
    - Every `Source:` sentence claiming behaviour (`returns`, `excludes`, `refuses`, `selects`) must cite the function body line range (`path:L<start>-L<end>`) or quote a 1-line read-only probe.
    - Any task introducing a new CLI subcommand must enumerate all script admission checks (dirty tree, base ref, round limits) and their covering scenarios.
+4. **Scope of a Check**: A row that builds, lints or tests the whole workspace can pass only when no later task holds a file it needs. Otherwise narrow the row to this task's files, or move it to the last task that touches them. No script decides this: which files a compiler needs cannot be read from the task text.
 
 ## 3. Verification & Threshold Fidelity Rules
 
@@ -50,7 +53,8 @@ Read when: running `dev-designer` Step 1 (HLD, Check 1, Shared Contracts, BDD), 
    - Never fake or stub a component whose output is directly judged by a Tier C threshold assertion — run the real component or a recorded real artefact (otherwise classify as Tier A/B + a live acceptance task).
    - Every HLD `Rollout Strategy` step requiring verification on a reference artefact must be owned by an explicit gated task with a `Verification`/`MEASURE` row before Gate 5 (never left as unowned prose).
    - Cross-stage artefact consumers must include at least one test fixture produced by real producer code or recorded real output; fail-open exception fallbacks must stamp a visible degraded-state field and carry a `Verification` row exercising the fallback.
-3. **Isolation, DI-Gated UI & Strictness Parity**:
+3. **Comparison Experiments**: Before a run that compares variants, state in the task that (a) each probe item can fail for the weaker variant, (b) no row shows the answer to another row, (c) all variants receive the same knowledge except for the one under test, and (d) the noise between two equal runs is measured first.
+4. **Isolation, DI-Gated UI & Strictness Parity**:
    - **No-Model / No-Network Invariants**: Name loader seams in `## Verification Environment` and require a harness/conftest guard raising a non-`Exception` (`BaseException`) error — empty caches or offline env flags do not prove zero loads when `except Exception` fallbacks exist.
    - **DI / Feature-Gated UI**: Any UI built behind a DI/feature gate opened by a later task must be mounted *open* under host-page stress cases (large text scale, narrow width, insets) in the building task, with both tasks' `REGRESSION` rows running the host-page suites.
    - **Harness-Env `REGRESSION` Rows**: When code branches on a harness-only environment variable, include a `REGRESSION` row running with that variable set.

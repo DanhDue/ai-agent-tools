@@ -1,0 +1,228 @@
+{
+  "schema": 1,
+  "task": "task_01_base_gate",
+  "runs": {
+    "red": {
+      "head": "4f11826e357799038c1934234b5415631e91b3da",
+      "tree": "9aa2f80ec78b15a94c1d26c167d85270346e271d",
+      "patch_id": "21d972dc8ee58d2fa5c496c43e538d365b24db6d",
+      "started": "2026-12-25T04:47:43Z",
+      "finished": "2026-12-25T04:47:45Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_base_gate_integration.py::test_gpr_hp_01_the_base_is_tested_once_and_the_result_is_reused",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T04:47:43Z",
+          "finished": "2026-12-25T04:47:44Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_______ test_gpr_hp_01_the_base_is_tested_once_and_the_result_is_reused ________",
+            "tests/test_gpr_base_gate_integration.py:79: in test_gpr_hp_01_the_base_is_tested_once_and_the_result_is_reused",
+            "    assert proc.returncode == 0, proc.stdout + proc.stderr",
+            "E   AssertionError: /opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python: can't open file '/Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/gate_parity_round2-slot-1/skills/quality_check/resources/scripts/base_gate.py': [Errno 2] No such file or directory",
+            "E     ",
+            "E   assert 2 == 0",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...gate_parity_round2-slot-1/skills/quality_check/resources/scripts/base_gate.py': [Errno 2] No such file or directory\\n\").returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gpr_base_gate_integration.py::test_gpr_hp_01_the_base_is_tested_once_and_the_result_is_reused",
+            "1 failed in 0.33s"
+          ],
+          "output_sha256": "78717c12b7c8c13c7c7531512b6373b78e914e8861a1c9e119dba3898d92bea8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "4f11826e357799038c1934234b5415631e91b3da",
+      "tree": "f04b14a1851160db65460dcaa3188ff2608f3a9a",
+      "patch_id": "091898aa4909f3f271584bee8b734167632a8b2e",
+      "started": "2026-12-25T04:58:24Z",
+      "finished": "2026-12-25T04:59:59Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_base_gate_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T04:58:24Z",
+          "finished": "2026-12-25T04:58:37Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 13.05s"
+          ],
+          "output_sha256": "ab2e7d462a7e9ad740c752b5aa1da75eaba2f8a5dd055c9e66edc96949add95d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_phase2b_cli_and_stage4.py tests/test_pcb_back_pressure_integration.py tests/test_slqr_quality_plan_resolver.py tests/test_task_contract_ergonomics_e2e.py tests/test_aeh_check_exposure_integration.py tests/test_polyglot_gate4.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T04:58:37Z",
+          "finished": "2026-12-25T04:59:09Z",
+          "output_tail": [
+            "........................................................................ [ 78%]",
+            "....................                                                     [100%]",
+            "92 passed in 32.38s"
+          ],
+          "output_sha256": "811f3913ff393fd54b4dad03b3f987fb816d04ae542cc5b2ac1ec85d1b5d2069",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_aeh_keychain_rotate_integration.py tests/test_kfhm_e2e_acceptance_integration.py tests/test_lfwh_e2e_acceptance.py tests/test_ocl_addressed_table_and_close_epic_integration.py tests/test_vint_prove_reuse_and_faults_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T04:59:09Z",
+          "finished": "2026-12-25T04:59:45Z",
+          "output_tail": [
+            "........................................................................ [ 64%]",
+            ".......................................                                  [100%]",
+            "111 passed in 34.97s"
+          ],
+          "output_sha256": "eaabd2b6f27aee3e3598c0e631c0847421fbea24b4af9b2e861db52d43d3cee0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check skills/quality_check/resources/scripts/base_gate.py tests/gpr_support.py tests/test_gpr_base_gate_integration.py && ruff format --check skills/quality_check/resources/scripts/base_gate.py tests/gpr_support.py tests/test_gpr_base_gate_integration.py && mypy skills/quality_check/resources/scripts/base_gate.py tests/gpr_support.py tests/test_gpr_base_gate_integration.py --ignore-missing-imports --follow-imports=silent && python3 bin/d3nexus base-gate --help",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T04:59:45Z",
+          "finished": "2026-12-25T04:59:45Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files",
+            "usage: base_gate.py [-h] {run,show,store} ...",
+            "Run, show or store the epic-profile result for the code of the base branch.",
+            "positional arguments:",
+            "  {run,show,store}",
+            "options:",
+            "  -h, --help        show this help message and exit"
+          ],
+          "output_sha256": "7b973b8b86f8f7b5c4d8b50f6a5062e8dcff871e57f9d51750188ffb21b1de3a",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gpr-task-01.xml tests/test_gpr_base_gate_integration.py",
+          "expect": "exit 0; results build/test-results/gpr-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T04:59:45Z",
+          "finished": "2026-12-25T04:59:58Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 13.50s"
+          ],
+          "output_sha256": "099d054d8795eb4ca5109e2c962952d3e6a649eb3b1986acaa17c19853f9b1e6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/gpr-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 7,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gpr_hp_01_the_base_is_tested_once_and_the_result_is_reused",
+                  "classname": "tests.test_gpr_base_gate_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_ec_01_a_stored_result_that_cannot_be_trusted_counts_as_unknown",
+                  "classname": "tests.test_gpr_base_gate_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_st_01_a_red_result_stays_until_the_code_changes_or_a_forced_run_replaces_it",
+                  "classname": "tests.test_gpr_base_gate_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_st_09_two_worktrees_with_the_same_code_run_one_after_the_other",
+                  "classname": "tests.test_gpr_base_gate_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_ar_01_a_base_run_lists_every_red_check_and_leaves_the_receipt_and_the_checkout_alone",
+                  "classname": "tests.test_gpr_base_gate_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_fr_01_a_base_run_that_cannot_judge_the_base_stores_nothing",
+                  "classname": "tests.test_gpr_base_gate_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_fr_09_an_owner_line_counts_only_when_it_names_a_task_of_the_epic",
+                  "classname": "tests.test_gpr_base_gate_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "bin/d3nexus",
+            "skills/quality_check/resources/scripts/base_gate.py",
+            "tests/gpr_support.py",
+            "tests/test_gpr_base_gate_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T04:47:45Z",
+      "red_seq": 1,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V2",
+        "V6"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=1: rerun passed after prior failure (V2, V6); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}

@@ -180,7 +180,7 @@ def _review(
 def test_g4t_st_06_code_review_starts_only_on_a_sha_with_a_quality_receipt(
     tmp_path: Path,
 ) -> None:
-    """[G4T-ST-06] Code review at round 1 entry needs a passing pr or epic receipt bound to HEAD; later rounds are not checked."""
+    """[G4T-ST-06] Code review at round 1 entry needs a passing epic receipt bound to HEAD; later rounds are not checked."""
     repo = _make_repo(tmp_path / "repo")
 
     proc, marker = _review(repo, tmp_path)
@@ -200,6 +200,12 @@ def test_g4t_st_06_code_review_starts_only_on_a_sha_with_a_quality_receipt(
     assert not marker.exists()
 
     _write_receipt(repo, status="PASS", profile="pr", repository_sha=_head(repo))
+    proc, marker = _review(repo, tmp_path)
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+    assert "quality receipt" in proc.stderr
+    assert not marker.exists()
+
+    _write_receipt(repo, status="PASS", profile="epic", repository_sha=_head(repo))
     proc, marker = _review(repo, tmp_path)
     assert marker.exists(), proc.stdout + proc.stderr
 
@@ -429,10 +435,10 @@ def _runner_run(
         persona: str, mode: str, prompt: str, *, brief_role: str = "", **_: Any
     ) -> tuple[int, str, str, bool]:
         assert brief_role == "gate4-verifier", brief_role
-        profile = "epic" if "--profile epic" in prompt else "pr"
+        gate = "pre-review" if "--critic-not-due" in prompt else "gate4"
         briefs.append(prompt)
-        events.append(f"brief:{profile}")
-        verdict = epic_verdict if profile == "epic" else "PASS"
+        events.append(f"brief:{gate}")
+        verdict = epic_verdict if gate == "gate4" else "PASS"
         report = {
             "candidate_sha": _head(repo),
             "verdict": verdict,
@@ -495,17 +501,17 @@ def _runner_run(
 def test_g4t_hp_11_runner_runs_profile_pr_before_review_and_profile_epic_once_after(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """[G4T-HP-11] The runner issues one --profile pr brief, then the review, then one --profile epic brief."""
+    """[G4T-HP-11] The runner issues one Pre-Review brief, then the review, then one Gate 4 brief, both on profile epic."""
     code, runner, seen = _runner_run(tmp_path, monkeypatch)
 
     briefs, events = seen["briefs"], seen["events"]
     assert len(briefs) == 2
-    assert "--profile pr --execute" in briefs[0]
+    assert "--profile epic --execute" in briefs[0]
     assert "--profile epic --execute" in briefs[1]
     assert [e for e in events if e.startswith("brief:") or e == "review"] == [
-        "brief:pr",
+        "brief:pre-review",
         "review",
-        "brief:epic",
+        "brief:gate4",
     ]
     assert code == 0
     assert runner.state.active_stage == "awaiting_finish"
@@ -514,12 +520,12 @@ def test_g4t_hp_11_runner_runs_profile_pr_before_review_and_profile_epic_once_af
 def test_g4t_st_07_pre_review_gate_is_a_state_update_and_gate_4_is_recorded_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """[G4T-ST-07] The Pre-Review Gate saves a Pre-Review Gate PASS verdict before review; the ledger records gate 4 once, after the epic brief."""
+    """[G4T-ST-07] The Pre-Review Gate saves a Pre-Review Gate PASS verdict before review; the ledger records gate 4 once, after the Gate 4 brief."""
     _, _, seen = _runner_run(tmp_path, monkeypatch)
 
     events = seen["events"]
     assert events.count("ledger:4") == 1
-    assert events.index("ledger:4") > events.index("brief:epic")
+    assert events.index("ledger:4") > events.index("brief:gate4")
     assert "saved:pre-review" in events
     assert events.index("saved:pre-review") < events.index("review")
 
@@ -527,7 +533,7 @@ def test_g4t_st_07_pre_review_gate_is_a_state_update_and_gate_4_is_recorded_once
 def test_g4t_fr_06_failing_gate_4_after_convergence_does_not_finish_the_stage(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """[G4T-FR-06] An epic brief that returns FAIL leaves run() at exit 1, short of awaiting_finish, with no gate 4 ledger entry."""
+    """[G4T-FR-06] A Gate 4 brief that returns FAIL leaves run() at exit 1, short of awaiting_finish, with no gate 4 ledger entry."""
     code, runner, seen = _runner_run(tmp_path, monkeypatch, epic_verdict="FAIL")
 
     events = seen["events"]
@@ -535,9 +541,9 @@ def test_g4t_fr_06_failing_gate_4_after_convergence_does_not_finish_the_stage(
     assert runner.state.active_stage != "awaiting_finish"
     assert "ledger:4" not in events
     assert [e for e in events if e.startswith("brief:") or e == "review"] == [
-        "brief:pr",
+        "brief:pre-review",
         "review",
-        "brief:epic",
+        "brief:gate4",
     ]
 
 
@@ -558,13 +564,13 @@ SKILL_FILES = (
 def test_g4t_ar_07_skills_and_rules_state_the_new_order_within_their_size_caps() -> (
     None
 ):
-    """[G4T-AR-07] Skills and rules name the Pre-Review Gate and profile pr, drop Gate 4 Local PASS, and stay within their caps."""
+    """[G4T-AR-07] Skills and rules name the Pre-Review Gate and profile epic (decision D2 of gate_parity_round2 ends profile pr), drop Gate 4 Local PASS, and stay within their caps."""
     texts = {rel: _read(rel) for rel in (*SKILL_FILES, "rules/CRITICAL_RULES.md")}
     for rel, text in texts.items():
         assert "Pre-Review Gate" in text, rel
         assert "Gate 4 Local PASS" not in text, rel
     for rel in SKILL_FILES:
-        assert "--profile pr" in texts[rel], rel
+        assert "--profile epic" in texts[rel], rel
 
     rules = texts["rules/CRITICAL_RULES.md"]
     assert len(rules.encode("utf-8")) <= 8192

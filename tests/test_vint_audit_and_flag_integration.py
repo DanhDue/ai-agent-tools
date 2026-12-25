@@ -217,7 +217,7 @@ def test_vint_hp_03_amend_bullet_authorises_a_changed_assertion_and_raises_the_f
 
     assert done.returncode == 0, done.stdout
     assert items(done.stdout, "Existing tests") == [
-        f"tests/test_legacy.py — amended, authorised by task_02_status: {AMEND_REASON}"
+        f"tests/test_legacy.py — amended, authorised by task_02_status: {AMEND_REASON} (base lines 2)"
     ]
     assert "Result: PASS" in done.stdout
     assert "HUMAN_READ_REQUIRED: yes reasons=existing-tests-amended" in done.stdout

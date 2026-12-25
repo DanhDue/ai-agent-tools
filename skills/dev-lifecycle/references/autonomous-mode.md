@@ -48,7 +48,7 @@ stateDiagram-v2
     AWAITING_FINISH --> [*]: /finishing-a-development-branch
 ```
 
-The Pre-Review Gate runs `@quality_check` profile `pr` before `CROSS_MODEL_REVIEW`; Gate 4 (profile `epic`) runs once after convergence.
+Before the first wave the runner tests the base branch (`d3nexus base-gate run`) and halts with `BASE_GATE_RED` when a red check has no owner. The Pre-Review Gate runs `@quality_check` profile `epic` before `CROSS_MODEL_REVIEW`. After convergence the runner completes that receipt when only metadata changed and the review record and the audit pass (`--finalize-pre-review`); otherwise Gate 4 runs in full.
 
 1. **`INITIALIZED`**: Model capabilities probed via headless CLI before state initialization.
 2. **`PRINCIPAL_REVIEW`**: Stage 2 Principal Review automation with two-round cross-family Merged Red-Team review (max 2 rounds: Phase A Red-Team Critique + Phase B Contract Audit, Round 2 Shared-State Symmetry) and nested `(provider, profile)` candidate exhaustion (fail-closed exit `3` on load-bearing cross-family exhaustion) before running `triage`.
