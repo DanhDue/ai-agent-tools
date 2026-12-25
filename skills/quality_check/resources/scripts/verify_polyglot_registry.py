@@ -1625,8 +1625,13 @@ def mark_gate4_complete_on_receipt(
     sha: str = "",
     base_ref: str = "",
     require_negative_proof: bool = False,
+    pre_review: bool = False,
 ) -> dict[str, Any]:
-    """Certify an existing PASS gate4_receipt.json as complete after all Gate 4 checks pass."""
+    """Certify an existing PASS gate4_receipt.json as complete after all Gate 4 checks pass.
+
+    With `pre_review` the receipt gets `pre_review_complete` instead: the checks are the same, but
+    `gate4_complete` stays as it is until `finalize_pre_review_receipt` has seen the review.
+    """
     root = repo_root.resolve()
     receipt_file = root / "build" / "quality" / "gate4_receipt.json"
 
@@ -1645,6 +1650,14 @@ def mark_gate4_complete_on_receipt(
         return _fail("receipt_status_not_pass")
     if receipt.get("profile") != "epic":
         return _fail("receipt_profile_not_epic")
+    if (
+        not pre_review
+        and receipt.get("pre_review_complete") is True
+        and receipt.get("gate4_complete") is not True
+    ):
+        return _fail(
+            "pre_review_receipt: run --finalize-pre-review after the review, or the epic profile again"
+        )
 
     head_sha = _get_git_head(root)
     if not head_sha:
@@ -1706,8 +1719,11 @@ def mark_gate4_complete_on_receipt(
     updated = dict(receipt)
     if not str(updated.get("verified_code_sha") or "").strip():
         updated["verified_code_sha"] = head_sha
-    updated["gate4_complete"] = True
-    updated["gate4_completed_at"] = time.time()
+    if pre_review:
+        updated["pre_review_complete"] = True
+    else:
+        updated["gate4_complete"] = True
+        updated["gate4_completed_at"] = time.time()
     try:
         _atomic_write_json(receipt_file, updated)
     except OSError as exc:
@@ -1715,7 +1731,7 @@ def mark_gate4_complete_on_receipt(
 
     return {
         "status": "PASS",
-        "gate4_complete": True,
+        "gate4_complete": updated.get("gate4_complete") is True,
         "repository_sha": head_sha,
         "verified_code_sha": updated["verified_code_sha"],
         "code_tree_sha": rec_code_tree,
@@ -1793,15 +1809,21 @@ def receipt_reuse_failure(
     return None
 
 
-def rebind_gate4_receipt_if_code_unchanged(
+def _rebind_receipt(
     repo_root: Path,
     *,
-    profile: str = "epic",
-    base_ref: str = "develop",
-    target_sha: str = "",
-    require_negative_proof: bool = False,
+    profile: str,
+    base_ref: str,
+    target_sha: str,
+    require_negative_proof: bool,
+    epic_dir: str = "",
 ) -> dict[str, Any]:
-    """Re-bind a complete PASS gate4_receipt.json to HEAD iff non-metadata code tree is unchanged."""
+    """Re-bind a PASS gate4_receipt.json to HEAD iff the non-metadata code tree is unchanged.
+
+    Without `epic_dir` the receipt must be `gate4_complete`. With it, a receipt marked
+    `pre_review_complete` is accepted too, a decided review of the same code is required, and the
+    receipt becomes `gate4_complete`.
+    """
     root = repo_root.resolve()
     receipt_file = root / "build" / "quality" / "gate4_receipt.json"
 
@@ -1819,7 +1841,8 @@ def rebind_gate4_receipt_if_code_unchanged(
 
     if receipt.get("status") != "PASS":
         return _ineligible("receipt_status_not_pass")
-    if receipt.get("gate4_complete") is not True:
+    marked_before_review = bool(epic_dir) and receipt.get("pre_review_complete") is True
+    if receipt.get("gate4_complete") is not True and not marked_before_review:
         return _ineligible("gate4_incomplete")
     if receipt.get("profile") != profile:
         return _ineligible(
@@ -1958,11 +1981,19 @@ def rebind_gate4_receipt_if_code_unchanged(
         if proof_failure:
             return _ineligible(proof_failure)
 
+    if epic_dir:
+        review_failure = _review_failure(root, epic_dir, req_base)
+        if review_failure:
+            return _ineligible(review_failure)
+
     prev_repo_sha = str(receipt.get("repository_sha") or "").strip()
     updated = dict(receipt)
     updated["repository_sha"] = head_sha
     updated["rebound_from_sha"] = prev_repo_sha
     updated["rebound_at"] = time.time()
+    if epic_dir and receipt.get("gate4_complete") is not True:
+        updated["gate4_complete"] = True
+        updated["gate4_completed_at"] = time.time()
     try:
         _atomic_write_json(receipt_file, updated)
     except OSError as exc:
@@ -1983,6 +2014,94 @@ def rebind_gate4_receipt_if_code_unchanged(
         "changed_metadata_files": changed_files,
         "receipt_path": str(receipt_file),
     }
+
+
+def rebind_gate4_receipt_if_code_unchanged(
+    repo_root: Path,
+    *,
+    profile: str = "epic",
+    base_ref: str = "develop",
+    target_sha: str = "",
+    require_negative_proof: bool = False,
+) -> dict[str, Any]:
+    """Re-bind a complete PASS gate4_receipt.json to HEAD iff non-metadata code tree is unchanged."""
+    return _rebind_receipt(
+        repo_root,
+        profile=profile,
+        base_ref=base_ref,
+        target_sha=target_sha,
+        require_negative_proof=require_negative_proof,
+    )
+
+
+_HUMAN_READ_LINE = re.compile(r"^HUMAN_READ_REQUIRED: \S+ reasons=(\S*)$", re.MULTILINE)
+
+
+def _review_failure(root: Path, epic_dir: str, base_ref: str) -> str:
+    """Why no decided review of this code exists, or an empty text when there is one.
+
+    Starts the review check and the audit of the kit and repeats no rule of either: the audit says
+    through its reasons `review-missing` and `critic-missing` whether a review of this code exists.
+    """
+    skills = Path(__file__).resolve().parents[3]
+    scripts = skills / "dev-implementation" / "resources" / "scripts"
+    check = subprocess.run(
+        [
+            sys.executable,
+            str(scripts / "run_external_review.py"),
+            "check",
+            "--kind",
+            "code",
+            "--epic-dir",
+            epic_dir,
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if check.returncode != 0:
+        return f"review_check_failed: exit {check.returncode}"
+    audit = subprocess.run(
+        [
+            sys.executable,
+            str(scripts / "audit_epic.py"),
+            "--base",
+            base_ref,
+            "--require-proof",
+            "--epic-dir",
+            epic_dir,
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if audit.returncode != 0:
+        return f"audit_epic_failed: exit {audit.returncode}"
+    line = _HUMAN_READ_LINE.search(audit.stdout)
+    codes = line.group(1).split(",") if line else []
+    if line is None or {"review-missing", "critic-missing"} & set(codes):
+        return "review_missing"
+    return ""
+
+
+def finalize_pre_review_receipt(
+    repo_root: Path,
+    *,
+    epic_dir: str,
+    base_ref: str,
+    target_sha: str = "",
+) -> dict[str, Any]:
+    """Turn the `pre_review_complete` mark into `gate4_complete` once a decided review of the same code exists."""
+    return _rebind_receipt(
+        repo_root,
+        profile="epic",
+        base_ref=base_ref,
+        target_sha=target_sha,
+        require_negative_proof=True,
+        epic_dir=epic_dir,
+    )
 
 
 def _get_validator() -> Callable[..., dict[str, Any]]:
@@ -4502,7 +4621,7 @@ def main(argv: list[str] | None = None) -> int:
         "registry_file",
         nargs="?",
         default=".agents/quality/check_quality.json",
-        help="Path to check_quality.json (optional for --mark-gate4-complete / --rebind-if-code-unchanged)",
+        help="Path to check_quality.json (optional for --mark-gate4-complete / --mark-pre-review-complete / --rebind-if-code-unchanged / --finalize-pre-review)",
     )
     parser.add_argument(
         "--profile",
@@ -4557,6 +4676,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional epic slug for quality_active.json telemetry (auto-resolved when omitted)",
     )
     parser.add_argument(
+        "--epic-dir",
+        default=None,
+        help="Epic folder name under .devtool/epic/ whose review --finalize-pre-review checks",
+    )
+    parser.add_argument(
         "--no-fail-fast",
         action="store_true",
         help="Run every capability of profiles pr and epic even after an earlier one failed",
@@ -4581,9 +4705,19 @@ def main(argv: list[str] | None = None) -> int:
         help="Certify an existing PASS build/quality/gate4_receipt.json as gate4_complete=True on a clean tree",
     )
     mode_group.add_argument(
+        "--mark-pre-review-complete",
+        action="store_true",
+        help="Mark an existing PASS epic gate4_receipt.json pre_review_complete=True after the checks of --mark-gate4-complete, leaving gate4_complete as it is",
+    )
+    mode_group.add_argument(
         "--rebind-if-code-unchanged",
         action="store_true",
         help="Re-bind a complete gate4_receipt.json to HEAD when only allowed metadata files changed",
+    )
+    mode_group.add_argument(
+        "--finalize-pre-review",
+        action="store_true",
+        help="After the review, re-bind a pre_review_complete gate4_receipt.json to HEAD as gate4_complete when only allowed metadata files changed and --epic-dir has a decided review of the same code",
     )
     mode_group.add_argument(
         "--reuse-receipt-since",
@@ -4593,18 +4727,21 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     args = parser.parse_args(argv)
-    if args.mark_gate4_complete:
+    if args.finalize_pre_review and not args.epic_dir:
+        parser.error("--finalize-pre-review needs --epic-dir")
+    if args.mark_gate4_complete or args.mark_pre_review_complete:
         repo_root = _resolve_cli_repo_root(args.registry_file)
         res = mark_gate4_complete_on_receipt(
             repo_root,
             sha=args.sha,
             base_ref=args.base_ref or "",
             require_negative_proof=True,
+            pre_review=args.mark_pre_review_complete,
         )
         print(json.dumps(res, indent=2))
         return 0 if res.get("status") == "PASS" else 1
 
-    if args.rebind_if_code_unchanged:
+    if args.rebind_if_code_unchanged or args.finalize_pre_review:
         repo_root = _resolve_cli_repo_root(args.registry_file)
         if args.base_ref is not None:
             rebind_base = args.base_ref
@@ -4624,13 +4761,21 @@ def main(argv: list[str] | None = None) -> int:
                 reg_data = _read_json_safe(reg_candidate, {})
                 resolved_base, _ = resolve_default_base_ref(repo_root, reg_data, None)
                 rebind_base = resolved_base or ""
-        res = rebind_gate4_receipt_if_code_unchanged(
-            repo_root,
-            profile=args.profile,
-            base_ref=rebind_base,
-            target_sha=args.sha,
-            require_negative_proof=True,
-        )
+        if args.finalize_pre_review:
+            res = finalize_pre_review_receipt(
+                repo_root,
+                epic_dir=args.epic_dir,
+                base_ref=rebind_base,
+                target_sha=args.sha,
+            )
+        else:
+            res = rebind_gate4_receipt_if_code_unchanged(
+                repo_root,
+                profile=args.profile,
+                base_ref=rebind_base,
+                target_sha=args.sha,
+                require_negative_proof=True,
+            )
         print(json.dumps(res, indent=2))
         return 0 if res.get("status") == "PASS" else 1
 

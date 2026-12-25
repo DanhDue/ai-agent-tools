@@ -623,7 +623,7 @@ def test_erif_hp_07_developer_note_all_5_modes_and_agy_plan_mode_effort_hygiene(
         json.dumps(
             {
                 "status": "PASS",
-                "profile": "pr",
+                "profile": "epic",
                 "repository_sha": head_sha,
             }
         ),
@@ -681,7 +681,7 @@ sys.stdout.write(
     _git(repo, env, "commit", "-q", "-m", "Record principal review")
     head_sha = _git(repo, env, "rev-parse", "HEAD")
     (repo / "build" / "quality" / "gate4_receipt.json").write_text(
-        json.dumps({"status": "PASS", "profile": "pr", "repository_sha": head_sha}),
+        json.dumps({"status": "PASS", "profile": "epic", "repository_sha": head_sha}),
         encoding="utf-8",
     )
 
@@ -730,7 +730,7 @@ sys.stdout.write(
     _git(repo, env, "commit", "-q", "-m", "Record code review")
     head_sha = _git(repo, env, "rev-parse", "HEAD")
     (repo / "build" / "quality" / "gate4_receipt.json").write_text(
-        json.dumps({"status": "PASS", "profile": "pr", "repository_sha": head_sha}),
+        json.dumps({"status": "PASS", "profile": "epic", "repository_sha": head_sha}),
         encoding="utf-8",
     )
 

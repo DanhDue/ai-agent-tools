@@ -180,7 +180,7 @@ def _review(
 def test_g4t_st_06_code_review_starts_only_on_a_sha_with_a_quality_receipt(
     tmp_path: Path,
 ) -> None:
-    """[G4T-ST-06] Code review at round 1 entry needs a passing pr or epic receipt bound to HEAD; later rounds are not checked."""
+    """[G4T-ST-06] Code review at round 1 entry needs a passing epic receipt bound to HEAD; later rounds are not checked."""
     repo = _make_repo(tmp_path / "repo")
 
     proc, marker = _review(repo, tmp_path)
@@ -200,6 +200,12 @@ def test_g4t_st_06_code_review_starts_only_on_a_sha_with_a_quality_receipt(
     assert not marker.exists()
 
     _write_receipt(repo, status="PASS", profile="pr", repository_sha=_head(repo))
+    proc, marker = _review(repo, tmp_path)
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+    assert "quality receipt" in proc.stderr
+    assert not marker.exists()
+
+    _write_receipt(repo, status="PASS", profile="epic", repository_sha=_head(repo))
     proc, marker = _review(repo, tmp_path)
     assert marker.exists(), proc.stdout + proc.stderr
 
