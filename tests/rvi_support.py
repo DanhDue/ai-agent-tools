@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import os
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
@@ -141,3 +142,33 @@ def stub(folder: Path, name: str, body: str) -> Path:
     path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
     path.chmod(0o755)
     return path
+
+
+def stub_cli(folder: Path, name: str, body: str) -> Path:
+    """Write the stand-in CLI `folder/name`: it reads its input to the end, then runs `body`.
+
+    A terminal is not read, so a stub that is started by hand does not wait. A test that starts it
+    gives `stdin` a file or a pipe.
+    """
+    return stub(folder, name, f"[ -t 0 ] || cat >/dev/null\n{body}")
+
+
+def _sandbox_missing_reason() -> str:
+    """Why `sandbox-exec` cannot start here, or an empty string when it can (one trial start)."""
+    if sys.platform != "darwin":
+        return "not macOS"
+    trial = [
+        "/usr/bin/sandbox-exec",
+        "-p",
+        "(version 1)(allow default)",
+        "/usr/bin/true",
+    ]
+    try:
+        done = subprocess.run(trial, capture_output=True, timeout=30, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return "the test itself runs in a sandbox"
+    return "" if done.returncode == 0 else "the test itself runs in a sandbox"
+
+
+_SANDBOX_MISSING = _sandbox_missing_reason()
+needs_sandbox = pytest.mark.skipif(bool(_SANDBOX_MISSING), reason=_SANDBOX_MISSING)

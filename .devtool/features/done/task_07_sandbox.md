@@ -1,13 +1,13 @@
 ---
 id: "task_07_sandbox"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "reviewer_isolation"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T20:22:18Z"
+completedAt: "2026-12-25T20:22:18Z"
 labels: ["feature", "security", "architecture"]
 order: "a07"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 07: The Reviewer Sandbox
 
-Epic: [reviewer_isolation](../epic/reviewer_isolation/reviewer_isolation.md)
+Epic: [reviewer_isolation](../../epic/reviewer_isolation/reviewer_isolation.md)
 
 ## Requirement Analysis
 
@@ -282,28 +282,28 @@ Then the first is refused, the second works, "hunter2" stands nowhere in the out
 
 ## Definition of Done
 
-- [ ] The code and the example file are readable, and each listed secret is refused, under both rules (V2)
-- [ ] Secret variables do not reach the CLI, and its own login does (V2)
-- [ ] The strip removes five untracked entries and leaves the tracked file, the example and the target of the link (V2)
-- [ ] Here documents work in the copy, and every file in the public temporary folders is refused (V2)
-- [ ] The private folder is gone after each kind of end (V2)
-- [ ] Writing works in the copy, in the private folder and in the session files of the CLI only; what later sessions of the CLI run or believe is refused (V2)
-- [ ] No way out through `open`, sockets, `ssh`, `osascript`, `launchctl`, `gh` or the terminal works (V2)
-- [ ] Claude reads its one keychain file and changes none (V2)
-- [ ] Signals and children keep to the limits (V2)
-- [ ] A caller in the home of an agent profile gets the real home and its protection (V2)
-- [ ] The environment of a program outside stays hidden (V2)
-- [ ] The report of row V5 says `11 passed` and no test was skipped on this machine (V5)
-- [ ] The static checks pass on the files of this task (V4)
-- [ ] The eleven assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-07.xml` (V5)
+- [x] The code and the example file are readable, and each listed secret is refused, under both rules (V2) — exit 0, 11 passed (RVI-HP-08)
+- [x] Secret variables do not reach the CLI, and its own login does (V2) — exit 0, 11 passed (RVI-EC-10)
+- [x] The strip removes five untracked entries and leaves the tracked file, the example and the target of the link (V2) — exit 0, 11 passed (RVI-EC-11)
+- [x] Here documents work in the copy, and every file in the public temporary folders is refused (V2) — exit 0, 11 passed (RVI-EC-13; sh, bash, zsh print 42 in the copy)
+- [x] The private folder is gone after each kind of end (V2) — exit 0, 11 passed (RVI-ST-10)
+- [x] Writing works in the copy, in the private folder and in the session files of the CLI only; what later sessions of the CLI run or believe is refused (V2) — exit 0, 11 passed (RVI-AR-05)
+- [x] No way out through `open`, sockets, `ssh`, `osascript`, `launchctl`, `gh` or the terminal works (V2) — exit 0, 11 passed (RVI-AR-06)
+- [x] Claude reads its one keychain file and changes none (V2) — exit 0, 11 passed (RVI-AR-07)
+- [x] Signals and children keep to the limits (V2) — exit 0, 11 passed (RVI-AR-08)
+- [x] A caller in the home of an agent profile gets the real home and its protection (V2) — exit 0, 11 passed (RVI-AR-12)
+- [x] The environment of a program outside stays hidden (V2) — exit 0, 11 passed (RVI-AR-13)
+- [x] The report of row V5 says `11 passed` and no test was skipped on this machine (V5) — exit 0, 11 passed, skipped="0" in the report
+- [x] The static checks pass on the files of this task (V4) — exit 0 (ruff check, ruff format --check, mypy, check_exposure)
+- [x] The eleven assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-07.xml` (V5) — exit 0, tests="11" failures="0", written 2026-12-26 03:16
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 04](../epic/reviewer_isolation/task_04_review_copy.md)
-- Blocked by: [Task 05](../epic/reviewer_isolation/task_05_stage4_one_epic.md)
+- Blocked by: [Task 04](../../epic/reviewer_isolation/task_04_review_copy.md)
+- Blocked by: [Task 05](../../epic/reviewer_isolation/task_05_stage4_one_epic.md)
 
 ## References & Rollback
 
-- Reference HLD: [reviewer_isolation.md](../epic/reviewer_isolation/reviewer_isolation.md)
-- Reference BDD: [bdd_scenarios.md](../epic/reviewer_isolation/bdd_scenarios.md)
+- Reference HLD: [reviewer_isolation.md](../../epic/reviewer_isolation/reviewer_isolation.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/reviewer_isolation/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its modules; no data migration is needed.
