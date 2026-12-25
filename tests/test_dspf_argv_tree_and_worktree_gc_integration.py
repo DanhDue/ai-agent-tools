@@ -672,6 +672,10 @@ def test_dspf_ar_01_review_worktree_and_worktree_gc_prune_dead_pid_orphans_safel
 
     # Part C: Re-seed dead-PID orphans and verify proof_workspace.review_worktree() auto-prunes BEFORE check_disk_budget().
     _git(repo, "worktree", "add", "-q", "--detach", str(stale_wt), head_sha)
+    (stale_wt / pw.REVIEW_WORKTREE_MARKER).write_text(
+        json.dumps({"owner_pid": dead_detached, "kind": "review_worktree"}) + "\n",
+        encoding="utf-8",
+    )
     (stale_wt / "dirty_again.txt").write_text("residue\n", encoding="utf-8")
     unreg_owned.mkdir(parents=True)
     (unreg_owned / pw.REVIEW_WORKTREE_MARKER).write_text(
@@ -707,6 +711,7 @@ def test_dspf_ar_01_review_worktree_and_worktree_gc_prune_dead_pid_orphans_safel
         marker_path = ws.path / pw.REVIEW_WORKTREE_MARKER
         assert marker_path.is_file()
         marker_data = json.loads(marker_path.read_text(encoding="utf-8"))
+        marker_data.pop("owner_started", None)  # the start time is not compared
         assert marker_data == {"owner_pid": os.getpid(), "kind": "review_worktree"}
         assert _git(ws.path, "status", "--porcelain", "-uall") == ""
         ws_path = ws.path

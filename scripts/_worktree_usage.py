@@ -1,20 +1,36 @@
 """Who uses a git worktree: open files and command lines from `lsof` and `ps`, and the time of the last HEAD move.
 
 A command that removes a worktree of somebody else asks `in_use` first and keeps the worktree when the
-answer is not `None`. The module uses the standard library only and has no command line.
+answer is not `None`. The same module holds the one definition of a dead review copy: the marker that a
+review writes, the proof that its owner is gone, and the removal in the right order. The module uses the
+standard library and `_worker_records`, and has no command line.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
+import contextlib
 from dataclasses import dataclass, field
+import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
+import sys
 import time
 
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+
+import _worker_records  # noqa: E402
+
 QUIET_HOURS = 6.0
+REVIEW_WORKTREE_MARKER = ".d3nexus_review_worktree"
+REVIEW_COPY_NAME = re.compile(r"^.+?-review-(\d+)$")
 _ASK_TIMEOUT_SECONDS = 10
+_REMOVED_LAST = (REVIEW_WORKTREE_MARKER, ".git")
 
 # A path ends where the next characters cannot continue its last name.
 _PATH_END = r"(?![\w\-]|\.\w)"
@@ -272,3 +288,113 @@ def recent_activity(
     if age >= quiet_hours * 3600:
         return None
     return f"HEAD moved {max(0, int(age // 60))} min ago"
+
+
+def write_review_marker(copy: Path) -> None:
+    """Write the marker of the review copy `copy`: this process, by number and start time, owns it."""
+    marker = {
+        "kind": "review_worktree",
+        "owner_pid": os.getpid(),
+        "owner_started": _worker_records.process_start_time(os.getpid()),
+    }
+    (copy / REVIEW_WORKTREE_MARKER).write_text(
+        json.dumps(marker) + "\n", encoding="utf-8"
+    )
+
+
+def _owner_is_gone(pid: int, started: object) -> bool:
+    """True when no process has `pid`, or the process that has it started at another time than `started`.
+
+    A marker without a start time is judged by the number alone, and a start time that cannot be read
+    proves nothing.
+    """
+    if _worker_records._is_gone(pid):
+        return True
+    if not isinstance(started, str) or not started:
+        return False
+    current = _worker_records.process_start_time(pid)
+    return bool(current) and current != started
+
+
+def is_dead_review_copy(folder: Path) -> bool:
+    """True only when the marker in `folder` proves that its owner is gone; a name proves nothing.
+
+    The caller asks this and nothing else: the review start and `worktree-gc` share it. Whatever fails
+    one of the checks is not a review copy and gets `False`.
+    """
+    found = REVIEW_COPY_NAME.match(folder.name)
+    marker = folder / REVIEW_WORKTREE_MARKER
+    if found is None or folder.is_symlink() or marker.is_symlink():
+        return False
+    try:
+        data = (
+            json.loads(marker.read_text(encoding="utf-8")) if marker.is_file() else None
+        )
+    except (OSError, ValueError):
+        return False
+    if not isinstance(data, dict) or data.get("kind") != "review_worktree":
+        return False
+    pid = data.get("owner_pid")
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 1:
+        return False
+    return pid == int(found.group(1)) and _owner_is_gone(pid, data.get("owner_started"))
+
+
+def _remove(path: Path) -> None:
+    """Remove one entry; a link is removed itself, never what it points at."""
+    if path.is_symlink() or not path.is_dir():
+        path.unlink()
+    else:
+        shutil.rmtree(path)
+
+
+def _emptied(folder: Path) -> bool:
+    """Remove what `folder` holds except the marker and `.git`; True when nothing else is left."""
+    try:
+        entries = [e for e in folder.iterdir() if e.name not in _REMOVED_LAST]
+    except OSError:
+        return False
+    left = False
+    for entry in entries:
+        try:
+            _remove(entry)
+        except OSError:
+            left = True
+    return not left
+
+
+def _allow_writing(folder: Path) -> None:
+    """Give `folder` and every folder below it the permission `0o700`; a link is not followed."""
+    pending = [folder]
+    while pending:
+        current = pending.pop()
+        with contextlib.suppress(OSError):
+            current.chmod(0o700)
+            pending.extend(
+                child
+                for child in current.iterdir()
+                if child.is_dir() and not child.is_symlink()
+            )
+
+
+def remove_review_copy(folder: Path, git: Callable[..., object]) -> bool:
+    """Remove the review copy `folder` and return whether it is gone.
+
+    The copy is emptied first and the marker and `.git` go last, so that a copy that was only partly
+    removed is still recognised and still known to git. A check of the epic may have taken the write
+    permission of a folder away: it is given back once and the removal tries again. When an entry is
+    still there, marker and `.git` stay and the answer is `False`. `git` runs `git <arguments>` in the
+    repository of the copy.
+    """
+    if folder.is_symlink():
+        return False
+    if not folder.exists():
+        return True
+    if not _emptied(folder):
+        _allow_writing(folder)
+        if not _emptied(folder):
+            return False
+    git("worktree", "remove", "--force", str(folder))
+    with contextlib.suppress(OSError):
+        _remove(folder)
+    return not folder.exists()

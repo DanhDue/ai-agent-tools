@@ -43,8 +43,8 @@ PRUNABLE_CACHE_DIRS: tuple[str, ...] = _worktree_storage.RECLAIMABLE_CACHE_DIRS
 LIVE_HEARTBEAT_WINDOW_SEC: int = 6 * 3600
 SLOT_BRANCH_RE: re.Pattern[str] = re.compile(r"-slot-\d+$")
 _LIVE_SLOT_STATUSES: frozenset[str] = frozenset({"working", "review", "initializing"})
-REVIEW_WORKTREE_MARKER: str = ".d3nexus_review_worktree"
-_DEAD_REVIEW_WT_RE: re.Pattern[str] = re.compile(r"^.+?-review-(\d+)$")
+REVIEW_WORKTREE_MARKER: str = _worktree_usage.REVIEW_WORKTREE_MARKER
+_DEAD_REVIEW_WT_RE: re.Pattern[str] = _worktree_usage.REVIEW_COPY_NAME
 _ASKED_BUCKETS: frozenset[str] = frozenset(
     {"GHOST_UNREGISTERED", "MERGED_CLEAN", "INACTIVE_UNMERGED"}
 )
@@ -253,7 +253,7 @@ def _is_review_owner_pid_dead(pid: int) -> bool:
         return False
     try:
         os.kill(pid, 0)
-    except ProcessLookupError:
+    except (ProcessLookupError, OverflowError):
         return True
     except PermissionError:
         return False
@@ -334,35 +334,30 @@ def _classify_unused(
             logical_bytes=logical_bytes,
         )
 
-    # (3.5) Review worktrees (`*-review-<pid>`): only detached registered or marker-owned unregistered entries.
+    # (3.5) Review copies (`*-review-<pid>`): only a marker that proves a dead owner makes one stale;
+    # a folder of a running process stays protected, with or without a marker (`[SE-08]`).
     review_match = _DEAD_REVIEW_WT_RE.match(child.name)
     if review_match is not None:
-        try:
-            owner_pid = int(review_match.group(1))
-        except ValueError:
-            owner_pid = 0
-        is_owned_review = (is_registered and branch is None) or (
-            not is_registered and _has_review_worktree_marker(child)
-        )
-        if owner_pid > 1 and is_owned_review:
-            if _is_review_owner_pid_dead(owner_pid):
-                return WorktreeEntry(
-                    name=child.name,
-                    path=child,
-                    bucket="MERGED_CLEAN",
-                    reason="stale_dead_pid_review_worktree",
-                    registered=is_registered,
-                    branch=None,
-                    head=head,
-                    logical_bytes=logical_bytes,
-                )
+        owner_pid = int(review_match.group(1))
+        if branch is None and _worktree_usage.is_dead_review_copy(child):
+            return WorktreeEntry(
+                name=child.name,
+                path=child,
+                bucket="MERGED_CLEAN",
+                reason="stale_dead_pid_review_worktree",
+                registered=is_registered,
+                branch=None,
+                head=head,
+                logical_bytes=logical_bytes,
+            )
+        if owner_pid > 1 and not _is_review_owner_pid_dead(owner_pid):
             return WorktreeEntry(
                 name=child.name,
                 path=child,
                 bucket="DIRTY_PROTECTED",
                 reason="live_review_worktree",
                 registered=is_registered,
-                branch=None,
+                branch=branch,
                 head=head,
                 logical_bytes=logical_bytes,
             )
@@ -814,31 +809,12 @@ def _apply_removals_unlocked(
             continue
 
         if entry.reason == "stale_dead_pid_review_worktree":
-            if not entry.registered:
-                if entry.path.is_symlink() or not _has_review_worktree_marker(entry.path):
-                    entry.actions.append("skipped:changed_since_classification")
-                    continue
-                try:
-                    shutil.rmtree(entry.path)
-                except OSError as exc:
-                    entry.actions.append(f"failed:remove:{exc}")
-                else:
-                    entry.actions.append("removed")
-                continue
-            rm_proc = _run_git(
-                repo_root, "worktree", "remove", "--force", str(entry.path)
-            )
-            if rm_proc is None or rm_proc.returncode != 0:
-                detail = (
-                    rm_proc.stderr.strip()
-                    or rm_proc.stdout.strip()
-                    or f"exit_{rm_proc.returncode}"
-                    if rm_proc is not None
-                    else "git_error"
-                )
-                entry.actions.append(f"failed:worktree_remove:{detail}")
-                continue
-            entry.actions.append("removed")
+            if _worktree_usage.remove_review_copy(
+                entry.path, lambda *args: _run_git(repo_root, *args)
+            ):
+                entry.actions.append("removed")
+            else:
+                entry.actions.append("failed:remove:still_there")
             continue
 
         if entry.reason == "merged_ide_title_noise":

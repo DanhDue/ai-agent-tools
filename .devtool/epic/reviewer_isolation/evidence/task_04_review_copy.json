@@ -1,0 +1,242 @@
+{
+  "schema": 1,
+  "task": "task_04_review_copy",
+  "runs": {
+    "red": {
+      "head": "8a8f074a1d8363ea389103f49c5dd467f706f27d",
+      "tree": "78425196e686d17619d394899eed71d3184d6498",
+      "patch_id": "18c1388d46abaedbdb7ffd7d6353a40c81e2c41a",
+      "started": "2026-12-25T17:31:05Z",
+      "finished": "2026-12-25T17:31:07Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_review_copy_integration.py::test_rvi_hp_04_a_worktree_that_only_looks_like_a_review_copy_stays",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:31:05Z",
+          "finished": "2026-12-25T17:31:07Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______ test_rvi_hp_04_a_worktree_that_only_looks_like_a_review_copy_stays ______",
+            "tests/test_rvi_review_copy_integration.py:197: in test_rvi_hp_04_a_worktree_that_only_looks_like_a_review_copy_stays",
+            "    entry = _gc_report(tmp_path, repo, \"--apply\")[look_alike.name]",
+            "            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "E   KeyError: 'login-review-33293'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_rvi_review_copy_integration.py::test_rvi_hp_04_a_worktree_that_only_looks_like_a_review_copy_stays",
+            "1 failed in 1.70s"
+          ],
+          "output_sha256": "0c5584cfcd0e1e339c0e170601847faea38261edca243ec7c421e6e7ada76efa",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "8a8f074a1d8363ea389103f49c5dd467f706f27d",
+      "tree": "9e9cf7973d49f158450b03dd402fee16268ea464",
+      "patch_id": "6e1dc134ca1398d404ac34ee9fbc4c0de2e4aa86",
+      "started": "2026-12-25T17:37:50Z",
+      "finished": "2026-12-25T17:41:51Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_review_copy_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:37:50Z",
+          "finished": "2026-12-25T17:37:57Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 6.53s"
+          ],
+          "output_sha256": "7b117262eb5a3582f742794b404706822febb03fb4edea69046fd45f02ebd971",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_worktree_and_bookkeeping_integration.py tests/test_vint_proof_workspace_integration.py tests/test_vint_prove_reuse_and_faults_integration.py tests/test_vint_e2e_acceptance.py tests/test_tpdr_provenance_and_c2_integration.py tests/test_erif_e2e_acceptance_integration.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:37:57Z",
+          "finished": "2026-12-25T17:39:19Z",
+          "output_tail": [
+            "........................................................................ [ 43%]",
+            "........................................................................ [ 87%]",
+            "....................                                                     [100%]",
+            "164 passed in 81.53s (0:01:21)"
+          ],
+          "output_sha256": "a074e370e137d4fea48b04914429eec18d129cd2c819e9ea07a5d41287ba0810",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_awso_worktree_gc_and_disk_guard.py tests/test_dwpc_worktree_gc_and_acceptance.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py tests/test_rvi_worktree_in_use_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:39:19Z",
+          "finished": "2026-12-25T17:40:47Z",
+          "output_tail": [
+            "..................................................                       [100%]",
+            "50 passed in 88.31s (0:01:28)"
+          ],
+          "output_sha256": "d891459f276cd6ffec950ba986da70e0f6ebbc4fe760ba0acae8f35bd95acd1b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tasks_ui_epic_execution_tabs.py tests/test_tasks_ui_enhancements.py tests/test_check_tasks_cli.py tests/test_fpg_dashboard_sync.py tests/test_erif_runner_isolation_and_preflight_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:40:47Z",
+          "finished": "2026-12-25T17:41:43Z",
+          "output_tail": [
+            "....................................................................     [100%]",
+            "68 passed in 55.69s"
+          ],
+          "output_sha256": "8b300792f354afdd9a42bbd0b39431663b88e6b5f2ab840e36470c48a34ca939",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/_worktree_usage.py scripts/worktree_gc.py skills/dev-implementation/resources/scripts/proof_workspace.py skills/check-tasks/resources/scripts/tasks_server.py tests/test_rvi_review_copy_integration.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py tests/test_erif_worktree_and_bookkeeping_integration.py && ruff format --check scripts/_worktree_usage.py scripts/worktree_gc.py skills/dev-implementation/resources/scripts/proof_workspace.py skills/check-tasks/resources/scripts/tasks_server.py tests/test_rvi_review_copy_integration.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py tests/test_erif_worktree_and_bookkeeping_integration.py && mypy --ignore-missing-imports --follow-imports=silent scripts/_worktree_usage.py scripts/worktree_gc.py skills/dev-implementation/resources/scripts/proof_workspace.py skills/check-tasks/resources/scripts/tasks_server.py tests/test_rvi_review_copy_integration.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py tests/test_erif_worktree_and_bookkeeping_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:41:43Z",
+          "finished": "2026-12-25T17:41:43Z",
+          "output_tail": [
+            "All checks passed!",
+            "7 files already formatted",
+            "Success: no issues found in 7 source files"
+          ],
+          "output_sha256": "e421c9c58508f297667d9a5de663ddda95a4cbc97ed65076f2011861a41e96f0",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/rvi-task-04.xml tests/test_rvi_review_copy_integration.py",
+          "expect": "exit 0; results build/test-results/rvi-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:41:43Z",
+          "finished": "2026-12-25T17:41:49Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 5.83s"
+          ],
+          "output_sha256": "b5eb0e31f086c6bfdd0986dc1cd9558310e7f420ab575aecebccad767046756a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/rvi-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 8,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_rvi_hp_04_a_worktree_that_only_looks_like_a_review_copy_stays",
+                  "classname": "tests.test_rvi_review_copy_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ec_04_only_a_marker_that_proves_a_dead_owner_makes_a_folder_a_dead_review_copy",
+                  "classname": "tests.test_rvi_review_copy_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ec_06_a_review_does_not_replace_a_folder_that_is_not_its_own",
+                  "classname": "tests.test_rvi_review_copy_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_05_a_killed_review_always_leaves_a_copy_that_the_next_review_removes[after-add-False]",
+                  "classname": "tests.test_rvi_review_copy_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_05_a_killed_review_always_leaves_a_copy_that_the_next_review_removes[after-marker-True]",
+                  "classname": "tests.test_rvi_review_copy_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_05_a_killed_review_always_leaves_a_copy_that_the_next_review_removes[after-caches-True]",
+                  "classname": "tests.test_rvi_review_copy_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_05_a_killed_review_always_leaves_a_copy_that_the_next_review_removes[during-removal-True]",
+                  "classname": "tests.test_rvi_review_copy_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_fr_05_cancelling_an_epic_in_the_dashboard_keeps_a_worktree_in_use",
+                  "classname": "tests.test_rvi_review_copy_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/_worktree_usage.py",
+            "scripts/worktree_gc.py",
+            "skills/check-tasks/resources/dashboard/tasks_dashboard.html",
+            "skills/check-tasks/resources/scripts/tasks_server.py",
+            "skills/dev-implementation/resources/scripts/proof_workspace.py",
+            "tests/test_dspf_argv_tree_and_worktree_gc_integration.py",
+            "tests/test_erif_worktree_and_bookkeeping_integration.py",
+            "tests/test_rvi_review_copy_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T17:31:07Z",
+      "red_seq": 1
+    }
+  }
+}
