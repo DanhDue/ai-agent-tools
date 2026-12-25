@@ -1,13 +1,13 @@
 ---
 id: "task_02_worktree_in_use"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "reviewer_isolation"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T17:25:25Z"
+completedAt: "2026-12-25T17:25:25Z"
 labels: ["feature", "concurrency"]
 order: "a02"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 02: Ask Who Uses a Worktree
 
-Epic: [reviewer_isolation](../epic/reviewer_isolation/reviewer_isolation.md)
+Epic: [reviewer_isolation](../../epic/reviewer_isolation/reviewer_isolation.md)
 
 ## Requirement Analysis
 
@@ -160,24 +160,24 @@ Then the worktree stays with the bucket "IN_USE_PROTECTED" and a reason that sta
 
 ## Definition of Done
 
-- [ ] Each kind of use is found, and the answer holds no argument and no path (V2)
-- [ ] Names with a common start, with a space and with letters outside ASCII are told apart (V2)
-- [ ] The asking process is not taken for a user, and it is one when it works in the worktree (V2)
-- [ ] A process that starts after the listing keeps its worktree (V2)
-- [ ] The caches of a used worktree stay, also when the use starts after the listing (V2)
-- [ ] The quiet period keeps a young worktree, and `--quiet-hours 0` turns it off (V2)
-- [ ] The pool cleanup keeps a locked and a used slot, also with `--discard-unmerged`, and says so (V2)
-- [ ] Without a usable answer of `lsof` or `ps` nothing is removed (V2)
-- [ ] The suites of `worktree-gc` and of the pool pass (V3, V4, V5, V6)
-- [ ] The static checks pass on the files of this task (V7)
-- [ ] The seven assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-02.xml` (V8)
+- [x] Each kind of use is found, and the answer holds no argument and no path (V2) — exit 0, 8 passed (RVI-HP-02)
+- [x] Names with a common start, with a space and with letters outside ASCII are told apart (V2) — exit 0, 8 passed (RVI-EC-02)
+- [x] The asking process is not taken for a user, and it is one when it works in the worktree (V2) — exit 0, 8 passed (RVI-EC-03)
+- [x] A process that starts after the listing keeps its worktree (V2) — exit 0, 8 passed (RVI-ST-02)
+- [x] The caches of a used worktree stay, also when the use starts after the listing (V2) — exit 0, 8 passed (test_a_cache_stays_while_its_worktree_is_in_use)
+- [x] The quiet period keeps a young worktree, and `--quiet-hours 0` turns it off (V2) — exit 0, 8 passed (RVI-ST-03)
+- [x] The pool cleanup keeps a locked and a used slot, also with `--discard-unmerged`, and says so (V2) — exit 0, 8 passed (RVI-AR-02)
+- [x] Without a usable answer of `lsof` or `ps` nothing is removed (V2) — exit 0, 8 passed (RVI-FR-03)
+- [x] The suites of `worktree-gc` and of the pool pass (V3, V4, V5, V6) — exit 0, 48 + 34 + 26 + 39 passed
+- [x] The static checks pass on the files of this task (V7) — exit 0, ruff clean, mypy no issues in 8 files
+- [x] The seven assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-02.xml` (V8) — exit 0, 8 passed (7 scenarios + the cache test)
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 01](../epic/reviewer_isolation/task_01_host_isolation.md)
+- Blocked by: [Task 01](../../epic/reviewer_isolation/task_01_host_isolation.md)
 
 ## References & Rollback
 
-- Reference HLD: [reviewer_isolation.md](../epic/reviewer_isolation/reviewer_isolation.md)
-- Reference BDD: [bdd_scenarios.md](../epic/reviewer_isolation/bdd_scenarios.md)
+- Reference HLD: [reviewer_isolation.md](../../epic/reviewer_isolation/reviewer_isolation.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/reviewer_isolation/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its modules; no data migration is needed.
