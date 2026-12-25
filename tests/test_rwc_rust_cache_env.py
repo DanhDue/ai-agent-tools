@@ -138,7 +138,7 @@ class TestSccache:
         assert out["SCCACHE_DIR"] == str(
             homes["real"] / ".cache" / "d3nexus" / "rust" / "sccache"
         )
-        assert out["SCCACHE_CACHE_SIZE"] == "40G"
+        assert out["SCCACHE_CACHE_SIZE"] == "20G"
         assert out["SCCACHE_BASEDIRS"] == str(repo.resolve())
 
     def test_auto_injected_when_cargo_incremental_zero(
@@ -151,7 +151,7 @@ class TestSccache:
         assert out["SCCACHE_DIR"] == str(
             homes["real"] / ".cache" / "d3nexus" / "rust" / "sccache"
         )
-        assert out["SCCACHE_CACHE_SIZE"] == "40G"
+        assert out["SCCACHE_CACHE_SIZE"] == "20G"
 
     def test_same_dir_from_every_profile(self, homes: dict[str, Path]) -> None:
         from_profile = ws.build_rust_cache_env(_profile_env(homes, D3NEXUS_SCCACHE="1"))

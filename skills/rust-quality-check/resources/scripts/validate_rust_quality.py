@@ -501,6 +501,28 @@ def run_capabilities(
     }
 
 
+def build_cache_hint(config_path: Path) -> str:
+    """Return a warning when the Cargo workspace of the manifest lacks the shared compile mode."""
+    root = config_path.resolve().parent.parent.parent
+    if not (root / "Cargo.toml").is_file():
+        return ""
+    scripts_dir = str(Path(__file__).resolve().parents[4] / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    try:
+        from _worktree_storage import (  # type: ignore[import-not-found]
+            cargo_config_incremental,
+        )
+    except ImportError:
+        return ""
+    if cargo_config_incremental(root) is False:
+        return ""
+    return (
+        "WARN: rust-build-cache: .cargo/config.toml does not set `[build] incremental = false`; "
+        "see skills/rust-quality-check/references/rust-build-cache.md"
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Validate Rust quality capability manifest."
@@ -567,6 +589,8 @@ def main() -> int:
             details=details,
         )
     )
+    if res["status"] == "PASS" and (hint := build_cache_hint(config_path)):
+        print(hint, file=sys.stderr)
     return 0 if res["status"] == "PASS" else 1
 
 
