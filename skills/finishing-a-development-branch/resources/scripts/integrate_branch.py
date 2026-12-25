@@ -13,6 +13,7 @@ the judgement -- how to classify a conflict, which verification a tier calls for
     integrate_branch.py verify-tier [--base develop]
     integrate_branch.py land --verified <sha> --title "[SCOPE] Title" [--base develop] [--no-fetch]
                              [--allow-open-epic <slug>]
+    integrate_branch.py restore-ledgers [--base develop]
 
 Every command takes --format markdown|json. Exit codes: 0 success, 1 unexpected git
 failure, 2 rebase stopped on conflicts, 3 precondition failed, 4 postcondition failed
@@ -21,6 +22,7 @@ after merging (rolled back).
 Standard library only, like the kit's other scripts.
 """
 import argparse
+import contextlib
 import fnmatch
 import json
 import os
@@ -33,9 +35,14 @@ from pathlib import Path
 _DEV_IMPL_SCRIPTS = (
     Path(__file__).resolve().parents[3] / "dev-implementation" / "resources" / "scripts"
 )
-if str(_DEV_IMPL_SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(_DEV_IMPL_SCRIPTS))
+_KIT_SCRIPTS = Path(__file__).resolve().parents[4] / "scripts"
+for _scripts in (_DEV_IMPL_SCRIPTS, _KIT_SCRIPTS, Path(__file__).resolve().parent):
+    if str(_scripts) not in sys.path:
+        sys.path.insert(0, str(_scripts))
 
+import _ledger_set_aside
+import _worker_records as _wr
+import _worktree_usage as _wu
 from _epic_closure import (
     closing_steps,
     newly_open_epics,
@@ -622,6 +629,11 @@ def rebase_outcome(
     }
 
 
+def merge_scope(branch: str) -> str:
+    """The scope of the subject of a base merge: the branch without `epic/`, in capitals, `_` for other characters."""
+    return re.sub(r"[^A-Z0-9_-]", "_", branch.removeprefix("epic/").upper())
+
+
 def cmd_rebase(args) -> tuple[int, dict]:
     branch = integrating_branch(args.base)
     strategy = getattr(args, "strategy", "rebase")
@@ -689,7 +701,14 @@ def cmd_rebase(args) -> tuple[int, dict]:
             "head": head,
         }
     if strategy == "merge":
-        result = git("merge", "--no-ff", "--no-edit", args.base, check=False)
+        result = git(
+            "merge",
+            "--no-ff",
+            "-m",
+            f"[{merge_scope(branch)}] Merge {args.base} into {branch}",
+            args.base,
+            check=False,
+        )
         return merge_outcome(branch, result)
     result = git(
         "-c",
@@ -868,6 +887,12 @@ def cmd_land(args) -> tuple[int, dict]:
         raise Refusal("a rebase is in progress; finish or abort it first")
     if merge_in_progress():
         raise Refusal("a merge is in progress; finish or abort it first")
+    waiting = _ledger_set_aside.left_over(Path.cwd())
+    if waiting:
+        raise Refusal(
+            f"ledger rows of an earlier landing wait in {waiting[0]}; "
+            f"run restore-ledgers --base {args.base}"
+        )
     if not ref_exists(args.verified):
         raise Refusal(f"'{args.verified}' is not a commit")
     sync_base(args.base, args.fetch)
@@ -900,13 +925,16 @@ def cmd_land(args) -> tuple[int, dict]:
         ),
     ]
     checkout = checkout_of(args.base)
+    aside: Path | None = None
     if checkout is None:
         merge = out(
             "commit-tree", f"{sha}^{{tree}}", "-p", old_base, "-p", sha, *message
         )
         git("update-ref", f"refs/heads/{args.base}", merge, old_base)
     else:
-        guard_checkout(checkout, changed_files(old_base, sha), candidate_sha=sha)
+        ledgers = guard_checkout(checkout, changed_files(old_base, sha), old_base, sha)
+        if ledgers:
+            aside = _ledger_set_aside.set_aside(checkout, ledgers, old_base, sha)
         result = git(
             "merge",
             "--no-ff",
@@ -922,9 +950,22 @@ def cmd_land(args) -> tuple[int, dict]:
         ):  # a hook can reject the merge after git has staged it
             git("merge", "--abort", cwd=checkout, check=False)
             raise GitError(
-                f"git merge failed in {checkout} and was aborted: {result.stderr.strip()}"
+                with_note(
+                    f"git merge failed in {checkout} and was aborted: {result.stderr.strip()}",
+                    return_ledger_rows(aside),
+                )
             )
-    check_landed(args.base, old_base, sha, checkout)
+    try:
+        check_landed(args.base, old_base, sha, checkout)
+    except Refusal as refusal:  # check_landed has put the base back
+        raise Refusal(
+            with_note(str(refusal), return_ledger_rows(aside)), refusal.code
+        ) from None
+    except GitError as error:
+        raise GitError(with_note(str(error), return_ledger_rows(aside))) from None
+    note = return_ledger_rows(aside)
+    if note:
+        warnings.append(note)
     base_gate = store_base_gate(args.base)
     pool_cleanup = cleanup_landed_worker_branches(branch, args.base)
     return EXIT_OK, {
@@ -938,6 +979,21 @@ def cmd_land(args) -> tuple[int, dict]:
         "base_gate": base_gate,
         "warnings": warnings,
     }
+
+
+def return_ledger_rows(folder: Path | None) -> str | None:
+    """Put the set-aside ledger rows back; the warning that names the folder when that fails, else `None`."""
+    if folder is None:
+        return None
+    try:
+        _ledger_set_aside.put_back(folder)
+    except (_ledger_set_aside.LedgerProblem, OSError) as problem:
+        return f"ledger rows of other epics are still in {folder} ({problem}); run restore-ledgers"
+    return None
+
+
+def with_note(text: str, note: str | None) -> str:
+    return f"{text}; {note}" if note else text
 
 
 def cleanup_landed_worker_branches(branch: str, base: str) -> dict[str, list[str]]:
@@ -956,97 +1012,84 @@ def cleanup_landed_worker_branches(branch: str, base: str) -> dict[str, list[str
     )
     removed: list[str] = []
     preserved: list[str] = []
+    preserved_in_use: list[str] = []
 
     git("worktree", "prune", check=False)
     if not prefixes:
-        return {"removed": removed, "preserved": preserved}
+        return {
+            "removed": removed,
+            "preserved": preserved,
+            "preserved_in_use": preserved_in_use,
+        }
 
     refs_out = out("for-each-ref", "--format=%(refname:short)", "refs/heads/")
     for candidate in sorted(r.strip() for r in refs_out.splitlines() if r.strip()):
         if not candidate.startswith(prefixes):
             continue
         wt = checkout_of(candidate)
-        if wt is not None and wt.is_dir():
-            if dirty_files(wt):
+        with contextlib.ExitStack() as held:
+            if wt is not None and wt.is_dir():
+                # The write lock of the slot is held from the first check until folder and branch are gone.
+                try:
+                    held.enter_context(_wr.checkout_guard(wt, real_home=None))
+                except _wr.CheckoutBusy as busy:
+                    preserved_in_use.append(f"{candidate}: {busy}")
+                    continue
+                if dirty_files(wt):
+                    preserved.append(candidate)
+                    continue
+                if not is_ancestor(candidate, base):
+                    preserved.append(candidate)
+                    continue
+                # The question about users is the last step before the removal; nothing runs between them.
+                answer = _wu.in_use(wt)
+                if answer is not None:
+                    preserved_in_use.append(f"{candidate}: {answer}")
+                    continue
+                rm_res = git("worktree", "remove", "--force", str(wt), check=False)
+                if rm_res.returncode != 0:
+                    preserved.append(candidate)
+                    continue
+            elif not is_ancestor(candidate, base):
                 preserved.append(candidate)
                 continue
-            if not is_ancestor(candidate, base):
-                preserved.append(candidate)
-                continue
-            rm_res = git("worktree", "remove", "--force", str(wt), check=False)
-            if rm_res.returncode != 0:
-                preserved.append(candidate)
-                continue
-        elif not is_ancestor(candidate, base):
-            preserved.append(candidate)
-            continue
 
-        # Safe to delete with -D because is_ancestor(candidate, base) verified full integration above.
-        del_res = git("branch", "-D", candidate, check=False)
-        if del_res.returncode == 0:
-            removed.append(candidate)
-        else:
-            preserved.append(candidate)
+            # Safe to delete with -D because is_ancestor(candidate, base) verified full integration above.
+            del_res = git("branch", "-D", candidate, check=False)
+            if del_res.returncode == 0:
+                removed.append(candidate)
+            else:
+                preserved.append(candidate)
 
     git("worktree", "prune", check=False)
-    return {"removed": removed, "preserved": preserved}
-
-
-def _uncommitted_ledger_collisions(
-    checkout: Path, collisions: list[str], candidate_sha: str | None
-) -> list[str]:
-    """Return colliding `.devtool/*LEDGER.md` paths in `checkout` that hold uncommitted rows absent on `candidate_sha`."""
-    if not candidate_sha:
-        return []
-    at_risk: list[str] = []
-    for rel_path in collisions:
-        if not fnmatch.fnmatch(rel_path, ".devtool/*LEDGER.md"):
-            continue
-        local_file = checkout / rel_path
-        if not local_file.is_file():
-            continue
-        try:
-            local_lines = {
-                ln.strip()
-                for ln in local_file.read_text(
-                    encoding="utf-8", errors="replace"
-                ).splitlines()
-                if ln.strip()
-            }
-        except OSError:
-            continue
-        show_res = git("show", f"{candidate_sha}:{rel_path}", check=False)
-        branch_lines = (
-            {ln.strip() for ln in show_res.stdout.splitlines() if ln.strip()}
-            if show_res.returncode == 0
-            else set()
-        )
-        if local_lines - branch_lines:
-            at_risk.append(rel_path)
-    return at_risk
+    return {
+        "removed": removed,
+        "preserved": preserved,
+        "preserved_in_use": preserved_in_use,
+    }
 
 
 def guard_checkout(
-    checkout: Path, touched: list[str], candidate_sha: str | None = None
-) -> None:
+    checkout: Path, touched: list[str], base_sha: str, candidate_sha: str
+) -> list[str]:
+    """Refuse a checkout that the merge would hurt; return the ledgers whose uncommitted rows are set aside, or `[]`."""
     if rebase_in_progress(checkout) or merge_in_progress(checkout):
         raise Refusal(f"{checkout} has a merge or rebase in progress")
     if not succeeds("diff", "--cached", "--quiet", cwd=checkout):
         raise Refusal(f"{checkout} has staged changes; a merge would record them")
     collisions = sorted(set(touched).intersection(dirty_files(checkout)))
-    if collisions:
-        msg = (
-            f"dirty files in {checkout} collide with the merge: {', '.join(collisions)}"
-        )
-        unmerged_ledgers = _uncommitted_ledger_collisions(
-            checkout, collisions, candidate_sha
-        )
-        if unmerged_ledgers:
-            msg += (
-                f"; warning: main checkout ledger ({', '.join(unmerged_ledgers)}) "
-                "contains uncommitted rows absent on branch; merge/copy them before restoring"
-            )
+    if not collisions:
+        return []
+    msg = f"dirty files in {checkout} collide with the merge: {', '.join(collisions)}"
+    if not any(_ledger_set_aside.is_ledger(path) for path in collisions):
         raise Refusal(msg)
+    try:
+        return _ledger_set_aside.plan(checkout, collisions, base_sha, candidate_sha)
+    except _ledger_set_aside.LedgerProblem as problem:
+        raise Refusal(
+            f"{msg}; the ledger rows cannot be set aside: {problem}. To keep them out of this "
+            "epic's commit, copy the file outside the repository, restore it, land, and add the rows again"
+        ) from problem
 
 
 def check_landed(base: str, old_base: str, sha: str, checkout: Path | None) -> None:
@@ -1068,6 +1111,21 @@ def check_landed(base: str, old_base: str, sha: str, checkout: Path | None) -> N
         "; ".join(problems) + f"; {base} rolled back to {old_base[:12]}",
         EXIT_POSTCONDITION,
     )
+
+
+def cmd_restore_ledgers(args) -> tuple[int, dict]:
+    """Put back the ledger rows that a landing set aside and did not return."""
+    checkout = checkout_of(args.base)
+    if checkout is None:
+        raise Refusal(f"{args.base} is not checked out")
+    restored: list[str] = []
+    for folder in _ledger_set_aside.left_over(checkout):
+        restored.extend(_ledger_set_aside.put_back(folder))
+    return EXIT_OK, {
+        "command": "restore-ledgers",
+        "base": args.base,
+        "restored": restored,
+    }
 
 
 # --- entry point --------------------------------------------------------------------------
@@ -1122,6 +1180,7 @@ def build_parser() -> argparse.ArgumentParser:
     land.add_argument("--verified", required=True)
     land.add_argument("--title", required=True)
     land.add_argument("--allow-open-epic", action="append", default=[], metavar="SLUG")
+    add("restore-ledgers", fetch=False)
     return parser
 
 
@@ -1131,6 +1190,7 @@ COMMANDS = {
     "rebase": cmd_rebase,
     "verify-tier": cmd_verify_tier,
     "land": cmd_land,
+    "restore-ledgers": cmd_restore_ledgers,
 }
 
 
@@ -1142,6 +1202,9 @@ def main(argv: list[str] | None = None) -> int:
     except Refusal as refusal:
         print(f"error: {refusal}", file=sys.stderr)
         return refusal.code
+    except _ledger_set_aside.LedgerProblem as problem:
+        print(f"error: {problem}", file=sys.stderr)
+        return EXIT_PRECONDITION
     except GitError as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_GIT
