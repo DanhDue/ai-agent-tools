@@ -101,6 +101,7 @@ _PERSONA_CONFIG_PATH = (
 _POOL_MODULE_PATH = (
     Path(__file__).resolve().parents[4] / "scripts" / "agy_profile_pool.py"
 )
+_AGY_QUOTA_PATH = Path(__file__).resolve().parents[4] / "scripts" / "agy_quota.py"
 _BOOKKEEPING_PATH = (
     Path(__file__).resolve().parents[4] / "scripts" / "_bookkeeping_paths.py"
 )
@@ -203,6 +204,29 @@ def _load_persona_config_module() -> Any:
     sys.modules[mod_name] = mod
     spec.loader.exec_module(mod)
     return mod
+
+
+def _load_agy_quota() -> Any:
+    """Load scripts/agy_quota.py of the kit by its path."""
+    spec = importlib.util.spec_from_file_location("agy_quota", _AGY_QUOTA_PATH)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Failed to create import spec for {_AGY_QUOTA_PATH}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _start_problem(provider: str, timeout: int) -> str | None:
+    """Why a provider with enough quota must not start, or None when it may.
+
+    Only a Claude login that ends within `timeout` seconds and cannot be renewed stops a start.
+    A launcher that a test puts in place is never judged.
+    """
+    if provider != "claude" or _launcher_override is not None:
+        return None
+    if _load_agy_quota().claude_login_outlasts(timeout):
+        return None
+    return "login ends during the review and could not be renewed"
 
 
 def _load_full_auto_module() -> Any:
@@ -616,6 +640,15 @@ def evaluate_provider_quota(
                 detail = (
                     f"quota: {detail} — below kiro_min_credits {min_credits:.1f}{hint}"
                 )
+        offered = quota_data.get("offeredModels")
+        if (
+            ok
+            and model_id
+            and isinstance(offered, list)
+            and offered
+            and model_id not in offered
+        ):
+            return False, f"model not offered: {model_id}"
         return ok, detail
 
     # cli == "agy"
@@ -698,20 +731,15 @@ def _default_quota_fetcher(
     else:
         return {}
 
-    quota_script = SCRIPTS.parents[3] / "scripts" / "agy_quota.py"
-    if not quota_script.is_file():
+    if not _AGY_QUOTA_PATH.is_file():
         return {}
-    spec = importlib.util.spec_from_file_location("agy_quota", quota_script)
-    if spec is None or spec.loader is None:
-        return {}
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    mod = _load_agy_quota()
     if cli == "claude":
         return dict(mod.fetch_claude_quota())
     if cli == "codex":
         return dict(mod.fetch_codex_quota())
     if cli == "kiro":
-        return dict(mod.fetch_kiro_quota())
+        return {**mod.fetch_kiro_quota(), "offeredModels": mod.fetch_kiro_models()}
     if cli == "agy":
         raw = mod.fetch_quota_for_profile(eff_profile)
         return dict(
@@ -5725,9 +5753,10 @@ def _preflight_has_eligible_candidate(
             ok, detail = evaluate_provider_quota(
                 provider, q_data, thresholds=thresholds, model_id=model_id
             )
-            if ok:
+            problem = _start_problem(provider, args.timeout) if ok else None
+            if ok and problem is None:
                 return True
-            ledger.append(f"{provider}/default: SKIPPED ({detail})")
+            ledger.append(f"{provider}/default: SKIPPED ({problem or detail})")
             return False
 
         pool_cfg = pool_mod.load_pool_config(real_home=real_home)
@@ -6196,6 +6225,10 @@ def _run_with_candidate_exhaustion(
             )
             if not ok:
                 ledger.append(f"{provider}/default: SKIPPED ({detail})")
+                return None
+            problem = _start_problem(provider, args.timeout)
+            if problem is not None:
+                ledger.append(f"{provider}/default: SKIPPED ({problem})")
                 return None
 
             if is_same_family_fallback:

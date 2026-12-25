@@ -1,13 +1,13 @@
 ---
 id: "task_06_provider_ready"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "reviewer_isolation"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T18:52:56Z"
+completedAt: "2026-12-25T18:52:56Z"
 labels: ["feature", "contract"]
 order: "a06"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 06: A Provider Is Ready Only When It Can Finish
 
-Epic: [reviewer_isolation](../epic/reviewer_isolation/reviewer_isolation.md)
+Epic: [reviewer_isolation](../../epic/reviewer_isolation/reviewer_isolation.md)
 
 ## Requirement Analysis
 
@@ -125,21 +125,21 @@ Then its output names all three roles with "kiro/kiro-sol", and the counter is 1
 
 ## Definition of Done
 
-- [ ] `kiro-sol` resolves to `gpt-5.6-sol` on Kiro, and no preset names it (V2)
-- [ ] Both checks refuse a model that Kiro does not offer, and accept one when Kiro gives no list (V2)
-- [ ] A login that ends too early is renewed, or Claude is skipped with the reason (V2)
-- [ ] One `quota-check` asks Kiro once for its models (V2)
-- [ ] The suites of the quota code, of the configuration and of the review runner pass (V3, V4, V5)
-- [ ] The static checks pass on the files of this task (V6)
-- [ ] The four assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-06.xml` (V7)
+- [x] `kiro-sol` resolves to `gpt-5.6-sol` on Kiro, and no preset names it (V2) — exit 0, 4 passed
+- [x] Both checks refuse a model that Kiro does not offer, and accept one when Kiro gives no list (V2) — exit 0, 4 passed
+- [x] A login that ends too early is renewed, or Claude is skipped with the reason (V2) — exit 0, 4 passed
+- [x] One `quota-check` asks Kiro once for its models (V2) — exit 0, 4 passed
+- [x] The suites of the quota code, of the configuration and of the review runner pass (V3, V4, V5) — exit 0, 132 + 211 + 132 passed
+- [x] The static checks pass on the files of this task (V6) — exit 0 (ruff check, ruff format --check, mypy, json.tool)
+- [x] The four assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-06.xml` (V7) — exit 0, 4 passed
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 04](../epic/reviewer_isolation/task_04_review_copy.md)
-- Blocked by: [Task 05](../epic/reviewer_isolation/task_05_stage4_one_epic.md)
+- Blocked by: [Task 04](../../epic/reviewer_isolation/task_04_review_copy.md)
+- Blocked by: [Task 05](../../epic/reviewer_isolation/task_05_stage4_one_epic.md)
 
 ## References & Rollback
 
-- Reference HLD: [reviewer_isolation.md](../epic/reviewer_isolation/reviewer_isolation.md)
-- Reference BDD: [bdd_scenarios.md](../epic/reviewer_isolation/bdd_scenarios.md)
+- Reference HLD: [reviewer_isolation.md](../../epic/reviewer_isolation/reviewer_isolation.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/reviewer_isolation/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its modules; no data migration is needed.

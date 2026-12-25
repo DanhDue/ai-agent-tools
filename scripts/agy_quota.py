@@ -2557,10 +2557,13 @@ def _sync_claude_credentials_to_host_keychain(
         pass
 
 
-def get_claude_oauth_token() -> tuple[str | None, str | None, bool]:
+def get_claude_oauth_token(
+    min_valid_seconds: int = 60,
+) -> tuple[str | None, str | None, bool]:
     """Retrieve Claude Code OAuth access token.
 
-    Returns (token, email, is_logged_in).
+    Returns (token, email, is_logged_in). A stored token counts as valid when it ends later than
+    `min_valid_seconds` from now; otherwise the renewal below runs.
     Checks:
     1. Environment variable CLAUDE_CODE_OAUTH_TOKEN
     2. macOS Keychain item 'Claude Code-credentials' (host login.keychain-db first, then read-only
@@ -2587,7 +2590,9 @@ def get_claude_oauth_token() -> tuple[str | None, str | None, bool]:
             oauth_primary = primary_data.get("claudeAiOauth", {})
             acc_primary = (oauth_primary.get("accessToken") or "").strip()
             exp_primary = int(oauth_primary.get("expiresAt") or 0)
-            if acc_primary and (exp_primary == 0 or exp_primary > now_ms + 60000):
+            if acc_primary and (
+                exp_primary == 0 or exp_primary > now_ms + min_valid_seconds * 1000
+            ):
                 return acc_primary, None, True
             records.append((True, primary_data))
 
@@ -2614,7 +2619,9 @@ def get_claude_oauth_token() -> tuple[str | None, str | None, bool]:
             oauth = rec_data.get("claudeAiOauth", {})
             access_token = (oauth.get("accessToken") or "").strip()
             expires_at = int(oauth.get("expiresAt") or 0)
-            if access_token and (expires_at == 0 or expires_at > now_ms + 60000):
+            if access_token and (
+                expires_at == 0 or expires_at > now_ms + min_valid_seconds * 1000
+            ):
                 if not is_host_rec:
                     _sync_claude_credentials_to_host_keychain(user, rec_data, host_kc)
                 return access_token, None, True
@@ -4200,6 +4207,62 @@ def parse_kiro_usage_limits(
     }
 
 
+def _kiro_env() -> dict[str, str]:
+    """The only two variables that the Kiro CLI gets when the kit asks it for quota or models."""
+    return {
+        "HOME": REAL_HOME,
+        "PATH": f"{REAL_HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
+    }
+
+
+def fetch_kiro_models() -> list[str] | None:
+    """Model ids that `kiro-cli chat --list-models` offers, or None when Kiro cannot say.
+
+    A missing program, an error, other data or an empty list all give None, and a caller never
+    refuses a model on None: other versions of the CLI may lack the command.
+    """
+    kiro_bin = get_kiro_bin_path()
+    if not kiro_bin:
+        return None
+    try:
+        proc = subprocess.run(
+            [kiro_bin, "chat", "--list-models", "--format", "json"],
+            env=_kiro_env(),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15.0,
+        )
+        if proc.returncode != 0:
+            return None
+        entries = json.loads(proc.stdout).get("models")
+    except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+        return None
+    if not isinstance(entries, list):
+        return None
+    ids = [
+        entry["model_id"]
+        for entry in entries
+        if isinstance(entry, dict) and isinstance(entry.get("model_id"), str)
+    ]
+    return ids or None
+
+
+def claude_login_outlasts(seconds: int) -> bool:
+    """False only when a stored Claude login ends within `seconds` and cannot be renewed.
+
+    A home without a login keychain is never asked. No stored login gives True: Claude then
+    reports the missing login itself.
+    """
+    if not (Path(REAL_HOME) / "Library" / "Keychains" / "login.keychain-db").is_file():
+        return True
+    token, _email, _logged_in = get_claude_oauth_token()
+    if not token:
+        return True
+    renewed, _email, _logged_in = get_claude_oauth_token(min_valid_seconds=seconds)
+    return bool(renewed)
+
+
 def fetch_kiro_quota() -> dict:
     kiro_bin = get_kiro_bin_path()
     if not kiro_bin:
@@ -4229,10 +4292,7 @@ def fetch_kiro_quota() -> dict:
             },
         }
 
-    env = {
-        "HOME": REAL_HOME,
-        "PATH": f"{REAL_HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
-    }
+    env = _kiro_env()
 
     # 1. Check whoami
     email = ""
