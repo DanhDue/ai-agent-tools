@@ -673,6 +673,16 @@ def scrub_ephemeral_locks(dst: Path, marker_key: str) -> list[str]:
     return sorted(removed)
 
 
+def _drop_cargo_incremental_dirs(target: Path) -> None:
+    """Delete `incremental` of every profile in a cloned `target`; the mode is off there.
+
+    A clone that keeps the folder also keeps its blocks in use after the base deletes it."""
+    for pattern in ("*/incremental", "*/*/incremental"):
+        for folder in target.glob(pattern):
+            if folder.is_dir() and not _has_symlink_component(target, folder):
+                shutil.rmtree(folder, ignore_errors=True)
+
+
 def clone_apfs_tree_safe(
     src: Path,
     dst: Path,
@@ -776,6 +786,8 @@ def clone_apfs_tree_safe(
         _release_marker_locks(held)
 
     scrub_ephemeral_locks(dst, src.name)
+    if src.name == "target" and cargo_config_incremental(src.parent) is False:
+        _drop_cargo_incremental_dirs(dst)
     if copied_by_cp:
         return CloneResult("cloned", cp_method, "")
     return CloneResult("copied_fallback", fallback_method, detail)
@@ -1553,6 +1565,8 @@ def seed_build_caches(repo_root: Path, worktree: Path) -> dict[str, CloneResult]
 # ---------------------------------------------------------------------------
 
 WARM_STAMP_REL = "target/.d3nexus-warm.json"
+SCCACHE_CACHE_SIZE_DEFAULT = "20G"
+_CARGO_INCREMENTAL_ENV_KEYS = ("CARGO_INCREMENTAL", "CARGO_BUILD_INCREMENTAL")
 WARM_STAMP_RELS: dict[str, str] = {
     "rust": WARM_STAMP_REL,
     "dart": ".dart_tool/.d3nexus-codegen-warm.json",
@@ -2431,6 +2445,11 @@ def _run_warm_step(
     argv: tuple[str, ...], cwd: Path, *, capture: bool
 ) -> tuple[int, str]:
     print(f"$ {' '.join(argv)}", flush=True)
+    env = dict(os.environ)
+    if cargo_config_incremental(cwd, env) is not None:
+        # Units differ by mode: a shell override here would make every seeded slot rebuild.
+        for key in _CARGO_INCREMENTAL_ENV_KEYS:
+            env.pop(key, None)
     try:
         proc = subprocess.run(
             ["nice", "-n", "10", *argv],
@@ -2439,7 +2458,7 @@ def _run_warm_step(
             stdout=subprocess.PIPE if capture else None,
             text=True,
             errors="replace",
-            env=build_toolchain_env(os.environ, job_limits=False, cwd=cwd),
+            env=build_toolchain_env(env, job_limits=False, cwd=cwd),
         )
     except OSError as exc:
         print(f"warm-base: cannot run {argv[0]}: {exc}", file=sys.stderr)
@@ -3361,7 +3380,11 @@ def _resolve_gitfile_common_parent(checkout_dir: Path, git_file: Path) -> Path:
 
 
 def _derive_sccache_basedirs(cwd: Path | None, env: Mapping[str, str]) -> str | None:
-    """Derive a stable common `SCCACHE_BASEDIRS` prefix across a repo and `.worktrees/*`."""
+    """Derive a stable common `SCCACHE_BASEDIRS` prefix across a repo and `.worktrees/*`.
+
+    Never add a worktree path: sccache then serves one worktree's library to another, with
+    the wrong `env!("CARGO_MANIFEST_DIR")` inside (tests/test_rbc_rust_build_mode.py).
+    """
     raw_path: Path | None = cwd
     if raw_path is None:
         pwd = (env.get("PWD") or "").strip()
@@ -3407,6 +3430,49 @@ def build_toolchain_env(
     )
 
 
+def _config_file_incremental(path: Path) -> bool | None:
+    try:
+        build = tomllib.loads(path.read_text(encoding="utf-8")).get("build")
+    except (OSError, ValueError):
+        return None
+    value = build.get("incremental") if isinstance(build, dict) else None
+    return value if isinstance(value, bool) else None
+
+
+def cargo_config_incremental(
+    cwd: Path, env: Mapping[str, str] | None = None
+) -> bool | None:
+    """Return `build.incremental` as Cargo resolves it from `cwd`, or None when unset.
+
+    The nearest `.cargo/config.toml` wins, then the parents', then `CARGO_HOME`."""
+    try:
+        start = cwd.resolve()
+    except OSError:
+        return None
+    folders = [folder / ".cargo" for folder in (start, *start.parents)]
+    cargo_home = ((os.environ if env is None else env).get("CARGO_HOME") or "").strip()
+    if cargo_home:
+        folders.append(Path(cargo_home))
+    for folder in folders:
+        for name in ("config", "config.toml"):
+            value = _config_file_incremental(folder / name)
+            if value is not None:
+                return value
+    return None
+
+
+def _cargo_runs_non_incremental(env: Mapping[str, str], cwd: Path | None) -> bool:
+    """Return True when Cargo compiles without incremental mode; the environment wins."""
+    override = (env.get("CARGO_INCREMENTAL") or "").strip()
+    if override:
+        return override == "0"
+    override = (env.get("CARGO_BUILD_INCREMENTAL") or "").strip()
+    if override:
+        return override == "false"
+    folder = cwd or Path((env.get("PWD") or "").strip() or ".")
+    return cargo_config_incremental(folder, env) is False
+
+
 def build_rust_cache_env(
     env: Mapping[str, str],
     *,
@@ -3421,8 +3487,8 @@ def build_rust_cache_env(
     incremental compilation (which `sccache` rejects while APFS CoW `target/` already
     warms slots), `RUSTC_WRAPPER=sccache` is injected only when explicitly opted in via
     `D3NEXUS_SCCACHE=1` (which also defaults `CARGO_INCREMENTAL=0`) or when the caller
-    already runs non-incrementally (`CARGO_INCREMENTAL=0`). `D3NEXUS_SCCACHE=0` always
-    opts out. When `sccache` is active, `SCCACHE_DIR`, `SCCACHE_CACHE_SIZE`, and a shared
+    already runs non-incrementally (`CARGO_INCREMENTAL=0`, or `build.incremental = false`
+    in `.cargo/config.toml`). `D3NEXUS_SCCACHE=0` always opts out. When `sccache` is active, `SCCACHE_DIR`, `SCCACHE_CACHE_SIZE`, and a shared
     `SCCACHE_BASEDIRS` prefix (derived from `cwd` or `PWD`) are populated if unset.
     """
     out = dict(env)
@@ -3433,7 +3499,7 @@ def build_rust_cache_env(
         wrapper = (out.get("RUSTC_WRAPPER") or "").strip()
         cargo_inc = (out.get("CARGO_INCREMENTAL") or "").strip()
         explicit_opt_in = sccache_mode == "1"
-        non_incremental = cargo_inc == "0"
+        non_incremental = _cargo_runs_non_incremental(out, cwd)
 
         if not wrapper and (explicit_opt_in or non_incremental):
             found = shutil.which("sccache", path=out.get("PATH"))
@@ -3445,7 +3511,7 @@ def build_rust_cache_env(
                 out["CARGO_INCREMENTAL"] = "0"
             if not (out.get("SCCACHE_DIR") or "").strip():
                 out["SCCACHE_DIR"] = str(d3nexus_cache_root(out) / "rust" / "sccache")
-            out.setdefault("SCCACHE_CACHE_SIZE", "40G")
+            out.setdefault("SCCACHE_CACHE_SIZE", SCCACHE_CACHE_SIZE_DEFAULT)
             if not (out.get("SCCACHE_BASEDIRS") or "").strip():
                 basedirs = _derive_sccache_basedirs(cwd, out)
                 if basedirs:

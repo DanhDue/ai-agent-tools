@@ -80,6 +80,7 @@ Return the result document to the orchestrator.
 
 - [Rust Capability Contract](references/rust-capability-contract.md): Format and rules for `.agents/quality/rust-quality.json`.
 - [Rust Architecture Governance](references/rust-architecture-governance.md): Konsist-equivalent architecture policies via Cargo metadata and `xtask`.
+- [Rust Build Cache Standard](references/rust-build-cache.md): Compile mode, sccache and `target/` rules; the validator warns when a repository lacks them.
 - [Rust Tool Mapping](references/rust-tool-mapping.md): Mapping Android/Flutter quality concepts to Rust ecosystem equivalents.
 - [Capability Schema](resources/schemas/rust-quality.schema.json): Machine-readable JSON Schema for Rust capability manifests.
 - [Capability Validator](resources/scripts/validate_rust_quality.py): Script and CLI validator for Rust capability files.
