@@ -435,10 +435,10 @@ def _runner_run(
         persona: str, mode: str, prompt: str, *, brief_role: str = "", **_: Any
     ) -> tuple[int, str, str, bool]:
         assert brief_role == "gate4-verifier", brief_role
-        profile = "epic" if "--profile epic" in prompt else "pr"
+        gate = "pre-review" if "--critic-not-due" in prompt else "gate4"
         briefs.append(prompt)
-        events.append(f"brief:{profile}")
-        verdict = epic_verdict if profile == "epic" else "PASS"
+        events.append(f"brief:{gate}")
+        verdict = epic_verdict if gate == "gate4" else "PASS"
         report = {
             "candidate_sha": _head(repo),
             "verdict": verdict,
@@ -501,17 +501,17 @@ def _runner_run(
 def test_g4t_hp_11_runner_runs_profile_pr_before_review_and_profile_epic_once_after(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """[G4T-HP-11] The runner issues one --profile pr brief, then the review, then one --profile epic brief."""
+    """[G4T-HP-11] The runner issues one Pre-Review brief, then the review, then one Gate 4 brief, both on profile epic."""
     code, runner, seen = _runner_run(tmp_path, monkeypatch)
 
     briefs, events = seen["briefs"], seen["events"]
     assert len(briefs) == 2
-    assert "--profile pr --execute" in briefs[0]
+    assert "--profile epic --execute" in briefs[0]
     assert "--profile epic --execute" in briefs[1]
     assert [e for e in events if e.startswith("brief:") or e == "review"] == [
-        "brief:pr",
+        "brief:pre-review",
         "review",
-        "brief:epic",
+        "brief:gate4",
     ]
     assert code == 0
     assert runner.state.active_stage == "awaiting_finish"
@@ -520,12 +520,12 @@ def test_g4t_hp_11_runner_runs_profile_pr_before_review_and_profile_epic_once_af
 def test_g4t_st_07_pre_review_gate_is_a_state_update_and_gate_4_is_recorded_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """[G4T-ST-07] The Pre-Review Gate saves a Pre-Review Gate PASS verdict before review; the ledger records gate 4 once, after the epic brief."""
+    """[G4T-ST-07] The Pre-Review Gate saves a Pre-Review Gate PASS verdict before review; the ledger records gate 4 once, after the Gate 4 brief."""
     _, _, seen = _runner_run(tmp_path, monkeypatch)
 
     events = seen["events"]
     assert events.count("ledger:4") == 1
-    assert events.index("ledger:4") > events.index("brief:epic")
+    assert events.index("ledger:4") > events.index("brief:gate4")
     assert "saved:pre-review" in events
     assert events.index("saved:pre-review") < events.index("review")
 
@@ -533,7 +533,7 @@ def test_g4t_st_07_pre_review_gate_is_a_state_update_and_gate_4_is_recorded_once
 def test_g4t_fr_06_failing_gate_4_after_convergence_does_not_finish_the_stage(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """[G4T-FR-06] An epic brief that returns FAIL leaves run() at exit 1, short of awaiting_finish, with no gate 4 ledger entry."""
+    """[G4T-FR-06] A Gate 4 brief that returns FAIL leaves run() at exit 1, short of awaiting_finish, with no gate 4 ledger entry."""
     code, runner, seen = _runner_run(tmp_path, monkeypatch, epic_verdict="FAIL")
 
     events = seen["events"]
@@ -541,9 +541,9 @@ def test_g4t_fr_06_failing_gate_4_after_convergence_does_not_finish_the_stage(
     assert runner.state.active_stage != "awaiting_finish"
     assert "ledger:4" not in events
     assert [e for e in events if e.startswith("brief:") or e == "review"] == [
-        "brief:pr",
+        "brief:pre-review",
         "review",
-        "brief:epic",
+        "brief:gate4",
     ]
 
 

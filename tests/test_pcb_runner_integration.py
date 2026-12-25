@@ -586,7 +586,7 @@ def test_pcb_fr_12_a_gate_4_that_cannot_be_recorded_halts_the_runner(
 
     with fx, mock.patch.object(fx.runner, "sync_gate_ledger", return_value=False):
         if path_kind == "verification":
-            passed, detail = fx.runner.run_gate4(profile="epic")
+            passed, detail = fx.runner.run_gate4()
             assert passed is False
             assert detail == "GATE_LEDGER_SYNC_FAILED"
         else:

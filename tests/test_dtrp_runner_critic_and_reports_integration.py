@@ -157,10 +157,10 @@ def test_dtrp_st_09_a_production_fix_inside_the_gate_4_retry_loop_refreshes_the_
     fx.verdicts = ["FAIL", "PASS"]
 
     with fx:
-        passed, detail = fx.runner.run_gate4(profile="epic")
+        passed, detail = fx.runner.run_gate4()
         ds.production_change(fx.repo, line="# a later change")
         fx.verdicts = ["PASS"]
-        pre_review_passed, _ = fx.runner.run_gate4(profile="pr")
+        pre_review_passed, _ = fx.runner.run_gate4(pre_review=True)
 
     assert passed, detail
     dispatches = [
@@ -173,21 +173,19 @@ def test_dtrp_st_09_a_production_fix_inside_the_gate_4_retry_loop_refreshes_the_
     assert fx.critic_commands == []
 
 
-@pytest.mark.parametrize(
-    ("profile", "flagged"), [("pr", True), ("epic", False)], ids=["pr", "epic"]
-)
+@pytest.mark.parametrize("pre_review", [True, False], ids=["pre-review", "gate4"])
 def test_dtrp_st_09_only_the_pre_review_prompt_carries_critic_not_due(
-    tmp_path: Path, profile: str, flagged: bool
+    tmp_path: Path, pre_review: bool
 ) -> None:
     """[DTRP-ST-09] [Tier C - Integration] The Pre-Review prompt carries `--critic-not-due` and the Gate 4 prompt does not."""
     fx = ds.make_critic_runner(tmp_path)
 
-    prompt = fx.runner._build_gate4_verifier_prompt(1, profile)
+    prompt = fx.runner._build_gate4_verifier_prompt(1, pre_review)
 
     audit = "audit_epic.py --epic-dir demo --base main --require-proof"
-    assert (f"{audit} --critic-not-due`" in prompt) is flagged
-    assert (f"{audit}`" in prompt) is not flagged
-    assert ("--critic-not-due" in prompt) is flagged
+    assert (f"{audit} --critic-not-due`" in prompt) is pre_review
+    assert (f"{audit}`" in prompt) is not pre_review
+    assert ("--critic-not-due" in prompt) is pre_review
 
 
 def test_dtrp_st_09_the_gate4_verifier_brief_names_the_flag_for_the_pre_review_gate(
@@ -217,7 +215,7 @@ def test_dtrp_st_09_the_gate4_verifier_brief_names_the_flag_for_the_pre_review_g
     )
 
     assert done.returncode == 0, done.stderr
-    assert "`--profile pr`" in done.stdout
+    assert "--mark-pre-review-complete" in done.stdout
     assert "`--critic-not-due`" in done.stdout
 
 

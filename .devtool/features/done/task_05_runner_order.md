@@ -1,13 +1,13 @@
 ---
 id: "task_05_runner_order"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate_parity_round2"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T06:37:18Z"
+completedAt: "2026-12-25T06:37:18Z"
 labels: ["feature", "architecture"]
 order: "a05"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 05: Runner Order
 
-Epic: [gate_parity_round2](../epic/gate_parity_round2/gate_parity_round2.md)
+Epic: [gate_parity_round2](../../epic/gate_parity_round2/gate_parity_round2.md)
 
 ## Requirement Analysis
 
@@ -141,23 +141,23 @@ Then it returns 1, only verifier briefs with "--critic-not-due" were sent, no re
 
 ## Definition of Done
 
-- [ ] A review without code changes leads to one verifier brief and a completed receipt (V2)
-- [ ] A review that changes code leads to a second full gate with the same brief but for the flag (V2)
-- [ ] A red check of the base stops the runner before the first wave unless a task owns it (V2)
-- [ ] A base that cannot be read is reported and does not stop the runner (V2)
-- [ ] A gate whose receipt cannot be marked starts no review (V2)
-- [ ] The brief of `resume_context.py` names both marks (V3)
-- [ ] The suites of the runner pass with the amended tests (V3, V4, V5, V6)
-- [ ] The static checks pass on the files of this task, and `lifecycle_runner.py` is not reformatted (V7)
-- [ ] The six assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-05.xml` (V8)
+- [x] A review without code changes leads to one verifier brief and a completed receipt (V2) — exit 0, 6 passed
+- [x] A review that changes code leads to a second full gate with the same brief but for the flag (V2) — exit 0, 6 passed
+- [x] A red check of the base stops the runner before the first wave unless a task owns it (V2) — exit 0, 6 passed
+- [x] A base that cannot be read is reported and does not stop the runner (V2) — exit 0, 6 passed
+- [x] A gate whose receipt cannot be marked starts no review (V2) — exit 0, 6 passed
+- [x] The brief of `resume_context.py` names both marks (V3) — exit 0, 238 passed
+- [x] The suites of the runner pass with the amended tests (V3, V4, V5, V6) — exit 0, 238, 64, 25 and 39 passed
+- [x] The static checks pass on the files of this task, and `lifecycle_runner.py` is not reformatted (V7) — exit 0, ruff check, ruff format and mypy clean
+- [x] The six assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-05.xml` (V8) — exit 0, 6 passed, build/test-results/gpr-task-05.xml written
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 01](../epic/gate_parity_round2/task_01_base_gate.md)
-- Blocked by: [Task 03](../epic/gate_parity_round2/task_03_pre_review_receipt.md)
+- Blocked by: [Task 01](../../epic/gate_parity_round2/task_01_base_gate.md)
+- Blocked by: [Task 03](../../epic/gate_parity_round2/task_03_pre_review_receipt.md)
 
 ## References & Rollback
 
-- Reference HLD: [gate_parity_round2.md](../epic/gate_parity_round2/gate_parity_round2.md)
-- Reference BDD: [bdd_scenarios.md](../epic/gate_parity_round2/bdd_scenarios.md)
+- Reference HLD: [gate_parity_round2.md](../../epic/gate_parity_round2/gate_parity_round2.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/gate_parity_round2/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its modules; no data migration is needed.
