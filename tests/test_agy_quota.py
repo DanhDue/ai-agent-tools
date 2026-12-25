@@ -68,9 +68,15 @@ class TestAgyQuotaServer(unittest.TestCase):
         mock_file = MagicMock()
         mock_file.is_file.return_value = True
         mock_file.read_text.return_value = "12345"
+        listeners = {12345: "Fri Dec 25 23:00:00 2026"}
         with (
             patch.object(agy_quota, "PID_FILE", mock_file),
             patch("os.kill", return_value=None),
+            patch.object(
+                agy_quota,
+                "_server_listeners",
+                side_effect=lambda ports: {} if ports == "59998" else listeners,
+            ),
         ):
             self.assertEqual(agy_quota.get_server_pid(port=59998), 12345)
 

@@ -1,13 +1,13 @@
 ---
 id: "task_03_quota_server"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "reviewer_isolation"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T17:16:09Z"
+completedAt: "2026-12-25T17:16:09Z"
 labels: ["feature", "concurrency"]
 order: "a03"
 review_tier: "full"
@@ -119,14 +119,14 @@ Then the first prints that the server does not run, the other two print "không 
 
 ## Definition of Done
 
-- [ ] A client with an open connection survives, and the server has ended (V2)
-- [ ] A stale pid file points at nobody, and its program gets no signal (V2)
-- [ ] A server that ignores SIGTERM is ended; a program that takes over the port is not touched (V2)
-- [ ] A protected process is not stopped (V2)
-- [ ] Without an answer of `lsof` nothing is stopped, and the text says so (V2)
-- [ ] The suites of the quota code pass (V3)
-- [ ] The static checks pass on the files of this task (V4)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-03.xml` (V5)
+- [x] A client with an open connection survives, and the server has ended (V2) — exit 0, 12 passed (HP-03 on the port and on a later port)
+- [x] A stale pid file points at nobody, and its program gets no signal (V2) — exit 0, EC-05 passed
+- [x] A server that ignores SIGTERM is ended; a program that takes over the port is not touched (V2) — exit 0, 5 ST-04 cases passed
+- [x] A protected process is not stopped (V2) — exit 0, AR-03 passed
+- [x] Without an answer of `lsof` nothing is stopped, and the text says so (V2) — exit 0, 3 FR-04 cases passed
+- [x] The suites of the quota code pass (V3) — exit 0, 9 suites, 151 passed
+- [x] The static checks pass on the files of this task (V4) — exit 0, ruff check, ruff format and mypy clean
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-03.xml` (V5) — exit 0, 12 passed, 0 failed, report fresh
 
 ## Dependencies & Blockers
 
