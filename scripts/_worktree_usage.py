@@ -383,8 +383,8 @@ def remove_review_copy(folder: Path, git: Callable[..., object]) -> bool:
     The copy is emptied first and the marker and `.git` go last, so that a copy that was only partly
     removed is still recognised and still known to git. A check of the epic may have taken the write
     permission of a folder away: it is given back once and the removal tries again. When an entry is
-    still there, marker and `.git` stay and the answer is `False`. `git` runs `git <arguments>` in the
-    repository of the copy.
+    still there, marker and `.git` stay and the answer is `False`; a folder that another process removed
+    meanwhile is gone, so the answer is `True`. `git` runs `git <arguments>` in the repository of the copy.
     """
     if folder.is_symlink():
         return False
@@ -393,7 +393,7 @@ def remove_review_copy(folder: Path, git: Callable[..., object]) -> bool:
     if not _emptied(folder):
         _allow_writing(folder)
         if not _emptied(folder):
-            return False
+            return not folder.exists()
     git("worktree", "remove", "--force", str(folder))
     with contextlib.suppress(OSError):
         _remove(folder)

@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -262,16 +263,23 @@ def prune_dead_review_worktrees(primary: Path) -> list[Path]:
                 os.close(lock_fd)
 
 
-def _add_review_copy(
-    source_wt: Path, common_dir: str, path: Path, sha: str, seed_caches: bool
+def _mark_review_copy(
+    source_wt: Path, common_dir: str, path: Path, seed_caches: bool
 ) -> tuple[str, tuple[str, ...]]:
-    """Add the detached copy `path` at `sha`, mark it as a review copy and seed its caches when asked."""
-    _git(Path(common_dir).parent, "worktree", "add", "--detach", str(path), sha)
+    """Mark the added copy `path` as a review copy and seed its caches when asked."""
     _ensure_excluded(Path(common_dir), REVIEW_WORKTREE_MARKER)
     _worktree_usage.write_review_marker(path)
     if seed_caches:
         return _seed_caches(source_wt, path)
     return "cold", ()
+
+
+def _add_review_copy(
+    source_wt: Path, common_dir: str, path: Path, sha: str, seed_caches: bool
+) -> tuple[str, tuple[str, ...]]:
+    """Add the detached copy `path` at `sha`, mark it as a review copy and seed its caches when asked."""
+    _git(Path(common_dir).parent, "worktree", "add", "--detach", str(path), sha)
+    return _mark_review_copy(source_wt, common_dir, path, seed_caches)
 
 
 @contextmanager
@@ -294,16 +302,23 @@ def review_worktree(
         raise ProofBlocked("disk budget")
     path = primary / ".worktrees" / f"{safe_name}-review-{os.getpid()}"
     if path.exists() or path.is_symlink():
+        if _worktree_usage.is_dead_review_copy(path):
+            raise ProofBlocked(
+                f"{path} is a review copy that the prune step could not remove"
+            )
         raise ProofBlocked(f"{path} exists and is not a review copy")
     path.parent.mkdir(parents=True, exist_ok=True)
+    added = False
     try:
-        cache_seed, cache_mounts = _add_review_copy(
-            source_wt, common_dir, path, target_sha, seed_caches
+        _git(primary, "worktree", "add", "--detach", str(path), target_sha)
+        added = True
+        cache_seed, cache_mounts = _mark_review_copy(
+            source_wt, common_dir, path, seed_caches
         )
         yield ProofWorkspace(path, target_sha, cache_seed, cache_mounts)
     finally:
         git = functools.partial(_git, primary, check=False)
-        if not _worktree_usage.remove_review_copy(path, git):
+        if added and not _worktree_usage.remove_review_copy(path, git):
             print(
                 f"warning: the review copy {path} could not be removed; the next review tries again",
                 file=sys.stderr,
@@ -313,21 +328,31 @@ def review_worktree(
 
 def renew_review_worktree(
     source_wt: Path, path: Path, sha: str, *, seed_caches: bool
-) -> None:
-    """Replace the used review copy `path` by a new one at `sha`, on the same path.
+) -> tuple[str, ...]:
+    """Replace the used review copy `path` by a new one at `sha`, on the same path; return the cache mounts of the new copy.
 
     A reviewer in a sandbox may leave files in a cache or in another ignored file that `git clean` keeps, so the
-    old copy is removed and not cleaned. `ProofBlocked` when it stays.
+    old copy is removed and not cleaned. A program that the earlier reviewer left in a process group of its own
+    may still write there, so the copy is asked about its users up to three times, one second apart; no process
+    is ended. `ProofBlocked` when the old copy is still in use or stays.
     """
     common_dir = _git(
         source_wt, "rev-parse", "--path-format=absolute", "--git-common-dir"
     )
     primary = Path(common_dir).parent
     git = functools.partial(_git, primary, check=False)
+    answer = _worktree_usage.in_use(path)
+    for _ in range(2):
+        if answer is None:
+            break
+        time.sleep(1)
+        answer = _worktree_usage.in_use(path)
+    if answer is not None:
+        raise ProofBlocked(f"the used review copy is still in use: {answer}")
     if not _worktree_usage.remove_review_copy(path, git):
         raise ProofBlocked("the used review copy could not be removed")
     git("worktree", "prune")
-    _add_review_copy(source_wt, common_dir, path, sha, seed_caches)
+    return _add_review_copy(source_wt, common_dir, path, sha, seed_caches)[1]
 
 
 def reset_detached_worktree(

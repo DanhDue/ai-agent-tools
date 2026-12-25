@@ -17,8 +17,10 @@ that says "the reviewer was not started" by a missing file relies on that folder
 from __future__ import annotations
 
 import contextlib
+import importlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -247,6 +249,7 @@ def test_rvi_ar_10_the_review_runner_puts_every_run_of_kiro_and_claude_into_the_
     }
 
 
+@rvi_support.needs_sandbox
 def test_rvi_fr_12_no_reviewer_starts_while_a_secret_file_is_still_in_the_copy(
     tmp_path: Path,
 ) -> None:
@@ -318,6 +321,7 @@ def test_the_next_reviewer_gets_a_fresh_copy(tmp_path: Path) -> None:
         "echo x > rvi-out/new.txt\n"
         "echo changed > target/old.txt\n"
         "echo x > target/new.txt\n"
+        '{ cat target/old.txt; cat target/new.txt; } > "@STATE@/written.txt"\n'
     )
     protect = (
         'echo ran > "@STATE@/ran.txt"\n'
@@ -343,12 +347,19 @@ def test_the_next_reviewer_gets_a_fresh_copy(tmp_path: Path) -> None:
         )
         rvi_support.git(repo, "add", "-A")
         rvi_support.git(repo, "commit", "-q", "-m", "order")
-        bin_dir = rvi_support.stub_bin(folder, {"kiro": kiro, "codex": look})
+        bin_dir = _with_usage_tools(
+            rvi_support.stub_bin(folder, {"kiro": kiro, "codex": look})
+        )
         return folder, repo, rvi_support.review(repo, folder, bin_dir, "--auto-quota")
 
     folder, repo, done = run("first", leave_files + PASS)
     assert done.returncode == 0, done.stderr
     assert _evidence(folder, "kiro", "ran.txt").is_file()
+    # The writes of the first reviewer to `target/` succeeded, so the fresh copy is what removed them.
+    assert (
+        _evidence(folder, "kiro", "written.txt").read_text(encoding="utf-8")
+        == "changed\nx\n"
+    )
     assert (
         _evidence(folder, "codex", "seen.txt").read_text(encoding="utf-8")
         == "app=VALUE = 1\nold=original\n"
@@ -360,17 +371,248 @@ def test_the_next_reviewer_gets_a_fresh_copy(tmp_path: Path) -> None:
         in text
     )
 
-    folder, repo, done = run("second", protect + PASS)
     try:
+        folder, repo, done = run("second", protect + PASS)
         assert done.returncode == 2, done.stderr
         assert "the used review copy could not be removed" in done.stderr
         assert _evidence(folder, "kiro", "ran.txt").is_file()
         assert not _evidence(folder, "codex", "started.txt").exists()
     finally:
-        for copy in (repo / ".worktrees").glob("*-review-*"):
+        for copy in (tmp_path / "second" / "repo" / ".worktrees").glob("*-review-*"):
             with contextlib.suppress(OSError):
                 subprocess.run(
                     ["/usr/bin/chflags", "-R", "nouchg", str(copy)],
                     check=False,
                     timeout=60,
                 )
+
+
+# Drivers that load the changed runner and change one place of it; `rvi_support.review` starts the one that a test names.
+_NOT_STARTED_DRIVER = """
+import contextlib
+import sys
+
+sys.path[:0] = sys.argv[1:3]
+import reviewer_sandbox
+
+
+@contextlib.contextmanager
+def refuses(argv, env, *, copy=None):
+    (copy / "rvi-out").mkdir(exist_ok=True)
+    (copy / "rvi-out" / "kept.txt").write_text("kept\\n", encoding="utf-8")
+    raise reviewer_sandbox.SandboxUnavailable("sandbox lost while starting")
+    yield
+
+
+reviewer_sandbox.unavailable_reason = lambda: None
+reviewer_sandbox.sandboxed = refuses
+import run_external_review
+
+sys.exit(run_external_review.main(sys.argv[3:]))
+"""
+_MORE_MOUNTS_DRIVER = """
+import sys
+
+sys.path[:0] = sys.argv[1:3]
+import run_external_review
+import manage_worker_pool
+
+real_link = manage_worker_pool.link_shared_caches
+calls = []
+
+
+def link(source, copy):
+    mounts = list(real_link(source, copy))
+    calls.append(copy)
+    if len(calls) > 1:
+        (copy / "extra-cache").mkdir(exist_ok=True)
+        mounts.append("extra-cache")
+    return mounts
+
+
+manage_worker_pool.link_shared_caches = link
+sys.exit(run_external_review.main(sys.argv[3:]))
+"""
+_NO_QUOTA_MODULE_DRIVER = """
+import os
+import sys
+from pathlib import Path
+
+sys.path[:0] = sys.argv[1:3]
+import reviewer_sandbox
+
+reviewer_sandbox.unavailable_reason = lambda: None
+import run_external_review
+
+run_external_review._AGY_QUOTA_PATH = Path(os.environ["RVI_AGY_QUOTA_PATH"])
+sys.exit(run_external_review.main(sys.argv[3:]))
+"""
+
+
+def _priority(repo: Path, *order: str) -> None:
+    """Commit the provider order `order` as the review configuration of `repo`."""
+    _write(
+        repo / ".devtool" / "review_config.json",
+        json.dumps({"provider_priority": list(order)}),
+    )
+    rvi_support.git(repo, "add", "-A")
+    rvi_support.git(repo, "commit", "-q", "-m", "order")
+
+
+def _with_usage_tools(bin_dir: Path) -> Path:
+    """Put `lsof` and `ps` on the `PATH` of the run: the renewal of a used copy asks who uses it."""
+    for tool in ("lsof", "ps"):
+        found = shutil.which(tool)
+        assert found is not None, f"{tool} is not on the PATH of the host"
+        if not (bin_dir / tool).exists():
+            (bin_dir / tool).symlink_to(found)
+    return bin_dir
+
+
+@rvi_support.needs_sandbox
+def test_a_renewal_that_git_refuses_stops_the_review_before_the_next_reviewer(
+    tmp_path: Path,
+) -> None:
+    """A failing `git worktree add` in the renewal ends the run with exit code 2 and no round, before the next heartbeat; this test carries no scenario id."""
+    repo = rvi_support.review_repository(tmp_path)
+    _with_secrets(repo, properties=False, cache=True)
+    _priority(repo, "kiro", "codex")
+    leave = (
+        'echo ran > "@STATE@/ran.txt"\n'
+        'echo "VALUE = 2" > src/app.py\n'
+        "echo x > target/new.txt\n" + PASS
+    )
+    started = '/usr/bin/touch "@STATE@/started.txt"\n' + PASS
+    bin_dir = _with_usage_tools(
+        rvi_support.stub_bin(tmp_path, {"kiro": leave, "codex": started})
+    )
+    # The first `git worktree add` of a review copy works, the second one (the renewal) is refused.
+    real_git = bin_dir / "git"
+    target = real_git.resolve()
+    real_git.unlink()
+    rvi_support.stub(
+        bin_dir,
+        "git",
+        'case "$*" in\n'
+        '  *"worktree add"*-review-*)\n'
+        f'    if [ -e "{tmp_path}/first-add" ]; then echo "fatal: refused" >&2; exit 128; fi\n'
+        f'    : > "{tmp_path}/first-add";;\n'
+        "esac\n"
+        f'exec "{target}" "$@"',
+    )
+
+    done = rvi_support.review(repo, tmp_path, bin_dir, "--auto-quota")
+
+    assert done.returncode == 2, done.stderr
+    assert "Traceback" not in done.stderr
+    assert (
+        "detached review worktree blocked: no fresh copy for the next reviewer: RuntimeError"
+        in done.stderr
+    )
+    assert _evidence(tmp_path, "kiro", "ran.txt").is_file()
+    assert not _evidence(tmp_path, "codex", "started.txt").exists()
+    assert not (repo / ".devtool" / "epic" / "demo" / "review_results.md").exists()
+    heartbeat = json.loads(
+        (repo / ".devtool" / "state" / "demo.heartbeat.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert heartbeat["review_state"]["cli"] == "kiro"
+
+
+def test_a_reviewer_that_never_started_does_not_use_up_the_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The copy is renewed only after a reviewer program was started; this test carries no scenario id."""
+    repo = rvi_support.review_repository(tmp_path)
+    _priority(repo, "kiro", "codex")
+    look = (
+        '{ test -e rvi-out/kept.txt && echo "kept=present"; } > "@STATE@/seen.txt"\n'
+        + PASS
+    )
+    bin_dir = _with_usage_tools(
+        rvi_support.stub_bin(tmp_path, {"kiro": PASS, "codex": look})
+    )
+    monkeypatch.setattr(rvi_support, "_DRIVER", _NOT_STARTED_DRIVER)
+
+    done = rvi_support.review(
+        repo, tmp_path, bin_dir, "--auto-quota", without_sandbox=True
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert "- **CLI**: codex" in _round(repo)
+    seen = _evidence(tmp_path, "codex", "seen.txt").read_text(encoding="utf-8")
+    assert seen == "kept=present\n"
+
+
+@rvi_support.needs_sandbox
+def test_the_renewed_copy_brings_its_own_cache_folders_into_the_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The `Secrets` line names the cache folders of the copy that the verdict came from; this test carries no scenario id."""
+    repo = rvi_support.review_repository(tmp_path)
+    _with_secrets(repo, properties=False, cache=True)
+    _priority(repo, "kiro", "codex")
+    leave = (
+        'echo ran > "@STATE@/ran.txt"\n'
+        'echo "VALUE = 2" > src/app.py\n'
+        "echo x > target/new.txt\n" + PASS
+    )
+    bin_dir = _with_usage_tools(
+        rvi_support.stub_bin(tmp_path, {"kiro": leave, "codex": PASS})
+    )
+    monkeypatch.setattr(rvi_support, "_DRIVER", _MORE_MOUNTS_DRIVER)
+
+    done = rvi_support.review(
+        repo, tmp_path, bin_dir, "--auto-quota", without_sandbox=True
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert _evidence(tmp_path, "kiro", "ran.txt").is_file()
+    assert (
+        "- **Secrets**: 1 removed by name; not searched: extra-cache, target, files and output of the checks\n"
+        in _round(repo)
+    )
+
+
+def test_a_cache_folder_with_a_secret_name_in_its_path_is_not_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The `Secrets` line leaves a folder out when any part of its path is a secret name; this test carries no scenario id."""
+    monkeypatch.syspath_prepend(str(rvi_support.KIT / "scripts"))
+    monkeypatch.syspath_prepend(str(rvi_support.DEV_SCRIPTS))
+    runner = importlib.import_module("run_external_review")
+
+    note = runner._secrets_note(
+        2, ["secureFiles/build", "app/local.properties/out", "app/build", "target"]
+    )
+
+    assert note == (
+        "2 removed by name; not searched: app/build, target, files and output of the checks"
+    )
+
+
+def test_a_missing_quota_module_skips_the_candidate_and_names_the_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A provider whose login check cannot load `agy_quota.py` is skipped like any failed check; this test carries no scenario id."""
+    repo = rvi_support.review_repository(tmp_path)
+    bin_dir = rvi_support.stub_bin(tmp_path, {"claude": PASS})
+    monkeypatch.setattr(rvi_support, "_DRIVER", _NO_QUOTA_MODULE_DRIVER)
+
+    done = rvi_support.review(
+        repo,
+        tmp_path,
+        bin_dir,
+        "--cli",
+        "claude",
+        without_sandbox=True,
+        variables={"RVI_AGY_QUOTA_PATH": str(tmp_path / "missing" / "agy_quota.py")},
+    )
+
+    assert "Traceback" not in done.stderr, done.stderr
+    assert done.returncode == 3, done.stderr
+    assert (
+        "claude/default: SKIPPED (login check failed: FileNotFoundError)" in done.stderr
+    )
+    assert not _evidence(tmp_path, "claude", "started.txt").exists()

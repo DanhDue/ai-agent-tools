@@ -239,8 +239,8 @@ def _start_problem(provider: str, timeout: int) -> str | None:
     """Why a provider with enough quota must not start, or None when it may.
 
     A provider that the sandbox covers does not start where the sandbox cannot start. Beyond that, only a
-    Claude login that ends within `timeout` seconds and cannot be renewed stops a start. A launcher that a
-    test puts in place is never judged.
+    Claude login that ends within `timeout` seconds and cannot be renewed stops a start, and so does a login
+    check that fails, named by its error type. A launcher that a test puts in place is never judged.
     """
     if _launcher_override is not None:
         return None
@@ -249,9 +249,13 @@ def _start_problem(provider: str, timeout: int) -> str | None:
         return None
     if (reason := box.unavailable_reason()) is not None:
         return str(reason)
-    if provider != "claude" or _load_agy_quota().claude_login_outlasts(timeout):
+    if provider != "claude":
         return None
-    return "login ends during the review and could not be renewed"
+    try:
+        outlasts = _load_agy_quota().claude_login_outlasts(timeout)
+    except Exception as exc:
+        return f"login check failed: {type(exc).__name__}"
+    return None if outlasts else "login ends during the review and could not be renewed"
 
 
 def _load_full_auto_module() -> Any:
@@ -2219,8 +2223,12 @@ def execute(
     liveness_probe: Callable[[subprocess.Popen[bytes]], Any] | None = None,
     active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
     env: Mapping[str, str] | None = None,
+    started: list[bool] | None = None,
 ) -> tuple[int | None, str, str]:
-    """Run to completion in its own process group, so a timeout also ends the CLI's children."""
+    """Run to completion in its own process group, so a timeout also ends the CLI's children.
+
+    `started` gets an item once the program is running; a program that cannot be spawned adds none.
+    """
     child_env = _build_child_env(command, base_env=env)
     cmd_name = command[0] if isinstance(command, list) and command else str(command)
     eff_idle = _resolve_review_idle_timeout(idle_timeout)
@@ -2240,6 +2248,8 @@ def execute(
         return 127, "", f"CLI binary '{cmd_name}' not found on PATH"
     except OSError as exc:
         return 1, "", f"Failed to spawn process '{cmd_name}': {exc}"
+    if started is not None:
+        started.append(True)
     if active_proc_holder is not None:
         active_proc_holder[0] = process
     try:
@@ -4822,8 +4832,13 @@ def _execute_candidate(
     live_log_path: Path | None = None,
     startup_idle_timeout: float | None = None,
     active_proc_holder: list[subprocess.Popen[Any] | None] | None = None,
+    started: list[bool] | None = None,
 ) -> tuple[int | None, str, str, str | None]:
-    """Execute one candidate `(provider, profile)` attempt, returning `(code, out, err, skip_reason)`."""
+    """Execute one candidate `(provider, profile)` attempt, returning `(code, out, err, skip_reason)`.
+
+    `started` gets an item when a reviewer program was started under the sandbox or a launcher; a sandbox that
+    was unavailable or a program that was missing leaves it empty.
+    """
     dispatch_answer = _load_dispatch_answer_module() if provider == "agy" else None
     if dispatch_answer is not None:
         prompt = dispatch_answer.AGY_READ_ONLY_RULE + "\n\n" + prompt
@@ -4877,6 +4892,8 @@ def _execute_candidate(
             child_env = _build_child_env(cmd)
 
         if _launcher_override is not None:
+            if started is not None:
+                started.append(True)
             code, out, err = _run_with_lease_heartbeat(
                 pool_mod,
                 owner_id=owner_id,
@@ -4926,6 +4943,7 @@ def _execute_candidate(
                         startup_idle_timeout=startup_idle_timeout,
                         liveness_probe=liveness_probe,
                         active_proc_holder=active_proc_holder,
+                        started=started,
                         **({} if sandbox_env is None else {"env": sandbox_env}),
                     )
             except box.SandboxUnavailable as exc:
@@ -5724,7 +5742,10 @@ def _preflight_has_eligible_candidate(
     quota_cache: dict[tuple[str, str | None], dict[str, Any]],
     base_sha: str | None = None,
 ) -> tuple[bool, list[str], bool]:
-    """Read-only fast preflight before prechecks/worktree creation; short-circuits on first eligible candidate."""
+    """Fast preflight before prechecks/worktree creation; short-circuits on first eligible candidate.
+
+    It changes no file of the repository, but its login check may renew a stored Claude login.
+    """
     providers, thresholds = _resolve_candidate_providers(root, args, kind, real_home)
     pool_mod = _pool_override if _pool_override is not None else _load_pool_module()
     quota_fetcher = (
@@ -5944,7 +5965,9 @@ def _secrets_note(removed: int | None, cache_mounts: Sequence[str]) -> str:
         return "none copied"
     box = _load_reviewer_sandbox()
     places = sorted(
-        mount for mount in cache_mounts if not box.is_secret_name(Path(mount).name)
+        mount
+        for mount in cache_mounts
+        if not any(box.is_secret_name(part) for part in Path(mount).parts)
     )
     unsearched = ", ".join([*places, "files and output of the checks"])
     return f"{removed} removed by name; not searched: {unsearched}"
@@ -6046,16 +6069,16 @@ def _run_with_candidate_exhaustion(
         What that reviewer left in a cache or in an ignored file shows no change, and `git clean` keeps it, so the
         copy is replaced and not cleaned: same path, new caches, new strip.
         """
-        nonlocal copy_used, removed_secrets
+        nonlocal copy_used, removed_secrets, cache_mounts
         if not copy_used:
             return
         try:
-            proof_workspace.renew_review_worktree(
+            cache_mounts = proof_workspace.renew_review_worktree(
                 root, exec_cwd, sha, seed_caches=removed_secrets is not None
             )
             if removed_secrets is not None:
                 removed_secrets = _load_reviewer_sandbox().remove_secrets(exec_cwd)
-        except (OSError, subprocess.CalledProcessError) as exc:
+        except (OSError, subprocess.CalledProcessError, RuntimeError) as exc:
             raise proof_workspace.ProofBlocked(
                 f"no fresh copy for the next reviewer: {type(exc).__name__}"
             ) from exc
@@ -6327,6 +6350,7 @@ def _run_with_candidate_exhaustion(
             args.cli = provider
             args.model = model_id
             args.thinking_level = thinking_level
+            _renew_used_copy()
             if active_epic:
                 _emit_review_heartbeat(
                     root,
@@ -6339,10 +6363,10 @@ def _run_with_candidate_exhaustion(
                     model=effective_model(provider, model_id),
                 )
             prompt = build_prompt(provider, model_id)
-            _renew_used_copy()
             before = status_lines(exec_cwd, active_epic)
             before_vscode = snapshot_vscode_settings(exec_cwd)
             live_log_path = _make_live_log_path(attempt_num, provider, "default")
+            started: list[bool] = []
             code, out, err, _skip = _execute_candidate(
                 provider=provider,
                 profile="default",
@@ -6360,9 +6384,11 @@ def _run_with_candidate_exhaustion(
                 live_log_path=live_log_path,
                 startup_idle_timeout=getattr(args, "startup_idle_timeout", None),
                 active_proc_holder=proc_holder,
+                started=started,
             )
             copy_used = (
-                is_detached
+                bool(started)
+                and is_detached
                 and provider in _load_reviewer_sandbox().COVERED
                 and (exec_cwd / proof_workspace.REVIEW_WORKTREE_MARKER).is_file()
             )
@@ -6544,6 +6570,7 @@ def _run_with_candidate_exhaustion(
                     args.cli = "agy"
                     args.model = model_id
                     args.thinking_level = thinking_level
+                    _renew_used_copy()
                     if active_epic:
                         _emit_review_heartbeat(
                             root,
@@ -6557,7 +6584,6 @@ def _run_with_candidate_exhaustion(
                             model=effective_model("agy", model_id),
                         )
                     prompt = build_prompt("agy", model_id)
-                    _renew_used_copy()
                     before = status_lines(exec_cwd, active_epic)
                     before_vscode = snapshot_vscode_settings(exec_cwd)
                     live_log_path = _make_live_log_path(attempt_num + 1, "agy", prof)
@@ -6724,6 +6750,7 @@ def _run_with_candidate_exhaustion(
         args.cli = "agy"
         args.model = model_id
         args.thinking_level = thinking_level
+        _renew_used_copy()
         if active_epic:
             _emit_review_heartbeat(
                 root,
@@ -6736,7 +6763,6 @@ def _run_with_candidate_exhaustion(
                 model=effective_model("agy", model_id),
             )
         prompt = build_prompt("agy", model_id)
-        _renew_used_copy()
         before = status_lines(exec_cwd, active_epic)
         before_vscode = snapshot_vscode_settings(exec_cwd)
         live_log_path = _make_live_log_path(attempt_num, "agy", prof)

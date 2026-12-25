@@ -733,7 +733,7 @@ def _prune_named_cache_dirs_unlocked(
                 continue
             # The caller works in the checkout of the repository, so only the worktrees are asked.
             if (
-                checkout_label != "repo_root"
+                checkout_path is not repo_root
                 and _worktree_usage.in_use(checkout_path) is not None
             ):
                 actions.append(f"skipped:in_use:{checkout_label}:{cache_name}")

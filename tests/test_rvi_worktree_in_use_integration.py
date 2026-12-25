@@ -105,8 +105,15 @@ def _sleeping(cwd: Path, **options: Any) -> contextlib.AbstractContextManager[An
 
 
 def _used(usage: ModuleType, folder: Path) -> str:
-    """The answer of `in_use` for `folder`, once it is not `None`."""
-    return str(rvi_support.until(lambda: usage.in_use(folder)))
+    """The answer of `in_use` for `folder`, once it names a process; `cannot check: ...` is no answer."""
+
+    def names_a_process() -> str | None:
+        answer: str | None = usage.in_use(folder)
+        return (
+            answer if answer is not None and answer.startswith("in use by ") else None
+        )
+
+    return str(rvi_support.until(names_a_process))
 
 
 def _has_branch(repo: Path, branch: str) -> bool:
@@ -573,3 +580,135 @@ def test_a_cache_stays_while_its_worktree_is_in_use(
     )
     assert named == ["pruned:demo-slot-1:target"]
     assert not (worktree / "target").exists()
+
+
+def _commit_unmerged(worktree: Path) -> None:
+    """Give `worktree` one commit that `main` lacks, so that it is `INACTIVE_UNMERGED`."""
+    (worktree / "src" / "extra.py").write_text("VALUE = 2\n", encoding="utf-8")
+    rvi_support.git(worktree, "add", "-A")
+    rvi_support.git(worktree, "commit", "-q", "-m", "unmerged work")
+
+
+def _ignore_target(repo: Path) -> None:
+    """`target` is untracked and ignored, so a worktree with it stays clean."""
+    with (repo / ".git" / "info" / "exclude").open("a", encoding="utf-8") as exclude:
+        exclude.write("target/\n")
+
+
+def _build_cache(worktree: Path) -> Path:
+    artifact = worktree / "target" / "debug" / "artifact.o"
+    artifact.parent.mkdir(parents=True, exist_ok=True)
+    artifact.write_bytes(b"artifact")
+    return artifact
+
+
+def test_a_worktree_called_repo_root_is_asked_about_its_users(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only the checkout of the repository is exempt from the question about users, not a folder with its label; this test carries no scenario id."""
+    gc = _module("worktree_gc")
+    usage = _module("_worktree_usage")
+    repo = rvi_support.repository(tmp_path)
+    worktree = rvi_support.worktree(repo, "repo_root", "epic/repo_root")
+    _commit_unmerged(worktree)
+    _ignore_target(repo)
+    artifact = _build_cache(worktree)
+    entries = gc.classify_worktrees(repo, base_ref="main", quiet_hours=0)
+    assert [(e.name, e.bucket) for e in entries] == [("repo_root", "INACTIVE_UNMERGED")]
+    real_probe = gc._worktree_storage.probe_active_writer_lock
+    started: list[subprocess.Popen[Any]] = []
+
+    with contextlib.ExitStack() as stack:
+
+        def probe_then_start(target: Path) -> bool:
+            """A process starts to work in the worktree right after the check for the writer lock."""
+            busy: bool = real_probe(target)
+            if not started:
+                started.append(stack.enter_context(_sleeping(worktree)))
+                _used(usage, worktree)
+            return busy
+
+        monkeypatch.setattr(
+            gc._worktree_storage, "probe_active_writer_lock", probe_then_start
+        )
+        named = gc.prune_named_cache_dirs(
+            repo, entries, ["target"], dry_run=False, base_ref="main"
+        )
+
+    assert named == ["skipped:in_use:repo_root:target"]
+    assert artifact.is_file()
+
+
+def _pool_module() -> ModuleType:
+    """The worker pool script as a module; a missing one fails the test and not the collection."""
+    sys.path.insert(0, str(POOL_SCRIPT.parent))
+    try:
+        return importlib.import_module("manage_worker_pool")
+    finally:
+        sys.path.remove(str(POOL_SCRIPT.parent))
+
+
+def test_a_slot_that_appears_after_the_lock_decision_is_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The cleanup removes no slot whose write lock it did not take; this test carries no scenario id."""
+    pool = _pool_module()
+    monkeypatch.setenv("D3NEXUS_LOCK_DIR", str(tmp_path / "locks"))
+    monkeypatch.setenv("D3NEXUS_WORKER_DIR", str(tmp_path / "workers"))
+    repo = rvi_support.repository(tmp_path)
+    slot = rvi_support.worktree(repo, "demo-slot-1", SLOT_BRANCH)
+    rvi_support.git(repo, "worktree", "remove", str(slot))
+    assert _has_branch(repo, SLOT_BRANCH) and not slot.exists()
+    real_lock = pool._pool_state_lock
+    created: list[bool] = []
+
+    @contextlib.contextmanager
+    def lock_after_the_slot_appears(repo_root: Path) -> Iterator[None]:
+        """The folder of the slot is created after the check for the write lock and before the state lock."""
+        if not created:
+            created.append(True)
+            rvi_support.git(repo, "worktree", "add", "-q", str(slot), SLOT_BRANCH)
+        with real_lock(repo_root):
+            yield
+
+    monkeypatch.setattr(pool, "_pool_state_lock", lock_after_the_slot_appears)
+    report = pool.cleanup_slots_report(repo, "demo", "demo", 1, base_ref="main")
+
+    assert slot.is_dir() and _has_branch(repo, SLOT_BRANCH)
+    assert report["ok"] is False and report["removed"] == []
+    assert len(report["preserved_in_use"]) == 1
+    assert report["preserved_in_use"][0].startswith(f"{SLOT_BRANCH}: ")
+
+
+def test_a_ghost_folder_that_a_program_uses_is_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A ghost folder is removed only when nobody uses it, and without a question it is removed as before; this test carries no scenario id."""
+    pool = _pool_module()
+    storage = _module("_worktree_storage")
+    usage = _module("_worktree_usage")
+    monkeypatch.setenv("D3NEXUS_LOCK_DIR", str(tmp_path / "locks"))
+    monkeypatch.setenv("D3NEXUS_WORKER_DIR", str(tmp_path / "workers"))
+    repo = rvi_support.repository(tmp_path)
+    ghost = repo / ".worktrees" / "ghost"
+    (ghost / "target" / "debug").mkdir(parents=True)
+    (ghost / "target" / "debug" / "artifact.o").write_bytes(b"artifact")
+
+    # 1. a process works in the ghost folder: the cleanup of the pool keeps it, and the question reaches the sweep
+    with _sleeping(ghost):
+        _used(usage, ghost)
+        report = pool.cleanup_slots_report(repo, "demo", "demo", 1, base_ref="main")
+        assert report["ghosts_removed"] == []
+        assert storage.sweep_ghost_worktrees(repo, keep=usage.in_use) == []
+    assert ghost.is_dir()
+
+    # 2. a question that keeps the folder, and one that does not
+    assert storage.sweep_ghost_worktrees(repo, keep=lambda folder: "yes") == []
+    assert ghost.is_dir()
+    assert storage.sweep_ghost_worktrees(repo, keep=lambda folder: None) == ["ghost"]
+    assert not ghost.exists()
+
+    # 3. nobody asks: the folder is removed as before
+    (ghost / "target").mkdir(parents=True)
+    (ghost / "target" / "artifact.o").write_bytes(b"artifact")
+    assert storage.sweep_ghost_worktrees(repo) == ["ghost"]

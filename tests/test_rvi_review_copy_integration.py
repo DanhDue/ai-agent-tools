@@ -19,6 +19,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -400,3 +401,139 @@ def test_rvi_fr_05_cancelling_an_epic_in_the_dashboard_keeps_a_worktree_in_use(
     page = DASHBOARD.read_text(encoding="utf-8")
     assert "skipped_in_use" in page
     assert "worktree(s) in use" in page
+
+
+def test_a_copy_that_another_process_removed_is_gone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The removal answers `True` for a folder that another process removed in between, and `False` while an entry is left; this test carries no scenario id."""
+    usage = _module("_worktree_usage", SCRIPTS)
+    real_remove = usage._remove
+
+    def copy(name: str) -> Path:
+        folder = tmp_path / name / "demo-review-4242"
+        _write_marker(folder, kind="review_worktree", owner_pid=4242)
+        (folder / ".git").write_text("gitdir: nowhere\n", encoding="utf-8")
+        (folder / "notes.txt").write_text("notes\n", encoding="utf-8")
+        return folder
+
+    # 1. another process removes the whole folder while its entries are removed
+    gone = copy("gone")
+
+    def removed_by_another_process(path: Path) -> None:
+        if gone.exists():
+            shutil.rmtree(gone)
+        real_remove(path)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(usage, "_remove", removed_by_another_process)
+        assert usage.remove_review_copy(gone, lambda *args: None) is True
+    assert not gone.exists()
+
+    # 2. an entry stays: the marker and `.git` stay too, and the answer is `False`
+    stays = copy("stays")
+
+    def refused(path: Path) -> None:
+        if path.name == "notes.txt":
+            raise PermissionError(path.name)
+        real_remove(path)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(usage, "_remove", refused)
+        assert usage.remove_review_copy(stays, lambda *args: None) is False
+    assert (stays / "notes.txt").is_file()
+    assert (stays / MARKER).is_file() and (stays / ".git").is_file()
+
+
+def test_a_marked_copy_that_stays_is_named_as_such(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A review copy that the prune step could not remove is not called a folder that is no review copy; this test carries no scenario id."""
+    usage = _module("_worktree_usage", SCRIPTS)
+    pw = _module("proof_workspace", DEV_SCRIPTS, SCRIPTS)
+    repo = rvi_support.repository(tmp_path)
+    # The number of this process with another start time: the owner is gone, and the copy is marked.
+    stale = repo / ".worktrees" / f"demo-review-{os.getpid()}"
+    _write_marker(
+        stale, kind="review_worktree", owner_pid=os.getpid(), owner_started=OTHER_START
+    )
+    (stale / "notes.txt").write_text("notes\n", encoding="utf-8")
+
+    def refused(path: Path) -> None:
+        raise PermissionError(path.name)
+
+    monkeypatch.setattr(usage, "_remove", refused)
+    with (
+        pytest.raises(pw.ProofBlocked) as blocked,
+        pw.review_worktree(repo, "demo"),
+    ):
+        pytest.fail("the review must not start")
+
+    message = str(blocked.value)
+    assert str(stale) in message
+    assert "is a review copy that the prune step could not remove" in message
+    assert "not a review copy" not in message
+
+
+def test_a_review_removes_only_the_copy_that_it_added(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A folder that somebody else created while the copy was added stays when the add fails; this test carries no scenario id."""
+    pw = _module("proof_workspace", DEV_SCRIPTS, SCRIPTS)
+    repo = rvi_support.repository(tmp_path)
+    foreign = repo / ".worktrees" / f"demo-review-{os.getpid()}"
+    real_git = pw._git
+
+    def somebody_creates_the_folder(cwd: Path, *args: str, **options: Any) -> str:
+        if args[:2] == ("worktree", "add"):
+            foreign.mkdir(parents=True)
+            (foreign / "notes.txt").write_text("my notes\n", encoding="utf-8")
+        return str(real_git(cwd, *args, **options))
+
+    monkeypatch.setattr(pw, "_git", somebody_creates_the_folder)
+    with (
+        pytest.raises(RuntimeError, match="worktree add"),
+        pw.review_worktree(repo, "demo"),
+    ):
+        pytest.fail("the review must not start")
+
+    assert (foreign / "notes.txt").read_text(encoding="utf-8") == "my notes\n"
+
+
+def test_a_used_copy_is_renewed_only_when_no_program_uses_it(tmp_path: Path) -> None:
+    """A program that the earlier reviewer left in a group of its own keeps the copy, and a short-lived one does not; this test carries no scenario id."""
+    usage = _module("_worktree_usage", SCRIPTS)
+    pw = _module("proof_workspace", DEV_SCRIPTS, SCRIPTS)
+    repo = rvi_support.repository(tmp_path)
+    (repo / "secureFiles").mkdir()
+    (repo / "secureFiles" / "key.jks").write_text("not a key\n", encoding="utf-8")
+    sha = rvi_support.git(repo, "rev-parse", "HEAD")
+
+    with pw.review_worktree(repo, "demo", seed_caches=True) as copy:
+        notes = copy.path / "notes.txt"
+        notes.write_text("left by the reviewer\n", encoding="utf-8")
+
+        # 1. a program in a process group of its own works in the copy: it stays, with the answer of the question
+        with rvi_support.running(
+            [SLEEP, "60"], copy.path, start_new_session=True
+        ) as user:
+            rvi_support.until(lambda: usage.in_use(copy.path))
+            began = time.monotonic()
+            with pytest.raises(pw.ProofBlocked) as blocked:
+                pw.renew_review_worktree(repo, copy.path, sha, seed_caches=True)
+            assert time.monotonic() - began >= 2
+            assert str(blocked.value).endswith(f"in use by {user.pid} (sleep)")
+            assert user.poll() is None
+        assert notes.is_file()
+
+        # 2. a program that ends while the question is repeated: the copy is renewed, with the mounts of the new copy
+        with rvi_support.running(
+            [SLEEP, "1.2"], copy.path, start_new_session=True
+        ) as short:
+            rvi_support.until(lambda: usage.in_use(copy.path))
+            mounts = pw.renew_review_worktree(repo, copy.path, sha, seed_caches=True)
+            assert short.poll() is not None
+        assert not notes.exists()
+        assert (copy.path / MARKER).is_file()
+        assert mounts == copy.cache_mounts
+        assert (copy.path / "secureFiles").exists()

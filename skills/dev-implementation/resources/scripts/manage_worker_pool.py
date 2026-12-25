@@ -1212,6 +1212,7 @@ def _init_locked_slots(
         _ws.sweep_ghost_worktrees(
             repo_root,
             reclaimable_paths=[Path(u["path"]) for u in init_slot_updates.values()],
+            keep=_wu.in_use,
         )
         _emit_pool_heartbeat(
             root,
@@ -3743,14 +3744,22 @@ def cleanup_slots_report(
         with contextlib.ExitStack() as held:
             # The write lock of the slot comes before the state lock of the pool: a dispatch holds the
             # first one while it works and takes the second one at its end. `stale_only` removes no folder.
+            guarded = False
             if not stale_only and wt_path is not None and wt_path.is_dir():
                 try:
                     held.enter_context(_wr.checkout_guard(wt_path, real_home=None))
                 except _wr.CheckoutBusy as exc:
                     preserved_in_use.append(f"{branch}: {exc}")
                     continue
+                guarded = True
             held.enter_context(_pool_state_lock(repo_root))
             wt_exists = wt_path is not None and wt_path.is_dir()
+            if wt_exists and not stale_only and not guarded:
+                preserved_in_use.append(
+                    f"{branch}: the folder appeared after the check for its write lock, "
+                    "so the lock was not taken; run the cleanup again"
+                )
+                continue
             branch_exists = _ref_exists(repo_root, branch)
 
             if not wt_exists and not branch_exists:
@@ -3862,7 +3871,7 @@ def cleanup_slots_report(
             capture_output=True,
             check=False,
         )
-        ghosts_removed = _ws.sweep_ghost_worktrees(repo_root)
+        ghosts_removed = _ws.sweep_ghost_worktrees(repo_root, keep=_wu.in_use)
         try:
             reaped_dd = _ws.reap_orphaned_xcode_derived_data(repo_root, dry_run=False)
         except Exception:

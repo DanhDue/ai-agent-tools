@@ -4256,8 +4256,12 @@ def sweep_ghost_worktrees(
     repo_root: Path,
     *,
     reclaimable_paths: Sequence[Path] = (),
+    keep: Callable[[Path], object] | None = None,
 ) -> list[str]:
-    """Re-verify and remove ghost directories under `<repo_root>/.worktrees`, preserving live heartbeat slots."""
+    """Re-verify and remove ghost directories under `<repo_root>/.worktrees`, preserving live heartbeat slots.
+
+    `keep(ghost)` is asked right before the removal; a true answer keeps the folder.
+    """
     reclaimable: set[Path] = set()
     for path in reclaimable_paths:
         with contextlib.suppress(OSError):
@@ -4274,6 +4278,8 @@ def sweep_ghost_worktrees(
         if ghost_resolved not in reclaimable:
             if ghost_resolved in _live_heartbeat_slot_paths(repo_root):
                 continue
+        if keep is not None and keep(ghost):
+            continue
         try:
             shutil.rmtree(ghost)
         except OSError:
