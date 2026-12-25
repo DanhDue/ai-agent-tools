@@ -47,6 +47,14 @@ from _epic_docs import resolve_epic_doc_at
 
 EXIT_OK, EXIT_GIT, EXIT_CONFLICT, EXIT_PRECONDITION, EXIT_POSTCONDITION = 0, 1, 2, 3, 4
 MIN_GIT = (2, 38)  # git merge-tree --write-tree
+BASE_GATE_SCRIPT = (
+    Path(__file__).resolve().parents[3]
+    / "quality_check"
+    / "resources"
+    / "scripts"
+    / "base_gate.py"
+)
+BASE_GATE_TIMEOUT_SEC = 60
 
 # Never hand-merged: taken from the base during the rebase, regenerated once afterwards.
 REGENERATE_PATTERNS = (
@@ -781,12 +789,21 @@ def cmd_verify_tier(args) -> tuple[int, dict]:
     warnings: list[str] = []
     if dirty_files(untracked=False):
         warnings.append("the worktree has uncommitted changes")
+    base_behind = (
+        int(out("rev-list", "--count", f"{head}..{args.base}")) if base_tip else 0
+    )
+    if base_behind:
+        warnings.append(
+            f"{args.base} has {base_behind} commit(s) that {branch} lacks; "
+            "run preflight and rebase again before you verify"
+        )
     return EXIT_OK, {
         "command": "verify-tier",
         "branch": branch,
         "tier": tier,
         "verification": VERIFICATION[tier],
         "candidate_sha": head,
+        "base_behind": base_behind,
         "changed_test_files": _changed_test_files(onto, head),
         **upstream_context(since, onto, head),
         "warnings": warnings,
@@ -817,6 +834,24 @@ def guard_epic_closure(base: str, sha: str, allowed: list[str]) -> list[str]:
     if designs:
         warnings.append(recording_step(designs))
     return warnings
+
+
+def store_base_gate(base: str) -> str:
+    """Keep the certified receipt as the result of the new base; a failure comes back as a warning, never as an error."""
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(BASE_GATE_SCRIPT), "store", "--base", base],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=BASE_GATE_TIMEOUT_SEC,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        return f"warning: not stored: {error}"
+    if proc.returncode == 0:
+        return proc.stdout.strip()
+    lines = (proc.stderr or proc.stdout).strip().splitlines()
+    return f"warning: not stored: {lines[-1] if lines else f'exit {proc.returncode}'}"
 
 
 def cmd_land(args) -> tuple[int, dict]:
@@ -889,6 +924,7 @@ def cmd_land(args) -> tuple[int, dict]:
                 f"git merge failed in {checkout} and was aborted: {result.stderr.strip()}"
             )
     check_landed(args.base, old_base, sha, checkout)
+    base_gate = store_base_gate(args.base)
     pool_cleanup = cleanup_landed_worker_branches(branch, args.base)
     return EXIT_OK, {
         "command": "land",
@@ -898,6 +934,7 @@ def cmd_land(args) -> tuple[int, dict]:
         "verified_sha": sha,
         "checkout": str(checkout) if checkout else None,
         "pool_cleanup": pool_cleanup,
+        "base_gate": base_gate,
         "warnings": warnings,
     }
 
@@ -1083,9 +1120,7 @@ def build_parser() -> argparse.ArgumentParser:
     land = add("land")
     land.add_argument("--verified", required=True)
     land.add_argument("--title", required=True)
-    land.add_argument(
-        "--allow-open-epic", action="append", default=[], metavar="SLUG"
-    )
+    land.add_argument("--allow-open-epic", action="append", default=[], metavar="SLUG")
     return parser
 
 

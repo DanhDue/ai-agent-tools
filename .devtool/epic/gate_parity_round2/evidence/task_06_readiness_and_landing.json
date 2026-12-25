@@ -1,0 +1,230 @@
+{
+  "schema": 1,
+  "task": "task_06_readiness_and_landing",
+  "runs": {
+    "red": {
+      "head": "7dd661778a5cc607498e28fd0c823903d21da3a0",
+      "tree": "43289d07f9a33e8a16b174749350b4fd4a530774",
+      "patch_id": "bd64627384df7580b3e99f05b31accd38d24f9d8",
+      "started": "2026-12-25T06:05:41Z",
+      "finished": "2026-12-25T06:05:43Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_readiness_and_landing_integration.py::test_gpr_hp_06_readiness_shows_the_stored_result_of_the_base",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:05:41Z",
+          "finished": "2026-12-25T06:05:42Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_________ test_gpr_hp_06_readiness_shows_the_stored_result_of_the_base _________",
+            "tests/test_gpr_readiness_and_landing_integration.py:166: in test_gpr_hp_06_readiness_shows_the_stored_result_of_the_base",
+            "    assert [ln for ln in lines if ln.startswith(\"R11 \")] == [\"R11 PASS\", note]",
+            "E   AssertionError: assert [] == ['R11 PASS', ...r this code)']",
+            "E     ",
+            "E     Right contains 2 more items, first extra item: 'R11 PASS'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gpr_readiness_and_landing_integration.py::test_gpr_hp_06_readiness_shows_the_stored_result_of_the_base",
+            "1 failed in 1.19s"
+          ],
+          "output_sha256": "58bf9c9be2a24b779d9d76a6a8523bc1b7e333e5a25a78bf5ea309cd2719ab4c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "7dd661778a5cc607498e28fd0c823903d21da3a0",
+      "tree": "1bfa4c4a971db72f5941891a97db8026f4168ae6",
+      "patch_id": "52706782c76de6fac41ad14bf31e7e1406585549",
+      "started": "2026-12-25T06:13:40Z",
+      "finished": "2026-12-25T06:27:14Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_readiness_and_landing_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:13:40Z",
+          "finished": "2026-12-25T06:13:57Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 17.38s"
+          ],
+          "output_sha256": "1966e99105b6b0b1e4c259476be1f23bd1e8a1c91a3f37d38bf9ef40305f9797",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_check_epic_readiness.py skills/dev-implementation/resources/scripts/test_inter_epic_dependencies.py skills/dev-implementation/resources/scripts/test_package_and_revise_epic.py skills/dev-implementation/resources/scripts/test_replay_and_measure.py tests/test_dtrp_readiness_r9_integration.py tests/test_pcb_readiness_r10_integration.py tests/test_ocl_readiness_and_audit_integration.py tests/test_rpcph_readiness_traceability_and_baseline_integration.py tests/test_dtrp_design_risk_consumers_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:13:57Z",
+          "finished": "2026-12-25T06:15:54Z",
+          "output_tail": [
+            ".................................................................... [ 66%]",
+            "..................................                                       [100%]",
+            "102 passed, 4 subtests passed in 116.48s (0:01:56)"
+          ],
+          "output_sha256": "7e5fa7503503e4e05de700bd2ccdd055c3390689b860c909c8ed14a4d297b629",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/finishing-a-development-branch/resources/scripts/test_integrate_branch.py tests/test_epic_closure_guard.py tests/test_phase2b_cli_and_stage4.py tests/test_qpbs_stage4_conflicts_and_sdd_integration.py tests/test_qpbs_e2e_acceptance_integration.py tests/test_slqr_receipt_coverage_and_scaffolder.py tests/test_htr_host_tuning.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:15:54Z",
+          "finished": "2026-12-25T06:17:24Z",
+          "output_tail": [
+            "........................................................................ [ 42%]",
+            "........................................................................ [ 85%]",
+            ".........................                                                [100%]",
+            "169 passed in 89.90s (0:01:29)"
+          ],
+          "output_sha256": "4e79468fcf3a7fd3697c62b0975d2a544cb943dd577c5a9516c3ba301e6dc0cb",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rsdh_orchestration.py tests/test_tpdr_revise_links_and_readiness_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:17:24Z",
+          "finished": "2026-12-25T06:18:46Z",
+          "output_tail": [
+            "................................                                         [100%]",
+            "32 passed in 81.87s (0:01:21)"
+          ],
+          "output_sha256": "d03a1d0a97c10041bdad0483dafba97ca78a119ff2d248267005470a984a0645",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/check_epic_readiness.py skills/finishing-a-development-branch/resources/scripts/integrate_branch.py tests/test_gpr_readiness_and_landing_integration.py && ruff format --check skills/dev-implementation/resources/scripts/check_epic_readiness.py skills/finishing-a-development-branch/resources/scripts/integrate_branch.py tests/test_gpr_readiness_and_landing_integration.py && mypy skills/dev-implementation/resources/scripts/check_epic_readiness.py skills/finishing-a-development-branch/resources/scripts/integrate_branch.py tests/test_gpr_readiness_and_landing_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:18:46Z",
+          "finished": "2026-12-25T06:18:47Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "c5c6c08982e5f414e59975e25c54efb6a40f89b31dc568fac65ec8b686aedfd3",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gpr-task-06.xml tests/test_gpr_readiness_and_landing_integration.py",
+          "expect": "exit 0; results build/test-results/gpr-task-06.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T06:18:47Z",
+          "finished": "2026-12-25T06:27:12Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 15.70s"
+          ],
+          "output_sha256": "f67c6279fbbef9940efb1e5007751dd9b86ad0d2cadbe0554a894f4e86af5c17",
+          "test_state_wait_seconds": 489.647,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/gpr-task-06.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 6,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gpr_hp_06_readiness_shows_the_stored_result_of_the_base",
+                  "classname": "tests.test_gpr_readiness_and_landing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_ec_06_readiness_refuses_a_red_check_without_a_real_owner",
+                  "classname": "tests.test_gpr_readiness_and_landing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_st_06_a_landing_stores_the_result_for_the_next_epic",
+                  "classname": "tests.test_gpr_readiness_and_landing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_st_10_a_landing_neither_waits_for_a_base_run_nor_replaces_a_newer_result",
+                  "classname": "tests.test_gpr_readiness_and_landing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_ar_06_verify_tier_reports_how_far_the_base_has_moved_and_keeps_the_tier",
+                  "classname": "tests.test_gpr_readiness_and_landing_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_fr_06_a_landing_stays_valid_when_its_result_cannot_be_stored",
+                  "classname": "tests.test_gpr_readiness_and_landing_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/check_epic_readiness.py",
+            "skills/finishing-a-development-branch/resources/scripts/integrate_branch.py",
+            "tests/test_gpr_readiness_and_landing_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T06:05:43Z",
+      "red_seq": 1
+    }
+  }
+}
