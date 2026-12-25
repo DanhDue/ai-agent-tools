@@ -36,3 +36,39 @@ Position: oppose
 Strongest-Objection: The public rebind command can promote a pre-review receipt to final Gate 4 certification without verifying that any review occurred.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-25T03:10:12Z
+- **SHA**: 365762ad278b9cca0c6145013b290e5743f0ecdc
+- **Base**: main
+- **CLI**: kiro
+- **Profile**: default
+- **Model**: gpt-5.6-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: openai
+- **Kind**: principal
+- **Scope**: delta from round 1 (7010668)
+- **Position**: concerns
+- **Strongest-Objection**: The Playwright parser still accepts arbitrary scripts that merely receive “playwright test” as inert arguments.
+- **Raw log**: `build/reviews/gate_parity_round2_principal_round2_365762a.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. A non-Playwright command can satisfy the three-repeat gate without executing Playwright.
+2. none
+3. none
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | .devtool/epic/gate_parity_round2/task_04_task_list_checks.md:Decisions Already Made, lines 133-134 | The Round 1 fix remains incomplete: `_playwright_filters` permits any interpreter or script file and then searches its arguments for adjacent `playwright test` tokens. A read-only probe using the named parsing helpers showed that both `python3 scripts/smoke.py --label playwright test tests/e2e/a.spec.ts --repeat-each=3` and `python3 -c 'print(1)' playwright test tests/e2e/a.spec.ts --repeat-each=3` satisfy this contract without running Playwright, contrary to HLD goal 5 and GPR-FR-13. Proposed: accept direct Playwright/package-runner commands, and accept script wrappers only through an explicit forwarding boundary grounded in the wrapper contract, such as `run_playwright_harness.py --test-cmd <playwright command>`; remove generic interpreter/script acceptance and add both false-positive commands to GPR-FR-13. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The Playwright parser still accepts arbitrary scripts that merely receive “playwright test” as inert arguments.
+Verdict: CHANGES REQUIRED
+```
