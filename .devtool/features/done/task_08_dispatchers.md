@@ -1,13 +1,13 @@
 ---
 id: "task_08_dispatchers"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "reviewer_isolation"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T21:10:44Z"
+completedAt: "2026-12-25T21:10:44Z"
 labels: ["feature", "security"]
 order: "a08"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 08: Read-Only Runs of Kiro Start in the Sandbox
 
-Epic: [reviewer_isolation](../epic/reviewer_isolation/reviewer_isolation.md)
+Epic: [reviewer_isolation](../../epic/reviewer_isolation/reviewer_isolation.md)
 
 ## Requirement Analysis
 
@@ -140,23 +140,23 @@ Then both runs are "model_unavailable", and the error text of each is "CLI binar
 
 ## Definition of Done
 
-- [ ] The printed read-only command for Kiro starts with the sandbox, in `resolve` and in the brief; the others do not change (V2)
-- [ ] Exactly the read-only runs of Kiro are sandboxed, in both dispatchers (V2)
-- [ ] The three provider errors are `model_unavailable`, and the failed test is `task_failure` (V2)
-- [ ] Without a sandbox the stub does not start, and no option turns the sandbox off (V2)
-- [ ] A read-only run reads the code, changes nothing and does not see `.env` (V2)
-- [ ] A missing `kiro-cli` is reported by its name in both dispatchers (V2)
-- [ ] The suites of the dispatcher, of the runner and of the briefs pass (V3, V4, V5)
-- [ ] The static checks pass on the files of this task (V8)
-- [ ] The six assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-08.xml` (V9)
+- [x] The printed read-only command for Kiro starts with the sandbox, in `resolve` and in the brief; the others do not change (V2) - exit 0, 6 passed (HP-10)
+- [x] Exactly the read-only runs of Kiro are sandboxed, in both dispatchers (V2) - exit 0, 6 passed (AR-09: 12 runs, file missing only after the 2 read-only Kiro runs)
+- [x] The three provider errors are `model_unavailable`, and the failed test is `task_failure` (V2) - exit 0, 6 passed (FR-09)
+- [x] Without a sandbox the stub does not start, and no option turns the sandbox off (V2) - exit 0, 6 passed (FR-10: sandbox-exec missing and nested sandbox, stub marker absent)
+- [x] A read-only run reads the code, changes nothing and does not see `.env` (V2) - exit 0, 6 passed (FR-11, with a write-mode control run)
+- [x] A missing `kiro-cli` is reported by its name in both dispatchers (V2) - exit 0, 6 passed (FR-15)
+- [x] The suites of the dispatcher, of the runner and of the briefs pass (V3, V4, V5) - exit 0, V3 124 passed, V4 94 passed, V5 218 passed (V6 and V7 also exit 0)
+- [x] The static checks pass on the files of this task (V8) - exit 0, ruff check, ruff format --check and mypy clean
+- [x] The six assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-08.xml` (V9) - exit 0, 6 passed, 0 skipped, report written 2026-12-26 03:46
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 06](../epic/reviewer_isolation/task_06_provider_ready.md)
-- Blocked by: [Task 07](../epic/reviewer_isolation/task_07_sandbox.md)
+- Blocked by: [Task 06](../../epic/reviewer_isolation/task_06_provider_ready.md)
+- Blocked by: [Task 07](../../epic/reviewer_isolation/task_07_sandbox.md)
 
 ## References & Rollback
 
-- Reference HLD: [reviewer_isolation.md](../epic/reviewer_isolation/reviewer_isolation.md)
-- Reference BDD: [bdd_scenarios.md](../epic/reviewer_isolation/bdd_scenarios.md)
+- Reference HLD: [reviewer_isolation.md](../../epic/reviewer_isolation/reviewer_isolation.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/reviewer_isolation/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its modules; no data migration is needed.

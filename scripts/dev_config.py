@@ -66,6 +66,7 @@ _pc = _load_module_by_path("persona_config", _SCRIPTS_DIR / "persona_config.py")
 _pool = _load_module_by_path("agy_profile_pool", _SCRIPTS_DIR / "agy_profile_pool.py")
 _dispatch = _load_module_by_path("agy_dispatch", _SCRIPTS_DIR / "agy_dispatch.py")
 _wr = _load_module_by_path("_worker_records", _SCRIPTS_DIR / "_worker_records.py")
+_box = _load_module_by_path("reviewer_sandbox", _SCRIPTS_DIR / "reviewer_sandbox.py")
 PERSONAS: tuple[str, ...] = _pc.PERSONAS
 ALLOWED_CLIS: frozenset[str] = _pc.ALLOWED_CLIS
 PersonaConfigError = _pc.PersonaConfigError
@@ -2022,7 +2023,7 @@ def cmd_resolve(
     )
     argv = _pc.build_dispatch_argv(binding, mode, headless_flags=headless_flags)
     if fmt == "argv":
-        print(shlex.join(argv))
+        print(shlex.join(_box.printed_command(argv, mode)))
         return 0
     payload = asdict(binding)
     payload["argv"] = argv

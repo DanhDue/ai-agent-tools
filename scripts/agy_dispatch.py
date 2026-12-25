@@ -71,6 +71,7 @@ _state_envelope = _load_module_by_path(
 _ps = _load_module_by_path("_process_safety", _SCRIPTS_DIR / "_process_safety.py")
 _da = _load_module_by_path("_dispatch_answer", _SCRIPTS_DIR / "_dispatch_answer.py")
 _wr = _load_module_by_path("_worker_records", _SCRIPTS_DIR / "_worker_records.py")
+_box = _load_module_by_path("reviewer_sandbox", _SCRIPTS_DIR / "reviewer_sandbox.py")
 
 
 _WORKTREE_STORAGE_LOCK = threading.Lock()
@@ -1719,6 +1720,25 @@ def _restore_worker_signal_handlers(installed: bool, previous: Any) -> None:
         _SUPERVISOR.uninstall()
 
 
+SandboxUnavailable = _box.SandboxUnavailable
+
+
+def read_only_box(
+    mode: str,
+    argv: list[str],
+    env: dict[str, str],
+    launcher: Any = None,
+) -> contextlib.AbstractContextManager[tuple[list[str], dict[str, str]]]:
+    """The command and environment to start: in the sandbox for a read-only Kiro, unchanged for every other run.
+
+    A launcher that a test puts in place is not a real start, so it is left alone. `SandboxUnavailable` when the
+    sandbox or the program is missing; the caller ends that run as `model_unavailable`.
+    """
+    if mode == "read-only" and launcher is None and _box.cli_of(argv[0]) == "kiro":
+        return _box.sandboxed(argv, env)
+    return contextlib.nullcontext((argv, env))
+
+
 def _dispatch_direct_non_pool(
     binding: PersonaBinding,
     mode: str,
@@ -1771,27 +1791,33 @@ def _dispatch_direct_non_pool(
             holder, log_stream=log_stream, warnings_sink=teardown_warnings
         )
         attempt_start_iso = datetime.now(timezone.utc).isoformat()
+        refusal: str | None = None
         try:
-            rc, out, err = _execute_launch(
-                argv,
-                cwd=cwd_path,
-                env=launch_env,
-                stdin_text=prompt_text,
-                profile=profile_label,
-                via_ag_run=False,
-                launcher=launcher,
-                active_proc_holder=holder,
-                timeout_seconds=timeout_seconds,
-                idle_timeout_seconds=idle_timeout_seconds,
-                log_stream=log_stream,
-                liveness_poll_interval=liveness_poll_interval,
-                min_free_disk_gb=min_free_disk_gb,
-                disk_check_interval=disk_check_interval,
-                real_home=real_home,
-                teardown_warnings=teardown_warnings,
-                abort_reason_out=abort_reasons,
-                worker_owner=worker_owner,
-            )
+            with read_only_box(mode, argv, launch_env, launcher) as (run_argv, run_env):
+                rc, out, err = _execute_launch(
+                    run_argv,
+                    cwd=cwd_path,
+                    env=run_env,
+                    stdin_text=prompt_text,
+                    profile=profile_label,
+                    via_ag_run=False,
+                    launcher=launcher,
+                    active_proc_holder=holder,
+                    timeout_seconds=timeout_seconds,
+                    idle_timeout_seconds=idle_timeout_seconds,
+                    log_stream=log_stream,
+                    liveness_poll_interval=liveness_poll_interval,
+                    min_free_disk_gb=min_free_disk_gb,
+                    disk_check_interval=disk_check_interval,
+                    real_home=real_home,
+                    teardown_warnings=teardown_warnings,
+                    abort_reason_out=abort_reasons,
+                    worker_owner=worker_owner,
+                )
+        except SandboxUnavailable as exc:
+            refusal = str(exc)
+            rc, out, err = 1, "", refusal
+            log_stream.write_chunk("stderr", f"{refusal}\n")
         finally:
             attempt_end_iso = datetime.now(timezone.utc).isoformat()
             _restore_worker_signal_handlers(installed_sig, prev_sig)
@@ -1868,6 +1894,8 @@ def _dispatch_direct_non_pool(
     report_lines: list[str] = []
     if status == "model_unavailable":
         reason = "model_unavailable"
+        if refusal is not None:
+            report_lines.append(refusal)
     elif is_stall:
         reason = "idle_stall_timeout"
         report_lines.append(err)

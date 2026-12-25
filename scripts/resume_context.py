@@ -119,6 +119,13 @@ def _load_persona_config() -> Any:
     )
 
 
+def _load_reviewer_sandbox() -> Any:
+    """Load scripts/reviewer_sandbox.py by explicit path."""
+    return _load_module_by_path(
+        "reviewer_sandbox", _KIT_SCRIPTS_DIR / "reviewer_sandbox.py"
+    )
+
+
 def _load_dev_config() -> Any:
     """Load scripts/dev_config.py by explicit path."""
     return _load_module_by_path("dev_config", _KIT_SCRIPTS_DIR / "dev_config.py")
@@ -4131,8 +4138,11 @@ MANDATORY TASKS & RULES:
             else None
         )
         dispatch_argv = shlex.join(
-            pc.build_dispatch_argv(
-                binding, dispatch_mode, headless_flags=headless_flags
+            _load_reviewer_sandbox().printed_command(
+                pc.build_dispatch_argv(
+                    binding, dispatch_mode, headless_flags=headless_flags
+                ),
+                dispatch_mode,
             )
         )
         is_agy_plan_ro = binding.cli == "agy" and role_key in (
