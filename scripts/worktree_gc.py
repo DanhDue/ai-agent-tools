@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Safe multi-repo `.worktrees/*` classifier, cache pruner, and garbage collector.
 
-Exposed via `d3nexus worktree-gc`. Classifies `.worktrees/*` entries into five
+Exposed via `d3nexus worktree-gc`. Classifies `.worktrees/*` entries into six
 buckets (checking `is_symlink()` first so bridge symlinks are never traversed or
 mutated), defaults to read-only dry-run, and re-classifies every entry under the
 pool state lock immediately before mutating it.
@@ -29,6 +29,7 @@ if _SCRIPTS_DIR not in sys.path:
 
 import _state_envelope  # noqa: E402
 import _worktree_storage  # noqa: E402
+import _worktree_usage  # noqa: E402
 
 BUCKETS: tuple[str, ...] = (
     "BRIDGE_SYMLINK_PROTECTED",
@@ -36,6 +37,7 @@ BUCKETS: tuple[str, ...] = (
     "MERGED_CLEAN",
     "INACTIVE_UNMERGED",
     "DIRTY_PROTECTED",
+    "IN_USE_PROTECTED",
 )
 PRUNABLE_CACHE_DIRS: tuple[str, ...] = _worktree_storage.RECLAIMABLE_CACHE_DIRS
 LIVE_HEARTBEAT_WINDOW_SEC: int = 6 * 3600
@@ -43,6 +45,9 @@ SLOT_BRANCH_RE: re.Pattern[str] = re.compile(r"-slot-\d+$")
 _LIVE_SLOT_STATUSES: frozenset[str] = frozenset({"working", "review", "initializing"})
 REVIEW_WORKTREE_MARKER: str = ".d3nexus_review_worktree"
 _DEAD_REVIEW_WT_RE: re.Pattern[str] = re.compile(r"^.+?-review-(\d+)$")
+_ASKED_BUCKETS: frozenset[str] = frozenset(
+    {"GHOST_UNREGISTERED", "MERGED_CLEAN", "INACTIVE_UNMERGED"}
+)
 
 
 @dataclass
@@ -262,7 +267,7 @@ def _has_review_worktree_marker(child: Path) -> bool:
     return not marker.is_symlink() and marker.is_file()
 
 
-def classify_entry(
+def _classify_unused(
     repo_root: Path,
     child: Path,
     *,
@@ -271,7 +276,7 @@ def classify_entry(
     now: datetime | None = None,
     with_sizes: bool = False,
 ) -> WorktreeEntry:
-    """Classify one `.worktrees/*` entry in strict priority order (symlinks first)."""
+    """Classify one `.worktrees/*` entry in strict priority order (symlinks first), without asking who uses it."""
     # (1) Bridge symlinks are checked first and never traversed or sized.
     if child.is_symlink():
         return WorktreeEntry(
@@ -444,12 +449,54 @@ def classify_entry(
     )
 
 
+def classify_entry(
+    repo_root: Path,
+    child: Path,
+    *,
+    registered: dict[Path, tuple[str | None, str | None]] | None,
+    integration_ref: str,
+    now: datetime | None = None,
+    with_sizes: bool = False,
+    quiet_hours: float = _worktree_usage.QUIET_HOURS,
+    usage: _worktree_usage.Snapshot | None = None,
+) -> WorktreeEntry:
+    """Classify one entry; a removable or unmerged one that somebody uses, or that moved HEAD lately, is `IN_USE_PROTECTED`.
+
+    The question about users comes last, so that a caller that removes right after it leaves no gap.
+    """
+    entry = _classify_unused(
+        repo_root,
+        child,
+        registered=registered,
+        integration_ref=integration_ref,
+        now=now,
+        with_sizes=with_sizes,
+    )
+    if (
+        entry.bucket not in _ASKED_BUCKETS
+        or entry.reason == "stale_dead_pid_review_worktree"
+    ):
+        return entry
+    answer = _worktree_usage.in_use(child, usage)
+    if answer is None and entry.registered:
+        answer = _worktree_usage.recent_activity(
+            child,
+            quiet_hours,
+            now=(now if now is not None else datetime.now(timezone.utc)).timestamp(),
+        )
+    if answer is not None:
+        entry.bucket = "IN_USE_PROTECTED"
+        entry.reason = answer
+    return entry
+
+
 def classify_worktrees(
     repo_root: Path,
     *,
     base_ref: str | None = None,
     now: datetime | None = None,
     with_sizes: bool = False,
+    quiet_hours: float = _worktree_usage.QUIET_HOURS,
 ) -> list[WorktreeEntry]:
     """Classify all symlink and directory children under `<repo_root>/.worktrees`."""
     wt_dir = repo_root / ".worktrees"
@@ -465,6 +512,9 @@ def classify_worktrees(
     except OSError:
         return []
 
+    if not children:
+        return []
+    usage = _worktree_usage.take_snapshot()
     entries: list[WorktreeEntry] = []
     for child in children:
         if not child.is_symlink() and not child.is_dir():
@@ -477,6 +527,8 @@ def classify_worktrees(
                 integration_ref=integration_ref,
                 now=effective_now,
                 with_sizes=with_sizes,
+                quiet_hours=quiet_hours,
+                usage=usage,
             )
         )
     return entries
@@ -497,6 +549,7 @@ def _reclassify_matches(
         integration_ref=integration_ref,
         now=datetime.now(timezone.utc),
         with_sizes=False,
+        quiet_hours=0,
     )
     return (
         fresh.bucket == entry.bucket
@@ -533,6 +586,10 @@ def _prune_caches_unlocked(
             continue
         if dry_run:
             entry.actions.append(f"would_prune:{cache_name}")
+            continue
+        # The question about users comes last; nothing runs between it and the removal.
+        if _worktree_usage.in_use(entry.path) is not None:
+            entry.actions.append(f"skipped:in_use:{cache_name}")
             continue
         try:
             if target.is_symlink():
@@ -622,15 +679,19 @@ def _is_eligible_for_named_cache_prune(
         return False
     if _has_live_heartbeat(repo_root, entry.path, now=now):
         return False
+    if entry.bucket == "IN_USE_PROTECTED":
+        return False
     if entry.bucket in ("INACTIVE_UNMERGED", "MERGED_CLEAN"):
-        return dry_run or _reclassify_matches(
+        eligible = dry_run or _reclassify_matches(
             repo_root, entry, integration_ref=integration_ref
         )
-    return (
-        entry.registered
-        and SLOT_BRANCH_RE.search(entry.name) is not None
-        and not _has_dirty_tracked_files(entry.path)
-    )
+    else:
+        eligible = (
+            entry.registered
+            and SLOT_BRANCH_RE.search(entry.name) is not None
+            and not _has_dirty_tracked_files(entry.path)
+        )
+    return eligible and _worktree_usage.in_use(entry.path) is None
 
 
 def _prune_named_cache_dirs_unlocked(
@@ -674,6 +735,13 @@ def _prune_named_cache_dirs_unlocked(
                 continue
             if dry_run:
                 actions.append(f"would_prune:{checkout_label}:{cache_name}")
+                continue
+            # The caller works in the checkout of the repository, so only the worktrees are asked.
+            if (
+                checkout_label != "repo_root"
+                and _worktree_usage.in_use(checkout_path) is not None
+            ):
+                actions.append(f"skipped:in_use:{checkout_label}:{cache_name}")
                 continue
             try:
                 if target.is_symlink():
@@ -776,6 +844,10 @@ def _apply_removals_unlocked(
         if entry.reason == "merged_ide_title_noise":
             if not _worktree_storage.restore_ide_title_noise(entry.path):
                 entry.actions.append("failed:restore_ide_title_noise")
+                continue
+            # The restore runs git, so the question about users is asked again right before the removal.
+            if _worktree_usage.in_use(entry.path) is not None:
+                entry.actions.append("skipped:changed_since_classification")
                 continue
 
         rm_proc = _run_git(repo_root, "worktree", "remove", str(entry.path))
@@ -975,6 +1047,16 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--quiet-hours",
+        type=float,
+        default=_worktree_usage.QUIET_HOURS,
+        metavar="N",
+        help=(
+            "A worktree whose HEAD moved less than N hours ago counts as in use "
+            "(default: 6; 0 turns the quiet period off)."
+        ),
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         dest="json_output",
@@ -1039,7 +1121,9 @@ def main(
     for repo in repos:
         free_before = int(shutil.disk_usage(repo).free)
         integration_ref = resolve_integration_ref(repo, ns.base)
-        entries = classify_worktrees(repo, base_ref=ns.base, with_sizes=True)
+        entries = classify_worktrees(
+            repo, base_ref=ns.base, with_sizes=True, quiet_hours=ns.quiet_hours
+        )
         named_actions: list[str] = []
         dd_entries: list[_worktree_storage.DerivedDataReclaimEntry] = []
 

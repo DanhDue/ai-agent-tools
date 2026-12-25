@@ -131,8 +131,9 @@ def _run_gc(
     cwd: Path | None = None,
     extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
+    # The test worktrees are minutes old, so the quiet period of 6 hours is turned off.
     return subprocess.run(
-        [sys.executable, str(D3NEXUS_BIN), "worktree-gc", *args],
+        [sys.executable, str(D3NEXUS_BIN), "worktree-gc", "--quiet-hours", "0", *args],
         cwd=str(cwd) if cwd is not None else None,
         env=_clean_env(extra_env),
         capture_output=True,
@@ -592,7 +593,7 @@ class TestAwsoWorktreeGcAndDiskGuard_Integration:
         (paused / "target" / "debug").mkdir(parents=True)
         (paused / "target" / "debug" / "a").write_bytes(b"artifact")
 
-        entries = gc.classify_worktrees(repo)
+        entries = gc.classify_worktrees(repo, quiet_hours=0)
         by_name = {e.name: e for e in entries}
         assert by_name["merged_epic"].bucket == "MERGED_CLEAN"
         assert by_name["paused_epic"].bucket == "INACTIVE_UNMERGED"
@@ -645,7 +646,7 @@ class TestAwsoWorktreeGcAndDiskGuard_Integration:
         real_link = pool_mod.link_shared_caches
 
         def _wrapped_link(source_root: Path, slot_root: Path) -> Any:
-            entries = gc.classify_worktrees(repo)
+            entries = gc.classify_worktrees(repo, quiet_hours=0)
             gc.apply_removals(repo, entries, dry_run=False)
             seen_classifications.extend(entries)
             return real_link(source_root, slot_root)
@@ -1009,7 +1010,7 @@ def test_worktree_gc_unknown_registration_and_heartbeat_stem_window(
         ),
         encoding="utf-8",
     )
-    fresh_entries = gc.classify_worktrees(repo, now=now)
+    fresh_entries = gc.classify_worktrees(repo, now=now, quiet_hours=0)
     assert fresh_entries[0].bucket == "DIRTY_PROTECTED"
     assert fresh_entries[0].reason == "live_heartbeat"
 
@@ -1024,7 +1025,7 @@ def test_worktree_gc_unknown_registration_and_heartbeat_stem_window(
         ),
         encoding="utf-8",
     )
-    stale_entries = gc.classify_worktrees(repo, now=now)
+    stale_entries = gc.classify_worktrees(repo, now=now, quiet_hours=0)
     assert stale_entries[0].bucket == "MERGED_CLEAN"
     assert stale_entries[0].reason == "merged_clean"
 
@@ -1148,7 +1149,7 @@ def test_unregistered_initializing_slot_protected_in_gc_and_pool_sweep(
     raced_slot = repo / ".worktrees" / "gamma-slot-1"
     (raced_slot / ".devtool").mkdir(parents=True)
 
-    entries = gc.classify_worktrees(repo)
+    entries = gc.classify_worktrees(repo, quiet_hours=0)
     by_name = {e.name: e for e in entries}
     assert by_name["alpha-slot-1"].bucket == "DIRTY_PROTECTED"
     assert by_name["alpha-slot-1"].reason == "live_heartbeat"

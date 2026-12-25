@@ -554,7 +554,7 @@ def test_dspf_ar_01_review_worktree_and_worktree_gc_prune_dead_pid_orphans_safel
     pw = _load_module("proof_workspace", PROOF_WORKSPACE_SCRIPT)
     gc = _load_module("worktree_gc", WORKTREE_GC_SCRIPT)
 
-    assert len(gc.BUCKETS) == 5
+    assert len(gc.BUCKETS) == 6
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -613,7 +613,15 @@ def test_dspf_ar_01_review_worktree_and_worktree_gc_prune_dead_pid_orphans_safel
 
     # Part A: worktree_gc.py --json classifies accurately.
     proc_json = subprocess.run(
-        [sys.executable, str(WORKTREE_GC_SCRIPT), "--repo-root", str(repo), "--json"],
+        [
+            sys.executable,
+            str(WORKTREE_GC_SCRIPT),
+            "--repo-root",
+            str(repo),
+            "--quiet-hours",
+            "0",
+            "--json",
+        ],
         env=_clean_git_env(),
         capture_output=True,
         text=True,
@@ -641,6 +649,8 @@ def test_dspf_ar_01_review_worktree_and_worktree_gc_prune_dead_pid_orphans_safel
             str(WORKTREE_GC_SCRIPT),
             "--repo-root",
             str(repo),
+            "--quiet-hours",
+            "0",
             "--apply",
             "--json",
         ],
