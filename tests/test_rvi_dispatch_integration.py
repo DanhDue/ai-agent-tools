@@ -15,6 +15,7 @@ worker folder lie below `tmp_path` too. No test starts a real agent CLI.
 from __future__ import annotations
 
 import contextlib
+import errno
 import importlib
 import json
 import os
@@ -316,14 +317,11 @@ def _options(*command: str | Path) -> set[str]:
 
 @contextlib.contextmanager
 def _sandbox_exec_replaced(box: Any, program: Path) -> Iterator[None]:
-    """Make `program` stand in for `sandbox-exec`; the cache of the trial start is cleared around it."""
-    box.unavailable_reason.cache_clear()
-    try:
-        with pytest.MonkeyPatch.context() as patch:
-            patch.setattr(box, "SANDBOX_EXEC", str(program))
-            yield
-    finally:
-        box.unavailable_reason.cache_clear()
+    """Make `program` stand in for `sandbox-exec`; the kept good trial start is set aside around it."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(box, "_trial_passed", False)
+        patch.setattr(box, "SANDBOX_EXEC", str(program))
+        yield
 
 
 def read_only_kiro(tmp_path: str | Path) -> dict[str, Any]:
@@ -396,6 +394,35 @@ def test_rvi_fr_10_a_read_only_run_of_kiro_does_not_start_without_the_sandbox(
     options = _options(SCRIPTS / "dev_config.py", "dispatch") | _options(SANDBOX_SCRIPT)
     assert {"--persona", "--copy"} <= options
     assert not [name for name in options if re.search("sandbox|unsafe", name)]
+
+
+@rvi_support.needs_sandbox
+def test_a_private_folder_that_cannot_be_made_is_a_provider_problem(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A full disk at the start of a read-only run of Kiro ends that run in both dispatchers; it does not raise."""
+    kit = _kit()
+    started = tmp_path / "started"
+    _stubs(tmp_path, f"echo started > '{started}'")
+    binding = _binding(kit, "kiro")
+    folder = tmp_path / "work"
+    folder.mkdir()
+
+    def full_disk(*_args: object, **_kwargs: object) -> str:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(tempfile, "mkdtemp", full_disk)
+
+    result = _direct(kit, binding, "read-only", folder, tmp_path / "logs" / "full.log")
+    code, output, error = _runner(kit, binding, "read-only", folder)
+
+    assert result.status == "model_unavailable"
+    assert "sandbox unavailable: OSError" in "\n".join(result.report)
+    assert kit.persona.classify_dispatch_failure(code, output, error) == (
+        "model_unavailable"
+    )
+    assert "sandbox unavailable: OSError" in error
+    assert not started.exists()
 
 
 @rvi_support.needs_sandbox

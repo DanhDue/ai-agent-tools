@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fnmatch
-import functools
 import os
 import re
 import shutil
@@ -66,7 +65,9 @@ _SECRET_ENDINGS = (
 )
 _PROFILE_FOLDER = "/antigravity_homes/"
 _SHARED_TMP = "/private/tmp"
+_SHARED_TMPS = (_SHARED_TMP, "/private/var/tmp")
 _TRIAL_SECONDS = 10
+_trial_passed = False
 _CANNOT_START = 126
 
 
@@ -128,9 +129,8 @@ def _command(
     ]
 
 
-@functools.lru_cache(maxsize=1)
-def unavailable_reason() -> str | None:
-    """Why the sandbox cannot start in this process, or None. One short trial run answers it once per process."""
+def _trial_reason() -> str | None:
+    """Why one short trial run of `sandbox-exec` fails, or None when it passes."""
     if not Path(SANDBOX_EXEC).exists():
         return f"{UNAVAILABLE}: {SANDBOX_EXEC} is missing"
     unused = str(Path(tempfile.gettempdir()) / "d3nexus-review-trial")
@@ -152,6 +152,20 @@ def unavailable_reason() -> str | None:
         return None
     detail = done.stderr.strip()[:200] or f"exit code {done.returncode}"
     return f"{UNAVAILABLE}: {detail}"
+
+
+def unavailable_reason() -> str | None:
+    """Why the sandbox cannot start in this process, or None.
+
+    A trial that passes is kept for the process. One that fails, for example by its time limit on a busy host,
+    is asked again at the next call.
+    """
+    global _trial_passed
+    if _trial_passed:
+        return None
+    reason = _trial_reason()
+    _trial_passed = reason is None
+    return reason
 
 
 def clean_environment(env: Mapping[str, str], cli: str) -> dict[str, str]:
@@ -177,9 +191,9 @@ def sandboxed(
     """Yield the command and the environment that start `argv` under the rules; `copy` is the folder that may be written.
 
     A private temporary folder `d3nexus-review-*` exists while the caller holds the context, and it is removed
-    afterwards, also after an error. `ValueError` for a program that is not covered, and for a `copy` that is or
-    holds the home folder, which would open every place that the rules close; `SandboxUnavailable` when the
-    sandbox or the program is missing.
+    afterwards, also after an error. `ValueError` for a program that is not covered, and for a `copy` that holds
+    the home folder, which would open every place that the rules close, or that is or holds a shared temporary
+    folder; `SandboxUnavailable` when the sandbox or the program is missing, or the private folder cannot be made.
     """
     cli = cli_of(argv[0]) if argv else None
     if cli is None:
@@ -192,7 +206,15 @@ def sandboxed(
     home = _real_home(env)
     if copy is not None and Path(_resolved(home)).is_relative_to(_resolved(copy)):
         raise ValueError(f"the copy {copy} holds the home folder")
-    private = _resolved(tempfile.mkdtemp(prefix="d3nexus-review-"))
+    for shared in _SHARED_TMPS:
+        if copy is not None and Path(_resolved(shared)).is_relative_to(_resolved(copy)):
+            raise ValueError(
+                f"the copy {copy} is or holds the shared temporary folder {shared}"
+            )
+    try:
+        private = _resolved(tempfile.mkdtemp(prefix="d3nexus-review-"))
+    except OSError as exc:
+        raise SandboxUnavailable(f"{UNAVAILABLE}: {type(exc).__name__}") from exc
     try:
         environment = {
             **clean_environment(env, cli),

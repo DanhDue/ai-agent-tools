@@ -56,10 +56,10 @@ class TestAgyQuotaServer(unittest.TestCase):
     def test_get_server_pid_empty_when_no_file(self):
         """get_server_pid returns None when PID file does not exist."""
         mock_file = MagicMock()
-        mock_file.is_file.return_value = False
+        mock_file.read_text.side_effect = FileNotFoundError
         with (
             patch.object(agy_quota, "PID_FILE", mock_file),
-            patch("subprocess.check_output", return_value=""),
+            patch.object(agy_quota, "_server_listeners", return_value={}),
         ):
             self.assertIsNone(agy_quota.get_server_pid(port=59998))
 
@@ -83,6 +83,8 @@ class TestAgyQuotaServer(unittest.TestCase):
     def test_stop_server_when_not_running(self):
         """stop_server gracefully returns False when server is not running."""
         with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(agy_quota, "PID_FILE", Path(folder) / "quota.pid"),
             patch("agy_quota.get_server_pid", return_value=None),
             patch("agy_quota.is_server_alive", return_value=False),
         ):
