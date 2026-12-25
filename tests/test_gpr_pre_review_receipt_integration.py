@@ -12,7 +12,6 @@ from __future__ import annotations
 import importlib
 import json
 import subprocess
-import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -166,9 +165,7 @@ def test_gpr_st_03_nobody_takes_the_gate_before_the_review_for_the_final_one(
 ) -> None:
     """[GPR-ST-03] [Tier C - Integration] nobody takes the gate before the review for the final one."""
     sync = support.load_script_module("sync_task_status")
-    folder = str(gpr_support.INTEGRATE.parent)
-    if folder not in sys.path:
-        sys.path.insert(0, folder)
+    monkeypatch.syspath_prepend(str(gpr_support.INTEGRATE.parent))
     integrate = importlib.import_module("integrate_branch")
     worktree = _gated(tmp_path)
     onto = support.git(worktree, "rev-parse", BASE)
@@ -296,6 +293,19 @@ def _case_no_evidence(tmp_path: Path) -> tuple[Path, str]:
     worktree = _marked(tmp_path, evidence=False)
     record = RECORD_HEAD.format(sha=_head(worktree))
     support.commit(worktree, "[DEMO] Record review round 1", {REVIEW: record})
+    audit = gpr_support.run(
+        tmp_path,
+        worktree,
+        support.script_path("audit_epic.py"),
+        "--base",
+        BASE,
+        "--require-proof",
+        "--epic-dir",
+        "demo",
+    )
+    evidence = audit.stdout.partition("### Evidence\n")[2].partition("\n###")[0]
+    assert audit.returncode == 1, _output(audit)
+    assert "task_01_app: missing evidence" in evidence, _output(audit)
     return worktree, "audit_epic_failed: exit 1"
 
 

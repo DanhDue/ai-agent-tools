@@ -19,15 +19,17 @@ import argparse
 import contextlib
 import fcntl
 import json
+import math
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeGuard
 
 SCRIPTS = Path(__file__).resolve().parent
 if str(SCRIPTS) not in sys.path:
@@ -40,6 +42,7 @@ MAX_AGE_SEC = 7 * 24 * 3600
 OUTPUT_LINES = 10
 LINE_CHARS = 300
 TAIL_BYTES = 65536
+TERM_WAIT_SEC = 10
 PROFILE = "epic"
 REGISTRY = ".agents/quality/check_quality.json"
 RECEIPT = "build/quality/gate4_receipt.json"
@@ -67,6 +70,16 @@ class BaseState:
 
 
 NOT_CONFIGURED = BaseState("not_configured", detail=f"{REGISTRY} not found")
+
+
+def _finite_number(value: object) -> TypeGuard[int | float]:
+    """True for an int or float that is neither NaN, nor infinite, nor too large for a float."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def kit_version() -> str:
@@ -162,8 +175,7 @@ def _read(path: Path, now: float | None = None) -> BaseState:
         if (
             not {"base_sha", "source"} <= data.keys()
             or verdict not in ("PASS", "RED")
-            or isinstance(finished, bool)
-            or not isinstance(finished, (int, float))
+            or not _finite_number(finished)
             or not all(isinstance(name, str) for name in names)
             or bool(names) != (verdict == "RED")
         ):
@@ -223,21 +235,34 @@ def _quality_run(root: Path, base: str) -> str:
         "base-gate",
     ]
     try:
-        proc = subprocess.run(
+        with subprocess.Popen(
             command,
             cwd=root,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             encoding="utf-8",
             errors="replace",
-            check=False,
-        )
+        ) as proc:
+            try:
+                stdout, _ = proc.communicate()
+            except BaseException:
+                _end(proc)
+                raise
     finally:
         if kept is None:
             receipt.unlink(missing_ok=True)
         else:
             vpr._atomic_write_bytes(receipt, kept)
-    return proc.stdout
+    return stdout
+
+
+def _end(proc: subprocess.Popen[str]) -> None:
+    """End the quality runner with SIGTERM, which lets it reap its checks, and with SIGKILL after TERM_WAIT_SEC."""
+    proc.terminate()
+    try:
+        proc.communicate(timeout=TERM_WAIT_SEC)
+    except subprocess.TimeoutExpired:
+        proc.kill()
 
 
 def _tail(path: Path) -> list[str]:
@@ -365,8 +390,7 @@ def store_from_receipt(root: Path, base: str, receipt_path: Path) -> str:
         data.get("status") != "PASS"
         or data.get("profile") != PROFILE
         or data.get("gate4_complete") is not True
-        or isinstance(stamp, bool)
-        or not isinstance(stamp, (int, float))
+        or not _finite_number(stamp)
         or not sha
     ):
         return "no complete receipt"
@@ -496,6 +520,21 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+@contextlib.contextmanager
+def _exit_on_signals() -> Iterator[None]:
+    """Let SIGTERM and SIGHUP end the process through `SystemExit`, so that `finally` blocks run; the earlier handlers come back."""
+
+    def stop(number: int, _frame: object) -> None:
+        raise SystemExit(128 + number)
+
+    earlier = {n: signal.signal(n, stop) for n in (signal.SIGTERM, signal.SIGHUP)}
+    try:
+        yield
+    finally:
+        for number, handler in earlier.items():
+            signal.signal(number, handler)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     root = vpr._resolve_repo_root(Path.cwd())
@@ -509,11 +548,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         hld_text, stems = epic_texts(root, args.epic_dir) if args.epic_dir else ("", [])
         if args.mode == "run":
-            state = run_gate(root, base, force=args.force)
+            with _exit_on_signals():
+                state = run_gate(root, base, force=args.force)
         else:
             state = read_state(root, base)
         return _report(state, hld_text, stems)
-    except (RuntimeError, OSError) as exc:
+    except (RuntimeError, OSError, ValueError) as exc:
         print(f"base-gate: {exc}", file=sys.stderr)
         return 2
 

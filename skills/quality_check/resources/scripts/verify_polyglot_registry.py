@@ -1833,7 +1833,8 @@ def _rebind_receipt(
     if not receipt_file.is_file():
         return _ineligible("missing_receipt")
     try:
-        receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
+        receipt_bytes = receipt_file.read_bytes()
+        receipt = json.loads(receipt_bytes.decode("utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError):
         return _ineligible("corrupt_receipt")
     if not isinstance(receipt, dict):
@@ -1995,6 +1996,11 @@ def _rebind_receipt(
         updated["gate4_complete"] = True
         updated["gate4_completed_at"] = time.time()
     try:
+        if receipt_file.read_bytes() != receipt_bytes:
+            return _ineligible("receipt_changed")
+    except OSError:
+        return _ineligible("receipt_changed")
+    try:
         _atomic_write_json(receipt_file, updated)
     except OSError as exc:
         return _ineligible(f"write_failed: {exc}")
@@ -2035,6 +2041,7 @@ def rebind_gate4_receipt_if_code_unchanged(
 
 
 _HUMAN_READ_LINE = re.compile(r"^HUMAN_READ_REQUIRED: \S+ reasons=(\S*)$", re.MULTILINE)
+REVIEW_CHILD_TIMEOUT_SEC = 600
 
 
 def _review_failure(root: Path, epic_dir: str, base_ref: str) -> str:
@@ -2045,43 +2052,52 @@ def _review_failure(root: Path, epic_dir: str, base_ref: str) -> str:
     """
     skills = Path(__file__).resolve().parents[3]
     scripts = skills / "dev-implementation" / "resources" / "scripts"
-    check = subprocess.run(
-        [
-            sys.executable,
-            str(scripts / "run_external_review.py"),
-            "check",
-            "--kind",
-            "code",
-            "--epic-dir",
-            epic_dir,
-        ],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    silent = f"no answer after {REVIEW_CHILD_TIMEOUT_SEC} s"
+    try:
+        check = subprocess.run(
+            [
+                sys.executable,
+                str(scripts / "run_external_review.py"),
+                "check",
+                "--kind",
+                "code",
+                "--epic-dir",
+                epic_dir,
+            ],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=REVIEW_CHILD_TIMEOUT_SEC,
+        )
+    except subprocess.TimeoutExpired:
+        return f"review_check_failed: {silent}"
     if check.returncode != 0:
         return f"review_check_failed: exit {check.returncode}"
-    audit = subprocess.run(
-        [
-            sys.executable,
-            str(scripts / "audit_epic.py"),
-            "--base",
-            base_ref,
-            "--require-proof",
-            "--epic-dir",
-            epic_dir,
-        ],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        audit = subprocess.run(
+            [
+                sys.executable,
+                str(scripts / "audit_epic.py"),
+                "--base",
+                base_ref,
+                "--require-proof",
+                "--epic-dir",
+                epic_dir,
+            ],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=REVIEW_CHILD_TIMEOUT_SEC,
+        )
+    except subprocess.TimeoutExpired:
+        return f"audit_epic_failed: {silent}"
     if audit.returncode != 0:
         return f"audit_epic_failed: exit {audit.returncode}"
-    line = _HUMAN_READ_LINE.search(audit.stdout)
-    codes = line.group(1).split(",") if line else []
-    if line is None or {"review-missing", "critic-missing"} & set(codes):
+    lines = _HUMAN_READ_LINE.findall(audit.stdout)
+    codes = lines[-1].split(",") if lines else []
+    if not lines or {"review-missing", "critic-missing"} & set(codes):
         return "review_missing"
     return ""
 
