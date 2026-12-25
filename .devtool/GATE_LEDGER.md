@@ -249,3 +249,4 @@
 | 2026-12-25T09:09:16.031905+00:00 | gate_parity_round2 | 4 | 79dfe061 | Gate 4 PASS (79dfe0616c53d8fa592d78d9d2c4c71ebd6b7614) |  | developer |
 | 2026-12-25T10:07:38.803023+00:00 | gate_parity_round2 | 5 | 234f9487 | Option 1: merge into main locally, no push |  | developer |
 | 2026-12-25T11:18:26.582109+00:00 | reviewer_isolation | 1 | b1f80098 | Spec approved with D1=2, D2=1, D3=1, D4=2 and the accepted keychain risk for Claude (b1f80098) |  | developer |
+| 2026-12-25T14:59:31.510145+00:00 | reviewer_isolation | 2 | 891e8feb | Role 1.0 approved the 11-task breakdown and the errata on 2026-12-25; Trien khai (tu dong); reviewer kiro gpt-5.6-sol high in the sandbox |  | developer |
