@@ -5,7 +5,7 @@
 - **Epic name**: `reviewer_isolation`
 - **Scope**: Limit what an outside reviewer can change, keep a list of known secrets out of its reach, and stop the kit from deleting, killing or archiving things that belong to somebody else.
 - **Source**: observations 2570, 2569, 2518, 2573, 2557, 2550, 2568, 2543 and the open part of 2540
-- **Status**: Decisions D1 to D4 taken by Role 1.0 on 2026-12-25; waiting for Gate 1 approval
+- **Status**: Approved by Role 1.0 at Gate 1 on 2026-12-25, with decisions D1 to D4
 
 ## Table of Contents
 

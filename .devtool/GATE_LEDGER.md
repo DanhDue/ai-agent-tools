@@ -248,3 +248,4 @@
 | 2026-12-25T04:38:53.380842+00:00 | gate_parity_round2 | 3 | f3c17342 | Execution order auto-resolved: W1 01+02, W2 03+04, W3 05+06, W4 07, W5 08 |  | developer |
 | 2026-12-25T09:09:16.031905+00:00 | gate_parity_round2 | 4 | 79dfe061 | Gate 4 PASS (79dfe0616c53d8fa592d78d9d2c4c71ebd6b7614) |  | developer |
 | 2026-12-25T10:07:38.803023+00:00 | gate_parity_round2 | 5 | 234f9487 | Option 1: merge into main locally, no push |  | developer |
+| 2026-12-25T11:18:26.582109+00:00 | reviewer_isolation | 1 | b1f80098 | Spec approved with D1=2, D2=1, D3=1, D4=2 and the accepted keychain risk for Claude (b1f80098) |  | developer |
