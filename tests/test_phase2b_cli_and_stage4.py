@@ -552,7 +552,7 @@ class TestPhase2BCliAndStage4_Integration:
     def test_c5_worktree_local_ledgers_and_land_collision_warning(
         self, tmp_path: Path
     ) -> None:
-        """[#2105, #2127, #2275] --gate 4/5 and --complete inside epic worktree write worktree ledgers with candidate SHA, keeping main clean; land warns on uncommitted main ledger rows."""
+        """[#2105, #2127, #2275] --gate 4/5 and --complete inside epic worktree write worktree ledgers with candidate SHA, keeping main clean; land keeps uncommitted main ledger rows out of its commit."""
         main_repo = tmp_path / "main"
         _init_repo(main_repo, branch="develop")
         home_dir = tmp_path / "home"
@@ -700,7 +700,7 @@ class TestPhase2BCliAndStage4_Integration:
             + "| 2026-12-06T00:00:00Z | other-epic | 2 | 9999999 | Uncommitted main row | None | dev |\n",
             encoding="utf-8",
         )
-        land_bad = subprocess.run(
+        land_run = subprocess.run(
             [
                 sys.executable,
                 str(INTEGRATE_SCRIPT),
@@ -720,11 +720,15 @@ class TestPhase2BCliAndStage4_Integration:
             text=True,
             check=False,
         )
-        assert land_bad.returncode == 3
-        assert (
-            "main checkout ledger" in land_bad.stderr
-            and "uncommitted rows absent on branch" in land_bad.stderr
+        # The approved design lands: the foreign row is set aside, stays out of the merge commit and comes back.
+        assert land_run.returncode == 0, land_run.stderr
+        foreign_row = "Uncommitted main row"
+        assert foreign_row not in _git(
+            main_repo, "show", "develop:.devtool/GATE_LEDGER.md"
         )
+        assert main_gate_ledger.read_text(encoding="utf-8").count(foreign_row) == 1
+        assert "Gate 4 certified" in main_gate_ledger.read_text(encoding="utf-8")
+        assert _git(main_repo, "status", "--porcelain") == "M .devtool/GATE_LEDGER.md"
 
     def test_c5_stage4_integrator_brief_role(self, tmp_path: Path) -> None:
         """[#2160] --emit-prompt brief --brief-role stage4-integrator emits Role 2.3 Stage 4 integration contract."""

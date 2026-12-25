@@ -1,0 +1,232 @@
+{
+  "schema": 1,
+  "task": "task_05_stage4_one_epic",
+  "runs": {
+    "red": {
+      "head": "8a8f074a1d8363ea389103f49c5dd467f706f27d",
+      "tree": "25d2e19728e574746021d6d8cc27ed96e73aadea",
+      "patch_id": "47103c1f8aff6d95258c975fa8c8fb056c5359e8",
+      "started": "2026-12-25T17:35:07Z",
+      "finished": "2026-12-25T17:35:09Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_stage4_integration.py::test_rvi_hp_05_a_landing_keeps_the_ledger_rows_of_other_epics_out_of_its_commit",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:35:07Z",
+          "finished": "2026-12-25T17:35:08Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_rvi_hp_05_a_landing_keeps_the_ledger_rows_of_other_epics_out_of_its_commit _",
+            "tests/test_rvi_stage4_integration.py:294: in test_rvi_hp_05_a_landing_keeps_the_ledger_rows_of_other_epics_out_of_its_commit",
+            "    assert done.returncode == 0, done.stderr",
+            "E   AssertionError: error: dirty files in /private/tmp/ag_danhdue/pytest-of-danhdueexoictif/pytest-11970/test_rvi_hp_05_a_landing_keeps0/keep/repo collide with the merge: .devtool/GATE_LEDGER.md, .devtool/PROJECT_LEDGER.md; warning: main checkout ledger (.devtool/GATE_LEDGER.md, .devtool/PROJECT_LEDGER.md) contains uncommitted rows absent on branch; merge/copy them before restoring",
+            "E     ",
+            "E   assert 3 == 0",
+            "E    +  where 3 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...LEDGER.md, .devtool/PROJECT_LEDGER.md) contains uncommitted rows absent on branch; merge/copy them before restoring\\n').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_rvi_stage4_integration.py::test_rvi_hp_05_a_landing_keeps_the_ledger_rows_of_other_epics_out_of_its_commit",
+            "1 failed in 0.75s"
+          ],
+          "output_sha256": "c4a1ef6e634c6581abc8f0f0f5b4578cef27fb53a0d9d98a3cf408e930a2956c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "8a8f074a1d8363ea389103f49c5dd467f706f27d",
+      "tree": "4c85f20be402a3b0c24ea82d3b36d828e8f23017",
+      "patch_id": "4ad80322a15127c46094918d98699ecd47e345ff",
+      "started": "2026-12-25T17:46:41Z",
+      "finished": "2026-12-25T17:50:18Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_stage4_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:46:41Z",
+          "finished": "2026-12-25T17:47:09Z",
+          "output_tail": [
+            "..........                                                               [100%]",
+            "10 passed in 27.81s"
+          ],
+          "output_sha256": "ac95aa2fc62e923d34cb459bc1a3ff291d1d0364ece5d851fbc713ab1c190dca",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/finishing-a-development-branch/resources/scripts/test_integrate_branch.py tests/test_epic_closure_guard.py tests/test_phase2b_cli_and_stage4.py tests/test_qpbs_stage4_conflicts_and_sdd_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:47:09Z",
+          "finished": "2026-12-25T17:48:08Z",
+          "output_tail": [
+            "........................................................................ [ 63%]",
+            "..........................................                               [100%]",
+            "114 passed in 58.99s"
+          ],
+          "output_sha256": "30cb5f80a0ade66dedd1406f4ed545a44936e9469ed6dd6539bece90c4100da6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_readiness_and_landing_integration.py skills/dev-implementation/resources/scripts/test_sync_task_status.py tests/test_ohk_worktree_and_pool.py tests/test_rsdh_orchestration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:48:08Z",
+          "finished": "2026-12-25T17:49:48Z",
+          "output_tail": [
+            "................................................................... [ 65%]",
+            "...................................                                      [100%]",
+            "102 passed, 5 subtests passed in 99.52s (0:01:39)"
+          ],
+          "output_sha256": "cd50cfab561711952023da5c6b18ff66ac8659640425520e92f69944cd0fd054",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check skills/finishing-a-development-branch/resources/scripts/integrate_branch.py skills/finishing-a-development-branch/resources/scripts/_ledger_set_aside.py skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_rvi_stage4_integration.py tests/test_phase2b_cli_and_stage4.py && ruff format --check skills/finishing-a-development-branch/resources/scripts/integrate_branch.py skills/finishing-a-development-branch/resources/scripts/_ledger_set_aside.py skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_rvi_stage4_integration.py tests/test_phase2b_cli_and_stage4.py && mypy --ignore-missing-imports --follow-imports=silent skills/finishing-a-development-branch/resources/scripts/integrate_branch.py skills/finishing-a-development-branch/resources/scripts/_ledger_set_aside.py skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_rvi_stage4_integration.py tests/test_phase2b_cli_and_stage4.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:49:48Z",
+          "finished": "2026-12-25T17:49:48Z",
+          "output_tail": [
+            "All checks passed!",
+            "5 files already formatted",
+            "Success: no issues found in 5 source files"
+          ],
+          "output_sha256": "3af39c8f5d7f85e26cdaf25b5850a33d03666adb69b1c108a6e59ac629768822",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/rvi-task-05.xml tests/test_rvi_stage4_integration.py",
+          "expect": "exit 0; results build/test-results/rvi-task-05.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:49:48Z",
+          "finished": "2026-12-25T17:50:17Z",
+          "output_tail": [
+            "..........                                                               [100%]",
+            "10 passed in 28.25s"
+          ],
+          "output_sha256": "ab3014e8e8d00aecbb2dbf7e923fc4e4a1c6fbe6daa909d7b7a30ed952e69bd0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/rvi-task-05.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 10,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_rvi_hp_05_a_landing_keeps_the_ledger_rows_of_other_epics_out_of_its_commit",
+                  "classname": "tests.test_rvi_stage4_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_hp_06_a_merge_of_the_base_into_the_branch_follows_the_commit_format",
+                  "classname": "tests.test_rvi_stage4_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ec_07_archive_done_archives_the_epic_it_is_called_for",
+                  "classname": "tests.test_rvi_stage4_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_06_a_row_that_another_program_adds_during_a_landing_is_kept",
+                  "classname": "tests.test_rvi_stage4_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_07_a_killed_landing_loses_no_ledger_row",
+                  "classname": "tests.test_rvi_stage4_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_08_a_slot_that_is_still_used_survives_the_landing_and_goes_away_later",
+                  "classname": "tests.test_rvi_stage4_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ar_04_a_rejected_merge_leaves_the_ledgers_byte_for_byte",
+                  "classname": "tests.test_rvi_stage4_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_fr_06_a_failed_check_after_the_merge_puts_everything_back",
+                  "classname": "tests.test_rvi_stage4_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_fr_07_land_changes_nothing_when_a_condition_for_the_ledger_rows_is_broken",
+                  "classname": "tests.test_rvi_stage4_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_fr_08_rows_that_cannot_be_put_back_are_reported_and_kept",
+                  "classname": "tests.test_rvi_stage4_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/sync_task_status.py",
+            "skills/finishing-a-development-branch/resources/scripts/_ledger_set_aside.py",
+            "skills/finishing-a-development-branch/resources/scripts/integrate_branch.py",
+            "tests/test_phase2b_cli_and_stage4.py",
+            "tests/test_rvi_stage4_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T17:35:09Z",
+      "red_seq": 1
+    }
+  }
+}
