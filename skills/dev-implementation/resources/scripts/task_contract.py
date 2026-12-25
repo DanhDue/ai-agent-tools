@@ -1780,7 +1780,7 @@ def evaluate_done_gate(task_file: Path) -> list[str]:
     problems += [
         f"condition 10: (delete) path still exists: {entry.pattern}"
         for entry in parse_allowed_files(task_text)
-        if entry.delete and (layout.root / entry.pattern).exists()
+        if entry.delete and os.path.lexists(layout.root / entry.pattern)
     ]
     return problems
 

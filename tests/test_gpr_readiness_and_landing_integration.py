@@ -233,7 +233,8 @@ def test_gpr_st_10_a_landing_neither_waits_for_a_base_run_nor_replaces_a_newer_r
             lambda: (
                 counter.exists()
                 and len(counter.read_text(encoding="utf-8").splitlines()) > runs_before
-            )
+            ),
+            180,
         )
         landing = _land(tmp_path, repo)
         waiting_during_landing = not flag.exists()

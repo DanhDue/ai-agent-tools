@@ -843,6 +843,7 @@ def store_base_gate(base: str) -> str:
             [sys.executable, str(BASE_GATE_SCRIPT), "store", "--base", base],
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
             timeout=BASE_GATE_TIMEOUT_SEC,
         )

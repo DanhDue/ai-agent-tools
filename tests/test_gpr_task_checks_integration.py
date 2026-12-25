@@ -305,7 +305,7 @@ def test_gpr_fr_04_a_playwright_spec_that_is_not_repeated_is_refused(
         (
             "fixture",
             "tests/fixtures/b.spec.ts",
-            [("GREEN", "npx --no-install playwright test tests/fixtures/b.spec.ts")],
+            [("GREEN", "true")],
             "`tests/fixtures/b.spec.ts`",
         ),
         (

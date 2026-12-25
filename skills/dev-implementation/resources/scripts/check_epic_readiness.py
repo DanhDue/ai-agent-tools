@@ -1675,7 +1675,7 @@ def check_base_gate(ctx: Context) -> list[Finding]:
     try:
         base = base_gate.resolve_base(ctx.root, None)
         state = base_gate.read_state(ctx.root, base)
-    except RuntimeError as error:
+    except (RuntimeError, OSError) as error:
         state = base_gate.BaseState("unknown", detail=str(error))
     line, problems = base_gate.judge(state, ctx.hld_text, [p.stem for p in ctx.tasks])
     return [

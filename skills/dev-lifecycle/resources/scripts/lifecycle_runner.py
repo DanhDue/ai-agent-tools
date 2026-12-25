@@ -2574,6 +2574,11 @@ class LifecycleRunner:
         line, problems = base_gate.judge(state, hld_text, task_stems)
         print(line)
         if not problems:
+            if self.state.halt_reason == "BASE_GATE_RED":
+                self.state.halt_reason = None
+                self.state.last_error = None
+                _state_envelope().clear_pending_decision(self.root, self.epic_slug)
+                self.save_state()
             return True
         self._halt_with_decision(
             halt_reason="BASE_GATE_RED",
@@ -7411,7 +7416,11 @@ class LifecycleRunner:
         return KIT_ROOT / rel_path
 
     def _try_fast_path_gate4_rebind(self) -> tuple[bool, str]:
-        """Attempt <2s Gate 4 fast-path receipt re-bind when code tree is unchanged."""
+        """Attempt the Gate 4 fast-path receipt re-bind when the code tree is unchanged.
+
+        The review check and the audit run before the re-bind (for a receipt that is only marked before
+        the review, inside `finalize_pre_review_receipt`), so it takes as long as they do, not under 2 s.
+        """
         receipt_file = self.root / "build" / "quality" / "gate4_receipt.json"
         if not receipt_file.is_file():
             return False, "missing_receipt"
