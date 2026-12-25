@@ -1,13 +1,13 @@
 ---
 id: "task_10_texts"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "reviewer_isolation"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T21:29:48Z"
+completedAt: "2026-12-25T21:29:48Z"
 labels: ["docs", "contract"]
 order: "a10"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 10: Texts and Reviewer Instructions
 
-Epic: [reviewer_isolation](../epic/reviewer_isolation/reviewer_isolation.md)
+Epic: [reviewer_isolation](../../epic/reviewer_isolation/reviewer_isolation.md)
 
 ## Requirement Analysis
 
@@ -132,20 +132,20 @@ Then none calls "archive-done" without "--epic-dir" or "--all", and none contain
 
 ## Definition of Done
 
-- [ ] Each text names its new command or reason (V2)
-- [ ] Both reviewer instructions explain a refused command, and the size limits hold (V2)
-- [ ] No tracked English text calls `archive-done` without an epic or advises to copy foreign rows onto the branch (V2)
-- [ ] The suites that read these texts pass (V3, V4, V5, V6)
-- [ ] `check_document.py` finds nothing in the changed files (V7)
-- [ ] The three assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-10.xml` (V8)
+- [x] Each text names its new command or reason (V2) — exit 0, 3 passed (hp_11)
+- [x] Both reviewer instructions explain a refused command, and the size limits hold (V2) — exit 0, 3 passed (ar_11); dev-implementation 4414 words
+- [x] No tracked English text calls `archive-done` without an epic or advises to copy foreign rows onto the branch (V2) — exit 0, 3 passed (fr_14)
+- [x] The suites that read these texts pass (V3, V4, V5, V6) — exit 0: 179, 114, 39 and 41 passed
+- [x] `check_document.py` finds nothing in the changed files (V7) — exit 0, 11 documents, 0 findings; ruff and mypy clean
+- [x] The three assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-10.xml` (V8) — exit 0, 3 passed, tests="3" failures="0"
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 08](../epic/reviewer_isolation/task_08_dispatchers.md)
-- Blocked by: [Task 09](../epic/reviewer_isolation/task_09_review_runner.md)
+- Blocked by: [Task 08](../../epic/reviewer_isolation/task_08_dispatchers.md)
+- Blocked by: [Task 09](../../epic/reviewer_isolation/task_09_review_runner.md)
 
 ## References & Rollback
 
-- Reference HLD: [reviewer_isolation.md](../epic/reviewer_isolation/reviewer_isolation.md)
-- Reference BDD: [bdd_scenarios.md](../epic/reviewer_isolation/bdd_scenarios.md)
+- Reference HLD: [reviewer_isolation.md](../../epic/reviewer_isolation/reviewer_isolation.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/reviewer_isolation/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its modules; no data migration is needed.

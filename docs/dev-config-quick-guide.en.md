@@ -103,7 +103,7 @@ Use `set` to override one persona (`ai_architect_reviewer`, `orchestrator`, or `
 | `all-claude` (`--provider claude`) | `claude-opus` `high` | `claude-sonnet` `high` | `claude-sonnet` `high` |
 | `all-codex` (`--provider codex`) | `codex-gpt` `high` | `codex-terra` `medium` | `codex-terra` `medium` |
 
-- **Effort validation & `{effort}` expansion**: Each catalogue alias declares its allowed `efforts` (`argon`: `low|medium|high`; `hydrogen`: `low|medium|high|xhigh`; `claude-opus`/`codex-gpt`/`codex-terra`: `medium|high|xhigh`; `claude-sonnet`: `medium|high`; `kiro-sonnet`/`kiro-opus`: `high`). For `agy` models, `{effort}` in the template `id` expands to the bound effort (for example `gemini-4-hydrogen-xhigh`).
+- **Effort validation & `{effort}` expansion**: Each catalogue alias declares its allowed `efforts` (`argon`: `low|medium|high`; `hydrogen`: `low|medium|high|xhigh`; `claude-opus`/`codex-gpt`/`codex-terra`: `medium|high|xhigh`; `claude-sonnet`: `medium|high`; `kiro-sonnet`/`kiro-opus`: `high`; `kiro-sol`: `low|medium|high|xhigh`). For `agy` models, `{effort}` in the template `id` expands to the bound effort (for example `gemini-4-hydrogen-xhigh`).
 - **Managing catalogue aliases**: Inspect or extend the catalogue at runtime without editing JSON:
 
 ```bash

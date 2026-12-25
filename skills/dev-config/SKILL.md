@@ -103,6 +103,8 @@ python3 scripts/dev_config.py set programmer codex-gpt xhigh        # positional
 | `all-codex` | `codex-gpt` `high` | `codex-terra` `medium` | `codex-terra` `medium` |
 
 - Built-in `agy` aliases added alongside `argon` and `hydrogen`: `neon` (`gemini-4-neon-{effort}`, selectable efforts `low`/`medium`/`high`/`xhigh`, pool `gemini5h`), `orchestrator-neon` (`gemini-pro-orchestrator-neon`, `efforts: ["none"]`, pool `gemini5h`), and `orchestrator-argon` (`gemini-pro-orchestrator-g1-pro`, `efforts: ["none"]`, pool `argonWeekly`).
+- Kiro alias `kiro-sol` (`gpt-5.6-sol`, efforts `low`/`medium`/`high`/`xhigh`): in the catalogue, in no preset. `quota-check` and the reviewer preflight ask Kiro for its models and refuse a bound model that the plan lacks with `model not offered: <id>`.
+- `resolve --mode read-only --format argv` prints a Kiro command that starts through `scripts/reviewer_sandbox.py`, because Kiro has no read-only mode. Run it as printed.
 - `agy` models with `claude`, `sonnet`, `opus`, `haiku`, or `gpt` in the model ID consume `claude5h` (plus `claudeWeekly`); `agy` models with `argon` or `orchestrator` + `g1-pro` consume `argonWeekly`; other `agy` models consume `gemini5h`; standalone `claude`, `codex`, and `kiro` CLIs consume `provider`.
 - When quota data is unreadable (`quota_unknown`), `quota-check` exits `0` and surfaces the warning without blocking; use `d3nexus:check-quota` for full multi-profile inspection.
 

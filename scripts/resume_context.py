@@ -3773,7 +3773,7 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
     ),
     "stage4-integrator": (
         "Execute Stage 4 branch integration inside the epic worktree: archive done tasks via "
-        "`sync_task_status.py archive-done`, stage and commit `.devtool/GATE_LEDGER.md`, "
+        "`sync_task_status.py archive-done --epic-dir <epic_dir>`, stage and commit `.devtool/GATE_LEDGER.md`, "
         "`.devtool/PROJECT_LEDGER.md`, archived epic docs, and `docs/superpowers/` if modified, "
         "then run `integrate_branch.py preflight`, `rebase` (when needed), `verify-tier`, and "
         "`land` (for Option 1 local merge); NEVER run `git push` without explicit human authorization. "

@@ -117,7 +117,9 @@ free memory or approve `--host-memory-gate 4`. A verified `SIGKILL` surfaces as 
 product `FAIL` in three cases, which use the Rule B limits of `scripts/macos_oom_guard.py`:
 
 - The guard recorded a Rule B kill with less than 8 GB of free disk: `host_low_swap_disk`, with
-  `d3nexus worktree-gc` and `target/debug/incremental` cleanup guidance.
+  `d3nexus worktree-gc` and `target/debug/incremental` cleanup guidance. `worktree-gc` keeps a
+  worktree in the bucket `IN_USE_PROTECTED` while a process uses it and for 6 hours after its last
+  commit; `--quiet-hours <n>` changes the second limit, and `0` turns it off.
 - The guard recorded any other kill: `host_oom_guard_kill`.
 - The guard recorded nothing, free disk is below 5 GB and the host is under memory pressure now
   (`kern.memorystatus_level` at most 25, or reclaimable RAM below 15%): `host_low_swap_disk`.
