@@ -409,3 +409,79 @@ def test_rvi_ar_03_a_protected_process_is_never_stopped(
         )
         assert server.poll() is None
         assert signals.sent == []
+
+
+@pytest.mark.parametrize(
+    ("port_good", "range_good", "mode", "expected"),
+    [
+        (1, None, "plain", []),
+        (None, 0, "plain", []),
+        (None, 1, "plain", []),
+        (None, 2, "ignore-term", [signal.SIGTERM]),
+    ],
+    ids=[
+        "port-answer-fails-after-the-first",
+        "range-answer-fails-at-the-start",
+        "range-answer-fails-before-the-signal",
+        "range-answer-fails-after-the-polite-signal",
+    ],
+)
+def test_a_later_failure_of_lsof_or_ps_keeps_the_server_and_the_pid_file(
+    port_good: int | None,
+    range_good: int | None,
+    mode: str,
+    expected: list[signal.Signals],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    quota: Any,
+    signals: _Signals,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """After a good first answer, an answer of `None` is no proof that nobody listens."""
+    real_listeners = quota._server_listeners
+    asked = {"port": 0, "range": 0}
+
+    def listeners(ports: str) -> dict[int, str] | None:
+        kind = "range" if "-" in ports else "port"
+        asked[kind] += 1
+        good = port_good if kind == "port" else range_good
+        if good is not None and asked[kind] > good:
+            return None
+        return real_listeners(ports)
+
+    with _quota_server(tmp_path, mode) as (server, port):
+        quota.PID_FILE.write_text(str(server.pid), encoding="utf-8")
+        monkeypatch.setattr(quota, "_server_listeners", listeners)
+        assert quota.stop_server(port) is False
+        assert "Không xác định được" in capsys.readouterr().out
+        assert quota.PID_FILE.exists()
+        assert server.poll() is None
+        assert signals.sent == [(server.pid, number) for number in expected]
+
+
+def test_a_listener_that_is_missing_for_a_moment_is_asked_for_again_after_a_second(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, quota: Any, signals: _Signals
+) -> None:
+    """A hot reload replaces the listener for a moment; `--stop` then does not say that no server runs."""
+    real_listeners = quota._server_listeners
+    asked = {"port": 0}
+    slept: list[float] = []
+    real_sleep = quota.time.sleep
+
+    def listeners(ports: str) -> dict[int, str] | None:
+        if "-" in ports:
+            return real_listeners(ports)
+        asked["port"] += 1
+        return {} if asked["port"] == 2 else real_listeners(ports)
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        real_sleep(seconds)
+
+    with _quota_server(tmp_path) as (server, port):
+        monkeypatch.setattr(quota, "_server_listeners", listeners)
+        monkeypatch.setattr(quota.time, "sleep", sleep)
+        assert quota.stop_server(port) is True
+        assert 1 in slept
+        rvi_support.until(lambda: server.poll() is not None)
+        assert {pid for pid, _ in signals.sent} == {server.pid}

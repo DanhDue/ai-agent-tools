@@ -135,24 +135,29 @@ def test_rvi_ec_08_kiro_is_ready_only_when_it_offers_the_bound_model(
         f'[ "$*" = "chat --list-models --format json" ] && [ -f "{reply}" ] && cat "{reply}"',
     )
     monkeypatch.setenv(
-        "PATH", f"{tmp_path / 'bin'}{os.pathsep}/usr/bin{os.pathsep}/bin"
+        "PATH",
+        os.pathsep.join([str(GUARD), str(tmp_path / "bin"), "/usr/bin", "/bin"]),
     )
     import agy_quota
     import dev_config
     import run_external_review as rer
 
     monkeypatch.setattr(agy_quota, "REAL_HOME", str(home))
+    # The data of the quota is a stand-in, but the list of models goes through `fetch_kiro_models` and the stand-in `kiro-cli`.
+    monkeypatch.setattr(agy_quota, "fetch_kiro_quota", lambda: _quota(None))
+    monkeypatch.setattr(rer, "_load_agy_quota", lambda: agy_quota)
+    (home / ".kiro").mkdir()
 
     def models(*ids: str) -> str:
         return json.dumps({"models": [{"model_id": name} for name in ids]})
 
-    # (what the stub answers, the list that Kiro gives, ready)
+    # (what the stub answers, the list that Kiro gives, ready, the quota comes from the default fetcher)
     cases = [
-        (models("claude-sonnet-5.5", MODEL), ["claude-sonnet-5.5", MODEL], True),
-        (models("claude-sonnet-5.5"), ["claude-sonnet-5.5"], False),
-        (None, None, True),
+        (models("claude-sonnet-5.5", MODEL), ["claude-sonnet-5.5", MODEL], True, False),
+        (models("claude-sonnet-5.5"), ["claude-sonnet-5.5"], False, True),
+        (None, None, True, False),
     ]
-    for answer, offered, ready in cases:
+    for answer, offered, ready, by_default in cases:
         reply.unlink(missing_ok=True)
         if answer is not None:
             reply.write_text(answer, encoding="utf-8")
@@ -163,7 +168,7 @@ def test_rvi_ec_08_kiro_is_ready_only_when_it_offers_the_bound_model(
         code = dev_config.cmd_quota_check(
             repo,
             personas=["ai_architect_reviewer"],
-            fetcher=_serving(quota),
+            fetcher=None if by_default else _serving(quota),
             real_home=home,
         )
         output = capsys.readouterr().out
@@ -395,3 +400,128 @@ def test_rvi_st_09_kiro_is_asked_for_its_models_once_per_run(tmp_path: Path) -> 
         ), proc.stdout
     calls = counter.read_text(encoding="utf-8").splitlines() if counter.exists() else []
     assert len(calls) == 1
+
+
+def _claude_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, security: str
+) -> tuple[Any, Path]:
+    """`agy_quota` for a home under `tmp_path` where `security` is the stand-in `security` (shell body); returns both."""
+    home = _hermetic(tmp_path, monkeypatch)
+    rvi_support.stub(tmp_path / "bin", "security", security)
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
+    import agy_quota
+
+    monkeypatch.setattr(agy_quota, "REAL_HOME", str(home))
+    return agy_quota, home
+
+
+def _claude_login(access: str, refresh: str, minutes: float | None) -> str:
+    """The JSON of a stored Claude login with invented values that ends in `minutes` (never, for `None`)."""
+    login: dict[str, object] = {"accessToken": access, "refreshToken": refresh}
+    if minutes is not None:
+        login["expiresAt"] = int((time.time() + minutes * 60) * 1000)
+    return json.dumps({"claudeAiOauth": login})
+
+
+def test_a_renewed_login_that_could_not_be_stored_is_not_answered_as_a_login(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The renewal gives out a new refresh token, so a login that was not stored is lost: no further renewal, no token."""
+    stores = {"host": tmp_path / "host.json", "profile": tmp_path / "profile.json"}
+    agy_quota, home = _claude_home(
+        tmp_path,
+        monkeypatch,
+        'case "$1" in\n'
+        "  find-generic-password) for last; do :; done\n"
+        f'    case "$last" in *antigravity_homes*) file="{stores["profile"]}" ;; *) file="{stores["host"]}" ;; esac\n'
+        '    [ -f "$file" ] || exit 44; cat "$file" ;;\n'
+        "  *) exit 1 ;;\n"
+        "esac",
+    )
+    profile = home / "antigravity_homes" / "profile-1"
+    for keychain in (
+        home / "Library" / "Keychains" / "login.keychain-db",
+        profile / "Library" / "Keychains" / "profile-1.keychain-db",
+    ):
+        keychain.parent.mkdir(parents=True)
+        keychain.write_text("not a keychain", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(profile))
+    stores["host"].write_text(
+        _claude_login("invented-host-access", "invented-host-refresh", 10),
+        encoding="utf-8",
+    )
+    stores["profile"].write_text(
+        _claude_login("invented-profile-access", "invented-profile-refresh", 12),
+        encoding="utf-8",
+    )
+    renewals: list[object] = []
+
+    class _Reply:
+        status = 200
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            return json.dumps(
+                {"access_token": "invented-renewed-access", "expires_in": 28800}
+            ).encode()
+
+    def renew(request: object, timeout: float | None = None) -> _Reply:
+        renewals.append(request)
+        return _Reply()
+
+    monkeypatch.setattr(agy_quota.urllib.request, "urlopen", renew)
+
+    assert agy_quota.get_claude_oauth_token(min_valid_seconds=TIME_LIMIT) == (
+        None,
+        None,
+        False,
+    )
+    assert len(renewals) == 1
+    assert agy_quota.claude_login_outlasts(TIME_LIMIT) is False
+
+
+@pytest.mark.parametrize(
+    ("minutes", "needed", "kept"),
+    [
+        (-1, 60, False),
+        (10, 60, True),
+        (10, TIME_LIMIT, False),
+        (120, TIME_LIMIT, True),
+        (None, TIME_LIMIT, True),
+    ],
+    ids=[
+        "ended",
+        "ends-later-than-needed",
+        "ends-sooner-than-needed",
+        "long-lived",
+        "no-end",
+    ],
+)
+def test_a_login_in_plain_text_is_judged_by_its_end_like_a_stored_one(
+    minutes: float | None,
+    needed: int,
+    kept: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The credentials file is accepted only when its login ends later than `needed` seconds from now."""
+    agy_quota, home = _claude_home(tmp_path, monkeypatch, "exit 44")
+    plain = home / ".claude" / ".credentials.json"
+    plain.parent.mkdir(parents=True)
+    plain.write_text(
+        _claude_login("invented-plain-access", "invented-plain-refresh", minutes),
+        encoding="utf-8",
+    )
+
+    token, _email, logged_in = agy_quota.get_claude_oauth_token(
+        min_valid_seconds=needed
+    )
+
+    assert (token, logged_in) == (
+        ("invented-plain-access", True) if kept else (None, False)
+    )

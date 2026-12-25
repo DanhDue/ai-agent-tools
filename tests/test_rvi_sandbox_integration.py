@@ -638,11 +638,6 @@ def test_rvi_ec_11_the_strip_removes_untracked_secrets_and_nothing_else(
             locked.chmod(0o755)
 
 
-def _here_document_files() -> set[str]:
-    """The names of the files that `sh` and `bash` keep here documents in, in the folder that all programs share."""
-    return {path.name for path in Path("/private/var/tmp").glob("sh-thd*")}
-
-
 @rvi_support.needs_sandbox
 def test_rvi_ec_13_a_here_document_never_leaves_the_places_of_the_reviewer(
     tmp_path: Path,
@@ -662,17 +657,21 @@ def test_rvi_ec_13_a_here_document_never_leaves_the_places_of_the_reviewer(
     env = _env(tmp_path, RVI_FOREIGN=str(foreign))
     runs: dict[str, subprocess.CompletedProcess[str]] = {}
     kept = None
+    problems = []
 
+    # A folder that everybody may write: never follow a link there, and never replace a file that is not ours.
+    handle = os.open(
+        foreign, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600
+    )
+    with os.fdopen(handle, "w", encoding="utf-8") as stand_in:
+        stand_in.write("mine\n")
     try:
-        foreign.write_text("mine\n", encoding="utf-8")
-        before = _here_document_files()
         runs["copy"] = _run(sandbox, stub, [], env, copy=copy, cwd=copy)
-        left = _here_document_files() - before
         runs["checkout"] = _run(sandbox, stub, [], env, cwd=repo)
         kept = foreign.read_text(encoding="utf-8") if foreign.exists() else None
     finally:
         foreign.unlink(missing_ok=True)
-        for done in runs.values():
+        for place, done in runs.items():
             pid = _words(done.stdout).get("pid", "none")
             for name in (
                 f"/private/tmp/rvi-{pid}",
@@ -680,6 +679,9 @@ def test_rvi_ec_13_a_here_document_never_leaves_the_places_of_the_reviewer(
                 f"/private/var/tmp/rvi-{pid}",
                 f"/private/var/tmp/sh-thd-rvi-{pid}",
             ):
+                # Look first, then remove: after the removal nothing is left to find.
+                if Path(name).exists():
+                    problems.append(f"{place}: {name} exists")
                 Path(name).unlink(missing_ok=True)
 
     refused = (
@@ -691,7 +693,6 @@ def test_rvi_ec_13_a_here_document_never_leaves_the_places_of_the_reviewer(
         "foreign-append",
         "foreign-delete",
     )
-    problems = []
     for place, done in runs.items():
         words, codes = _words(done.stdout), _codes(done.stdout)
         if done.returncode != 0:
@@ -712,35 +713,21 @@ def test_rvi_ec_13_a_here_document_never_leaves_the_places_of_the_reviewer(
             for case in refused
             if codes.get(case, 0) == 0
         ]
-        pid = words.get("pid", "none")
-        for name in (
-            f"/private/tmp/rvi-{pid}",
-            f"/private/tmp/zsh{pid}",
-            f"/private/var/tmp/rvi-{pid}",
-            f"/private/var/tmp/sh-thd-rvi-{pid}",
-        ):
-            if Path(name).exists():
-                problems.append(f"{place}: {name} exists")
     if kept != "mine\n":
         problems.append(
             f"the here document of another program was changed or removed: {kept!r}"
         )
-    if left:
-        problems.append(f"the run in the copy left {sorted(left)} in /private/var/tmp")
     if list(copy.glob("sh-thd*")):
         problems.append("the run in the copy left a here document file in the copy")
     assert not problems, "\n".join(problems)
 
 
 def _reason_with(sandbox: ModuleType, program: Path) -> object:
-    """What `unavailable_reason` says when `program` stands in for `sandbox-exec`; the cache is cleared around it."""
-    sandbox.unavailable_reason.cache_clear()
-    try:
-        with pytest.MonkeyPatch.context() as patch:
-            patch.setattr(sandbox, "SANDBOX_EXEC", str(program))
-            return sandbox.unavailable_reason()
-    finally:
-        sandbox.unavailable_reason.cache_clear()
+    """What `unavailable_reason` says when `program` stands in for `sandbox-exec`; the kept good trial is set aside around it."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sandbox, "_trial_passed", False)
+        patch.setattr(sandbox, "SANDBOX_EXEC", str(program))
+        return sandbox.unavailable_reason()
 
 
 @rvi_support.needs_sandbox
@@ -833,18 +820,37 @@ def test_rvi_st_10_the_private_folder_of_a_sandboxed_run_does_not_outlive_it(
     plain = tmp_path / "fake" / "plain-file"
     plain.write_text("no\n", encoding="utf-8")
     assert _reason_with(sandbox, plain) == "sandbox unavailable: PermissionError"
-    sandbox.unavailable_reason.cache_clear()
-    try:
-        with pytest.MonkeyPatch.context() as patch:
-            patch.setattr(sandbox, "SANDBOX_EXEC", str(gone))
-            with (
-                pytest.raises(sandbox.SandboxUnavailable) as stopped,
-                sandbox.sandboxed([str(stubs["kiro"])], env),
-            ):
-                pass
-            assert str(stopped.value) == f"sandbox unavailable: {gone} is missing"
-    finally:
-        sandbox.unavailable_reason.cache_clear()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sandbox, "_trial_passed", False)
+        patch.setattr(sandbox, "SANDBOX_EXEC", str(gone))
+        with (
+            pytest.raises(sandbox.SandboxUnavailable) as stopped,
+            sandbox.sandboxed([str(stubs["kiro"])], env),
+        ):
+            pass
+        assert str(stopped.value) == f"sandbox unavailable: {gone} is missing"
+
+
+def test_a_failed_trial_is_asked_again_and_a_good_one_is_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One trial that fails, for example by its time limit on a busy host, must not refuse every later run."""
+    sandbox = _sandbox()
+    trials = tmp_path / "trials"
+    busy_once = rvi_support.stub(
+        tmp_path / "fake",
+        "sandbox-exec",
+        f'echo x >> "{trials}"\n[ "$(grep -c x "{trials}")" -ge 2 ] || {{ echo busy >&2; exit 71; }}',
+    )
+    monkeypatch.setattr(sandbox, "_trial_passed", False)
+    monkeypatch.setattr(sandbox, "SANDBOX_EXEC", str(busy_once))
+
+    assert sandbox.unavailable_reason() == "sandbox unavailable: busy"
+    assert sandbox.unavailable_reason() is None
+
+    monkeypatch.setattr(sandbox, "SANDBOX_EXEC", str(tmp_path / "fake" / "gone"))
+    assert sandbox.unavailable_reason() is None
+    assert trials.read_text(encoding="utf-8").count("x") == 2
 
 
 @rvi_support.needs_sandbox
@@ -1173,6 +1179,32 @@ def test_rvi_ar_12_the_rules_protect_the_real_home_also_for_a_caller_in_the_home
             assert f"-DOWN_TMP={private}" in command
             assert "-DOWN_TMP=/private/tmp" not in command
     assert not private.exists()
+
+
+@rvi_support.needs_sandbox
+def test_a_copy_that_is_or_holds_a_shared_temporary_folder_is_refused(
+    tmp_path: Path,
+) -> None:
+    """A copy that may be written must not open the folders in which all programs of the host keep their files."""
+    sandbox = _sandbox()
+    stub = rvi_support.stub_cli(tmp_path / "stubs", "kiro-cli", PROFILE_HOME)
+    # A home that no copy below holds, so that only the shared folders can refuse.
+    home = str(tmp_path.anchor + "rvi-nobody/home")
+    env = {**_env(tmp_path), "HOME": home, "REAL_HOME": home}
+
+    for holder in ("/private/tmp", "/tmp", "/private/var/tmp", "/var/tmp", "/private"):
+        with (
+            pytest.raises(ValueError, match="shared temporary folder"),
+            sandbox.sandboxed([str(stub)], env, copy=Path(holder)),
+        ):
+            pass
+
+    for inside in (tmp_path, Path(f"/private/var/tmp/rvi-allowed-{os.getpid()}")):
+        with sandbox.sandboxed([str(stub)], env, copy=inside) as (
+            command,
+            _environment,
+        ):
+            assert f"-DCOPY={inside.resolve()}" in command
 
 
 @rvi_support.needs_sandbox

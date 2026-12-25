@@ -2532,12 +2532,15 @@ def _own_profile_claude_keychains() -> list[Path]:
 
 def _sync_claude_credentials_to_host_keychain(
     user: str, data: dict, host_kc: Path | None
-) -> None:
-    """Persist refreshed/discovered Claude credentials strictly to host login.keychain-db (never profile keychains)."""
+) -> bool:
+    """Persist refreshed/discovered Claude credentials strictly to host login.keychain-db (never profile keychains).
+
+    True when the keychain took the record.
+    """
     if host_kc is None or "antigravity_homes" in str(host_kc):
-        return
+        return False
     try:
-        subprocess.run(
+        stored = subprocess.run(
             [
                 "security",
                 "add-generic-password",
@@ -2554,7 +2557,8 @@ def _sync_claude_credentials_to_host_keychain(
             timeout=2.0,
         )
     except Exception:
-        pass
+        return False
+    return stored.returncode == 0
 
 
 def get_claude_oauth_token(
@@ -2570,7 +2574,7 @@ def get_claude_oauth_token(
        fallback to the calling session's own profile keychain; no other profile's keychain is read)
        - Never mutates profile keychains or global security default-keychain / list-keychains
        - If access token is empty or expired but refresh token exists, auto-refreshes via platform.claude.com/v1/oauth/token
-    3. Plaintext fallback ~/.claude/.credentials.json
+    3. Plaintext fallback ~/.claude/.credentials.json, judged by its end time like a stored record
     """
     # 1. Environment variable
     env_token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
@@ -2664,10 +2668,16 @@ def get_claude_oauth_token(
                             updated_doc["claudeAiOauth"]["expiresAt"] = now_ms + (
                                 exp_in * 1000
                             )
-                            _sync_claude_credentials_to_host_keychain(
+                            if _sync_claude_credentials_to_host_keychain(
                                 user, updated_doc, host_kc
+                            ):
+                                return new_acc, None, True
+                            # The renewal replaced the refresh token: a login that was not stored is lost,
+                            # and each further renewal would lose one more.
+                            sys.stderr.write(
+                                "Warning: renewed Claude login could not be stored; not renewing further.\n"
                             )
-                            return new_acc, None, True
+                            break
             except Exception as ref_err:
                 sys.stderr.write(
                     f"Warning: Claude token auto-refresh failed: {ref_err}\n"
@@ -2683,7 +2693,11 @@ def get_claude_oauth_token(
                 c_json = json.load(f)
             oauth = c_json.get("claudeAiOauth", {})
             token = (oauth.get("accessToken") or "").strip()
-            if token:
+            expires_at = int(oauth.get("expiresAt") or 0)
+            if token and (
+                expires_at == 0
+                or expires_at > int(time.time() * 1000) + min_valid_seconds * 1000
+            ):
                 return token, None, True
         except Exception:
             pass
@@ -6469,12 +6483,15 @@ def get_server_pid(port: int = 8765) -> int | None:
     return None
 
 
-def _still_serves(pid: int, started: str | None, port: int) -> bool:
+def _still_serves(pid: int, started: str | None, port: int) -> bool | None:
     """True while `pid` listens on `port` to `port + 9` as the quota server that started at `started`.
 
     A number that the system gave to another process fails this check, also when it is a new quota server.
+    None means that nobody can tell.
     """
-    listeners = _server_listeners(f"{port}-{port + 9}") or {}
+    listeners = _server_listeners(f"{port}-{port + 9}")
+    if listeners is None:
+        return None
     return pid in listeners and listeners[pid] == started
 
 
@@ -6491,17 +6508,29 @@ def _is_protected_quota_pid(pid: int) -> bool:
     return False
 
 
+def _no_answer_about_listeners(port: int) -> bool:
+    print(f"\n{AMBER}ℹ️ Không xác định được tiến trình nào đang lắng nghe cổng {port} (lsof thiếu hoặc không trả lời); không dừng gì.{RESET}\n")
+    return False
+
+
 def stop_server(port: int = 8765) -> bool:
     if _server_listeners(str(port)) is None:
-        print(f"\n{AMBER}ℹ️ Không xác định được tiến trình nào đang lắng nghe cổng {port} (lsof thiếu hoặc không trả lời); không dừng gì.{RESET}\n")
-        return False
+        return _no_answer_about_listeners(port)
     pid = get_server_pid(port)
     if pid is None:
+        time.sleep(1)  # a hot reload replaces the listener for a moment
+        pid = get_server_pid(port)
+    if pid is None:
+        if _server_listeners(str(port)) is None or _server_listeners(f"{port}-{port + 9}") is None:
+            return _no_answer_about_listeners(port)
         PID_FILE.unlink(missing_ok=True)
         print(f"\n{AMBER}ℹ️ Quota Web Server hiện không chạy trên cổng {port}.{RESET}\n")
         return False
 
-    started = (_server_listeners(f"{port}-{port + 9}") or {}).get(pid)
+    listeners = _server_listeners(f"{port}-{port + 9}")
+    if listeners is None:
+        return _no_answer_about_listeners(port)
+    started = listeners.get(pid)
     if _is_protected_quota_pid(pid):
         print(f"\n{AMBER}ℹ️ PID {pid} là tiến trình được bảo vệ; không dừng.{RESET}\n")
         return False
@@ -6509,19 +6538,23 @@ def stop_server(port: int = 8765) -> bool:
     print(f"\n{CYAN}🛑 Đang dừng Quota Web Server (PID {pid})...{RESET}")
     try:
         for sig in (signal.SIGTERM, signal.SIGKILL):
-            if not _still_serves(pid, started, port):
-                break  # ended by itself, or the number belongs to another process now
+            if _still_serves(pid, started, port) is not True:
+                break  # ended by itself, the number belongs to another process now, or nobody can tell
             os.kill(pid, sig)
             for _ in range(25):
                 time.sleep(0.1)
-                if not _still_serves(pid, started, port):
+                if _still_serves(pid, started, port) is not True:
                     break
     except ProcessLookupError:
         pass
     except OSError as exc:
         print(f"{RED}❌ Không dừng được PID {pid}: {exc}{RESET}\n")
         return False
-    if _still_serves(pid, started, port):
+    serving = _still_serves(pid, started, port)
+    if serving is None:
+        print(f"{RED}❌ Không xác định được PID {pid} còn lắng nghe cổng {port} hay không; chưa xác nhận đã dừng.{RESET}\n")
+        return False
+    if serving:
         print(f"{RED}❌ PID {pid} vẫn đang lắng nghe cổng {port}; chưa dừng được.{RESET}\n")
         return False
 
