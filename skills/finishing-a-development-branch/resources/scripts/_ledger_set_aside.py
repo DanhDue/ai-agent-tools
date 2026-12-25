@@ -7,7 +7,9 @@ the result is compared row by row before it replaces the file.
 
 The original bytes stay in `<git common dir>/d3nexus/ledger-set-aside/<time>-<pid>/` with a manifest and a
 checksum until the rows are back. The manifest is deleted first, so a folder without one has nothing to
-give back. The module uses the standard library only and has no command line.
+give back. The manifest names the process that owns the folder, by number and start time; another process
+puts the rows back only when that owner is gone. The module uses the standard library and two scripts of
+the kit, and has no command line.
 """
 
 from __future__ import annotations
@@ -22,10 +24,18 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from collections import Counter
 from collections.abc import Iterator
+
+_KIT_SCRIPTS = Path(__file__).resolve().parents[4] / "scripts"
+if str(_KIT_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_KIT_SCRIPTS))
+
+import _worker_records  # noqa: E402
+import _worktree_usage  # noqa: E402
 
 LEDGER_PATTERN = ".devtool/*LEDGER.md"
 FOLDER = Path("d3nexus") / "ledger-set-aside"
@@ -197,6 +207,39 @@ def _replace(path: Path, data: bytes) -> None:
         raise
 
 
+def _write_durably(path: Path, data: bytes) -> None:
+    """Write `data` to `path` and flush it to the disk."""
+    with path.open("wb") as out:
+        out.write(data)
+        out.flush()
+        os.fsync(out.fileno())
+
+
+def _flush_folder(folder: Path) -> None:
+    """Flush the entries of `folder` to the disk."""
+    descriptor = os.open(folder, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def _running_owner(manifest: object) -> int | None:
+    """The process number that `manifest` names when that process still runs and is not this one, else `None`.
+
+    A manifest without a number and a start time, and one whose number no process has or another process
+    has taken, belongs to nobody.
+    """
+    if not isinstance(manifest, dict):
+        return None
+    pid, started = manifest.get("owner_pid"), manifest.get("owner_started")
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 1:
+        return None
+    if not isinstance(started, str) or pid == os.getpid():
+        return None
+    return None if _worktree_usage._owner_is_gone(pid, started) else pid
+
+
 def _discard(folder: Path) -> None:
     """Delete the manifest first and the folder afterwards."""
     (folder / MANIFEST).unlink(missing_ok=True)
@@ -214,12 +257,14 @@ def set_aside(checkout: Path, files: list[str], base: str, verified: str) -> Pat
             f"{time.strftime('%Y%m%dT%H%M%S', time.gmtime())}-{os.getpid()}"
         )
         saved = {rel: (checkout / rel).read_bytes() for rel in files}
+        created = False
         try:
             folder.mkdir(parents=True)
+            created = True
             entries = []
             for rel, data in saved.items():
                 name = Path(rel).name
-                (folder / name).write_bytes(data)
+                _write_durably(folder / name, data)
                 if _sha256((folder / name).read_bytes()) != _sha256(data):
                     raise LedgerProblem(f"{name} was not saved completely")
                 entries.append({"path": rel, "saved_as": name, "sha256": _sha256(data)})
@@ -227,9 +272,12 @@ def set_aside(checkout: Path, files: list[str], base: str, verified: str) -> Pat
                 "checkout": str(checkout),
                 "base": base,
                 "verified": verified,
+                "owner_pid": os.getpid(),
+                "owner_started": _worker_records.process_start_time(os.getpid()),
                 "files": entries,
             }
             _replace(folder / MANIFEST, json.dumps(manifest, indent=2).encode("utf-8"))
+            _flush_folder(folder)
             for rel in files:
                 committed = _version(checkout, base, rel)
                 _git_ok(checkout, "restore", "--source", base, "--worktree", "--", rel)
@@ -241,7 +289,8 @@ def set_aside(checkout: Path, files: list[str], base: str, verified: str) -> Pat
             for rel, data in saved.items():
                 if (checkout / rel).read_bytes() != data:
                     _replace(checkout / rel, data)
-            shutil.rmtree(folder, ignore_errors=True)
+            if created:
+                shutil.rmtree(folder, ignore_errors=True)
             raise
     return folder
 
@@ -316,6 +365,12 @@ def put_back(folder: Path) -> list[str]:
         entries = [(e["path"], e["saved_as"], e["sha256"]) for e in manifest["files"]]
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise LedgerProblem(f"{manifest_path} cannot be read: {error}") from error
+    owner = _running_owner(manifest)
+    if owner is not None:
+        raise LedgerProblem(
+            f"{folder} belongs to the landing with process number {owner}, which still runs; "
+            "wait until it has ended, then run restore-ledgers again"
+        )
     if not checkout.is_dir():
         raise LedgerProblem(f"{checkout} does not exist")
     with _locked(checkout):

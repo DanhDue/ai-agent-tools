@@ -42,6 +42,8 @@ _GIT_IDENTITY = (
     "-c",
     "commit.gpgsign=false",
     "-c",
+    "tag.gpgsign=false",
+    "-c",
     "init.defaultBranch=main",
 )
 _GITIGNORE = (
@@ -73,10 +75,14 @@ def environment(tmp_path: Path, **overrides: str) -> dict[str, str]:
 
 
 def git(folder: Path, *args: str) -> str:
-    """Run `git <args>` in `folder` with a fixed identity and return its output; a failure raises."""
+    """Run `git <args>` in `folder` with a fixed identity and return its output; a failure raises.
+
+    The configuration files of the home and of the system are not read, so no signing setting of the host applies.
+    """
     env = {
         name: value for name, value in os.environ.items() if not name.startswith("GIT_")
     }
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
     proc = subprocess.run(
         ["git", *_GIT_IDENTITY, *args],
         cwd=folder,

@@ -19,6 +19,7 @@ from collections.abc import Callable
 import dataclasses
 import fcntl
 import hashlib
+import importlib
 import json
 import os
 from pathlib import Path
@@ -26,6 +27,7 @@ import shutil
 import signal
 import subprocess
 import sys
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -97,6 +99,15 @@ elif spot == "put-back":
     _ledger_set_aside._discard = kill
 elif spot == "short-lock":
     _ledger_set_aside.LOCK_WAIT_SEC = 0.3
+elif spot == "disk-error":
+    original = _ledger_set_aside._replace
+
+    def replace(path, data):
+        if path.name == "PROJECT_LEDGER.md":
+            raise OSError(28, "No space left on device")
+        original(path, data)
+
+    _ledger_set_aside._replace = replace
 sys.exit(integrate_branch.main(sys.argv[3:]))
 """
 # A Python process that holds the write lock of the checkout in `argv[2]` until its input ends.
@@ -768,3 +779,237 @@ def test_rvi_fr_08_rows_that_cannot_be_put_back_are_reported_and_kept(
         saved = [p for p in folders[0].iterdir() if p.name != "manifest.json"]
         assert [hashlib.sha256(p.read_bytes()).hexdigest() for p in saved] == [original]
         assert (folders[0] / "manifest.json").is_file()
+
+
+def _aside_module(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    """The module `_ledger_set_aside`, loaded in this process from the folder of the script."""
+    monkeypatch.syspath_prepend(str(FINISH_SCRIPTS))
+    return importlib.import_module("_ledger_set_aside")
+
+
+def test_set_aside_flushes_the_saved_files_and_their_folder_before_it_restores_the_ledger(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The saved bytes reach the disk before the ledger loses them."""
+    aside = _aside_module(monkeypatch)
+    landing = _landing(tmp_path, "flush", foreign_rows={GATE: [FOREIGN_A]})
+    events: list[tuple[str, int]] = []
+    real_fsync, real_git_ok = os.fsync, aside._git_ok
+
+    def fsync(descriptor: int) -> None:
+        events.append(("fsync", os.fstat(descriptor).st_ino))
+        real_fsync(descriptor)
+
+    def git_ok(checkout: Path, *args: str) -> bytes:
+        if args[0] == "restore":
+            events.append(("restore", 0))
+        return real_git_ok(checkout, *args)
+
+    monkeypatch.setattr(aside.os, "fsync", fsync)
+    monkeypatch.setattr(aside, "_git_ok", git_ok)
+
+    folder = aside.set_aside(landing.repo, [GATE], landing.main_head(), landing.sha)
+
+    flushed = [
+        inode
+        for kind, inode in events[: events.index(("restore", 0))]
+        if kind == "fsync"
+    ]
+    assert (folder / "GATE_LEDGER.md").stat().st_ino in flushed
+    assert folder.stat().st_ino in flushed
+
+
+def test_set_aside_keeps_the_folder_of_another_landing_when_its_name_is_taken(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A folder that the call did not create is not deleted by its error path."""
+    aside = _aside_module(monkeypatch)
+    landing = _landing(tmp_path, "taken", foreign_rows={GATE: [FOREIGN_A]})
+    monkeypatch.setattr(aside.time, "strftime", lambda *_args: "20260101T000000")
+    taken = aside._root(landing.repo) / f"20260101T000000-{os.getpid()}"
+    taken.mkdir(parents=True)
+    (taken / "manifest.json").write_text("{}", encoding="utf-8")
+    (taken / "GATE_LEDGER.md").write_text("rows of another landing\n", encoding="utf-8")
+    before = landing.digest(GATE)
+
+    with pytest.raises(FileExistsError):
+        aside.set_aside(landing.repo, [GATE], landing.main_head(), landing.sha)
+
+    assert (taken / "manifest.json").is_file()
+    assert (taken / "GATE_LEDGER.md").read_text(encoding="utf-8") == (
+        "rows of another landing\n"
+    )
+    assert landing.digest(GATE) == before
+
+
+def test_a_merge_that_cannot_be_aborted_is_reported_as_not_aborted(
+    tmp_path: Path,
+) -> None:
+    """The text of a failed merge says what happened to `git merge --abort`."""
+    landing = _landing(tmp_path, "no-abort")
+    # The hook leaves the lock of the index behind, so `git merge --abort` cannot reset the checkout.
+    landing.hook("commit-msg", "touch .git/index.lock\nexit 1")
+
+    done = landing.land()
+
+    assert done.returncode == 1, done.stderr
+    assert "could not be aborted" in done.stderr
+    assert "was aborted" not in done.stderr
+    assert "git merge --abort" in done.stderr
+
+
+def _stuck_landing(landing: Landing, tmp_path: Path) -> tuple[Path, Path, list[str]]:
+    """The `land` command and two files: the hook of the merge creates the first and waits for the second."""
+    started, release = tmp_path / "hook_started", tmp_path / "hook_release"
+    landing.hook(
+        "post-merge",
+        f'touch "{started}"\nn=0\n'
+        f'while [ ! -e "{release}" ] && [ "$n" -lt 600 ]; do sleep 0.1; n=$((n+1)); done',
+    )
+    command = [
+        sys.executable,
+        str(INTEGRATE),
+        *("land", "--base", "main", "--verified", landing.sha, "--title", TITLE),
+        *("--no-fetch", "--format", "json"),
+    ]
+    return started, release, command
+
+
+def test_restore_ledgers_refuses_a_folder_while_its_landing_runs_and_the_landing_restores_its_own(
+    tmp_path: Path,
+) -> None:
+    """The refusal names the process number; the landing itself puts its rows back when it ends."""
+    landing = _landing(tmp_path, "owner", foreign_rows={GATE: [FOREIGN_A]})
+    started, release, command = _stuck_landing(landing, tmp_path)
+
+    with rvi_support.running(
+        command,
+        landing.epic,
+        env=landing.env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    ) as running:
+        try:
+            rvi_support.until(started.exists)
+            folders = landing.aside_folders()
+            assert len(folders) == 1
+            refused = landing.restore()
+            still_there = landing.aside_folders()
+        finally:
+            release.touch()
+        _, error = running.communicate(timeout=120)
+
+    assert refused.returncode == 3, refused.stderr
+    assert f"process number {running.pid}" in refused.stderr
+    assert still_there == folders
+    assert running.returncode == 0, error
+    assert landing.rows(GATE).count(FOREIGN_A) == 1
+    assert landing.aside_folders() == []
+
+
+def test_restore_ledgers_restores_a_folder_whose_owner_is_gone_or_unknown(
+    tmp_path: Path,
+) -> None:
+    """A number that another process has taken, and a folder without an owner, count as left over."""
+    manifest_owner: dict[str, dict[str, str | None]] = {
+        "reused number": {"owner_started": "Mon Jan  1 00:00:00 2001"},
+        "no owner": {"owner_pid": None, "owner_started": None},
+    }
+    with rvi_support.running([SLEEP, "60"], tmp_path) as other:
+        for name, fields in manifest_owner.items():
+            landing = _landing(tmp_path, name, foreign_rows={GATE: [FOREIGN_A]})
+            assert landing.land(child="merge").returncode == -signal.SIGKILL
+            (folder,) = landing.aside_folders()
+            manifest = json.loads(
+                (folder / "manifest.json").read_text(encoding="utf-8")
+            )
+            manifest["owner_pid"] = other.pid
+            for key, value in fields.items():
+                if value is None:
+                    manifest.pop(key, None)
+                else:
+                    manifest[key] = value
+            (folder / "manifest.json").write_text(
+                json.dumps(manifest), encoding="utf-8"
+            )
+
+            done = landing.restore()
+
+            assert done.returncode == 0, (name, done.stderr)
+            assert landing.aside_folders() == [], name
+            assert landing.rows(GATE).count(FOREIGN_A) == 1, name
+
+
+def test_restore_ledgers_prints_what_it_restored_when_a_later_folder_fails(
+    tmp_path: Path,
+) -> None:
+    """An `OSError` is reported like any other error, after the files that were restored."""
+    landing = _landing(
+        tmp_path, "later", foreign_rows={GATE: [FOREIGN_A], PROJECT: [FOREIGN_C]}
+    )
+    assert landing.land(child="merge").returncode == -signal.SIGKILL
+    (first,) = landing.aside_folders()
+    second = first.with_name("99990101T000000-1")
+    shutil.copytree(first, second)
+    # The first folder keeps the rows of the gate ledger, the later one those of the project ledger.
+    for folder, keep in ((first, GATE), (second, PROJECT)):
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        for entry in manifest["files"]:
+            if entry["path"] != keep:
+                (folder / entry["saved_as"]).unlink()
+        manifest["files"] = [e for e in manifest["files"] if e["path"] == keep]
+        (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    done = landing.run(
+        "restore-ledgers", "--base", "main", "--format", "json", child="disk-error"
+    )
+
+    assert done.returncode == 3, done.stderr
+    assert "Traceback" not in done.stderr
+    assert "No space left on device" in done.stderr
+    assert json.loads(done.stdout)["restored"] == [GATE]
+    assert landing.aside_folders() == [second]
+    assert landing.rows(GATE).count(FOREIGN_A) == 1
+
+
+def test_a_conflicted_merge_of_the_base_continues_with_the_commit_format(
+    tmp_path: Path,
+) -> None:
+    """`rebase --strategy merge --continue` commits with the subject of the first run."""
+    case = tmp_path / "continue"
+    repo = rvi_support.repository(case)
+    worktree = rvi_support.worktree(repo, "branch", "epic/demo_feature")
+    (worktree / "src" / "app.py").write_text("VALUE = 2\n", encoding="utf-8")
+    rvi_support.git(worktree, "commit", "-q", "-am", "[DEMO] Change the value")
+    (repo / "src" / "app.py").write_text("VALUE = 3\n", encoding="utf-8")
+    rvi_support.git(repo, "commit", "-q", "-am", "[MAIN] Change the value")
+
+    def rebase(*extra: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                sys.executable,
+                str(INTEGRATE),
+                *("rebase", "--strategy", "merge", *extra),
+                *("--base", "main", "--no-fetch", "--format", "json"),
+            ],
+            cwd=worktree,
+            env=_environment(case),
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+
+    stopped = rebase()
+    assert stopped.returncode == 2, stopped.stderr
+    (worktree / "src" / "app.py").write_text("VALUE = 4\n", encoding="utf-8")
+    rvi_support.git(worktree, "add", "src/app.py")
+
+    done = rebase("--continue")
+
+    assert done.returncode == 0, done.stderr
+    subject = "[DEMO_FEATURE] Merge main into epic/demo_feature"
+    assert rvi_support.git(worktree, "log", "-1", "--format=%s") == subject
+    parents = rvi_support.git(worktree, "rev-list", "--parents", "-1", "HEAD").split()
+    assert len(parents) == 3

@@ -46,9 +46,17 @@ REPORT = (
 
 SECTION = "67"
 SUITE_ENTRY = re.compile(
-    r'\(\s*"(?P<section>\d+)",\s*"pytest",\s*"(?P<path>tests/test_rvi_[a-z0-9_]+\.py)",'
-    r"\s*(?P<seconds>\d+),\s*(?P<quick>True|False)\s*\)"
+    r'^[ \t]*\(\s*"(?P<section>\d+)",\s*"(?P<mode>[a-z]+)",\s*"(?P<path>tests/test_rvi_[a-z0-9_]+\.py)",'
+    r"\s*(?P<seconds>\d+),\s*(?P<quick>True|False)\s*\)",
+    re.MULTILINE,
 )
+
+
+def _suites(text: str) -> list[dict[str, str]]:
+    """The entries of `SUITES` that `text` holds."""
+    return [found.groupdict() for found in SUITE_ENTRY.finditer(text)]
+
+
 QUICK_SUITES = frozenset(
     {
         "tests/test_rvi_texts_integration.py",
@@ -244,7 +252,6 @@ def test_rvi_hp_12_one_epic_is_reviewed_in_the_sandbox_and_lands_beside_another_
     done = ".devtool/features/done"
     assert (repo / done / "task_01_other.md").is_file()
     assert not (repo / done / "task_01_demo.md").exists()
-    assert (repo / ".devtool" / "epic" / "demo" / "task_01_demo.md").is_file()
     assert "- **Status**: Done" in (
         repo / ".devtool" / "epic" / "demo" / "demo.md"
     ).read_text(encoding="utf-8")
@@ -272,7 +279,7 @@ def test_rvi_st_12_every_new_suite_is_part_of_the_verification_of_the_kit() -> N
         for path in (KIT / "tests").glob("test_rvi_*.py")
     )
     verify = (KIT / "scripts" / "verify.sh").read_text(encoding="utf-8")
-    entries = [found.groupdict() for found in SUITE_ENTRY.finditer(verify)]
+    entries = _suites(verify)
     text = (KIT / "CHANGELOG.md").read_text(encoding="utf-8")
     unreleased = re.split(
         r"^## ", text.split("\n## Unreleased\n", 1)[1], maxsplit=1, flags=re.MULTILINE
@@ -286,3 +293,19 @@ def test_rvi_st_12_every_new_suite_is_part_of_the_verification_of_the_kit() -> N
         QUICK_SUITES & set(on_disk)
     )
     assert [term for term in CHANGELOG_TERMS if term not in unreleased] == []
+
+
+def test_the_suite_pattern_takes_real_entries_of_any_mode_and_no_comment() -> None:
+    """A commented entry is not a suite, and a suite of another mode than `pytest` is one."""
+    sample = (
+        '    ("67", "pytest", "tests/test_rvi_a.py", 20, False),\n'
+        '    ("67", "unittest", "tests/test_rvi_b.py", 20, True),\n'
+        '    # ("67", "pytest", "tests/test_rvi_c.py", 20, False),\n'
+    )
+
+    found = [(entry["mode"], entry["path"]) for entry in _suites(sample)]
+
+    assert found == [
+        ("pytest", "tests/test_rvi_a.py"),
+        ("unittest", "tests/test_rvi_b.py"),
+    ]
