@@ -20,6 +20,8 @@ import shutil
 import subprocess
 import sys
 
+import pytest
+
 import rvi_support
 
 GUARD_DIR = rvi_support.KIT / "tests" / "host_guard"
@@ -384,3 +386,23 @@ def test_rvi_fr_02_a_unittest_suite_that_calls_the_keychain_tool_fails_in_verify
     assert quiet[3] == 0
     assert "host guard" not in str(quiet[6])
     assert list((tmp_path / "tmp").glob("d3nexus-host-guard-*")) == []
+
+
+def test_the_git_helper_of_the_tests_ignores_the_signing_settings_of_the_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A home that signs commits and tags, with a signing program that does not exist, does not reach `rvi_support.git`."""
+    home = tmp_path / "signing_home"
+    home.mkdir()
+    (home / ".gitconfig").write_text(
+        "[commit]\n\tgpgsign = true\n[tag]\n\tgpgsign = true\n"
+        "[gpg]\n\tprogram = /nonexistent/gpg\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    repo = rvi_support.repository(tmp_path)
+
+    rvi_support.git(repo, "tag", "-a", "v1", "-m", "[RVI] tag")
+
+    assert rvi_support.git(repo, "tag", "--list") == "v1"

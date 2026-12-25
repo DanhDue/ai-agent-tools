@@ -8,7 +8,7 @@ Covers BDD Scenarios:
 
 from __future__ import annotations
 
-import importlib
+import importlib.util
 import re
 import subprocess
 import sys
@@ -114,11 +114,19 @@ def _flat(relative: str) -> str:
 
 
 def _stage4_brief() -> str:
-    """The brief of the `stage4-integrator`, read from the module in `scripts/`."""
-    scripts = str(KIT / "scripts")
-    if scripts not in sys.path:
-        sys.path.insert(0, scripts)
-    module = importlib.import_module("resume_context")
+    """The brief of the `stage4-integrator`, read from `scripts/resume_context.py` of this repository.
+
+    The file is loaded by its path. `scripts/` is on the module path only while it loads.
+    """
+    spec = importlib.util.spec_from_file_location(
+        "resume_context_of_the_kit", KIT / "scripts" / "resume_context.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.syspath_prepend(str(KIT / "scripts"))
+        patch.setitem(sys.modules, spec.name, module)
+        spec.loader.exec_module(module)
     return " ".join(module._BRIEF_ROLE_CONTRACTS["stage4-integrator"][0].split())
 
 
@@ -140,6 +148,18 @@ def _tracked_texts(tmp_path: Path) -> list[str]:
         and not name.endswith(".vi.md")
         and not name.startswith(("docs/reports/", "docs/superpowers/"))
     ]
+
+
+def _stale(name: str, text: str) -> list[str]:
+    """What `text` of the file `name` still says that the epic made wrong."""
+    found: list[str] = []
+    if "merge/copy those rows onto the branch" in " ".join(text.split()):
+        found.append(f"{name}: advises to copy foreign rows onto the branch")
+    for number, line in enumerate(text.splitlines(), start=1):
+        for match in re.finditer(r"archive-done", line):
+            if not re.search(r"--(?:epic-dir|all)(?![\w-])", line[match.end() :]):
+                found.append(f"{name}:{number}: archive-done without an epic")
+    return found
 
 
 def test_rvi_hp_11_the_texts_name_the_new_commands_and_reasons_where_an_agent_needs_them() -> (
@@ -170,9 +190,12 @@ def test_rvi_ar_11_the_reviewer_instructions_explain_the_sandbox_and_the_texts_k
             problems.append(f"{path}: does not explain a refused command")
         if REVIEWER_NOTE not in flat:
             problems.append(f"{path}: lacks the paragraph on the macOS sandbox")
-        if "$" in REVIEWER_NOTE:
+        paragraph = next(
+            (part for part in _text(path).split("\n\n") if "macOS sandbox" in part), ""
+        )
+        if "$" in paragraph:
             problems.append(
-                "the paragraph holds a `$`, which the prompt template would read"
+                f"{path}: the paragraph holds a `$`, which the prompt template would read"
             )
     for path, limit in ((DEV_IMPLEMENTATION, 4470), (DEV_LIFECYCLE, 2495)):
         words = len(_text(path).split())
@@ -190,14 +213,32 @@ def test_rvi_fr_14_no_text_keeps_an_instruction_that_the_epic_made_wrong(
     """[RVI-FR-14] [Tier C - Integration] no text keeps an instruction that the epic made wrong."""
     names = _tracked_texts(tmp_path)
     assert FINISHING in names, "the search does not reach the tracked texts"
-    incomplete: list[str] = []
-    for name in names:
-        text = _text(name)
-        if "merge/copy those rows onto the branch" in text:
-            incomplete.append(f"{name}: advises to copy foreign rows onto the branch")
-        for number, line in enumerate(text.splitlines(), start=1):
-            for found in re.finditer(r"archive-done", line):
-                rest = line[found.end() :]
-                if "--epic-dir" not in rest and "--all" not in rest:
-                    incomplete.append(f"{name}:{number}: archive-done without an epic")
+    incomplete = [problem for name in names for problem in _stale(name, _text(name))]
     assert not incomplete, "\n".join(incomplete)
+
+
+def test_the_search_for_stale_instructions_reads_whole_options_and_wrapped_phrases() -> (
+    None
+):
+    """A longer option does not stand for `--all`, and a phrase that wraps over two lines is still found."""
+    without_epic = ["a.md:1: archive-done without an epic"]
+    assert _stale("a.md", "run archive-done --allow-open-epic demo") == without_epic
+    assert _stale("a.md", "run archive-done --epic-dirs demo") == without_epic
+    assert _stale("a.md", "run archive-done --epic-dir demo") == []
+    assert _stale("a.md", "run archive-done --all") == []
+    assert _stale("a.md", "merge/copy those rows\n  onto the branch") == [
+        "a.md: advises to copy foreign rows onto the branch"
+    ]
+
+
+def test_reading_the_brief_leaves_the_scripts_folder_off_the_module_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The brief comes from the file of this repository, and the search path is the same afterwards."""
+    scripts = str(KIT / "scripts")
+    monkeypatch.setattr(sys, "path", [name for name in sys.path if name != scripts])
+
+    brief = _stage4_brief()
+
+    assert ARCHIVE in brief
+    assert scripts not in sys.path

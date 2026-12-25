@@ -948,10 +948,18 @@ def cmd_land(args) -> tuple[int, dict]:
         if (
             result.returncode != 0
         ):  # a hook can reject the merge after git has staged it
-            git("merge", "--abort", cwd=checkout, check=False)
+            aborted = git("merge", "--abort", cwd=checkout, check=False)
+            if aborted.returncode == 0:
+                outcome = "was aborted"
+            else:
+                why = " ".join(aborted.stderr.split())
+                outcome = (
+                    f"could not be aborted ({why}); check git status there "
+                    "and run git merge --abort or git reset --merge yourself"
+                )
             raise GitError(
                 with_note(
-                    f"git merge failed in {checkout} and was aborted: {result.stderr.strip()}",
+                    f"git merge failed in {checkout} and {outcome}: {result.stderr.strip()}",
                     return_ledger_rows(aside),
                 )
             )
@@ -1119,16 +1127,23 @@ def cmd_restore_ledgers(args) -> tuple[int, dict]:
     if checkout is None:
         raise Refusal(f"{args.base} is not checked out")
     restored: list[str] = []
+    report = {"command": "restore-ledgers", "base": args.base, "restored": restored}
     for folder in _ledger_set_aside.left_over(checkout):
-        restored.extend(_ledger_set_aside.put_back(folder))
-    return EXIT_OK, {
-        "command": "restore-ledgers",
-        "base": args.base,
-        "restored": restored,
-    }
+        try:
+            restored.extend(_ledger_set_aside.put_back(folder))
+        except (_ledger_set_aside.LedgerProblem, OSError) as problem:
+            print(render(args, report))  # what was restored, before the error
+            raise Refusal(f"{folder} could not be put back: {problem}") from problem
+    return EXIT_OK, report
 
 
 # --- entry point --------------------------------------------------------------------------
+
+
+def render(args, report: dict) -> str:
+    return (
+        json.dumps(report, indent=2) if args.format == "json" else to_markdown(report)
+    )
 
 
 def to_markdown(report: dict) -> str:
@@ -1208,9 +1223,7 @@ def main(argv: list[str] | None = None) -> int:
     except GitError as error:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_GIT
-    print(
-        json.dumps(report, indent=2) if args.format == "json" else to_markdown(report)
-    )
+    print(render(args, report))
     return code
 
 
