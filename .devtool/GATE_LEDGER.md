@@ -250,3 +250,5 @@
 | 2026-12-25T10:07:38.803023+00:00 | gate_parity_round2 | 5 | 234f9487 | Option 1: merge into main locally, no push |  | developer |
 | 2026-12-25T11:18:26.582109+00:00 | reviewer_isolation | 1 | b1f80098 | Spec approved with D1=2, D2=1, D3=1, D4=2 and the accepted keychain risk for Claude (b1f80098) |  | developer |
 | 2026-12-25T14:59:31.510145+00:00 | reviewer_isolation | 2 | 891e8feb | Role 1.0 approved the 11-task breakdown and the errata on 2026-12-25; Trien khai (tu dong); reviewer kiro gpt-5.6-sol high in the sandbox |  | developer |
+| 2026-12-25T15:40:49.606288+00:00 | reviewer_isolation | 2 | 6befc7f0 | Passed Principal Review round 3 and packaged |  | developer |
+| 2026-12-25T15:40:50.009673+00:00 | reviewer_isolation | 3 | 6befc7f0 | Execution order auto-resolved: W1 01, W2 02+03, W3 04+05, W4 06+07, W5 08+09, W6 10, W7 11 |  | developer |
