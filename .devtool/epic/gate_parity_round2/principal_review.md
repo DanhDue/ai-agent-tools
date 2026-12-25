@@ -72,3 +72,37 @@ Position: concerns
 Strongest-Objection: The Playwright parser still accepts arbitrary scripts that merely receive “playwright test” as inert arguments.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 3
+
+- **Date**: 2026-12-25T03:18:18Z
+- **SHA**: df46f77bd81909015e9b851f8ee05fa8cbbf2250
+- **Base**: main
+- **CLI**: kiro
+- **Profile**: default
+- **Model**: gpt-5.6-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: openai
+- **Kind**: principal
+- **Scope**: convergence from round 2 (365762a)
+- **Position**: concerns
+- **Strongest-Objection**: The package-runner parser can still mistake an npm option value for the Playwright executable.
+- **Raw log**: `build/reviews/gate_parity_round2_principal_round3_df46f77.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. An unrelated `npm test` row can satisfy the Playwright repeat gate.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | .devtool/epic/gate_parity_round2/task_04_task_list_checks.md:Decisions Already Made / _playwright_args, lines 135-140 | The Round 2 fix remains incomplete: the package-runner branch skips every option but consumes following values only for a small allowlist, so `npm --userconfig playwright test tests/e2e/a.spec.ts --repeat-each=3` is recognized as Playwright even though `playwright` is the value of npm’s `--userconfig` option and npm runs its `test` script. Proposed: use runner-specific option arity and reject unknown pre-command options rather than skipping them; add this command to GPR-FR-13 as a rejected row. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The package-runner parser can still mistake an npm option value for the Playwright executable.
+Verdict: CHANGES REQUIRED
+```
