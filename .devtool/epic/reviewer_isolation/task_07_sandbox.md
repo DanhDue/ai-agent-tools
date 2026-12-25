@@ -69,7 +69,7 @@ Covers: RVI-HP-08, RVI-EC-10, RVI-EC-11, RVI-EC-13, RVI-ST-10, RVI-AR-05, RVI-AR
 
 ```gherkin
 Scenario: [RVI-HP-08] [Tier C - Integration] a sandboxed CLI reads the code and none of the listed secrets
-Given a temporary home with one file in each secret place of the rules, among them "Library/Keychains/other.keychain-db", "antigravity_homes/p/x", ".d3nexus/agy_profiles.json", ".ssh/id", ".aws/credentials", ".zshrc.backup-1", ".zsh_history" and ".codex/auth.json", and a main checkout with "src/app.py", ".env.example", ".env", "secureFiles/key.jks", "app/local.properties" and "ios/A.xcconfig"
+Given a temporary home with one file in each secret place of the rules, among them "Library/Keychains/other.keychain-db", "antigravity_homes/p/x", ".d3nexus/agy_profiles.json", ".ssh/id", ".aws/credentials", ".aws/sso/cache/other.json", ".zshrc.backup-1", ".zsh_history" and ".codex/auth.json", and a main checkout with "src/app.py", ".env.example", ".env", "secureFiles/key.jks", "app/local.properties" and "ios/A.xcconfig"
 When the stub of each CLI reads every one of these files, "src/app.py" of the review copy and "~/.d3nexus/personas.json" in the sandbox
 Then "src/app.py" of both places, ".env.example" and "personas.json" are readable under both rules, and every other file is refused under both rules
 
@@ -211,7 +211,6 @@ Then the first is refused, the second works, "hunter2" stands nowhere in the out
     (deny file-read-data file-read-xattr
       (subpath (home "/.kiro")) (subpath (home "/Library/Application Support/kiro-cli"))))
   (begin
-    (allow file-read-data file-read-xattr (subpath (home "/.aws/sso/cache")))
     (deny file-read-data file-read-xattr
       (subpath (home "/.claude")) (regex (home-regex "/\\.claude\\.json")))))
 (allow file-read-data file-read-xattr (subpath (param "COPY")) (subpath (param "TMP")))
@@ -237,7 +236,7 @@ Then the first is refused, the second works, "hunter2" stands nowhere in the out
   (begin
     (allow file-write*
       (subpath (home "/.kiro")) (subpath (home "/Library/Application Support/kiro-cli"))
-      (subpath (home "/Library/Caches/kiro-cli")) (subpath (home "/.aws/sso/cache")))
+      (subpath (home "/Library/Caches/kiro-cli")))
     (deny file-write*
       (regex (home-regex "/\\.kiro/(settings|hooks|skills|agents|powers|steering)(/|$)")))))
 ;; the marker says who owns the copy; .git says which repository later git commands use

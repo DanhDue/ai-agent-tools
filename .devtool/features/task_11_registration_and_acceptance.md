@@ -19,10 +19,10 @@ Epic: [reviewer_isolation](../epic/reviewer_isolation/reviewer_isolation.md)
 
 ## Requirement Analysis
 
-The parts are tested one by one in the earlier tasks. This task proves that they fit together, registers the eleven suites and writes the change log:
+The parts are tested one by one in the earlier tasks. This task proves that they fit together, registers the suites of Tasks 02 to 11 and writes the change log:
 
 1. **End to end**: one epic is reviewed in the sandbox, archived and landed, while another finished epic with uncommitted ledger rows lies in the same repository.
-2. **`scripts/verify.sh`**: section `67` with the eleven suites of this epic.
+2. **`scripts/verify.sh`**: section `67`, which Task 01 opened, gets the other ten suites of this epic.
 3. **`CHANGELOG.md`**: the entries under `Unreleased`, with what users notice after the update.
 
 ## Files
@@ -47,13 +47,13 @@ Read-only context:
 - Apply `d3nexus:test-driven-development` and `d3nexus:python-quality-check`.
 - The end-to-end scenario uses the commands as an agent would, not the Python functions.
 - `RVI-HP-12` already passes when this task starts, because it tests earlier tasks together. `RVI-ST-12` is the one that fails first, so it carries the `RED` row.
-- `tests/test_g4t_verify_flags.py` fails while a tracked suite is not registered. It runs here and not in the earlier tasks.
+- `tests/test_g4t_verify_flags.py` fails while a tracked suite is not registered. It runs in Task 01, which registers its own suite, and here, but not in between.
 - The worker never prints, logs or returns the keychain password, an account address or the name of a host profile. It runs no `ag_run`, no `<profile>-cli` alias and no real agent CLI.
 
 ## Impact Analysis & Blast Radius
 
 - **Target Files & Symbols** (line numbers at `a731ab5a`; an earlier task may have moved them, the symbol names stay):
-  - `scripts/verify.sh`: `SUITES` (`L499`), behind the last entry of section `66` (`L943`).
+  - `scripts/verify.sh`: `SUITES` (`L499`), behind the entry of section `67` that Task 01 added after section `66` (`L943`).
   - `CHANGELOG.md`: `## Unreleased` (`L11`) with its introduction and the headings `### Added`, `### Changed`, `### Fixed` and `### After updating`.
 - **Downstream Callers**: `scripts/verify.sh` runs before a release. The acceptance suites of earlier epics look for their own entries in the list; the full verification at Gate 4 runs them. Suites that run the changed code: `tests/test_g4t_verify_flags.py`, `tests/test_rvi_host_guard_integration.py`, `tests/test_rvi_worktree_in_use_integration.py`, `tests/test_rvi_quota_server_integration.py`, `tests/test_rvi_review_copy_integration.py`, `tests/test_rvi_stage4_integration.py`, `tests/test_rvi_provider_ready_integration.py`, `tests/test_rvi_sandbox_integration.py`, `tests/test_rvi_dispatch_integration.py`, `tests/test_rvi_review_run_integration.py`, `tests/test_rvi_texts_integration.py`.
 - **Cross-Platform Bridges**: none.
@@ -95,7 +95,7 @@ Then "SUITES" has one entry of the section "67" for each of these files and none
 
 ## Decisions Already Made
 
-- **New contract (`scripts/verify.sh`)**: the comment `# 67. Reviewer Isolation suites` and eleven tuples `("67", "pytest", "tests/test_rvi_<name>_integration.py", 20, <bool>)` for `host_guard`, `worktree_in_use`, `quota_server`, `review_copy`, `stage4`, `provider_ready`, `sandbox`, `dispatch`, `review_run`, `texts` and `end_to_end`. The last field is `True` for `texts` and `end_to_end`, and `False` for the others. The list of timing-sensitive suites does not change.
+- **New contract (`scripts/verify.sh`)**: behind the entry of Task 01, ten tuples `("67", "pytest", "tests/test_rvi_<name>_integration.py", 20, <bool>)` for `worktree_in_use`, `quota_server`, `review_copy`, `stage4`, `provider_ready`, `sandbox`, `dispatch`, `review_run`, `texts` and `end_to_end`. The last field is `True` for `texts` and `end_to_end`, and `False` for the others. The list of timing-sensitive suites does not change.
 - **New contract (`CHANGELOG.md`)**: one sentence more in the introduction of `## Unreleased`, and new entries under its existing headings, in the style of the entries there. No existing entry changes, and no heading is added. The section names `reviewer_sandbox`, `restore-ledgers`, `--quiet-hours` and `kiro-sol`. The entries for Kiro and Claude reviews say what stays open: the network, the clipboard, the login of the CLI, and secrets inside build outputs. `After updating` says: a Kiro or Claude review that is started inside a sandbox is skipped; `archive-done` needs `--epic-dir` or `--all` when several epics are finished and the branch does not name one; `worktree-gc` keeps a worktree for 6 hours after its last commit. The version in the plugin manifests does not change.
 - **New contract (`RVI-ST-12`)**: the test compares the entries of section `67` with the files `tests/test_rvi_*.py` on disk, so that it also sees a file that is not committed yet, and reads the change log between `## Unreleased` and the next `## ` heading.
 - **New contract (`RVI-HP-12`)**: the review runs with `--cli kiro --no-receipt-check` in the worktree of `demo`, where `secureFiles/key.jks` lies and is ignored by git. The stub writes to the main checkout by its absolute path and prints a verdict that the runner accepts. The report of the integration results is committed, so that the landing finds it.

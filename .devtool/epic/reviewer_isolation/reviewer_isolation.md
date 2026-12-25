@@ -47,7 +47,7 @@ This epic puts Kiro and Claude reviews into the macOS sandbox, removes known sec
 1. **A reviewer changes nothing outside its copy**: every review by Kiro or Claude and every read-only dispatch of Kiro runs under `sandbox-exec`.
 2. **Known secrets are out of reach**: secret files leave the review copy before the first reviewer starts, for all four providers. The sandbox closes the usual places for keys and logins to Kiro and Claude.
 3. **No sandbox, no run**: when the sandbox cannot start, the provider is skipped, and no option changes that.
-4. **A worktree in use stays**: pool cleanup, landing, `worktree-gc` and the dashboard ask the system before they remove one.
+4. **A worktree in use stays**: pool cleanup, landing, `worktree-gc` and the dashboard ask the system directly before they remove one. A program that starts after this question is not seen (`LCD-2`).
 5. **Only the copy of a dead review is removed as such**, and its marker proves it.
 6. **Stopping the quota page stops the page**, and not the browser that shows it.
 7. **Stage 4 touches one epic**: `archive-done` archives one epic, and landing keeps the ledger rows of others out of its commit.
@@ -200,7 +200,7 @@ Troubleshooting: `sandbox unavailable: ...` names the cause; the most common one
 
 The full contracts are in the tasks. This is the surface that more than one task uses:
 
-1. **`_worktree_usage.in_use(worktree, snapshot=None) -> str | None`** and **`take_snapshot() -> Snapshot`** (`task_02`): the reason why a worktree must stay is `in use by <pid> (<program>)` or `cannot check: <cause>`; `None` means free. Every command asks again right before a removal.
+1. **`_worktree_usage.in_use(worktree, snapshot=None) -> str | None`** and **`take_snapshot() -> Snapshot`** (`task_02`): the reason why a worktree must stay is `in use by <pid> (<program>)` or `cannot check: <cause>`; `None` means free. **Every removal follows one order**: take the lock where there is one, make all other checks, ask `in_use` without a snapshot, and start the removal with nothing in between. The four places are `apply_removals` and the cache removal (`task_02`), the pool cleanup (`task_02`), the landing (`task_05`) and the dashboard (`task_04`).
 2. **`_worktree_usage.recent_activity(worktree, quiet_hours, *, now=None) -> str | None`** (`task_02`): `HEAD moved <n> min ago`; only `worktree-gc` uses it.
 3. **`_worktree_usage.write_review_marker(copy)`**, **`is_dead_review_copy(folder) -> bool`** and **`remove_review_copy(folder, git) -> bool`** (`task_04`): the one definition of a dead review copy, used by the review start and by `worktree-gc`.
 4. **`_worker_records.checkout_guard(cwd, *, real_home)`** (exists): the write lock of a checkout. Pool cleanup (`task_02`) and landing (`task_05`) hold it from the first check until folder and branch are gone.
@@ -216,14 +216,14 @@ The full contracts are in the tasks. This is the surface that more than one task
 
 ### LCD-1: The Sandbox Rules Fit Claude and Kiro Now and After an Update
 
-- **Assumption**: The rules let both CLIs log in, refresh the login, keep their sessions and run the commands of a review, and every way out that matters is on the deny list. Both real CLIs were started with the rules: Kiro listed its models, and Claude ran one short prompt with a shell command. No full review by a real CLI has run with them.
+- **Assumption**: The rules let both CLIs log in, refresh the login, keep their sessions and run the commands of a review, and every way out that matters is on the deny list. Kiro reviewed this design under them on 2026-12-25; its login does not need `~/.aws/sso/cache`, so that folder stays closed. Claude ran one short prompt with a shell command, and no full review.
 - **If wrong**: A missing permission shows as a CLI that ends with an error; the runner then tries the next provider, so no epic gets a wrong verdict. A missing denial shows nowhere, because a list of closed places never proves that a secret is unreachable. `RVI-AR-06` holds the ways out that are known today. The manual checks `M-2` and `M-3` run one real review by each CLI before Gate 5.
 - **Tasks**: `task_07_sandbox.md`, `task_08_dispatchers.md`, `task_09_review_runner.md`
 
 ### LCD-2: The System Knows Who Uses a Worktree
 
-- **Assumption**: `lsof` and `ps` show every user of a worktree that matters, and a job that they miss has moved HEAD within the last 6 hours.
-- **If wrong**: A worktree is removed under a job of another user, or under one that knows the folder only through an environment variable. Only clean and merged worktrees are removed, so no commit is lost, but the job fails. In the other direction an idle build daemon keeps a slot; the report names it, and the disk space comes back when the daemon ends.
+- **Assumption**: `lsof` and `ps` show every user of a worktree that matters, a job that they miss has moved HEAD within the last 6 hours, and no program starts in the worktree between the last question and the removal. That gap is as long as the answer and the removal take. The write lock closes it for dispatches of the kit in the pool cleanup and the landing, but nothing closes it for a terminal or an editor.
+- **If wrong**: A worktree is removed under a job of another user, under one that knows the folder only through an environment variable, or under a program that has just started. Only clean and merged worktrees are removed, so no commit is lost, but the job fails. In the other direction an idle build daemon keeps a slot; the report names it, and the disk space comes back when the daemon ends.
 - **Tasks**: `task_02_worktree_in_use.md`, `task_04_review_copy.md`, `task_05_stage4_one_epic.md`
 
 ### LCD-3: Setting Ledger Rows Aside Never Loses a Row
@@ -250,7 +250,7 @@ The full contracts are in the tasks. This is the surface that more than one task
   - `tests/test_ghc_docs_and_rules.py` reads a line of `verify.sh`, which stays.
   - `tests/test_dtrp_design_risk_consumers_integration.py` and `tests/test_tto_docs_and_slimming.py` hold that `skills/dev-implementation/references/principal-review-prompt.md` is a pointer, so the sandbox sentence goes into the two real instruction files only.
   - `skills/dev-implementation/SKILL.md` has 4412 of 4470 words, `skills/dev-lifecycle/SKILL.md` 2495 of 2495, `rules/CRITICAL_RULES.md` 8192 of 8192 bytes. The last two are not changed.
-  - `tests/test_g4t_verify_flags.py` fails while a tracked suite is not registered in `scripts/verify.sh`. The new suites are registered in Task 11, so only that task runs this file.
+  - `tests/test_g4t_verify_flags.py` fails while a tracked suite is not registered in `scripts/verify.sh`. Task 01 registers its own suite, so that the full run after it can pass, and Task 11 registers the others. Only these two tasks run this file.
   - Section 8 of `scripts/verify.sh` fails when no tracked text file names a supporting file of a skill in full. `_ledger_set_aside.py` is named in this document and in Task 05, which is enough.
   - No test compares the whole content of `scripts/` or `tests/`, so new files there break none.
 - **Static baseline on `main`** (the `TIER-B` rows are scoped to it): `ruff check` and `mypy` pass on every file that a task names. `ruff format --check` already fails on `scripts/agy_dispatch.py`, `scripts/agy_quota.py`, `scripts/worktree_gc.py`, `run_external_review.py`, `lifecycle_runner.py`, `test_audit_account_block.py` and `test_refresh_session.py`. They are left out of the format check only, and a task must not reformat them. `worktree_gc.py` is clean after Task 04, so that task checks it.
@@ -302,7 +302,7 @@ The 65 adversarial scenarios live in [bdd_scenarios.md](bdd_scenarios.md) with t
 | :--- | :--- | :--- |
 | 2570 | resolved | |
 | 2569 | resolved | |
-| 2518 | partial | Not seen: open files of other users, and a job that uses a worktree only through an environment variable after the quiet period. |
+| 2518 | partial | Not seen: open files of other users, a job that uses a worktree only through an environment variable after the quiet period, and a program that starts between the last question and the removal. |
 | 2573 | resolved | |
 | 2557 | resolved | |
 | 2550 | resolved | |
@@ -314,7 +314,7 @@ The 65 adversarial scenarios live in [bdd_scenarios.md](bdd_scenarios.md) with t
 
 1. **The epic branch starts from `a731ab5a` or later.**
 2. **Waves**: seven waves with at most two tasks each. The tasks of one wave share no file. Task 04 needs Task 02 and Task 05 needs Task 02; the edges to Task 03 only pair the tasks. The same holds for the edges from Task 06 and Task 07 to Task 04 and Task 05. Later tasks amend some files of earlier ones: `_worktree_usage.py`, `worktree_gc.py` and one test file (02, then 04), `agy_quota.py` (03, then 06), `dev_config.py` (06, then 08), `run_external_review.py` (06, then 09), `tests/rvi_support.py` (01, 07, 09) and `verify.sh` (01, then 11).
-3. **After Task 01, `scripts/verify.sh` runs once in full**, by a Role 2.3 subagent that the Orchestrator dispatches, because Task 01 changes how it runs. Gate 4 runs it again.
+3. **After Task 01, `scripts/verify.sh` runs once in full**, by a Role 2.3 subagent that the Orchestrator dispatches, because Task 01 changes how it runs. No other new suite exists at that time, so the run can pass. Between Task 02 and Task 11 the file is not run in full, because `tests/test_g4t_verify_flags.py` would name the suites that Task 11 registers. Gate 4 runs it again.
 4. **The order follows the request of Role 1.0**: fixtures (Task 01), then guards (Tasks 02 to 05), then sandbox and secrets (Tasks 06 to 09).
 5. **The epic runs on the code it changes.** The installed kit runs the reviews of this epic, and it has no sandbox. A Kiro review of this epic therefore runs in a hand-made sandbox with the rules of Task 07 and not with the older ones (Finding 1).
 6. **Before Gate 5**, the manual checks `M-1` to `M-5` of the spec run from the epic worktree. A row that was not run is reported as "not run".
@@ -359,3 +359,4 @@ The 65 adversarial scenarios live in [bdd_scenarios.md](bdd_scenarios.md) with t
 - **[SE-15] The `Secrets` line leaves out names that are on the secret list**: Spec section "Unit 2". The caches that the kit copies include `secureFiles`. This folder is removed and therefore not a place that was "not searched".
 - **[SE-16] A missing program is named**: Spec section "Error Handling". `sandbox-exec` reports a missing CLI in its own words, and the kit would take that for a failed task. The module looks for the program first and says `CLI binary '<name>' not found on PATH`.
 - **[SE-17] The dashboard says that it kept a worktree**: Spec section "Unit 3". The message after cancelling an epic reads "kept <n> worktree(s) in use".
+- **[SE-18] A gap before the removal stays**: Spec section "Unit 3: A Worktree in Use Is Not Removed". Its list "What it cannot see" does not name a program that starts in the worktree between the last question and the removal. The question is now fixed as the last command before each removal, and `RVI-ST-02` and `RVI-AR-02` hold that order. The write lock closes the gap for dispatches of the kit in the pool cleanup and the landing. For other programs it stays open (`LCD-2`).

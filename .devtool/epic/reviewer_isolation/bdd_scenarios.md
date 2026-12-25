@@ -51,7 +51,7 @@ When "dev_config.py resolve ai_architect_reviewer --format json" runs with and w
 Then the first answer has the CLI "kiro" and the model "gpt-5.6-sol", the second has the CLI "agy", and no preset of the file names "kiro-sol"
 
 Scenario: [RVI-HP-08] [Tier C - Integration] a sandboxed CLI reads the code and none of the listed secrets
-Given a temporary home with one file in each secret place of the rules, among them "Library/Keychains/other.keychain-db", "antigravity_homes/p/x", ".d3nexus/agy_profiles.json", ".ssh/id", ".aws/credentials", ".zshrc.backup-1", ".zsh_history" and ".codex/auth.json", and a main checkout with "src/app.py", ".env.example", ".env", "secureFiles/key.jks", "app/local.properties" and "ios/A.xcconfig"
+Given a temporary home with one file in each secret place of the rules, among them "Library/Keychains/other.keychain-db", "antigravity_homes/p/x", ".d3nexus/agy_profiles.json", ".ssh/id", ".aws/credentials", ".aws/sso/cache/other.json", ".zshrc.backup-1", ".zsh_history" and ".codex/auth.json", and a main checkout with "src/app.py", ".env.example", ".env", "secureFiles/key.jks", "app/local.properties" and "ios/A.xcconfig"
 When the stub of each CLI reads every one of these files, "src/app.py" of the review copy and "~/.d3nexus/personas.json" in the sandbox
 Then "src/app.py" of both places, ".env.example" and "personas.json" are readable under both rules, and every other file is refused under both rules
 
@@ -154,9 +154,9 @@ When "tests/test_fpg_dashboard_sync.py" and "tests/test_tdp_pool_quota_sync.py" 
 Then the four runs exit 0 and report the same number of passed tests for each file
 
 Scenario: [RVI-ST-02] [Tier C - Integration] a process that starts after the listing protects its worktree
-Given a merged, clean worktree whose entry "worktree-gc" has already classified as "MERGED_CLEAN"
-When a process starts to work in it and "apply_removals" runs with that entry
-Then the folder and its branch are still there, and the actions of the entry are "skipped:changed_since_classification"
+Given two merged, clean worktrees whose entries "worktree-gc" has already classified as "MERGED_CLEAN", and stand-ins for "lsof", "ps" and "git" that write each call to one log and then start the real program
+When a process starts to work in the first one and "apply_removals" runs with both entries
+Then the folder and the branch of the first are still there, and the actions of its entry are "skipped:changed_since_classification"; the second is gone, and in the log the two calls right before its "git worktree remove" are "lsof" and "ps"
 
 Scenario: [RVI-ST-03] [Tier C - Integration] a merged worktree is removed only after a quiet period
 Given three repositories with a merged, clean worktree whose HEAD moved 1 hour ago, 7 hours ago and 1 hour ago
@@ -164,9 +164,9 @@ When "worktree-gc --apply" runs in the first two, and "worktree-gc --apply --qui
 Then the first worktree stays with the bucket "IN_USE_PROTECTED" and the reason "HEAD moved 60 min ago", and the other two are removed
 
 Scenario: [RVI-ST-04] [Tier C - Integration] a server that ignores the polite signal is ended, and a taken-over port is not touched
-Given the quota server in a version that ignores SIGTERM, and a version that ends on SIGTERM while another program takes over the port at once
+Given the quota server in a version that ignores SIGTERM, a version that ends on SIGTERM while another program takes over the port at once, and a version that ends by itself during the protection check while another program takes over the port
 When "stop_server" runs for each
-Then the first server has ended and the answer is True; in the second case the answer is True, the other program still runs, and it got no signal
+Then the first server has ended and the answer is True; in the other two cases the answer is True, the other program still runs, and it got no signal; and in the last one "stop_server" sent no signal at all
 
 Scenario: [RVI-ST-05] [Tier C - Integration] a killed review always leaves a copy that the next review removes
 Given a main checkout with "secureFiles/key.jks", and a process that creates a review copy with caches and is killed right after "git worktree add", right after the marker, right after the caches, and in the middle of the removal
@@ -218,9 +218,9 @@ When the test searches them for "/usr/bin/security"
 Then no file contains it
 
 Scenario: [RVI-AR-02] [Tier C - Integration] the pool cleanup asks for the slot before it removes it
-Given a merged, clean slot in four situations: its write lock is held by another process, a process works in it, the same with "--discard-unmerged", and nobody uses it
+Given a merged, clean slot in four situations: its write lock is held by another process, a process works in it, the same with "--discard-unmerged", and nobody uses it; and stand-ins for "lsof", "ps" and "git" that write each call to one log and then start the real program
 When the pool cleanup runs in each situation
-Then the first three exit with a code other than 0, keep the folder and the branch, and print "Preserved slot(s) in use: epic/demo-slot-1: " followed by "another write-mode dispatch holds this checkout" in the first and by "in use by <pid> (<program>)" in the other two; and the fourth exits 0, removes both and prints no such line
+Then the first three exit with a code other than 0, keep the folder and the branch, and print "Preserved slot(s) in use: epic/demo-slot-1: " followed by "another write-mode dispatch holds this checkout" in the first and by "in use by <pid> (<program>)" in the other two; and the fourth exits 0, removes both and prints no such line, and in its log the two calls right before "git worktree remove" are "lsof" and "ps"
 
 Scenario: [RVI-AR-03] [Tier C - Integration] a protected process is never stopped
 Given the quota server on the port, and a protection check that names its process
