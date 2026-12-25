@@ -6352,26 +6352,70 @@ def is_server_alive(port: int = 8765) -> bool:
         return False
 
 
-def get_server_pid(port: int = 8765) -> int | None:
-    if PID_FILE.is_file():
-        try:
-            pid = int(PID_FILE.read_text().strip())
-            os.kill(pid, 0)
-            return pid
-        except Exception:
-            try:
-                PID_FILE.unlink(missing_ok=True)
-            except Exception:
-                pass
+def _server_listeners(ports: str) -> dict[int, str] | None:
+    """Start time by process number of each quota server that listens on `ports` (`8765` or `8765-8774`).
+
+    A listener is the quota server when its command line names `agy_quota`. None means that nobody can tell.
+    """
     try:
-        out = subprocess.check_output(["lsof", "-ti", f":{port}"], text=True, stderr=subprocess.DEVNULL).strip()
-        if out:
-            pids = [int(p) for p in out.split() if p.isdigit()]
-            if pids:
-                return pids[0]
-    except Exception:
-        pass
+        found = subprocess.run(
+            ["lsof", "-nP", f"-iTCP:{ports}", "-sTCP:LISTEN", "-t"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if found.returncode not in (0, 1) or (found.returncode == 1 and found.stderr.strip()):
+        return None
+    ps_env = {**os.environ, "LC_ALL": "C", "TZ": "UTC0"}
+    servers: dict[int, str] = {}
+    for token in found.stdout.split():
+        if not token.isdigit():
+            continue
+        try:
+            row = subprocess.run(
+                ["ps", "-ww", "-p", token, "-o", "lstart=,command="],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                env=ps_env,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if row.returncode == 1 and not row.stderr.strip():
+            continue  # the process ended after lsof listed it
+        if row.returncode != 0:
+            return None
+        words = row.stdout.split(None, 5)  # five words of start time, then the command line
+        if len(words) == 6 and "agy_quota" in words[5]:
+            servers[int(token)] = " ".join(words[:5])
+    return servers
+
+
+def get_server_pid(port: int = 8765) -> int | None:
+    """The first listener on `port`, else the process of PID_FILE when it listens on `port` to `port + 9`."""
+    listeners = _server_listeners(str(port))
+    if listeners:
+        return next(iter(listeners))
+    if listeners is None:
+        return None
+    try:
+        pid = int(PID_FILE.read_text().strip())
+    except (OSError, ValueError):
+        return None
+    if pid > 1 and pid in (_server_listeners(f"{port}-{port + 9}") or {}):
+        return pid
     return None
+
+
+def _still_serves(pid: int, started: str | None, port: int) -> bool:
+    """True while `pid` listens on `port` to `port + 9` as the quota server that started at `started`.
+
+    A number that the system gave to another process fails this check, also when it is a new quota server.
+    """
+    listeners = _server_listeners(f"{port}-{port + 9}") or {}
+    return pid in listeners and listeners[pid] == started
 
 
 def _is_protected_quota_pid(pid: int) -> bool:
@@ -6388,41 +6432,38 @@ def _is_protected_quota_pid(pid: int) -> bool:
 
 
 def stop_server(port: int = 8765) -> bool:
+    if _server_listeners(str(port)) is None:
+        print(f"\n{AMBER}ℹ️ Không xác định được tiến trình nào đang lắng nghe cổng {port} (lsof thiếu hoặc không trả lời); không dừng gì.{RESET}\n")
+        return False
     pid = get_server_pid(port)
-    alive = is_server_alive(port)
-    if not pid and not alive:
+    if pid is None:
+        PID_FILE.unlink(missing_ok=True)
         print(f"\n{AMBER}ℹ️ Quota Web Server hiện không chạy trên cổng {port}.{RESET}\n")
         return False
 
-    print(f"\n{CYAN}🛑 Đang dừng Quota Web Server (PID {pid or 'unknown'})...{RESET}")
-    killed = False
-    if pid and not _is_protected_quota_pid(pid):
-        try:
-            os.kill(pid, signal.SIGTERM)
+    started = (_server_listeners(f"{port}-{port + 9}") or {}).get(pid)
+    if _is_protected_quota_pid(pid):
+        print(f"\n{AMBER}ℹ️ PID {pid} là tiến trình được bảo vệ; không dừng.{RESET}\n")
+        return False
+
+    print(f"\n{CYAN}🛑 Đang dừng Quota Web Server (PID {pid})...{RESET}")
+    try:
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            if not _still_serves(pid, started, port):
+                break  # ended by itself, or the number belongs to another process now
+            os.kill(pid, sig)
             for _ in range(25):
                 time.sleep(0.1)
-                try:
-                    os.kill(pid, 0)
-                except OSError:
-                    killed = True
+                if not _still_serves(pid, started, port):
                     break
-            if not killed:
-                os.kill(pid, signal.SIGKILL)
-                killed = True
-        except Exception:
-            pass
-
-    try:
-        out = subprocess.check_output(["lsof", "-ti", f":{port}"], text=True, stderr=subprocess.DEVNULL).strip()
-        for p in out.split():
-            if p.isdigit():
-                try:
-                    os.kill(int(p), signal.SIGKILL)
-                    killed = True
-                except Exception:
-                    pass
-    except Exception:
+    except ProcessLookupError:
         pass
+    except OSError as exc:
+        print(f"{RED}❌ Không dừng được PID {pid}: {exc}{RESET}\n")
+        return False
+    if _still_serves(pid, started, port):
+        print(f"{RED}❌ PID {pid} vẫn đang lắng nghe cổng {port}; chưa dừng được.{RESET}\n")
+        return False
 
     PID_FILE.unlink(missing_ok=True)
     print(f"{BOLD}{GREEN}✅ Đã dừng Quota Web Server thành công.{RESET}\n")

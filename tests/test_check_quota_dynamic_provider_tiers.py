@@ -1214,6 +1214,7 @@ def test_types_file_declares_account_meta_and_daemon_mtime_sync(
         return True
 
     monkeypatch.setattr(agy_quota, "stop_server", fake_stop_server)
+    monkeypatch.setattr(agy_quota, "get_server_pid", lambda _port=8765: None)
     fake_proc = MagicMock(pid=42424, poll=lambda: None)
     monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_kw: fake_proc)
 
