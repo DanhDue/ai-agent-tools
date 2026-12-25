@@ -28,7 +28,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
 import _stack_lifecycle_registry as registry
 from _epic_docs import is_task_markdown, iter_task_files, resolve_epic_doc
 from check_bdd_traceability import covers_of, extract_covers_ids, iter_unfenced_lines
-from result_reports import Case, verdicts
+from result_reports import Case, belongs, duplicate_cases, verdicts
 
 PHASES = ("RED", "MEASURE", "GREEN", "REGRESSION", "TIER-B", "TIER-C")
 HEADER = ["ID", "Phase", "Command", "Expect", "Needs"]
@@ -50,6 +50,7 @@ _INNER_LINE_RANGE_RE = re.compile(r"\s*\(L\d+(?:\s*[-–:]\s*L?\d+)?\)\s*$")
 EVIDENCE_FILE_RE = re.compile(
     r"^\.devtool/epic/[A-Za-z0-9_-]+/evidence/[A-Za-z0-9_.-]+$"
 )
+CONTRACT_SYNC_FILE = ".agents/contract_sync.json"
 ENVIRONMENT_HEADING = re.compile(r"^## (?:\d+\.\s*)?Verification Environment\s*$")
 INTERPRETERS = {
     "python",
@@ -120,6 +121,8 @@ class AllowedPath:
 class ExistingTestChange:
     path: str
     kind: str  # "changed-lines" | "deleted" | "renamed" | "skip-marker"
+    # `changed-lines` only: the base line ranges removed or replaced, e.g. "3-4, 8"
+    base_lines: str = ""
 
 
 @dataclass(frozen=True)
@@ -1295,14 +1298,9 @@ def _adds_skip_marker(
     return any(surfaces.match_test_line(path, "+", line)[1] for line in lines)
 
 
-def _line_change_kind(
-    root: Path,
-    revs: list[str],
-    path: str,
-    surfaces: registry.TriageSurfaceRegistry,
-) -> str | None:
-    """`changed-lines` for a removed line, `skip-marker` for an added weakening line, else `None`."""
-    patch = git_run(
+def _line_diff(root: Path, revs: list[str], path: str) -> str:
+    """`git diff -U0` of one file, with whitespace and blank-line changes ignored."""
+    return git_run(
         root,
         "--literal-pathspecs",
         "diff",
@@ -1315,6 +1313,27 @@ def _line_change_kind(
         "--",
         path,
     ).decode("utf-8", "replace")
+
+
+def _removed_ranges(patch: str, first_line: int = 1) -> str:
+    """Base lines that the hunks of `patch` remove or replace, from `first_line` on, as `3-4, 8`."""
+    ranges: list[str] = []
+    for hunk in re.finditer(r"^@@ -(\d+)(?:,(\d+))? ", patch, re.MULTILINE):
+        start = max(int(hunk.group(1)), first_line)
+        end = int(hunk.group(1)) + int(hunk.group(2) or 1) - 1
+        if start <= end:
+            ranges.append(str(start) if start == end else f"{start}-{end}")
+    return ", ".join(ranges)
+
+
+def _line_change_kind(
+    root: Path,
+    revs: list[str],
+    path: str,
+    surfaces: registry.TriageSurfaceRegistry,
+) -> str | None:
+    """`changed-lines` for a removed line, `skip-marker` for an added weakening line, else `None`."""
+    patch = _line_diff(root, revs, path)
     _, has_hunk, hunks = patch.partition("\n@@")
     lines = hunks.splitlines() if has_hunk else []
     if any(line[:1] == "-" and line[1:].strip() for line in lines):
@@ -1368,6 +1387,7 @@ def existing_test_modifications(
             )
             locked = split.kind == "unsplittable"
         kind: str | None = None
+        first_test_line = 1
         if locked:
             kind = {"D": "deleted", "R": "renamed"}.get(status) or _line_change_kind(
                 root, revs, path, surfaces
@@ -1375,8 +1395,14 @@ def existing_test_modifications(
         elif split is not None and split.kind == "trailing":
             head_text = _text_at(root, head_rev, path)
             kind = _inline_tests_kind(split.tests, head_text, path, surfaces)
+            first_test_line = split.production.count("\n") + 1
         if kind:
-            found.append(ExistingTestChange(path, kind))
+            base_lines = (
+                _removed_ranges(_line_diff(root, revs, path), first_test_line)
+                if kind == "changed-lines"
+                else ""
+            )
+            found.append(ExistingTestChange(path, kind, base_lines))
     return sorted(found, key=lambda change: (change.path, change.kind))
 
 
@@ -1466,7 +1492,7 @@ def _is_devtool_only_ancestor(
     max_commits: int = 20,
     own_evidence_rel: str | None = None,
 ) -> bool:
-    """True when `red_head` is a linear `.devtool/`-only ancestor of `verify_head` within `max_commits`."""
+    """True when `red_head` is a linear ancestor of `verify_head` within `max_commits`, touching only `.devtool/` and `CONTRACT_SYNC_FILE`."""
     if not red_head or not verify_head or max_commits < 0:
         return False
     anc = subprocess.run(
@@ -1533,7 +1559,10 @@ def _is_devtool_only_ancestor(
         paths = [p.strip() for p in shown.stdout.splitlines() if p.strip()]
         if (
             not paths
-            or any(not p.startswith(".devtool/") for p in paths)
+            or any(
+                not (p.startswith(".devtool/") or p == CONTRACT_SYNC_FILE)
+                for p in paths
+            )
             or (own_evidence_rel is not None and own_evidence_rel in paths)
         ):
             return False
@@ -1695,13 +1724,14 @@ def evaluate_done_gate(task_file: Path) -> list[str]:
         if r["phase"] == "TIER-C"
         for c in r.get("results", {}).get("digest", {}).get("cases", [])
     ]
-    problems += [
-        f"condition 6: {identifier}: {detail}"
-        for identifier, (passed, detail) in verdicts(
-            covers_of(Path(task_file)), cases
-        ).items()
-        if not passed
-    ]
+    for identifier, (passed, detail) in verdicts(
+        covers_of(Path(task_file)), cases
+    ).items():
+        if not passed:
+            problems.append(f"condition 6: {identifier}: {detail}")
+        duplicate = duplicate_cases([c for c in cases if belongs(c, identifier)])
+        if duplicate:
+            problems.append(f"condition 6: {identifier}: {duplicate}")
     scope = next((r for r in verify["rows"] if r["id"] == "SCOPE"), None)
     if scope is None or scope["outcome"] != "PASS":
         detail = "; ".join(scope.get("violations", [])) if scope else "no SCOPE row"

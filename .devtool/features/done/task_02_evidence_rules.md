@@ -1,13 +1,13 @@
 ---
 id: "task_02_evidence_rules"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate_parity_round2"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T05:08:53Z"
+completedAt: "2026-12-25T05:08:53Z"
 labels: ["feature", "contract"]
 order: "a02"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 02: Evidence Rules
 
-Epic: [gate_parity_round2](../epic/gate_parity_round2/gate_parity_round2.md)
+Epic: [gate_parity_round2](../../epic/gate_parity_round2/gate_parity_round2.md)
 
 ## Requirement Analysis
 
@@ -127,14 +127,14 @@ Then the first exits 0 and prints "tests/test_old.py — amended, authorised by 
 
 ## Definition of Done
 
-- [ ] Two test cases with one ID stop the task at its done gate, and the text names both (V2)
-- [ ] Parametrised cases and repeats of one test count as one test (V2)
-- [ ] `check_bdd_traceability.py --results` prints the same text as the done gate (V2)
-- [ ] A commit of `.agents/contract_sync.json`, alone or with `.devtool/` files, keeps the RED proof, and one with another file does not (V2)
-- [ ] The audit prints the changed lines of the base for an amended test; the line for an unauthorised change is unchanged (V2, V4)
-- [ ] The suites of the callers pass (V3, V4, V5)
-- [ ] The static checks pass on the files of this task (V6)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-02.xml` (V7)
+- [x] Two test cases with one ID stop the task at its done gate, and the text names both (V2) — exit 0, 5 passed
+- [x] Parametrised cases and repeats of one test count as one test (V2) — exit 0, 5 passed
+- [x] `check_bdd_traceability.py --results` prints the same text as the done gate (V2) — exit 0, 5 passed
+- [x] A commit of `.agents/contract_sync.json`, alone or with `.devtool/` files, keeps the RED proof, and one with another file does not (V2) — exit 0, 5 passed
+- [x] The audit prints the changed lines of the base for an amended test; the line for an unauthorised change is unchanged (V2, V4) — exit 0, V2 5 passed; V4 audit suites passed
+- [x] The suites of the callers pass (V3, V4, V5) — exit 0, V3 V4 V5 suites passed
+- [x] The static checks pass on the files of this task (V6) — exit 0, ruff check, ruff format and mypy clean
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-02.xml` (V7) — exit 0, build/test-results/gpr-task-02.xml written
 
 ## Dependencies & Blockers
 
@@ -142,6 +142,6 @@ Then the first exits 0 and prints "tests/test_old.py — amended, authorised by 
 
 ## References & Rollback
 
-- Reference HLD: [gate_parity_round2.md](../epic/gate_parity_round2/gate_parity_round2.md)
-- Reference BDD: [bdd_scenarios.md](../epic/gate_parity_round2/bdd_scenarios.md)
+- Reference HLD: [gate_parity_round2.md](../../epic/gate_parity_round2/gate_parity_round2.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/gate_parity_round2/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its modules; no data migration is needed.

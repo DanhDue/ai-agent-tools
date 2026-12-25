@@ -1,0 +1,238 @@
+{
+  "schema": 1,
+  "task": "task_02_evidence_rules",
+  "runs": {
+    "red": {
+      "head": "4f11826e357799038c1934234b5415631e91b3da",
+      "tree": "5c3b8000f3805bb7a99624db0f9d7b9591da9cca",
+      "patch_id": "514a2846f8b0d85d0e85942592e79bd26d069d6d",
+      "started": "2026-12-25T04:43:04Z",
+      "finished": "2026-12-25T04:43:06Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_evidence_rules_integration.py::test_gpr_hp_02_a_second_test_with_the_same_id_stops_the_done_gate",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T04:43:04Z",
+          "finished": "2026-12-25T04:43:06Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______ test_gpr_hp_02_a_second_test_with_the_same_id_stops_the_done_gate _______",
+            "tests/test_gpr_evidence_rules_integration.py:138: in test_gpr_hp_02_a_second_test_with_the_same_id_stops_the_done_gate",
+            "    assert status.returncode != 0, status.stdout + status.stderr",
+            "E   AssertionError: red: head 4706bdbcadbb9a8caa2a5be04e179e4fba81d645 tree 4055250de6b9149da1f0273294099ab69b89b712",
+            "E       V1 RED PASS",
+            "E     verify: head 4706bdbcadbb9a8caa2a5be04e179e4fba81d645 tree 901357ca8d0c8010228f8b529153260e717e00d5",
+            "E       V2 GREEN PASS",
+            "E       V3 TIER-C PASS",
+            "E       SCOPE SCOPE PASS",
+            "E     done gate: PASS",
+            "E     ",
+            "E   assert 0 != 0",
+            "E    +  where 0 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...8d0c8010228f8b529153260e717e00d5\\n  V2 GREEN PASS\\n  V3 TIER-C PASS\\n  SCOPE SCOPE PASS\\ndone gate: PASS\\n', stderr='').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gpr_evidence_rules_integration.py::test_gpr_hp_02_a_second_test_with_the_same_id_stops_the_done_gate",
+            "1 failed in 1.66s"
+          ],
+          "output_sha256": "cce220469596c39883af387ef681ca78069a45d6397843a01df80374fbbe64dc",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "4f11826e357799038c1934234b5415631e91b3da",
+      "tree": "ba367e2738c10264165ea387588b322ccc1ee486",
+      "patch_id": "59e68507ee077670a5c7aebd537d3ca736f5c29d",
+      "started": "2026-12-25T04:51:17Z",
+      "finished": "2026-12-25T04:57:13Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_evidence_rules_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T04:51:17Z",
+          "finished": "2026-12-25T04:51:36Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 18.12s"
+          ],
+          "output_sha256": "6ef92f2720b0ff6f9adb1554ee864f779bd7becc80dc61459bdeee21f16e5123",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_result_reports.py skills/dev-implementation/resources/scripts/test_check_bdd_traceability.py skills/dev-implementation/resources/scripts/test_run_task_checks.py skills/dev-implementation/resources/scripts/test_sync_task_status.py tests/test_tpdr_done_gate_and_scope_integration.py tests/test_tpdr_provenance_and_c2_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T04:51:36Z",
+          "finished": "2026-12-25T04:53:06Z",
+          "output_tail": [
+            "........................................................ [ 27%]",
+            ".............................................................. [ 58%]",
+            "................................................................... [ 91%]",
+            "..................                                                       [100%]",
+            "203 passed, 31 subtests passed in 90.03s (0:01:30)"
+          ],
+          "output_sha256": "c1b84d069c245909c273e95da56a1de6e3b3f3d33f817c9e3fab8d9bf8a29e4d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_audit_epic.py tests/test_vint_audit_and_flag_integration.py tests/test_vint_amend_and_test_lock_integration.py tests/test_vint_rust_routing_globs_integration.py tests/test_dtrp_audit_critic_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T04:53:06Z",
+          "finished": "2026-12-25T04:54:40Z",
+          "output_tail": [
+            ".............................................................. [ 36%]",
+            "........................................................................ [ 78%]",
+            ".....................................                                    [100%]",
+            "171 passed, 10 subtests passed in 94.13s (0:01:34)"
+          ],
+          "output_sha256": "68d48a037bf692883f4d572e54cef466c1cc1f4456402ab6f48a25251c57299c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_check_task_contract.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py tests/test_rpcph_parser_and_cli_flags_integration.py tests/test_v142_task_contract_and_dispatch.py tests/test_v142_review_contracts_and_title.py skills/dev-implementation/resources/scripts/test_replay_and_measure.py tests/test_phase2a_validator_parity.py tests/test_task_contract_ergonomics_e2e.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T04:54:40Z",
+          "finished": "2026-12-25T04:55:40Z",
+          "output_tail": [
+            "........................................................................ [ 46%]",
+            ".................................................................... [ 90%]",
+            "...............                                                          [100%]",
+            "155 passed, 4 subtests passed in 59.86s"
+          ],
+          "output_sha256": "da5c27bfe2a5a33abc4dc39c7003eda8605296c4522e5bce47ff02f8892ce977",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/result_reports.py skills/dev-implementation/resources/scripts/check_bdd_traceability.py skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/audit_epic.py tests/test_vint_audit_and_flag_integration.py tests/test_gpr_evidence_rules_integration.py && ruff format --check skills/dev-implementation/resources/scripts/result_reports.py skills/dev-implementation/resources/scripts/check_bdd_traceability.py skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/audit_epic.py tests/test_vint_audit_and_flag_integration.py tests/test_gpr_evidence_rules_integration.py && mypy skills/dev-implementation/resources/scripts/result_reports.py skills/dev-implementation/resources/scripts/check_bdd_traceability.py skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/audit_epic.py tests/test_vint_audit_and_flag_integration.py tests/test_gpr_evidence_rules_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T04:55:40Z",
+          "finished": "2026-12-25T04:55:40Z",
+          "output_tail": [
+            "All checks passed!",
+            "6 files already formatted",
+            "Success: no issues found in 6 source files"
+          ],
+          "output_sha256": "105a2424675ec4eea00f9aa0c8a61b35906226624b5dfa154ffa23cbbc5adc43",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gpr-task-02.xml tests/test_gpr_evidence_rules_integration.py",
+          "expect": "exit 0; results build/test-results/gpr-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T04:55:40Z",
+          "finished": "2026-12-25T04:57:12Z",
+          "output_tail": [
+            ".....                                                                    [100%]",
+            "5 passed in 10.76s"
+          ],
+          "output_sha256": "ce11eebcd4d7da08e4bbfa4ae2f355d7b056eea757e66767bfda9fc3a14a50d9",
+          "test_state_wait_seconds": 80.951,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/gpr-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 5,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gpr_hp_02_a_second_test_with_the_same_id_stops_the_done_gate",
+                  "classname": "tests.test_gpr_evidence_rules_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_ec_02_cases_and_repeats_of_one_test_are_not_duplicates",
+                  "classname": "tests.test_gpr_evidence_rules_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_st_02_a_contract_acknowledgement_between_red_and_verify_keeps_the_red_proof",
+                  "classname": "tests.test_gpr_evidence_rules_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_ar_02_the_done_gate_and_the_final_gate_give_the_same_answer_about_a_duplicate",
+                  "classname": "tests.test_gpr_evidence_rules_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gpr_fr_02_the_audit_names_the_changed_lines_of_an_amended_test",
+                  "classname": "tests.test_gpr_evidence_rules_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/audit_epic.py",
+            "skills/dev-implementation/resources/scripts/check_bdd_traceability.py",
+            "skills/dev-implementation/resources/scripts/result_reports.py",
+            "skills/dev-implementation/resources/scripts/task_contract.py",
+            "tests/test_gpr_evidence_rules_integration.py",
+            "tests/test_vint_audit_and_flag_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T04:43:06Z",
+      "red_seq": 1
+    }
+  }
+}

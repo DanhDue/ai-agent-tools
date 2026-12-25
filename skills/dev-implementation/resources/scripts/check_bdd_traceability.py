@@ -25,8 +25,10 @@ if str(_SCRIPTS_DIR) not in sys.path:
 
 from _epic_docs import resolve_epic_doc
 from result_reports import (
+    ID_SHAPE,
     ReportError,
     belongs,
+    duplicate_cases,
     is_tier_c_scenario,
     is_valid_integration_provenance,
     load_reports,
@@ -34,7 +36,6 @@ from result_reports import (
     verdicts,
 )
 
-ID_SHAPE = re.compile(r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-[0-9]+")
 SCENARIO_KEYWORDS = (
     "Scenario Outline",
     "Scenario Template",
@@ -333,47 +334,6 @@ def report(
     return 1 if failed else 0
 
 
-_FLUTTER_VARIANT_SUFFIX = re.compile(r"\s*\(variant:\s*[^)]*\)\s*$")
-_RUST_PARAM_SUFFIX = re.compile(r"(?:::case_\d+(?:_[^:]*)?|::_\d+(?:_[^:]*)?)$")
-
-
-def _normalize_case_name(name: str) -> str:
-    """Strip parametrization suffixes (pytest/JUnit/Dart `[...]`, Flutter `(variant: ...)`, Rust `::case_N`/`::_N`)."""
-    normalized = name.strip()
-    while normalized:
-        updated = _FLUTTER_VARIANT_SUFFIX.sub("", normalized).rstrip()
-        if updated and updated != normalized:
-            normalized = updated
-            continue
-        updated = _RUST_PARAM_SUFFIX.sub("", normalized).rstrip()
-        if updated and updated != normalized:
-            normalized = updated
-            continue
-        if normalized.endswith("]"):
-            depth = 0
-            open_idx = -1
-            for idx in range(len(normalized) - 1, -1, -1):
-                ch = normalized[idx]
-                if ch == "]":
-                    depth += 1
-                elif ch == "[":
-                    depth -= 1
-                    if depth == 0:
-                        open_idx = idx
-                        break
-            if open_idx > 0:
-                inner = normalized[open_idx + 1 : -1].strip()
-                prefix = normalized[:open_idx].rstrip()
-                # Preserve a whitespace-separated trailing scenario ID tag (e.g. Dart "handles x [DEMO-HP-01]").
-                if prefix and not (
-                    normalized[open_idx - 1].isspace() and ID_SHAPE.fullmatch(inner)
-                ):
-                    normalized = prefix
-                    continue
-        break
-    return normalized
-
-
 def report_results(
     ids: list[str],
     selected: list[str],
@@ -397,16 +357,9 @@ def report_results(
         )
     for identifier in selected:
         own = [case for case in cases if belongs(case, identifier)]
-        distinct_cases = list(
-            dict.fromkeys((c.classname, _normalize_case_name(c.name)) for c in own)
-        )
-        if len(distinct_cases) > 1:
-            labels = ", ".join(
-                f"{cls}::{name}" if cls else name for cls, name in distinct_cases
-            )
-            problems.append(
-                f"{identifier}: duplicate scenario ID tagged on {len(distinct_cases)} distinct test cases ({labels})"
-            )
+        duplicate = duplicate_cases(own)
+        if duplicate:
+            problems.append(f"{identifier}: {duplicate}")
         if is_tier_c_scenario(identifier, scenario_metadata):
             invalid = [
                 c
