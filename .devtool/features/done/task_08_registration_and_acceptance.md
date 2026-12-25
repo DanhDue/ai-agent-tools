@@ -1,13 +1,13 @@
 ---
 id: "task_08_registration_and_acceptance"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate_parity_round2"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T07:12:22Z"
+completedAt: "2026-12-25T07:12:22Z"
 labels: ["test", "docs"]
 order: "a08"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 08: Registration and Acceptance
 
-Epic: [gate_parity_round2](../epic/gate_parity_round2/gate_parity_round2.md)
+Epic: [gate_parity_round2](../../epic/gate_parity_round2/gate_parity_round2.md)
 
 ## Requirement Analysis
 
@@ -120,21 +120,21 @@ Then the first exits 0, the second does not and leaves no epic receipt, and the 
 
 ## Definition of Done
 
-- [ ] An epic repairs a red base, lands and leaves `BASE_GATE: PASS` without another run (V2)
-- [ ] The next worktree reuses the stored result, and `--force` runs the checks again (V2)
-- [ ] A failure that only the full profile sees is found before a reviewer starts (V2)
-- [ ] A repeated report with a second test for one ID is still refused (V2)
-- [ ] Section `66` lists the eight suites once each, and the change log names every change (V2, V3)
-- [ ] The other suites of this epic and the flag test of `verify.sh` pass (V3)
-- [ ] The static checks, `bash -n` and `check_document.py` pass (V4)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-08.xml` (V5)
+- [x] An epic repairs a red base, lands and leaves `BASE_GATE: PASS` without another run (V2) — `test_gpr_hp_08_...` passed in V2 (exit 0, 5 passed); counter unchanged after the epic run
+- [x] The next worktree reuses the stored result, and `--force` runs the checks again (V2) — `test_gpr_st_08_...` passed in V2 (exit 0, 5 passed)
+- [x] A failure that only the full profile sees is found before a reviewer starts (V2) — `test_gpr_fr_08_...` passed in V2 (exit 0, 5 passed)
+- [x] A repeated report with a second test for one ID is still refused (V2) — `test_gpr_ec_08_...` passed in V2 (exit 0, 5 passed)
+- [x] Section `66` lists the eight suites once each, and the change log names every change (V2, V3) — `test_gpr_ar_08_...` failed in RED (V1 exit 1), passed in V2 (exit 0, 5 passed); V3 exit 0
+- [x] The other suites of this epic and the flag test of `verify.sh` pass (V3) — V3 exit 0; 9 files, none failed
+- [x] The static checks, `bash -n` and `check_document.py` pass (V4) — ruff check, ruff format --check and mypy exit 0; bash -n exit 0; `checked 1 documents, 0 findings`
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/gpr-task-08.xml` (V5) — exit 0, 5 passed; JUnit: tests=5 failures=0 errors=0 skipped=0
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 07](../epic/gate_parity_round2/task_07_skill_texts.md)
+- Blocked by: [Task 07](../../epic/gate_parity_round2/task_07_skill_texts.md)
 
 ## References & Rollback
 
-- Reference HLD: [gate_parity_round2.md](../epic/gate_parity_round2/gate_parity_round2.md)
-- Reference BDD: [bdd_scenarios.md](../epic/gate_parity_round2/bdd_scenarios.md)
+- Reference HLD: [gate_parity_round2.md](../../epic/gate_parity_round2/gate_parity_round2.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/gate_parity_round2/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its modules; no data migration is needed.

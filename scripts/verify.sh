@@ -930,6 +930,16 @@ SUITES = [
 
     # 65. A finished epic cannot reach the base branch without being closed
     ("65", "pytest", "tests/test_epic_closure_guard.py", 20, False),
+
+    # 66. Gate Parity, Round 2 suites
+    ("66", "pytest", "tests/test_gpr_base_gate_integration.py", 20, False),
+    ("66", "pytest", "tests/test_gpr_evidence_rules_integration.py", 20, False),
+    ("66", "pytest", "tests/test_gpr_pre_review_receipt_integration.py", 20, False),
+    ("66", "pytest", "tests/test_gpr_task_checks_integration.py", 20, False),
+    ("66", "pytest", "tests/test_gpr_runner_order_integration.py", 20, False),
+    ("66", "pytest", "tests/test_gpr_readiness_and_landing_integration.py", 20, False),
+    ("66", "pytest", "tests/test_gpr_docs_contract_integration.py", 20, True),
+    ("66", "pytest", "tests/test_gpr_end_to_end_integration.py", 20, True),
 ]
 
 active_suites = [
