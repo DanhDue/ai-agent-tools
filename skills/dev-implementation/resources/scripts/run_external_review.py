@@ -1021,6 +1021,7 @@ FIX_LOOP_TAG_RE = re.compile(r"\[(?:INCOMPLETE_FIX|NEW_REGRESSION)\]")
 FENCE = re.compile(r"^(`{3,})")
 _FENCE_OPEN_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
 _SYSTEM_LEVEL2_HEADING_RE = re.compile(r"^##\s+Superseded\s+Rounds(?:\b|$)")
+_LEVEL2_HEADING_RE = re.compile(r"^##\s+\S")
 _ACTIVE_ROUND_HEADING_RE = re.compile(r"^##\s*Round\s+(\d+)\b")
 _SUPERSEDED_REV_HEADING_RE = re.compile(
     r"^### Revision (\d+) — Round \d+$", re.MULTILINE
@@ -3720,7 +3721,7 @@ def rounds_in(text: str) -> list[tuple[int, list[str]]]:
                 rounds.append((int(heading.group(1)), []))
                 in_active_round = True
                 continue
-            if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+            if _LEVEL2_HEADING_RE.match(stripped):
                 in_active_round = False
                 continue
         if in_active_round and rounds:
@@ -3749,11 +3750,13 @@ def archive_superseded_rounds(review_file: Path) -> int:
 
     preamble_lines: list[str] = []
     superseded_body_lines: list[str] = []
+    other_lines: list[str] = []  # other sections, with their line ends
     extracted_rounds: list[tuple[int, list[str]]] = []
     section = "preamble"
     fence: tuple[str, int] | None = None
 
-    for line in text.splitlines():
+    for raw_line in text.splitlines(keepends=True):
+        line = raw_line.splitlines()[0]
         fence, inside_fence = _advance_fence(line, fence)
         if not inside_fence:
             stripped = line.strip()
@@ -3764,10 +3767,14 @@ def archive_superseded_rounds(review_file: Path) -> int:
             if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
                 section = "superseded"
                 continue
+            if section != "preamble" and _LEVEL2_HEADING_RE.match(stripped):
+                section = "other"
         if section == "preamble":
             preamble_lines.append(line)
         elif section == "superseded":
             superseded_body_lines.append(line)
+        elif section == "other":
+            other_lines.append(raw_line)
         else:
             extracted_rounds[-1][1].append(line)
 
@@ -3804,6 +3811,8 @@ def archive_superseded_rounds(review_file: Path) -> int:
         superseded_parts.append("\n".join(superseded_body_lines))
     superseded_parts.extend(archived_blocks)
     sections.append("\n\n".join(superseded_parts))
+    if other_lines:
+        sections.append("".join(other_lines).rstrip("\r\n"))
     new_text = "\n\n".join(sections) + "\n"
 
     fd, tmp_name = tempfile.mkstemp(
@@ -9587,7 +9596,7 @@ def _upsert_round_meta_line(
             if in_header:
                 round_heading_idx = idx
             continue
-        if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+        if _LEVEL2_HEADING_RE.match(stripped):
             current_round = None
             in_header = False
             continue
@@ -9816,7 +9825,7 @@ def _record_decision_locked(
                 round_found = True
             updated_lines.append(line)
             continue
-        if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+        if _LEVEL2_HEADING_RE.match(stripped):
             current_round = None
             in_raw_output = False
             updated_lines.append(line)

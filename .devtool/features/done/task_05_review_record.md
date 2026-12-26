@@ -1,13 +1,13 @@
 ---
 id: "task_05_review_record"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate_message_truthfulness"
 dueDate: null
 created: "2026-12-26T00:00:00Z"
-modified: "2026-12-26T00:00:00Z"
-completedAt: null
+modified: "2026-12-26T14:11:31Z"
+completedAt: "2026-12-26T14:11:31Z"
 labels: ["feature", "architecture", "contract"]
 order: "a05"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 05: Clear Sections in a Review Record, and Quota Before a Review
 
-Epic: [gate_message_truthfulness](../epic/gate_message_truthfulness/gate_message_truthfulness.md)
+Epic: [gate_message_truthfulness](../../epic/gate_message_truthfulness/gate_message_truthfulness.md)
 
 ## Requirement Analysis
 
@@ -147,7 +147,7 @@ Then the two rows of round 1 have the decision in all four copies, and every lin
 - **New contract (`_parse_finding_rows`)**: only behind a heading `## Round <number>` does another level-two heading end the round. Its rows then belong to no round and are skipped until the next round heading. A text without such a heading, for example the output of `triage`, is read as today, with the option `armed_triage` and without it.
 - **New contract (`_has_pending_arbiter_extra_round`)**: the expression `section_re` goes away. The function walks through the lines with the common grammar and asks whether a line of the round outside a code fence holds `fixed in `. The words in a raw output of the reviewer no longer count.
 - **New contract (`_scan_round_headings`)**: the lines of a code fence stay in the round, because the dashboard shows the raw output from them.
-- **New contract (`parse_review_results` of `tasks_server.py`)**: until now `_scan_round_headings` lost the lines of a fence, so the page of a round never showed its raw output. Now it does, and the fields of the header (verdict, SHA, reviewer, model, thinking, kind) are searched in the text of the round without its code fences (`_strip_fenced_code_blocks`), because a quoted record in the raw output holds the same words. The table of findings and the raw output are read as today. `GMT-AR-04` also reads one record whose raw output holds `- **Kind**: principal` and `- **Verdict**: FAIL`, and expects the kind and the verdict of the header, and the raw output.
+- **New contract (`parse_review_results` of `tasks_server.py`)**: until now `_scan_round_headings` lost the lines of a fence, so the page of a round never showed its raw output. Now it does, and the fields of the header (verdict, SHA, reviewer, model, thinking, kind) are searched in the text of the round without its code fences (`_strip_fenced_code_blocks`), because a quoted record in the raw output holds the same words. The table of findings is read from the same text, because a fence in front of it would hide every row, and gives the same rows as today. `_has_completed_verdict` in `check_tasks.py`, which chooses the round that the page shows first, leaves out the fences as well. The raw output is read from the whole round. `GMT-AR-04` also reads one record whose raw output holds `- **Kind**: principal` and `- **Verdict**: FAIL`, and expects the kind and the verdict of the header, and the raw output.
 - **New contract (`tests/test_erif_scope_and_revision_integration.py`)**: the three headings named under Target Files become headings of level three. A prototype showed that both tests pass then. All assertions stay; the first test gets one more, which says that a finding below `## Notes` behind the round does not count, and its docstring says level three. The other tests of the file do not change.
 - **Source (a file for one round)**: a text without any round heading, whose file name holds the number of the round, is read by `_parse_review_rounds_summary` as today.
 - **New contract (`cmd_quota_check_review(project_root, *, json_output=False, real_home=None) -> int`)**: for each provider in `review.provider_priority` it calls `_preflight_has_eligible_candidate` of the runner with `kind="principal"`, one common quota cache and a namespace with `auto_quota=True`, `provider_priority=<provider>`, `cli=None`, `model=None`, `profile=None`, `thinking_level=None`, `epic_dir=None`, `doc=None`, `base=None`, `timeout=1800` and `strict_cross_family=False`. It prints `<provider>: OK` or `<provider>: INSUFFICIENT [<skip reasons, separated by "; ">]`. A skip reason is the text inside the parentheses of an entry of the preflight, each text once, so no name of a pool profile is printed. The priority accepts only `claude`, `codex`, `kiro` and `agy`, so there is no case for `ollama` (`[SE-22]`). Exit code 0 when at least one provider can run, else 2.
@@ -161,21 +161,21 @@ Then the two rows of round 1 have the decision in all four copies, and every lin
 
 ## Definition of Done
 
-- [ ] All readers end a round at a level-two heading outside a code fence, and recognise headings and fences in the same way (V4)
-- [ ] A decision for a round changes only lines of this round, in all writers (V4)
-- [ ] A new revision keeps every other section with the same bytes (V4)
-- [ ] `quota-check --review` says for each provider whether it can run, with the reset of the window that blocks, and starts no reviewer (V4)
-- [ ] `quota-check` without the new option and the reading of the triage output do not change (V5, V6, V7, V8, V9, V10, V11)
-- [ ] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1, V2, V3)
-- [ ] The static checks pass on the files of this task (V12)
-- [ ] The 7 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-05.xml` (V13)
+- [x] All readers end a round at a level-two heading outside a code fence, and recognise headings and fences in the same way (V4) — exit 0, 7 passed
+- [x] A decision for a round changes only lines of this round, in all writers (V4) — exit 0, 7 passed
+- [x] A new revision keeps every other section with the same bytes (V4) — exit 0, 7 passed
+- [x] `quota-check --review` says for each provider whether it can run, with the reset of the window that blocks, and starts no reviewer (V4) — exit 0, 7 passed
+- [x] `quota-check` without the new option and the reading of the triage output do not change (V5, V6, V7, V8, V9, V10, V11) — all exit 0, 74 + 57 + 196 + 158 + 36 + 36 + 187 passed
+- [x] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1, V2, V3) — each exit 1 on the old code, `red` result=PASS
+- [x] The static checks pass on the files of this task (V12) — exit 0, after a type narrowing in an older line of `check_tasks.py`
+- [x] The 7 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-05.xml` (V13) — exit 0, 7 passed
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 04](../epic/gate_message_truthfulness/task_04_excluded_families.md)
+- Blocked by: [Task 04](../../epic/gate_message_truthfulness/task_04_excluded_families.md)
 
 ## References & Rollback
 
-- Reference HLD: [gate_message_truthfulness.md](../epic/gate_message_truthfulness/gate_message_truthfulness.md)
-- Reference BDD: [bdd_scenarios.md](../epic/gate_message_truthfulness/bdd_scenarios.md)
+- Reference HLD: [gate_message_truthfulness.md](../../epic/gate_message_truthfulness/gate_message_truthfulness.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/gate_message_truthfulness/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its functions; no data migration is needed.

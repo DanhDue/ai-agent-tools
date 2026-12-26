@@ -582,7 +582,7 @@ def test_erif_ec_04_scope_disclaimer_empty_diff_pass_rejected_and_concise_pass_a
 def test_erif_ec_05_four_consumers_ignore_fenced_archive_rounds_and_preserve_embedded_headings(
     tmp_path: Path,
 ) -> None:
-    """[ERIF-EC-05] All four review consumers ignore fenced ## Round headings in archives and preserve findings below ## Summary / ## Findings."""
+    """[ERIF-EC-05] All four review consumers ignore fenced ## Round headings in archives and preserve findings below ### Summary / ### Findings."""
     repo, home_dir, _c0, c1, _env = _init_ready_epic_repo(tmp_path, repo_name="ec05")
     epic_dir = repo / ".devtool" / "epic" / "demo_epic"
     review_path = epic_dir / "review_results.md"
@@ -614,9 +614,9 @@ def test_erif_ec_05_four_consumers_ignore_fenced_archive_rounds_and_preserve_emb
         "- **Model**: gpt-5\n"
         "- **Status**: completed\n"
         "- **Verdict**: CHANGES REQUIRED\n\n"
-        "## Summary\n\n"
+        "### Summary\n\n"
         "Active round summary paragraph mentioning ```inline_code```.\n\n"
-        "## Findings\n\n"
+        "### Findings\n\n"
         "| # | Severity | Location | Problem | Decision |\n"
         "|---|---|---|---|---|\n"
         "| 1 | Important | `scripts/foo.py:12` | Bug | open |\n\n"
@@ -727,6 +727,11 @@ def test_erif_ec_05_four_consumers_ignore_fenced_archive_rounds_and_preserve_emb
         critic_review._parse_review_rounds(trailing_archive_md)[0].blocking_findings
         == 0
     )
+
+    # A finding below `## Notes` behind the round does not count.
+    notes_md = trailing_archive_md.replace("## Superseded Rounds", "## Notes")
+    assert rer.table_findings(rer.rounds_in(notes_md)[0][1]) == []
+    assert critic_review._parse_review_rounds(notes_md)[0].blocking_findings == 0
 
 
 # ---------------------------------------------------------------------------
@@ -961,7 +966,7 @@ def test_erif_st_03_new_revision_archives_monotonically_with_lock_serialization_
             f"- **SHA**: {round_sha}\n"
             "- **Status**: completed\n"
             "- **Verdict**: CHANGES REQUIRED\n\n"
-            "## Findings\n\n"
+            "### Findings\n\n"
             "| # | Severity | Location | Problem | Decision |\n"
             "|---|---|---|---|---|\n"
             f"| 1 | Minor | `{finding_loc}` | Lock test finding | open |\n",

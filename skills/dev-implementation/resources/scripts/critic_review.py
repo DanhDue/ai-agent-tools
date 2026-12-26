@@ -79,7 +79,7 @@ _JSON_BLOCK = re.compile(
 )
 _FENCE_OPEN_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
 _ROUND_HEADING_RE = re.compile(r"^##\s*Round\s+(\d+)\b")
-_SYSTEM_LEVEL2_HEADING_RE = re.compile(r"^##\s+Superseded\s+Rounds(?:\b|$)")
+_LEVEL2_HEADING_RE = re.compile(r"^##\s+\S")
 _META_LINE_RE = re.compile(r"^-\s+\*\*([^*]+)\*\*\s*:\s*(.*)$")
 _TOP_RISKS_HEADING_RE = re.compile(r"^###\s+Red-Team Top-3 Risks\b", re.IGNORECASE)
 _NUMBERED_ITEM_RE = re.compile(r"^\d+\.\s+(.+)$")
@@ -628,7 +628,7 @@ def _parse_review_rounds(text: str) -> list[_ReviewRound]:
             )
             rounds.append(current)
             continue
-        if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+        if _LEVEL2_HEADING_RE.match(stripped):
             in_raw = False
             sub_section = None
             severity_col = None
