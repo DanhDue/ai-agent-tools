@@ -33,6 +33,7 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home.mkdir()
     for name in ("HOME", "REAL_HOME"):
         monkeypatch.setenv(name, str(home))
+    monkeypatch.delenv("FORCE_COLOR", raising=False)
 
 
 def r1_lines(stdout: str, severity: str, name: str) -> list[str]:

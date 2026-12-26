@@ -228,7 +228,12 @@ def quota_check_without_a_reviewer(
     monkeypatch.syspath_prepend(str(KIT / "scripts"))
     dev_config: Any = importlib.import_module("dev_config")
     runner = dev_config._load_external_review_module()
-    full = {"fraction": 1.0}
+    # A full window has a reset time too, which no reason may name.
+    full = {
+        "fraction": 1.0,
+        "resetTimeLocal": "2026-12-30 09:00",
+        "countdown": "4d",
+    }
     quota = {
         "claude": {
             "status": "ACTIVE",
@@ -408,14 +413,6 @@ def test_gmt_st_07_the_epic_is_registered_for_every_full_run_and_announced() -> 
     listed = Counter(entry[2] for entry in entries if entry[2] in suites)
     assert listed == Counter(suites)
     assert f"# {SECTION}. {TITLE} suites" in verify
-
-    # The usage text is the comment block that starts with "# Usage:".
-    usage = re.search(r"^# Usage:\n(?:#.*\n)+", verify, re.MULTILINE)
-    assert usage is not None
-    named = dict(re.findall(r"^#\s+(\d+)\s{2}(\S.*)$", usage[0], re.MULTILINE))
-    assert named.get(SECTION) == TITLE, usage[0]
-    last = max(int(entry[0]) for entry in entries)
-    assert max(map(int, named)) == last, "name each new last section in the usage text"
 
     # Everything newer than 1.49.0: "Unreleased", and after the release its version.
     changelog = (KIT / "CHANGELOG.md").read_text(encoding="utf-8")

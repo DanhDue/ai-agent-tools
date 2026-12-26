@@ -8,8 +8,6 @@
 #   bash scripts/verify.sh --static-only   # Run only the static sections 1-10, no test suite
 #   bash scripts/verify.sh --suites-only   # Run only the parallel suite scheduler, no static section
 #   bash scripts/verify.sh --host-load-gate # Wait or exit 75 if outer host load exceeds threshold
-# Latest suite sections of SUITES below (name each new last section here):
-#   70  Gate Message Truthfulness
 set -uo pipefail
 INHERITED_VERIFY_SH_ACTIVE="${VERIFY_SH_ACTIVE:-}"
 export VERIFY_SH_ACTIVE=1
