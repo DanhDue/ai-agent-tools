@@ -113,14 +113,14 @@ class TestTrackedProjectsBackend:
         non_git.mkdir()
 
         cfg_path = tmp_path / "tracked_projects.json"
-        port = tasks_server.find_available_port(19850)
         server = tasks_server.TasksServer(
             host="127.0.0.1",
-            port=port,
+            port=0,
             workspace_root=ws,
             pid_file=tmp_path / "srv.pid",
             projects_config_path=cfg_path,
         )
+        port = server.server_port
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         time.sleep(0.1)
@@ -234,14 +234,14 @@ class TestTrackedProjectsBackend:
     def test_browse_endpoint_handles_ok_and_cancel(self, tmp_path: Path) -> None:
         ws = tmp_path / "ws"
         ws.mkdir()
-        port = tasks_server.find_available_port(19880)
         server = tasks_server.TasksServer(
             host="127.0.0.1",
-            port=port,
+            port=0,
             workspace_root=ws,
             pid_file=tmp_path / "browse.pid",
             projects_config_path=tmp_path / "cfg.json",
         )
+        port = server.server_port
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         time.sleep(0.1)
@@ -281,15 +281,15 @@ class TestTrackedProjectsBackend:
         """Orphan check-tasks daemon without PID file is detected by port probe and reclaimed."""
         ws = tmp_path / "ws"
         ws.mkdir()
-        port = tasks_server.find_available_port(19910)
         orphan_pid_file = tmp_path / "orphan.pid"
         server = tasks_server.TasksServer(
             host="127.0.0.1",
-            port=port,
+            port=0,
             workspace_root=ws,
             pid_file=orphan_pid_file,
             projects_config_path=tmp_path / "cfg.json",
         )
+        port = server.server_port
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         time.sleep(0.1)
@@ -414,14 +414,14 @@ class TestTrackedProjectsBackend:
         ws = tmp_path / "ws"
         ws.mkdir()
         _init_git_repo(ws / "repo_a")
-        port = tasks_server.find_available_port(19920)
         server = tasks_server.TasksServer(
             host="127.0.0.1",
-            port=port,
+            port=0,
             workspace_root=ws,
             pid_file=tmp_path / "browse_cancel.pid",
             projects_config_path=tmp_path / "projects.json",
         )
+        port = server.server_port
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         time.sleep(0.1)
@@ -540,14 +540,14 @@ class TestTrackedProjectsBackend:
         """Concurrent GET /api/tasks requests coalesce into one in-flight harvest call."""
         ws = tmp_path / "ws"
         ws.mkdir()
-        port = tasks_server.find_available_port(19940)
         server = tasks_server.TasksServer(
             host="127.0.0.1",
-            port=port,
+            port=0,
             workspace_root=ws,
             pid_file=tmp_path / "coalesce.pid",
             projects_config_path=tmp_path / "cfg.json",
         )
+        port = server.server_port
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         time.sleep(0.1)
@@ -598,14 +598,14 @@ class TestTrackedProjectsBackend:
         ws = tmp_path / "ws"
         _init_git_repo(ws / "D3Nexus")
         _init_git_repo(ws / "ai-agent-tools")
-        port = tasks_server.find_available_port(19960)
         server = tasks_server.TasksServer(
             host="127.0.0.1",
-            port=port,
+            port=0,
             workspace_root=ws,
             pid_file=tmp_path / "focus.pid",
             projects_config_path=tmp_path / "cfg.json",
         )
+        port = server.server_port
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         time.sleep(0.1)
@@ -697,15 +697,15 @@ class TestTrackedProjectsBackend:
         }
         leases_path.write_text(json.dumps(leases_doc, indent=2), encoding="utf-8")
 
-        port = tasks_server.find_available_port(19975)
         server = tasks_server.TasksServer(
             host="127.0.0.1",
-            port=port,
+            port=0,
             workspace_root=ws,
             pid_file=tmp_path / "prio.pid",
             projects_config_path=tmp_path / "cfg.json",
             agy_pool_real_home=fake_home,
         )
+        port = server.server_port
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         time.sleep(0.1)

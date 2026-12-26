@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import tempfile
@@ -369,18 +370,21 @@ def test_WQG_EC_03_mutually_exclusive_state_leak_and_duplicate_text():
 def test_WQG_AR_02_webserver_lifecycle():
     """Scenario: [WQG-AR-02] [Tier C - Integration] Playwright webServer lifecycle management."""
     with tempfile.TemporaryDirectory() as tmpdir:
-        # Launch python's built-in http.server on port 8942
+        # Launch python's built-in http.server on a port that is free now
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
         web_server_cmd = [
             sys.executable,
             "-m",
             "http.server",
-            "8942",
+            str(port),
             "--bind",
             "127.0.0.1",
         ]
         test_client_code = (
             "import urllib.request, sys; "
-            "res = urllib.request.urlopen('http://127.0.0.1:8942/'); "
+            f"res = urllib.request.urlopen('http://127.0.0.1:{port}/'); "
             "assert res.status == 200, f'Bad status: {res.status}'; "
             "data = res.read(); "
             "assert data is not None"
@@ -391,7 +395,7 @@ def test_WQG_AR_02_webserver_lifecycle():
             test_command=test_cmd,
             cwd=tmpdir,
             web_server_command=web_server_cmd,
-            healthcheck_port=8942,
+            healthcheck_port=port,
             healthcheck_host="127.0.0.1",
             timeout=10.0,
         )

@@ -38,7 +38,7 @@ for _p in (SCRIPTS_DIR, CHECK_TASKS_DIR):
 import _state_envelope  # noqa: E402
 import check_tasks  # type: ignore[import-not-found]  # noqa: E402
 import resume_context  # noqa: E402
-from tasks_server import TasksServer, find_available_port  # type: ignore[import-not-found]  # noqa: E402
+from tasks_server import TasksServer  # type: ignore[import-not-found]  # noqa: E402
 from tests.test_rsdh_tasks_dashboard_ui import (  # noqa: E402
     _NODE_CDP_HELPER,
     _NODE_DOM_HARNESS_PREAMBLE,
@@ -161,7 +161,7 @@ def test_ltsp_hp_06_chrome_cdp_live_stage_and_microstep_transitions(
 
     server = TasksServer(
         host="127.0.0.1",
-        port=find_available_port(19980),
+        port=0,
         workspace_root=ws_root,
         pid_file=tmp_path / "tasks_server.pid",
     )
@@ -288,10 +288,8 @@ def test_ltsp_hp_06_chrome_cdp_live_stage_and_microstep_transitions(
             self.send_response(200)
             self.end_headers()
 
-    ctrl_port = find_available_port(19995)
-    ctrl_server = http.server.ThreadingHTTPServer(
-        ("127.0.0.1", ctrl_port), _ControlHandler
-    )
+    ctrl_server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _ControlHandler)
+    ctrl_port = ctrl_server.server_port
     threading.Thread(target=ctrl_server.serve_forever, daemon=True).start()
 
     cdp_script = rf"""

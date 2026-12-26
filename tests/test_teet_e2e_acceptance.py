@@ -32,7 +32,6 @@ sys.path.insert(0, str(CHECK_TASKS_SCRIPTS))
 import _state_envelope  # type: ignore[import-not-found]  # noqa: E402
 from tasks_server import (  # type: ignore[import-not-found]  # noqa: E402
     TasksServer,
-    find_available_port,
 )
 from tests.test_rsdh_tasks_dashboard_ui import (  # noqa: E402
     _NODE_CDP_HELPER,
@@ -390,8 +389,7 @@ def teet_e2e_session(
     ws_root = tmp_path_factory.mktemp("teet_e2e_ws")
     _seed_teet_workspace(ws_root)
 
-    port = find_available_port(19790)
-    server = TasksServer("127.0.0.1", port, workspace_root=ws_root)
+    server = TasksServer("127.0.0.1", 0, workspace_root=ws_root)
     actual_port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

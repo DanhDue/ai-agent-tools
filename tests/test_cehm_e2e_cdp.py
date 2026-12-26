@@ -29,7 +29,6 @@ import check_tasks  # type: ignore[import-not-found]  # noqa: E402
 from tasks_server import (  # type: ignore[import-not-found]  # noqa: E402
     TasksHandler,
     TasksServer,
-    find_available_port,
 )
 from tests.test_rsdh_tasks_dashboard_ui import (  # noqa: E402
     _NODE_CDP_HELPER,
@@ -664,23 +663,22 @@ def _run_e2e_cdp_flow(
 ) -> dict[str, Any]:
     """Start real TasksServer + control server, drive headless Chrome CDP, return result."""
     server_state: dict[str, bool] = {"fail_next_history_once": False}
-    port = find_available_port(19100)
     pid_file = tmp_path / "agy_tasks_server.pid"
 
     server = TasksServer(
         host="127.0.0.1",
-        port=port,
+        port=0,
         workspace_root=ws_root,
         pid_file=pid_file,
     )
     server.RequestHandlerClass = _ControllableTasksHandler
     server.cehm_test_state = server_state  # type: ignore[attr-defined]
     actual_port = int(server.server_address[1])
-    control_port = find_available_port(actual_port + 1)
     control_server = http.server.ThreadingHTTPServer(
-        ("127.0.0.1", control_port),
+        ("127.0.0.1", 0),
         _make_control_handler(server_state),
     )
+    control_port = control_server.server_port
 
     server_thread = threading.Thread(target=server.serve_forever, daemon=True)
     control_thread = threading.Thread(target=control_server.serve_forever, daemon=True)

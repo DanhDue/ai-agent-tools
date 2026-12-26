@@ -655,10 +655,8 @@ def _start_live_servers(
             self.send_response(204)
             self.end_headers()
 
-    quota_port = tasks_server.find_available_port(19620)
-    quota_http = http.server.ThreadingHTTPServer(
-        ("127.0.0.1", quota_port), _QuotaHandler
-    )
+    quota_http = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _QuotaHandler)
+    quota_port = quota_http.server_port
     threading.Thread(target=quota_http.serve_forever, daemon=True).start()
 
     monkeypatch.setattr(
@@ -671,10 +669,9 @@ def _start_live_servers(
         },
     )
 
-    tasks_port = tasks_server.find_available_port(19720)
     srv = tasks_server.TasksServer(
         host="127.0.0.1",
-        port=tasks_port,
+        port=0,
         workspace_root=ws_root,
         pid_file=tmp_path / "tasks_server.pid",
     )
@@ -1138,8 +1135,8 @@ def _run_chrome_cdp_e2e(
             self.send_response(404)
             self.end_headers()
 
-    ctrl_port = tasks_server.find_available_port(19920)
-    ctrl_srv = http.server.ThreadingHTTPServer(("127.0.0.1", ctrl_port), _CtrlHandler)
+    ctrl_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _CtrlHandler)
+    ctrl_port = ctrl_srv.server_port
     threading.Thread(target=ctrl_srv.serve_forever, daemon=True).start()
 
     cdp_script = rf"""
