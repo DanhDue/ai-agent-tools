@@ -5744,9 +5744,22 @@ def parse_refresh_profiles_query(query: dict[str, list[str]]) -> list[str] | Non
     return targets
 
 
+# `tasks_server.py` writes its port here while it runs, and uses this port when it is free.
+TASKS_SERVER_META = Path("/tmp/agy_tasks_server.pid.meta.json")
+TASKS_SERVER_PORT = 8766
+
+
 class QuotaDashboardHandler(_local_request_guard.LocalRequestGuard):
-    # The tasks dashboard shows this page in a frame; it is opened as localhost, on a port of its own.
-    FRAMED_BY = "http://localhost:* http://127.0.0.1:*"
+    def _framed_by(self) -> str:
+        """The tasks dashboard, which shows this page in a frame, at the port that its server wrote down."""
+        port = TASKS_SERVER_PORT
+        try:
+            written = json.loads(TASKS_SERVER_META.read_text(encoding="utf-8"))
+            if isinstance(written, dict) and isinstance(written.get("port"), int):
+                port = written["port"]
+        except (OSError, ValueError):
+            pass
+        return f"http://localhost:{port} http://127.0.0.1:{port}"
 
     def log_message(self, format, *args):
         if "/favicon.ico" in self.path:

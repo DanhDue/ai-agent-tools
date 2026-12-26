@@ -189,19 +189,44 @@ def test_a_link_from_a_web_site_still_opens_the_page(
         assert _ask(port, "HEAD", "/", Sec_Fetch_Site="cross-site")[0] == 200
 
 
-def test_a_foreign_page_cannot_show_the_dashboard_in_a_frame(
+@pytest.mark.parametrize(
+    ("tasks_server_note", "tasks_port"),
+    [
+        ('{"port": 8771}', 8771),
+        (None, 8766),
+        ("no json", 8766),
+        ("[8771]", 8766),
+        ('{"port": "8771; script-src *"}', 8766),
+    ],
+    ids=["running", "not-running", "broken", "no-object", "no-number"],
+)
+def test_only_the_tasks_page_shows_a_dashboard_in_a_frame(
+    tasks_server_note: str | None,
+    tasks_port: int,
     server: tuple[str, int, list[Any]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A click in a hidden frame would come from the own page. Only the tasks page shows the quota page, as a local page."""
+    """A click in a hidden frame would come from the own page, so an other local page may not show one either."""
+    note = tmp_path / "meta.json"
+    if tasks_server_note is not None:
+        note.write_text(tasks_server_note)
+    monkeypatch.setattr(agy_quota, "TASKS_SERVER_META", note)
     name, port, _ = server
     allowed = {
         "tasks": "'none'",
-        "quota": "http://localhost:* http://127.0.0.1:*",
+        "quota": f"http://localhost:{tasks_port} http://127.0.0.1:{tasks_port}",
     }
     for method, path in (("GET", "/api/open-cli?profile=bad%3Bname"), ("HEAD", "/")):
         _, answer = _ask(port, method, path)
         rule = answer["content-security-policy"]
         assert rule == f"frame-ancestors {allowed[name]}"
+
+
+def test_the_quota_server_reads_the_port_where_the_tasks_server_writes_it() -> None:
+    written = tasks_server.pid_meta_path()
+    assert agy_quota.TASKS_SERVER_META == written
+    assert agy_quota.TASKS_SERVER_PORT == tasks_server.DEFAULT_PORT
 
 
 HOSTILE_PATHS = [
@@ -275,6 +300,10 @@ def test_terminal_gets_the_command_unchanged(path: str) -> None:
         "/x\ntouch RAN",
         "/x\x03touch RAN\r",
         "/x\x7f",
+        "/x\x85touch RAN",
+        "/x\x9b",
+        "/x\u2028touch RAN",
+        "/x\u2029touch RAN",
         5,
         None,
     ],

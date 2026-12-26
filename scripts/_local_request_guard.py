@@ -35,7 +35,9 @@ def _names_this_machine(host: str) -> bool:
 class LocalRequestGuard(http.server.BaseHTTPRequestHandler):
     """A request handler that refuses the requests of foreign web pages before any `do_*` method runs."""
 
-    FRAMED_BY = "'none'"
+    def _framed_by(self) -> str:
+        """The pages that may show an answer in a frame, as the browser reads them in `frame-ancestors`."""
+        return "'none'"
 
     def _is_foreign(self) -> bool:
         host = self.headers.get("Host")
@@ -61,5 +63,7 @@ class LocalRequestGuard(http.server.BaseHTTPRequestHandler):
         return False
 
     def end_headers(self) -> None:
-        self.send_header("Content-Security-Policy", f"frame-ancestors {self.FRAMED_BY}")
+        self.send_header(
+            "Content-Security-Policy", f"frame-ancestors {self._framed_by()}"
+        )
         super().end_headers()

@@ -586,7 +586,7 @@ def launch_problem(worktree: Any, profile: Any) -> str | None:
     if not isinstance(profile, str) or not re.fullmatch(r"[a-zA-Z0-9_\-]+", profile):
         return "Invalid profile name"
     if not isinstance(worktree, str) or not re.fullmatch(
-        r"~?/[^\x00-\x1f\x7f]*", worktree
+        r"~?/[^\x00-\x1f\x7f-\x9f\u2028\u2029]*", worktree
     ):
         return "Invalid worktree path"
     return None
