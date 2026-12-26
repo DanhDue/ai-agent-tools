@@ -1,13 +1,13 @@
 ---
 id: "task_08_concurrent_work"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate_message_truthfulness"
 dueDate: null
 created: "2026-12-26T00:00:00Z"
-modified: "2026-12-26T00:00:00Z"
-completedAt: null
+modified: "2026-12-26T13:55:50Z"
+completedAt: "2026-12-26T13:55:50Z"
 labels: ["feature", "concurrency"]
 order: "a08"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 08: Parallel Work Comes from Git
 
-Epic: [gate_message_truthfulness](../epic/gate_message_truthfulness/gate_message_truthfulness.md)
+Epic: [gate_message_truthfulness](../../epic/gate_message_truthfulness/gate_message_truthfulness.md)
 
 ## Requirement Analysis
 
@@ -142,22 +142,22 @@ Then both exit 0, the first says that branches were not checked, and the second 
 
 ## Definition of Done
 
-- [ ] A branch, a worktree and a worker slot of another epic with the same files are named, and the exit code stays 0 (V4)
-- [ ] Merged, cherry-picked, old, backup and own branches are left out; an old branch with a worktree is named (V4)
-- [ ] Names with spaces and long lists are readable (V4)
-- [ ] `--files` works in a repository without an epic (V4)
-- [ ] The order of the queue is printed also when an active task conflicts (V4)
-- [ ] What git cannot answer is a note, and the promotion of tasks does not change (V4, V5, V6, V7)
-- [ ] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1, V2, V3)
-- [ ] The static checks pass on the files of this task (V8)
-- [ ] The 7 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-08.xml` (V9)
+- [x] A branch, a worktree and a worker slot of another epic with the same files are named, and the exit code stays 0 (V4) — exit 0, 7 passed
+- [x] Merged, cherry-picked, old, backup and own branches are left out; an old branch with a worktree is named (V4) — exit 0, 7 passed
+- [x] Names with spaces and long lists are readable (V4) — exit 0, 7 passed
+- [x] `--files` works in a repository without an epic (V4) — exit 0, 7 passed
+- [x] The order of the queue is printed also when an active task conflicts (V4) — exit 0, 7 passed
+- [x] What git cannot answer is a note, and the promotion of tasks does not change (V4, V5, V6, V7) — exit 0; 7, 77 (and 5 subtests), 47 and 21 passed; the copies of the script also run (V10: 52 and 4 subtests, V11: 117 passed)
+- [x] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1, V2, V3) — exit 1, 1 failed in each row on the unchanged script
+- [x] The static checks pass on the files of this task (V8) — exit 0; ruff check, ruff format --check and mypy clean
+- [x] The 7 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-08.xml` (V9) — exit 0, 7 passed, report fresh
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 07](../epic/gate_message_truthfulness/task_07_red_kind.md)
+- Blocked by: [Task 07](../../epic/gate_message_truthfulness/task_07_red_kind.md)
 
 ## References & Rollback
 
-- Reference HLD: [gate_message_truthfulness.md](../epic/gate_message_truthfulness/gate_message_truthfulness.md)
-- Reference BDD: [bdd_scenarios.md](../epic/gate_message_truthfulness/bdd_scenarios.md)
+- Reference HLD: [gate_message_truthfulness.md](../../epic/gate_message_truthfulness/gate_message_truthfulness.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/gate_message_truthfulness/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its functions; no data migration is needed.
