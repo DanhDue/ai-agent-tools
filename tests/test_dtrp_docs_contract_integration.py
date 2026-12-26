@@ -15,7 +15,7 @@ DESIGN_RISK_SECTIONS = "skills/dev-designer/references/design-risk-sections.md"
 FULL_AUTO_ON = "skills/full-auto-on/SKILL.md"
 CRITICAL_RULES = "rules/CRITICAL_RULES.md"
 
-ELIGIBILITY_COMMAND = "python3 scripts/dev_config.py review"
+ELIGIBILITY_COMMAND = "python3 scripts/dev_config.py review --epic <epic_dir>"
 DESIGN_PASS_COMMAND = (
     "run_external_review.py run --kind principal "
     "--epic-dir <epic_dir> --base <base_ref> --auto-quota"

@@ -1,0 +1,327 @@
+{
+  "schema": 1,
+  "task": "task_09_texts",
+  "runs": {
+    "red": {
+      "head": "078c25c0a48faeacc467a7ccab78ad9b2f5fbce2",
+      "tree": "c038adad5a841a9d2e4edf560a94d18e3edfc825",
+      "patch_id": "af38a33c23353b0df5031fece591652c34c62354",
+      "started": "2026-12-26T14:19:53Z",
+      "finished": "2026-12-26T14:19:55Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_texts_integration.py::test_gmt_hp_11_the_texts_name_the_new_commands_and_rules",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T14:19:53Z",
+          "finished": "2026-12-26T14:19:54Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___________ test_gmt_hp_11_the_texts_name_the_new_commands_and_rules ___________",
+            "tests/test_gmt_texts_integration.py:154: in test_gmt_hp_11_the_texts_name_the_new_commands_and_rules",
+            "    assert missing == []",
+            "E   AssertionError: assert ['skills/dev-...ic_dir>', ...] == []",
+            "E     ",
+            "E     Left contains 24 more items, first extra item: 'skills/dev-designer/SKILL.md: dev_config.py review --epic <epic_name>'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_texts_integration.py::test_gmt_hp_11_the_texts_name_the_new_commands_and_rules",
+            "1 failed in 0.04s"
+          ],
+          "output_sha256": "d62cd2df99e39db99d72200a0817e4d01bd5a88f3b0cca2345a16009dadc1f0e"
+        },
+        {
+          "id": "V2",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_texts_integration.py::test_gmt_ar_07_no_text_says_that_a_load_bearing_epic_stops_by_default",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T14:19:54Z",
+          "finished": "2026-12-26T14:19:54Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____ test_gmt_ar_07_no_text_says_that_a_load_bearing_epic_stops_by_default _____",
+            "tests/test_gmt_texts_integration.py:196: in test_gmt_ar_07_no_text_says_that_a_load_bearing_epic_stops_by_default",
+            "    assert offenders == []",
+            "E   AssertionError: assert ['skills/cros...iage`).', ...] == []",
+            "E     ",
+            "E     Left contains 15 more items, first extra item: 'skills/cross-model-review/SKILL.md: If all cross-family candidates are exhausted on a load-bearing epic (touching `.a...ly fallback emits a `stderr` warning and records `- **Family**: <family> (same-family fallback)` and `- **Skipped**:`.'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_texts_integration.py::test_gmt_ar_07_no_text_says_that_a_load_bearing_epic_stops_by_default",
+            "1 failed in 0.11s"
+          ],
+          "output_sha256": "9a15414fd1150d2c436ee6713963bc33afb76bd711e843260c066a96d1962655"
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "078c25c0a48faeacc467a7ccab78ad9b2f5fbce2",
+      "tree": "73ce5f369d28babc1b5bb5f28f60f96fb22e7c60",
+      "patch_id": "bb384dbf045ee7bcbe33a9e6ff972d1ea6d55dc8",
+      "started": "2026-12-26T14:23:55Z",
+      "finished": "2026-12-26T14:33:18Z",
+      "rows": [
+        {
+          "id": "V3",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_texts_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T14:23:55Z",
+          "finished": "2026-12-26T14:23:56Z",
+          "output_tail": [
+            "..                                                                       [100%]",
+            "2 passed in 0.10s"
+          ],
+          "output_sha256": "471c77f65875e4c272e08d0f1104f654c2ee63bed8cefdd055594fbb60385d29"
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_docs_and_stage1_pointer_integration.py tests/test_dtrp_docs_contract_integration.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_rpe_lifecycle_and_docs.py tests/test_gpr_docs_contract_integration.py tests/test_rvi_texts_integration.py tests/test_dtf_end_to_end_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T14:23:56Z",
+          "finished": "2026-12-26T14:24:05Z",
+          "output_tail": [
+            "........................................................................ [ 76%]",
+            "......................                                                   [100%]",
+            "94 passed in 9.08s"
+          ],
+          "output_sha256": "7ce3db1df2291d445805f0cf5ff5e8f4bc1cc793a801d40eb535c7975c805843"
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_docs_and_rules.py tests/test_lte_skill_mass.py tests/test_tto_docs_and_slimming.py tests/test_token_throttling_acceptance.py tests/test_lfwh_e2e_acceptance.py tests/test_plq_end_to_end_acceptance.py tests/test_slqr_end_to_end_acceptance.py tests/test_ohk2_skill_docs.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T14:24:05Z",
+          "finished": "2026-12-26T14:25:43Z",
+          "output_tail": [
+            "........................................                                 [100%]",
+            "40 passed in 97.68s (0:01:37)"
+          ],
+          "output_sha256": "0b5b61431868114e3d4ec29c27592803a47b0b6ff883e4057d8bb43fadeb01ca"
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_pcb_docs_contract_integration.py tests/test_fpg_governance_text.py tests/test_fpg_english_only_text.py tests/test_ghc_docs_and_rules.py tests/test_rpcph_design_gates_and_rust_grammar_integration.py tests/test_qgcch_verify_docs_and_e2e_acceptance_integration.py tests/test_tpdr_replay_engine_integration.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_workflow_anti_rationalization.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T14:25:43Z",
+          "finished": "2026-12-26T14:27:22Z",
+          "output_tail": [
+            "........................................................................ [ 51%]",
+            "....................................................................     [100%]",
+            "140 passed in 98.51s (0:01:38)"
+          ],
+          "output_sha256": "66cc44e25ec34f9bfce0c7e8c235a902e61bceb38c18f1561d99cb50b91eaf17"
+        },
+        {
+          "id": "V7",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_v142_task_contract_and_dispatch.py tests/test_v142_review_contracts_and_title.py tests/test_assistant_orchestrator_handoff.py tests/test_g4t_end_to_end_acceptance.py tests/test_gfhs_end_to_end_acceptance.py tests/test_erif_e2e_acceptance_integration.py tests/test_dwpc_clean_tree_and_headless_env.py tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py tests/test_rsdh_orchestration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T14:27:22Z",
+          "finished": "2026-12-26T14:31:13Z",
+          "output_tail": [
+            "........................................................................ [ 54%]",
+            "...........................................................              [100%]",
+            "131 passed in 230.74s (0:03:50)"
+          ],
+          "output_sha256": "bc63e145af3e51e29dfebe4ab97290c0a0300272c612b1620b0bf0662d053f19"
+        },
+        {
+          "id": "V8",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_runtime_sync_and_dashboard_hardening.py tests/test_phase1a_review_and_streaming.py tests/test_phase2b_cli_and_stage4.py tests/test_fam_skill_contracts.py tests/test_urc_end_to_end_acceptance.py tests/test_dspf_full_auto_safety_integration.py tests/test_kfhm_e2e_acceptance_integration.py tests/test_ocl_e2e_acceptance_integration.py tests/test_observation_log_hygiene.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T14:31:13Z",
+          "finished": "2026-12-26T14:33:11Z",
+          "output_tail": [
+            "........................................................................ [ 64%]",
+            ".......................................                                  [100%]",
+            "111 passed in 118.10s (0:01:58)"
+          ],
+          "output_sha256": "134f20453ebf309d98fe1fdb542da23dc07aba5f28a0f786a42c9ee22b010988"
+        },
+        {
+          "id": "V9",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 scripts/test_lifecycle_document_contract.py scripts/test_verifiable_handoff_text.py scripts/test_lifecycle_signals.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T14:33:11Z",
+          "finished": "2026-12-26T14:33:14Z",
+          "output_tail": [
+            ".....................................                                [100%]",
+            "37 passed, 4 subtests passed in 2.70s"
+          ],
+          "output_sha256": "58044bb6217ef83af2a2519511044e70520c865a86e85c0dfb7bac6f715a93f4"
+        },
+        {
+          "id": "V10",
+          "phase": "REGRESSION",
+          "command": "env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_ohk_docs_and_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T14:33:14Z",
+          "finished": "2026-12-26T14:33:15Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 1.23s"
+          ],
+          "output_sha256": "ffdbe4594becf390d2303032907a1f505e6af85e8ae5782cf400a8431d0cbc42"
+        },
+        {
+          "id": "V11",
+          "phase": "REGRESSION",
+          "command": "python3 skills/doc_quality_check/resources/scripts/check_document.py skills/cross-model-review/SKILL.md skills/principal-review/SKILL.md skills/dev-config/SKILL.md skills/dev-config/references/critic-settings.md skills/dev-brainstorming/SKILL.md skills/dev-designer/SKILL.md skills/dev-designer/references/design-risk-sections.md skills/dev-designer/references/verification-row-grammar.md skills/dev-designer/references/verification-rows.md skills/dev-implementation/SKILL.md skills/dev-implementation/references/critic-review.md skills/dev-implementation/references/entry-point-and-resume.md skills/dev-implementation/references/gate4-semantic-integrity.md skills/dev-implementation/references/worker-execution-rules.md skills/dev-lifecycle/references/autonomous-mode.md skills/dev-lifecycle/references/governance-checklists.md skills/dev-lifecycle/references/orchestration-roles.md skills/dev-lifecycle/references/principal-review.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T14:33:15Z",
+          "finished": "2026-12-26T14:33:15Z",
+          "output_tail": [
+            "  checked 18 documents, 0 findings"
+          ],
+          "output_sha256": "c499998bcc397c6e808f422f107e3ae7916073fc95a7ddb477467abed347110a"
+        },
+        {
+          "id": "V12",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_gmt_texts_integration.py tests/test_mrtr_docs_and_stage1_pointer_integration.py tests/test_dtrp_docs_contract_integration.py && ruff format --check tests/test_gmt_texts_integration.py tests/test_mrtr_docs_and_stage1_pointer_integration.py tests/test_dtrp_docs_contract_integration.py && mypy --ignore-missing-imports --follow-imports=silent tests/test_gmt_texts_integration.py tests/test_mrtr_docs_and_stage1_pointer_integration.py tests/test_dtrp_docs_contract_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T14:33:15Z",
+          "finished": "2026-12-26T14:33:16Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "c5c6c08982e5f414e59975e25c54efb6a40f89b31dc568fac65ec8b686aedfd3"
+        },
+        {
+          "id": "V13",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gmt-task-09.xml tests/test_gmt_texts_integration.py",
+          "expect": "exit 0; results build/test-results/gmt-task-09.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T14:33:16Z",
+          "finished": "2026-12-26T14:33:16Z",
+          "output_tail": [
+            "..                                                                       [100%]",
+            "2 passed in 0.11s"
+          ],
+          "output_sha256": "449f48faab28952069f2e297454c2a3b0f42069bcbc27c7b2b56439fc80297ed",
+          "results": {
+            "path": "build/test-results/gmt-task-09.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 2,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gmt_hp_11_the_texts_name_the_new_commands_and_rules",
+                  "classname": "tests.test_gmt_texts_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ar_07_no_text_says_that_a_load_bearing_epic_stops_by_default",
+                  "classname": "tests.test_gmt_texts_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/cross-model-review/SKILL.md",
+            "skills/dev-brainstorming/SKILL.md",
+            "skills/dev-config/SKILL.md",
+            "skills/dev-config/references/critic-settings.md",
+            "skills/dev-designer/SKILL.md",
+            "skills/dev-designer/references/design-risk-sections.md",
+            "skills/dev-designer/references/verification-row-grammar.md",
+            "skills/dev-designer/references/verification-rows.md",
+            "skills/dev-implementation/SKILL.md",
+            "skills/dev-implementation/references/critic-review.md",
+            "skills/dev-implementation/references/entry-point-and-resume.md",
+            "skills/dev-implementation/references/gate4-semantic-integrity.md",
+            "skills/dev-implementation/references/worker-execution-rules.md",
+            "skills/dev-lifecycle/references/autonomous-mode.md",
+            "skills/dev-lifecycle/references/governance-checklists.md",
+            "skills/dev-lifecycle/references/orchestration-roles.md",
+            "skills/dev-lifecycle/references/principal-review.md",
+            "skills/principal-review/SKILL.md",
+            "tests/test_dtrp_docs_contract_integration.py",
+            "tests/test_gmt_texts_integration.py",
+            "tests/test_mrtr_docs_and_stage1_pointer_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-26T14:19:55Z",
+      "red_seq": 1
+    }
+  }
+}

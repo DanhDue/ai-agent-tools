@@ -1,13 +1,13 @@
 ---
 id: "task_09_texts"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate_message_truthfulness"
 dueDate: null
 created: "2026-12-26T00:00:00Z"
-modified: "2026-12-26T00:00:00Z"
-completedAt: null
+modified: "2026-12-26T14:41:50Z"
+completedAt: "2026-12-26T14:41:50Z"
 labels: ["documentation"]
 order: "a09"
 review_tier: "full"
@@ -142,13 +142,13 @@ Then each of them names "--strict-cross-family"
 
 ## Definition of Done
 
-- [ ] No sentence says that a load-bearing epic stops by default (V3)
-- [ ] Each new command and rule stands in the text that an agent reads at that step (V3)
-- [ ] Every skill file stays within its limit, and no limit was raised (V3, V4, V5, V6, V7, V8, V9, V10, V11)
-- [ ] The changed documents pass the document check, and all links resolve (V4, V5, V6, V7, V8, V9, V10, V11)
-- [ ] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1, V2)
-- [ ] The static checks pass on the files of this task (V12)
-- [ ] The 2 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-09.xml` (V13)
+- [x] No sentence says that a load-bearing epic stops by default (V3) — exit 0, 2 passed
+- [x] Each new command and rule stands in the text that an agent reads at that step (V3) — exit 0, 2 passed
+- [x] Every skill file stays within its limit, and no limit was raised (V3, V4, V5, V6, V7, V8, V9, V10, V11) — exit 0; V4-V10 559 passed; dev-designer 22512 of 22528 bytes, dev-implementation 4460 of 4470 words
+- [x] The changed documents pass the document check, and all links resolve (V4, V5, V6, V7, V8, V9, V10, V11) — exit 0; 18 documents, 0 findings
+- [x] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1, V2) — exit 1, 1 failed each: missing texts in V1, sentences without --strict-cross-family in V2
+- [x] The static checks pass on the files of this task (V12) — exit 0
+- [x] The 2 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-09.xml` (V13) — exit 0, 2 passed
 
 ## Dependencies & Blockers
 
