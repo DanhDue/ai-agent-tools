@@ -6,9 +6,10 @@ worker CLI returns only its last message, so the file is what an orchestrator ca
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 import contextlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -22,6 +23,8 @@ DEFAULT_STALL_SECONDS = 300.0
 DEFAULT_WATCH_START_SECONDS = 3600.0
 # A step counts as working while its processes use at least this share of one CPU core.
 STALL_CPU_SHARE = 0.05
+# Fewer CPU samples than this say little about what a step needs.
+MIN_CORE_SAMPLES = 3
 SKIPPED_REASON = "skipped_after_failure"
 _WATCH_POLL_SECONDS = 1.0
 _LAST_LINE_BYTES = 4096
@@ -81,6 +84,7 @@ class GateEvents:
         elapsed: float,
         log: str = "",
         reason: str = "",
+        note: Mapping[str, str] | None = None,
     ) -> None:
         self._write(
             "GATE_STEP",
@@ -92,8 +96,12 @@ class GateEvents:
                 "log": log,
                 "run": self.run_id,
                 "reason": reason,
+                **(note or {}),
             },
         )
+
+    def warn(self, short: str) -> None:
+        self._write("GATE_WARN", {"short": json.dumps(short), "run": self.run_id})
 
     def stall(
         self, step: str, status: str, *, idle: float, log: str, last: str
@@ -132,6 +140,7 @@ class StallTracker:
         self._cpu: Mapping[int, float] | None = None
         self._cpu_at = now
         self._stalled = False
+        self.core_samples: list[float] = []
 
     def _log_size(self) -> int:
         try:
@@ -154,6 +163,8 @@ class StallTracker:
                 for pid, seconds in cpu_by_pid.items()
             )
             progress = progress or used >= STALL_CPU_SHARE * window
+            if window > 0:
+                self.core_samples.append(used / window)
         if progress:
             self.quiet_since = now
             resumed, self._stalled = self._stalled, False
@@ -173,6 +184,14 @@ class _WatchedStep(NamedTuple):
     log: Path
     log_label: str
     tracker: StallTracker
+    beside: set[str]
+
+
+class StepUsage(NamedTuple):
+    """What a finished step used and which heavy steps of other runs ran beside it."""
+
+    cores: float | None
+    beside: frozenset[str]
 
 
 class StallMonitor:
@@ -187,11 +206,13 @@ class StallMonitor:
         *,
         stall_after: float,
         read_cpu: Callable[[int], Mapping[int, float] | None],
+        read_beside: Callable[[], Iterable[str]],
     ) -> None:
         self._events = events
         self._stall_after = stall_after
         self._interval = min(15.0, max(0.2, stall_after / 20))
         self._read_cpu = read_cpu
+        self._read_beside = read_beside
         self._lock = threading.Lock()
         self._steps: dict[int, _WatchedStep] = {}
         self._stop = threading.Event()
@@ -209,17 +230,32 @@ class StallMonitor:
     def watch(self, pid: int, step: str, log: Path, log_label: str) -> None:
         tracker = StallTracker(log, stall_after=self._stall_after, now=time.monotonic())
         with self._lock:
-            self._steps[pid] = _WatchedStep(step, log, log_label, tracker)
+            self._steps[pid] = _WatchedStep(
+                step, log, log_label, tracker, set(self._read_beside())
+            )
 
-    def unwatch(self, pid: int) -> None:
+    def unwatch(self, pid: int) -> StepUsage | None:
+        """Stop watching; the cores are the 90th percentile of the samples, not the average."""
         with self._lock:
-            self._steps.pop(pid, None)
+            watched = self._steps.pop(pid, None)
+        if watched is None:
+            return None
+        samples = sorted(watched.tracker.core_samples)
+        cores = (
+            samples[math.ceil(0.9 * len(samples)) - 1]
+            if len(samples) >= MIN_CORE_SAMPLES
+            else None
+        )
+        return StepUsage(cores, frozenset(watched.beside.union(self._read_beside())))
 
     def _loop(self) -> None:
         while not self._stop.wait(timeout=self._interval):
             with self._lock:
                 steps = list(self._steps.items())
+            beside = set(self._read_beside()) if steps else set()
             for pid, watched in steps:
+                with self._lock:
+                    watched.beside.update(beside)
                 cpu, now = self._read_cpu(pid), time.monotonic()
                 quiet_since = watched.tracker.quiet_since
                 status = watched.tracker.observe(now=now, cpu_by_pid=cpu)

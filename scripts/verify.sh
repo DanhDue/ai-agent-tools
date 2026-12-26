@@ -31,6 +31,19 @@ for arg in "$@"; do
   esac
 done
 
+# Started by hand, the suites queue with the heavy steps of the gates on this host. A gate has
+# already taken a slot, and a nested run belongs to the outer one.
+SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ "$STATIC_ONLY" -eq 0 ] && [ "$INHERITED_VERIFY_SH_ACTIVE" != "1" ] \
+  && [ -z "${D3NEXUS_HEAVY_SLOT_HELD_DIR:-}" ] && [ "${D3NEXUS_HEAVY_RUN_TRIED:-}" != "1" ] \
+  && [ -f "$SCRIPTS_DIR/heavy_run.py" ]; then
+  # VERIFY_SH_ACTIVE, set above, turns the queue off.
+  unset VERIFY_SH_ACTIVE
+  export D3NEXUS_HEAVY_RUN_TRIED=1
+  exec python3 "$SCRIPTS_DIR/heavy_run.py" --cores "${VERIFY_SH_WORKERS:-6}" -- bash "$SCRIPTS_DIR/verify.sh" "$@"
+fi
+unset D3NEXUS_HEAVY_RUN_TRIED
+
 VERIFY_HOST_LOAD_MAX="${D3NEXUS_VERIFY_HOST_LOAD_MAX:-}"
 VERIFY_HOST_LOAD_WAIT="${D3NEXUS_VERIFY_HOST_LOAD_WAIT:-600}"
 unset D3NEXUS_VERIFY_HOST_LOAD_MAX D3NEXUS_VERIFY_HOST_LOAD_WAIT
@@ -961,7 +974,8 @@ SUITES = [
     ("67", "pytest", "tests/test_rvi_end_to_end_integration.py", 20, True),
 
     # 68. Live gate step events, fast-first order, stall reports and --watch
-    ("68", "pytest", "tests/test_gate_step_events.py", 40, False),
+    ("68", "pytest", "tests/test_gate_step_events.py", 65, False),
+    ("68", "pytest", "tests/test_heavy_step_budget.py", 10, False),
 ]
 
 active_suites = [

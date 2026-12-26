@@ -19,6 +19,7 @@ import importlib
 import importlib.util
 import inspect
 import json
+import math
 import os
 from pathlib import Path, PurePosixPath
 import posixpath
@@ -45,19 +46,26 @@ from _gate_events import (  # type: ignore[import-not-found]  # noqa: E402
     SKIPPED_REASON,
     GateEvents,
     StallMonitor,
+    StepUsage,
     watch,
 )
 from _host_heavy_semaphore import (  # type: ignore[import-not-found]  # noqa: E402
     HeavySlotAbortedError,
     HostBusyError,
+    DEFAULT_STEP_CORES,
     HostLoadGate,
     acquire_heavy_capability_slot,
+    cargo_jobs,
     classify_host_pressure_sigkill,
+    contention_note,
     is_heavy_capability,
     is_lock_dir_already_held,
+    other_heavy_steps,
+    record_step_cores,
     resolve_heavy_slot_count,
     resolve_host_load_gate,
     resolve_lock_dir,
+    shared_run_blocker,
 )
 from _provider_manifest_common import (  # type: ignore[import-not-found]  # noqa: E402
     read_kit_provenance,
@@ -684,8 +692,15 @@ class _QualityRunCoordinator:
         self.repo_root = repo_root
         self.events = GateEvents(repo_root, run_id)
         self.stall_monitor = StallMonitor(
-            self.events, stall_after=stall_after, read_cpu=_tree_cpu_by_pid
+            self.events,
+            stall_after=stall_after,
+            read_cpu=_tree_cpu_by_pid,
+            read_beside=self._heavy_steps_of_other_runs,
         )
+        # None where heavy steps take no slot: nested runs and the kit's own tests.
+        self._lock_dir = resolve_lock_dir() if resolve_heavy_slot_count() > 0 else None
+        self._usage: dict[tuple[str, str], StepUsage] = {}
+        self._max_cores: dict[int, float] = {}
         self.profile = profile
         self.epic_slug = epic_slug
         self.heartbeat_interval = max(0.01, float(heartbeat_interval))
@@ -761,6 +776,22 @@ class _QualityRunCoordinator:
         )
         return (self.repo_root or Path.cwd()) / rel, str(rel)
 
+    def _heavy_steps_of_other_runs(self) -> list[str]:
+        if self._lock_dir is None:
+            return []
+        return [
+            str(holder["step"])
+            for holder in other_heavy_steps(self._lock_dir)
+            if holder.get("pid") != self.pid
+        ]
+
+    def warn_if_host_is_short(self) -> None:
+        """Say at the start that memory or disk is short; the run goes on."""
+        if self._lock_dir is not None:
+            short = shared_run_blocker(self.repo_root)
+            if short is not None:
+                self.events.warn(short)
+
     def report_step(
         self,
         provider: str,
@@ -772,6 +803,11 @@ class _QualityRunCoordinator:
     ) -> None:
         """Say at once how a step ended; the run state keeps the same result for later."""
         log, log_name = self._step_log(provider, capability)
+        note: dict[str, str] = {}
+        if status == "FAIL" and self._lock_dir is not None:
+            usage = self._usage.get((provider, capability))
+            beside = usage.beside if usage is not None else ()
+            note = contention_note(beside, self.repo_root)
         self.events.step(
             provider,
             capability,
@@ -779,15 +815,23 @@ class _QualityRunCoordinator:
             elapsed=elapsed_sec,
             log=log_name if log.is_file() else "",
             reason=reason,
+            note=note,
         )
 
     def register_proc(
-        self, proc: subprocess.Popen[Any], provider: str = "", capability: str = ""
+        self,
+        proc: subprocess.Popen[Any],
+        provider: str = "",
+        capability: str = "",
+        *,
+        max_cores: float = math.inf,
     ) -> bool:
+        """Follow a started step; `max_cores` limits what is remembered as its need."""
         with self._lock:
             if self.aborted:
                 return False
             self._active_procs[proc.pid] = proc
+            self._max_cores[proc.pid] = max_cores
         if capability:
             log, log_name = self._step_log(provider, capability)
             self.stall_monitor.watch(
@@ -795,10 +839,28 @@ class _QualityRunCoordinator:
             )
         return True
 
-    def unregister_proc(self, proc: subprocess.Popen[Any]) -> None:
-        self.stall_monitor.unwatch(proc.pid)
+    def unregister_proc(
+        self,
+        proc: subprocess.Popen[Any],
+        provider: str = "",
+        capability: str = "",
+    ) -> None:
+        usage = self.stall_monitor.unwatch(proc.pid)
         with self._lock:
             self._active_procs.pop(proc.pid, None)
+            max_cores = self._max_cores.pop(proc.pid, math.inf)
+        if usage is None or not capability:
+            return
+        cores = None if usage.cores is None else round(min(usage.cores, max_cores), 2)
+        self._usage[(provider, capability)] = usage._replace(cores=cores)
+        if cores and proc.returncode == 0 and self._lock_dir is not None:
+            record_step_cores(
+                self._lock_dir,
+                repo_root=self.repo_root,
+                provider_id=provider,
+                capability=capability,
+                cores=cores,
+            )
 
     def abort_and_reap_children(self, grace_sec: float = 1.0) -> None:
         self.aborted = True
@@ -891,6 +953,11 @@ class _QualityRunCoordinator:
                     item["elapsed_sec"] = round(float(elapsed_sec), 3)
                     if wait_stats:
                         item.update(wait_stats)
+                    usage = self._usage.get((provider, capability))
+                    if usage is not None and usage.cores is not None:
+                        item["cores"] = usage.cores
+                    if usage is not None and usage.beside:
+                        item["beside"] = sorted(usage.beside)
                     step_index = int(item.get("index", step_index))
                     break
         self._write_run_state(
@@ -2966,6 +3033,19 @@ def _run_capability_subprocess(
                 child_env["D3NEXUS_HEAVY_SLOT_HELD_DIR"] = str(
                     resolved_lock_dir.resolve()
                 )
+            max_cores = math.inf
+            if (
+                rust_provider
+                and slot_idx is not None
+                and not (os.environ.get("CARGO_BUILD_JOBS") or "").strip()
+                and child_env is not None
+                and "CARGO_BUILD_JOBS" in child_env
+            ):
+                child_env["CARGO_BUILD_JOBS"] = str(
+                    cargo_jobs(resolved_lock_dir, slot_idx)
+                )
+                # Extra jobs of a lone step are a gift, not its need.
+                max_cores = DEFAULT_STEP_CORES
             with run_log_file.open("w", encoding="utf-8") as log_fh:
                 log_fh.write(f"$ {' '.join(substituted_cmd)}\n\n--- OUTPUT ---\n")
                 log_fh.flush()
@@ -2979,7 +3059,9 @@ def _run_capability_subprocess(
                 )
                 child_pid = proc.pid
                 child_pgid = proc.pid
-                if not coordinator.register_proc(proc, provider_id, cap_name):
+                if not coordinator.register_proc(
+                    proc, provider_id, cap_name, max_cores=max_cores
+                ):
                     _terminate_process_group(proc)
                     c_status = "FAIL"
                     summary = f"{cap_name}: aborted by signal"
@@ -3038,7 +3120,7 @@ def _run_capability_subprocess(
         raise
     finally:
         if proc is not None and not unwound and not coordinator.aborted:
-            coordinator.unregister_proc(proc)
+            coordinator.unregister_proc(proc, provider_id, cap_name)
 
     cap_end = time.time()
     cap_duration = round(cap_end - cap_start, 3)
@@ -3126,6 +3208,10 @@ def _execute_web_provider(
     def _register_proc(proc: subprocess.Popen[Any]) -> bool:
         step = running
         return coordinator.register_proc(proc, p_id, step[0] if step else "")
+
+    def _unregister_proc(proc: subprocess.Popen[Any]) -> None:
+        step = running
+        coordinator.unregister_proc(proc, p_id, step[0] if step else "")
 
     def _on_capability_complete(
         name: str,
@@ -3242,7 +3328,7 @@ def _execute_web_provider(
         if "proc_hooks" in sig_params:
             run_caps_kwargs["proc_hooks"] = {
                 "register_proc": _register_proc,
-                "unregister_proc": coordinator.unregister_proc,
+                "unregister_proc": _unregister_proc,
                 "is_aborted": lambda: coordinator.aborted,
                 "terminate_group": _terminate_process_group,
                 "on_wait_tick": _on_web_wait_tick,
@@ -3361,6 +3447,7 @@ def _execute_with_coordinator(
         coordinator.events.run_started(
             profile=profile, sha=coordinator.head_sha, steps=coordinator.step_total
         )
+        coordinator.warn_if_host_is_short()
         coordinator.stall_monitor.start()
         res = fn(coordinator)
         verdict = str(res.get("status") or "ERROR")

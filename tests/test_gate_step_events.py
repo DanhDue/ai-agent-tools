@@ -33,6 +33,7 @@ EVENTS_REL = Path("build") / "quality" / "gate_events.log"
 WAIT_SECONDS = 60.0
 
 PYTHON = ("python-core", "d3nexus:python-quality-check", "python-quality.json")
+RUST = ("rust-core", "d3nexus:rust-quality-check", "rust-quality.json")
 WEB = ("web-quality", "d3nexus:web-quality-check", "web-quality.json")
 
 
@@ -173,11 +174,12 @@ def _runner_command(repo: Path, *flags: str) -> list[str]:
 
 
 def _runner_env(repo: Path) -> dict[str, str]:
-    env = {
-        k: v
-        for k, v in os.environ.items()
-        if k not in ("D3NEXUS_HEAVY_SLOT_HELD_DIR", "D3NEXUS_HOST_HEAVY_CONCURRENCY")
-    }
+    dropped = (
+        "D3NEXUS_HEAVY_SLOT_HELD_DIR",
+        "D3NEXUS_HOST_HEAVY_CONCURRENCY",
+        "CARGO_BUILD_JOBS",
+    )
+    env = {k: v for k, v in os.environ.items() if k not in dropped}
     return {**env, "D3NEXUS_LOCK_DIR": str(repo.parent / "locks")}
 
 
@@ -688,3 +690,135 @@ def test_gate4_verifier_brief_names_only_the_epic_profile() -> None:
         sys.modules.pop(spec.name, None)
 
     assert re.findall(r"--profile (\w+)", objective) == ["epic"]
+
+
+# --- 6. What competed for the host ------------------------------------------------------------
+
+
+@contextlib.contextmanager
+def _other_project_runs(tmp_path: Path, cores: float) -> Iterator[None]:
+    """A heavy step of another project, held by this process."""
+    sem = _load("_host_heavy_semaphore")
+    with sem.acquire_heavy_capability_slot(
+        slot_count=4,
+        lock_dir=tmp_path / "locks",
+        capability="test",
+        repo_root=tmp_path / "other",
+        cores=cores,
+    ):
+        yield
+
+
+@pytest.mark.parametrize("provider", [PYTHON, WEB], ids=["generic", "web"])
+def test_a_failed_step_names_the_heavy_steps_that_ran_beside_it(
+    tmp_path: Path, provider: tuple[str, str, str]
+) -> None:
+    names = {name: _exits(0) for name in ("lint", "type_check", "test_e2e")}
+    repo = _repo(
+        tmp_path / "repo", {**names, "test_unit": _exits(1)}, provider=provider
+    )
+    with _other_project_runs(tmp_path, cores=1), _started(repo, "--compact") as run:
+        assert run.proc.wait(timeout=WAIT_SECONDS) == 1
+
+    failed = run.event("GATE_STEP: status=FAIL", ":test_unit ")
+    assert failed.endswith(" beside=other:test")
+    assert "beside=" not in run.event("GATE_STEP: status=PASS")
+    assert run.stdout.splitlines()[-1] == "GATE_VERDICT: FAIL"
+
+    with _started(repo, "--compact") as alone:
+        assert alone.proc.wait(timeout=WAIT_SECONDS) == 1
+    failures = [e for e in alone.events if e.startswith("GATE_STEP: status=FAIL")]
+    assert len(failures) == 2
+    assert "beside=" not in failures[1]
+
+
+def test_a_neighbour_that_left_before_the_failure_is_still_named(
+    tmp_path: Path,
+) -> None:
+    release = tmp_path / "release"
+    code = (
+        "import pathlib, sys, time\n"
+        f"p = pathlib.Path({str(release)!r})\n"
+        "while not p.exists():\n    time.sleep(0.05)\n"
+        "sys.exit(1)\n"
+    )
+    repo = _repo(tmp_path / "repo", {"test": _py(code)})
+    with contextlib.ExitStack() as neighbour:
+        neighbour.enter_context(_other_project_runs(tmp_path, cores=1))
+        with _started(repo, "--compact") as run:
+            _until(lambda: "python-core:test" in run.stderr, "running step")
+            _until(lambda: _slots_in_use(tmp_path) == 2, "second slot")
+            neighbour.close()
+            release.touch()
+            assert run.proc.wait(timeout=WAIT_SECONDS) == 1
+
+    assert run.event("GATE_STEP: status=FAIL").endswith(" beside=other:test")
+
+
+def _slots_in_use(tmp_path: Path) -> int:
+    return len(_load("_host_heavy_semaphore").other_heavy_steps(tmp_path / "locks"))
+
+
+def test_a_run_warns_when_the_disk_is_nearly_full(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path / "repo", {"lint": _exits(1)})
+    for free, expected in (("4.1", '"free disk 4.1 GiB"'), ("50", "")):
+        monkeypatch.setenv("D3NEXUS_SIMULATE_FREE_DISK_GB", free)
+        (repo / EVENTS_REL).unlink(missing_ok=True)
+        with _started(repo, "--compact") as run:
+            run.proc.wait(timeout=WAIT_SECONDS)
+        warning = run.event("GATE_WARN: ")
+        assert (f"short={expected}" in warning) is bool(expected), run.events
+        assert (f"short={expected}" in run.event("status=FAIL step=")) is bool(expected)
+
+
+def test_a_lone_cargo_step_gets_more_jobs_than_one_beside_another(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("D3NEXUS_HEAVY_CPU_BUDGET", "10")
+    shown = tmp_path / "jobs"
+    code = (
+        "import os, pathlib\n"
+        f"pathlib.Path({str(shown)!r}).write_text(os.environ['CARGO_BUILD_JOBS'])\n"
+    )
+    repo = _repo(tmp_path / "repo", {"test": _py(code)}, provider=RUST)
+    cpus = os.cpu_count() or 1
+
+    def jobs() -> int:
+        with _started(repo, "--compact", "--no-cache") as run:
+            assert run.proc.wait(timeout=WAIT_SECONDS) == 0, run.stderr
+        return int(shown.read_text(encoding="utf-8"))
+
+    assert jobs() == min(8, cpus)
+    with _other_project_runs(tmp_path, cores=1):
+        assert jobs() == min(6, cpus)
+    monkeypatch.setattr(sys.modules[__name__], "_runner_env", _with_three_jobs)
+    assert jobs() == 3
+
+
+def _with_three_jobs(repo: Path) -> dict[str, str]:
+    locks = str(repo.parent / "locks")
+    return {**os.environ, "D3NEXUS_LOCK_DIR": locks, "CARGO_BUILD_JOBS": "3"}
+
+
+def test_the_cores_a_step_used_are_kept_for_the_next_run(tmp_path: Path) -> None:
+    code = "import time\nend = time.time() + 3\nwhile time.time() < end:\n    pass\n"
+    repo = _repo(tmp_path / "repo", {"test": _py(code), "lint": _exits(0)})
+    with _started(repo, "--compact", "--stall-after", "4") as run:
+        assert run.proc.wait(timeout=WAIT_SECONDS) == 0
+
+    stored = json.loads(
+        (tmp_path / "locks" / "heavy_step_costs.json").read_text(encoding="utf-8")
+    )
+    assert list(stored) == ["repo/python-core/test"]
+    assert 0.1 < stored["repo/python-core/test"] < 2.0
+    state = json.loads(
+        (repo / ".devtool" / "state" / "quality_active.json").read_text("utf-8")
+    )
+    (step,) = (
+        s
+        for s in next(iter(state["runs"].values()))["steps"]
+        if s["capability"] == "test"
+    )
+    assert step["cores"] == pytest.approx(stored["repo/python-core/test"], abs=0.01)

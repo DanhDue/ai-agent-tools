@@ -39,7 +39,7 @@ Every participating project defines `.agents/quality/check_quality.json` at the 
 - `schema_version` (integer, required): Must be integer `1`. Unknown or unsupported schema versions fail closed.
 - `providers` (array of objects, required): Non-empty array of registered quality providers.
 - `pool_mounts` (array of objects, optional): Declarative worker-pool mount overrides (`{"path": "<rel>", "mode": "symlink|cow_copy", "optional": true|false}`, path-traversal guarded) consumed by `PoolWorkspaceStrategy`. `"mode": "symlink"` is forbidden on mutable build, lock, or coverage segments (`.gradle`, `.build`, `build`, `.dart_tool`, `target`) and produces `forbidden_symlink_pool_mount` (use `"mode": "cow_copy"` instead); `"symlink"` remains valid for read-only package stores such as `node_modules` and `Pods`.
-- `host_heavy_concurrency` (integer `>= 0`, optional, default `2`): Cross-repo heavy capability slot cap (overridable via `D3NEXUS_HEAVY_QUALITY_SLOTS`).
+- `host_heavy_concurrency` (integer `>= 0`, optional, default `4`): Cross-repo heavy capability slot cap (overridable via `D3NEXUS_HEAVY_QUALITY_SLOTS`). Within it the cores, memory and disk of the host decide ([How heavy steps share the host](gate4-speed-guide.md#how-heavy-steps-share-the-host)).
 - `test_state_isolation` (string, optional, default `"shared"`): `"slot"` opts out of per-repository `run_task_checks.py` slot test-state serialization when fixtures isolate state by `D3NEXUS_WORKTREE_ID` / `D3NEXUS_SLOT`; `"shared"` or omitted serializes slot test rows.
 - `verification_integrity` (string, optional, default `"enforce"`): `"enforce"` requires passing negative-test proof (`d3nexus prove-tests`) and existing-test lock compliance; `"report"` discloses without blocking during migration.
 

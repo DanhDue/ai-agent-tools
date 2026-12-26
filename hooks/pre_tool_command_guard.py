@@ -86,6 +86,7 @@ NODE_STOP_SCAN_FLAGS = {
     "--version",
 }
 SUPERVISED_MARKERS: tuple[str, ...] = (
+    "heavy_run.py",
     "safe_command_runner.py",
     "run_safe_node_test.py",
     "run_web_e2e.py",
@@ -99,7 +100,39 @@ SUPERVISED_MARKERS: tuple[str, ...] = (
     "run_flutter_tests.py",
     "run_host_tests_cached.py",
 )
-SUPERVISED_D3NEXUS_SUBCMDS = {"safe-run", "quality-check", "run-checks", "prove-tests"}
+SUPERVISED_D3NEXUS_SUBCMDS = {
+    "heavy-run",
+    "safe-run",
+    "quality-check",
+    "run-checks",
+    "prove-tests",
+}
+HEAVY_RUNNER = PLUGIN_ROOT / "scripts" / "heavy_run.py"
+CARGO_HEAVY_SUBCMDS = {
+    "b",
+    "bench",
+    "build",
+    "c",
+    "check",
+    "clippy",
+    "doc",
+    "llvm-cov",
+    "nextest",
+    "t",
+    "test",
+}
+# Any of these limits a Cargo command to a part of the workspace, or it compiles nothing.
+CARGO_NARROW_FLAGS = {
+    "-p",
+    "--package",
+    "--bin",
+    "--example",
+    "--test",
+    "--bench",
+    "--manifest-path",
+    "-h",
+    "--help",
+}
 
 
 @dataclass(frozen=True)
@@ -963,6 +996,30 @@ def _is_gradle_test_task(tok: str) -> bool:
     return base.endswith("Test") or base.startswith(("testDebug", "testRelease"))
 
 
+def _check_full_cargo(tokens: Sequence[ShellToken], cmd_idx: int) -> str | None:
+    """The refusal of a Cargo command that compiles the whole workspace, else None.
+
+    It is refused and not rewritten: a rewritten call is approved without asking the user.
+    """
+    args = [tok.val for tok in tokens[cmd_idx + 1 :]]
+    if "--" in args:
+        args = args[: args.index("--")]
+    subcmd = next((arg for arg in args if not arg.startswith(("+", "-"))), None)
+    if subcmd not in CARGO_HEAVY_SUBCMDS:
+        return None
+    if any(
+        arg.split("=", 1)[0] in CARGO_NARROW_FLAGS
+        or (arg.startswith("-p") and not arg.startswith("--"))
+        for arg in args
+    ):
+        return None
+    command = " ".join(tok.raw for tok in tokens[cmd_idx:])
+    return (
+        "A Cargo command for the whole workspace must queue with the other heavy work on this "
+        f'host. Run: python3 "{HEAVY_RUNNER}" -- {command}  (or limit it with -p <crate>)'
+    )
+
+
 def _parse_git(
     arg_tokens: Sequence[ShellToken], effective_cwd: Path, env_map: dict[str, str]
 ) -> tuple[Path, str, list[str]]:
@@ -1216,6 +1273,10 @@ def _evaluate_clause(
         if sup_err is not None:
             return (ClauseDecision(denied_reason=sup_err), effective_cwd)
         return (ClauseDecision(), effective_cwd)
+
+    if exe_name == "cargo":
+        cargo_err = _check_full_cargo(tokens, cmd_idx)
+        return (ClauseDecision(denied_reason=cargo_err), effective_cwd)
 
     if exe_name == "node":
         return (
