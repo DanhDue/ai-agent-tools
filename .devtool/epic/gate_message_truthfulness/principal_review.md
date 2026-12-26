@@ -109,7 +109,7 @@ Verdict: CHANGES REQUIRED
 
 | # | Severity | Location | Problem | Decision |
 |---|----------|----------|---------|----------|
-| 1 | Important | .devtool/epic/gate_message_truthfulness/task_07_red_kind.md:136 | [NEW_REGRESSION] Decisions Already Made identifies file-level failure from a name ending in .js. A live Node v25.6.0 spec-reporter probe using a test named "case.js" that prints the module diagnostic and throws "test failed" produces both prescribed signatures, despite executing the test. This contradicts GMT-EC-11 and falls outside the accepted whole-report-printing limitation: the test prints only the diagnostic. Proposed: require evidence distinguishing named-test failures from file-level failures, leave ambiguous spec output unmarked, and add this file-shaped-name counterexample to GMT-EC-11. |  |
+| 1 | Important | .devtool/epic/gate_message_truthfulness/task_07_red_kind.md:136 | [NEW_REGRESSION] Decisions Already Made identifies file-level failure from a name ending in .js. A live Node v25.6.0 spec-reporter probe using a test named "case.js" that prints the module diagnostic and throws "test failed" produces both prescribed signatures, despite executing the test. This contradicts GMT-EC-11 and falls outside the accepted whole-report-printing limitation: the test prints only the diagnostic. Proposed: require evidence distinguishing named-test failures from file-level failures, leave ambiguous spec output unmarked, and add this file-shaped-name counterexample to GMT-EC-11. | fixed in 382e1191 |
 
 Raw output:
 
