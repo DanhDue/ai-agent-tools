@@ -21,6 +21,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 from typing import Any
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
@@ -785,6 +786,64 @@ def prune_named_cache_dirs(
         )
 
 
+def _last_rust_build(target: Path) -> float:
+    """The newest change of a folder that Cargo writes to when it builds, in seconds since the epoch."""
+    newest = 0.0
+    for pattern in ("*", "*/deps", "*/.fingerprint", "*/*/deps", "*/*/.fingerprint"):
+        for folder in target.glob(pattern):
+            if folder.is_dir():
+                newest = max(newest, folder.lstat().st_mtime)
+    return newest
+
+
+def sweep_merged_rust_targets(
+    repo_root: Path, *, keep: Path | None = None
+) -> list[str]:
+    """Delete the Cargo `target/` of merged, clean worktrees that nobody used for `QUIET_HOURS`; return their names.
+
+    `integrate_branch.py land` does this for the branch that it lands and for its slots. This is the safety net for
+    every other worktree. `keep` is a worktree that is being set up: without a commit of its own it counts as merged.
+    """
+    wt_dir = repo_root / ".worktrees"
+    if wt_dir.is_symlink() or not wt_dir.is_dir():
+        return []
+    oldest_allowed = time.time() - _worktree_usage.QUIET_HOURS * 3600
+    kept = keep.resolve() if keep is not None else None
+    idle = [
+        child
+        for child in sorted(wt_dir.iterdir(), key=lambda p: p.name)
+        if not child.is_symlink()
+        and child.resolve() != kept
+        and not (child / "target").is_symlink()
+        and (child / "target" / "CACHEDIR.TAG").is_file()
+        and _last_rust_build(child / "target") < oldest_allowed
+    ]
+    if not idle:
+        return []
+    integration_ref = resolve_integration_ref(repo_root)
+    removed: list[str] = []
+    with _state_envelope._state_lock((repo_root / ".devtool").resolve()):
+        registered = _load_registered_worktrees(repo_root)
+        for child in idle:
+            target = child / "target"
+            if not _worktree_storage._is_untracked_and_gitignored(child, "target"):
+                continue
+            if _worktree_storage.probe_active_writer_lock(target):
+                continue
+            # The question about users comes last in the classification; nothing runs between it and the removal.
+            entry = classify_entry(
+                repo_root,
+                child,
+                registered=registered,
+                integration_ref=integration_ref,
+            )
+            if entry.bucket != "MERGED_CLEAN":
+                continue
+            shutil.rmtree(target)
+            removed.append(child.name)
+    return removed
+
+
 def _apply_removals_unlocked(
     repo_root: Path,
     entries: Sequence[WorktreeEntry],
@@ -1023,6 +1082,15 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--sweep-merged-targets",
+        default=None,
+        metavar="KEEP",
+        help=(
+            "Only delete the Cargo target/ of merged, clean worktrees unused for 6 hours, except in the worktree "
+            "KEEP, and print their names. The setup of a new worktree runs this."
+        ),
+    )
+    parser.add_argument(
         "--quiet-hours",
         type=float,
         default=_worktree_usage.QUIET_HOURS,
@@ -1050,6 +1118,14 @@ def main(
     """CLI entrypoint for `d3nexus worktree-gc`."""
     parser = _build_parser()
     ns = parser.parse_args(list(argv) if argv is not None else None)
+
+    if ns.sweep_merged_targets is not None:
+        repo = _resolve_main_checkout(Path(ns.repo_root or "."))
+        keep = Path(ns.sweep_merged_targets)
+        print(
+            f"MERGED_TARGETS_REMOVED={','.join(sweep_merged_rust_targets(repo, keep=keep))}"
+        )
+        return 0
 
     prune_cache_dirs, validation_err = _validate_prune_cache_dirs(ns.prune_cache_dirs)
     if validation_err is not None:

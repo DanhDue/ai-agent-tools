@@ -1690,7 +1690,27 @@ def mirror_source_mtimes(repo_root: Path, worktree: Path) -> MirrorResult:
             skipped += 1
             continue
         mirrored += 1
+    _mirror_folder_mtimes(repo_root, worktree, tracked)
     return MirrorResult("mirrored", mirrored, skipped)
+
+
+def _mirror_folder_mtimes(repo_root: Path, worktree: Path, tracked: set[str]) -> None:
+    """Copy the mtime of each source folder that lists the same names on both sides.
+
+    A build script with `rerun-if-changed=migrations` makes Cargo look at the folder itself. A folder with a file
+    more or less keeps its checkout time, so a new migration still rebuilds the crate.
+    """
+    for folder in {Path(rel).parent for rel in tracked}:
+        source, copy = repo_root / folder, worktree / folder
+        try:
+            if source.is_symlink() or copy.is_symlink():
+                continue
+            if sorted(os.listdir(source)) != sorted(os.listdir(copy)):
+                continue
+            st = source.stat()
+            os.utime(copy, ns=(st.st_atime_ns, st.st_mtime_ns))
+        except OSError:
+            continue
 
 
 _RUST_DEPS_EXE_RE = re.compile(r"^(?P<stem>[^./\\]+)-(?P<hash>[0-9a-f]{16})$")

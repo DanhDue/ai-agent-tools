@@ -680,6 +680,7 @@ SUITES = [
     ("30", "pytest", "tests/test_rwc_rust_cache_env.py", 3, False),
     ("30", "pytest", "tests/test_rbc_rust_build_mode.py", 15, False),
     ("30", "pytest", "tests/test_rbc_land_drops_target.py", 15, False),
+    ("30", "pytest", "tests/test_rbc_merged_target_sweep.py", 5, False),
     ("30", "pytest", "tests/test_rwc_codegen_seed.py", 5, False),
     ("30", "pytest", "tests/test_rwc_dart_warm.py", 5, False),
     ("30", "pytest", "tests/test_rwc_flutter_cache_env.py", 3, False),
