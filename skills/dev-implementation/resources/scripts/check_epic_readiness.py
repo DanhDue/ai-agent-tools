@@ -16,7 +16,7 @@ import re
 import shlex
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -148,6 +148,39 @@ def get_document_failure(*outputs: str) -> str:
     return f"{first} ({summary})" if first else summary
 
 
+def get_design_problems(stdout: str) -> list[str]:
+    """The problem lines of the design check: those above its closing lines."""
+    problems: list[str] = []
+    for line in stdout.splitlines():
+        if line.startswith(("Implicit protected paths:", "Result:")):
+            return problems
+        if line.strip():
+            problems.append(line.strip())
+    return []
+
+
+def get_command_from_root(cmd: Sequence[str], root: Path) -> list[str]:
+    """`cmd` as a reader repeats it in `root`: `python3`, paths inside it relative."""
+    prefix = f"{root}{os.sep}"
+    return ["python3", *(arg.removeprefix(prefix) for arg in cmd[1:])]
+
+
+def sub_check_failure(
+    stdout: str, stderr: str, problems: Sequence[str], command: Sequence[str]
+) -> str:
+    """The text of a failed sub-check: the first problem, their number, the command."""
+    if problems:
+        noun = "problem" if len(problems) == 1 else "problems"
+        text = f"{len(problems)} {noun}; first: {problems[0]}"
+    else:
+        text = (
+            get_last_non_empty_line(stdout)
+            or get_last_non_empty_line(stderr)
+            or "no output"
+        )
+    return f"{text}; all: {shlex.join(command)}"
+
+
 def check_preflight(ctx: Context) -> list[Finding]:
     findings: list[Finding] = []
     task_paths_str = [str(p) for p in ctx.tasks]
@@ -168,10 +201,9 @@ def check_preflight(ctx: Context) -> list[Finding]:
         env=rtc.kit_env(),
     )
     if res1.returncode != 0:
-        last_line = get_last_non_empty_line(res1.stdout, res1.stderr)
-        findings.append(
-            Finding("R1", "FAIL", f"compute_execution_order.py: {last_line}")
-        )
+        command = get_command_from_root(cmd1, ctx.root)
+        detail = sub_check_failure(res1.stdout, res1.stderr, [], command)
+        findings.append(Finding("R1", "FAIL", f"compute_execution_order.py: {detail}"))
     else:
         m_match = re.search(r"(\d+)\s+matched", res1.stdout)
         if m_match:
@@ -190,26 +222,41 @@ def check_preflight(ctx: Context) -> list[Finding]:
         epic_path / "bdd_scenarios.md"
     )
     bdd_buf = io.StringIO()
+    bdd_problems: list[str] = []
     bdd_rc = 0
     try:
         with contextlib.redirect_stdout(bdd_buf):
             scen_ids, scen_problems = cb.load_scenarios(bdd_path)
             if scen_problems:
-                print("\n".join(scen_problems))
-                print("Result: scenario document invalid — FAIL")
-                bdd_rc = 1
+                bdd_problems, bdd_rc = scen_problems, 1
             else:
                 coverage, plan_problems = cb.check_plan(
                     scen_ids, list(ctx.tasks.keys())
                 )
                 bdd_rc = cb.report(coverage, plan_problems, [])
+                uncovered = [
+                    f"{sc_id}: no task covers it"
+                    for sc_id, owners in coverage.items()
+                    if not owners
+                ]
+                bdd_problems = uncovered + plan_problems
     except (cb.UsageError, cb.ReportError) as err:
         bdd_buf.write(f"error: {err}\n")
         bdd_rc = 2
     if bdd_rc != 0:
-        last_line = get_last_non_empty_line(bdd_buf.getvalue())
+        cmd2 = [
+            sys.executable,
+            str(SCRIPTS_DIR / "check_bdd_traceability.py"),
+            "plan",
+            "--scenarios",
+            str(bdd_path),
+            "--tasks",
+            *task_paths_str,
+        ]
+        command = get_command_from_root(cmd2, ctx.root)
+        detail = sub_check_failure(bdd_buf.getvalue(), "", bdd_problems, command)
         findings.append(
-            Finding("R1", "FAIL", f"check_bdd_traceability.py plan: {last_line}")
+            Finding("R1", "FAIL", f"check_bdd_traceability.py plan: {detail}")
         )
 
     # 3. check_task_contract.py --design
@@ -240,9 +287,11 @@ def check_preflight(ctx: Context) -> list[Finding]:
         env=rtc.kit_env(),
     )
     if res3.returncode != 0:
-        last_line = get_last_non_empty_line(res3.stdout, res3.stderr)
+        problems = get_design_problems(res3.stdout)
+        command = get_command_from_root(cmd3, ctx.root)
+        detail = sub_check_failure(res3.stdout, res3.stderr, problems, command)
         findings.append(
-            Finding("R1", "FAIL", f"check_task_contract.py --design: {last_line}")
+            Finding("R1", "FAIL", f"check_task_contract.py --design: {detail}")
         )
     # Relay every warning of the design check unless it is listed as host-only: a filter that
     # names the warnings to keep would drop each warning the checker gains later (obs 2508).
