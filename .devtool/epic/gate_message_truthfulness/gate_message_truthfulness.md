@@ -76,7 +76,7 @@ Checked on 2026-12-26 at `78880c6f`. The files that this epic changes are the sa
 | 11 | `feature/land-drops-rust-target` landed on local `main` as `78880c6f`. | The epic starts behind it, and `CHANGELOG.md` already has a section "Unreleased". |
 | 12 | The kit's own scenario suites run each pytest RED row with one node id and import the module inside the test. | None of the tasks of this epic gets the new mark itself. |
 | 13 | A prototype of the new rule in Unit 5 and Unit 7 ran on 2026-12-26 against all 43 test files that hold a review record or a result of the negative proof. 41 passed. Three tests in the two other files failed; with four changed lines they pass. | Task 05 and Task 07 amend these two files (`[SE-13]`, `[SE-14]`). |
-| 14 | A Node test that reached its assertion can print `Error [ERR_MODULE_NOT_FOUND]` at the start of a line. For a file that did not load, Node also prints a line that holds only `'test failed'`. | A load failure needs two signs (`[SE-14]`). |
+| 14 | A Node test that reached its assertion can print `Error [ERR_MODULE_NOT_FOUND]` at the start of a line. So can a test of every other runner print the line of its load failure. For a file that did not load, each runner has a report in a fixed form. | The report decides, not the line (`[SE-14]`). |
 
 ## Architecture and Technical Design
 
@@ -195,10 +195,10 @@ Each contract is written in full in the task that builds it.
 - **If wrong**: Findings behind such a heading are no longer open, so `check` can pass while a finding has no decision. That is the dangerous direction. The epic `external_review_isolation_and_failover` feared this case and decided the opposite: its scenario `ERIF-EC-05` keeps the findings below `## Summary` and `## Findings` in the round. It had no record with such a heading, and 218 records hold none today: the runner puts the text of the reviewer into a code fence and writes only headings of level three itself. The approved spec changes this decision (`[SE-13]`). `GMT-AR-04` holds that all readers agree, `GMT-FR-07` that no writer leaves the round. A person who adds findings to a round by hand has to use a heading of level three.
 - **Tasks**: `task_05_review_record.md`
 
-### LCD-2: Two Printed Signs Identify a Load Failure
+### LCD-2: The Report of the Runner Identifies a Load Failure
 
-- **Assumption**: The line of a load failure, together with the sign that no test ran, appears only when a test file did not load. The line alone is not enough: a test can print it (`[SE-14]`).
-- **If wrong**: A sound RED row gets the mark, and the reviewer answers one more question; or a load failure stays without a mark, as today. Neither changes a result. The rule asks for the lines of the runner that the command names, so a text of another runner inside the output of a test does not count. The sample for Gradle is written by hand.
+- **Assumption**: Each runner says in its own report, in a fixed form, that a file did not load or that nothing ran. A single line is not enough, because a test can print it (`[SE-14]`). 31 samples fit, 29 of them recorded from real runs.
+- **If wrong**: A sound RED row gets the mark, and the reviewer answers one more question; or a load failure stays without a mark, as today. Neither changes a result. A test that prints the whole report of its runner gets the mark by mistake, and a runner that changes the form of its report loses it. The rule asks for the report of the runner that the command names, so a text of another runner inside the output of a test does not count. The sample for Gradle is written by hand.
 - **Tasks**: `task_07_red_kind.md`
 
 ### LCD-3: Git Shows Who Works on the Same Files
@@ -338,5 +338,5 @@ The 48 adversarial scenarios live in [bdd_scenarios.md](bdd_scenarios.md) with t
 - **[SE-11] The rule of D2 leaves out finished tasks**: Spec section "Unit 6". A task that is done has passed the done gate. A TIER-C row that runs the folder of a test file counts as running the file.
 - **[SE-12] The parallel session has landed**: Spec section "Dependencies and Risks". `feature/land-drops-rust-target` is part of the base (`78880c6f`).
 - **[SE-13] An earlier decision is changed**: Spec section "Unit 5". `ERIF-EC-05` of the epic `external_review_isolation_and_failover` decided that a level-two heading inside a round never ends it. The approved rule of this epic is the opposite. The documents of the finished epic stay as they are; two of its tests get headings of level three in Task 05. The section "Existing Tests That Change" does not name their file.
-- **[SE-14] A load failure needs two signs**: Spec section "Unit 7". The spec names one line for each runner. A test can print this line itself, so the rule also asks for the sign that no test ran. `tests/test_vint_prove_classification_integration.py` holds the empty detail of the negative proof and changes in Task 07; the section "Existing Tests That Change" does not name it.
+- **[SE-14] The report of the runner decides**: Spec section "Unit 7". The spec names one line for each runner. A test can print this line itself, so the rule asks for the form in which the runner reports a file that did not load, or for the absence of every line that a started test leaves. Role 1.0 chose this on 2026-12-26 after round 2 of the Principal Review. A test that prints the whole report is not told apart. `tests/test_vint_prove_classification_integration.py` holds the empty detail of the negative proof and changes in Task 07; the section "Existing Tests That Change" does not name it.
 - **[SE-15] Worker slots of other epics**: Spec section "Unit 8". `checkout_roots` leaves out all worker slots, so the new function reads the list of worktrees itself. Other callers of `checkout_roots` do not change.

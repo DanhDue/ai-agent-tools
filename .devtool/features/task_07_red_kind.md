@@ -21,7 +21,7 @@ Epic: [gate_message_truthfulness](../epic/gate_message_truthfulness/gate_message
 
 When a new test does not compile, every RED row of its task passes, because the runner exits with 1 as expected. Such a run does not show that each scenario fails for its own reason, and nobody is told (Unit 7 of the spec, observation 2545, decision `D3`).
 
-1. **Recognise it**: each known runner has a line that it prints when a test file did not load, and a sign that no test ran.
+1. **Recognise it**: each known runner says in its own report that a test file did not load.
 2. **Mark it**: a RED row that passed in this way gets `red_kind: "load-failure"` in its evidence, and the commands print it.
 3. **Tell the reviewer**: the brief of the task reviewer asks for each scenario why its test fails without the change.
 4. **Disclose it**: the Gate 4 audit counts these rows and calls them weak evidence. The negative proof names the reason in its detail.
@@ -50,7 +50,7 @@ Read-only context:
 ## Design Rationale & Applicable Skills
 
 - Apply `d3nexus:test-driven-development` and `d3nexus:python-quality-check`.
-- `LCD-2`: the printed line together with the sign that no test ran identifies the case. The line alone does not: a Node test that reached its assertion and prints `Error [ERR_MODULE_NOT_FOUND]` was recorded on 2026-12-26. The runner that the command names decides which line counts. Attack this first.
+- `LCD-2`: the report of the runner identifies the case. A single line does not, because a test can print it; Principal Review showed this for Node and Gradle, and a recorded run showed it for a pytest fixture. The runner that the command names decides which rule counts. Attack this first.
 - A compile error is a valid RED for a new symbol, and 188 of 443 RED rows of one repository are of this kind. That is why nothing fails (`D3`).
 - The evidence of a task lies in the worker slot. Where the brief is written it can be missing, so the brief always holds the rule and names rows only when it can read them (`[SE-06]`).
 - The words "weak evidence" and "not equal to a failed assertion" are part of the contract: Role 1.0 asked for them.
@@ -79,9 +79,9 @@ When "run_task_checks.py red" and "run_task_checks.py status" run
 Then both rows pass, only the record of "V1" has "red_kind" with the value "load-failure", and both commands print "RED_KIND: load-failure (V1): a test file did not load, so this run does not show that each scenario fails"
 
 Scenario: [GMT-EC-11] [Tier C - Integration] each known runner is recognised by its own output
-Given the recorded output of Cargo, pytest, Node, Flutter and Swift for a test that does not load and for one that fails an assertion, a hand-written pair for Gradle that the test marks as hand-written, and one assertion for each runner whose test also prints the line of a load failure of this runner
+Given the recorded output of Cargo, pytest, Node, Flutter and Swift for a test that does not load and for one that fails an assertion, a hand-written pair for Gradle that the test marks as hand-written, for each of the six runners an output in which a test ran, failed and also printed the line of a load failure of this runner, and three more of this kind: a pytest fixture that prints "Interrupted: 1 error during collection" and raises, and two Node tests that fail with assert.fail("test failed") and with throw "test failed"
 When "load_failure" judges each with the command of its runner
-Then it is True for the six that did not load and False for all assertions
+Then it is True for the six that did not load and False for all the others
 
 Scenario: [GMT-EC-12] [Tier C - Integration] a run that nobody can judge gets no mark
 Given a RED row with the command "make check" whose output holds "error: could not compile", a RED row of Cargo that fails its Expect, a GREEN row whose output holds the same line, and evidence of an older kit without the new field
@@ -130,13 +130,15 @@ Then both are "PROVEN", only the first has the detail "load failure", and the li
 ## Decisions Already Made
 
 - **New contract (`load_failure(command: str, output: str) -> bool`)**: it finds the runner from the words of the command, like `_no_tests_runner`, with an own table: `pytest`; `cargo test` and `cargo nextest`; `node --test` and `run_safe_node_test.py`; `dart test` and `flutter test`; `swift test`; `gradle`, `gradlew` and `./gradlew`. For another command the answer is `False`. The first runner in the command decides.
-- **New contract (signatures, `LCD-2`)**, each for its own runner only, searched line by line after the colour codes were removed. Both parts must hold:
-  - Cargo: a line starts with `error: could not compile`, and no line starts with `running <n> test` or, behind blanks, `Starting <n> test`.
-  - pytest: a whole line of `!` characters stands around `Interrupted: <n> error during collection` or `errors` (`[SE-05]`), and the last line that ends with ` in <n>s`, also with `=` characters around it, holds neither `passed` nor `failed`.
-  - Node: a line starts, also behind `# `, with `Error [ERR_MODULE_NOT_FOUND]:`, `Error: Cannot find module` or `SyntaxError:`, and another line holds only `'test failed'`, also behind `error: `. Node prints these words for a whole file that ended before it reported a test.
-  - Dart and Flutter: a line starts, behind blanks, with `Failed to load "`, and the line before it holds ` loading ` and ends with `[E]`.
-  - Swift: a line is `error: fatalError` or holds `error: cannot find '<name>' in scope`, and no line starts with `Test Suite '` or holds `Test run started`.
-  - Gradle: `Execution failed for task '<name>'` where the last part of the name starts with `compile`. The task that runs the tests does not start then.
+- **New contract (signatures, `LCD-2`)**: only the report of the runner itself decides, never a line that a test can print alone. Colour codes are removed first; `^` and `$` stand for the start and the end of a line. Each rule counts for its own runner only:
+  - Cargo: a line starts with `error: could not compile `, and no line is `running <n> test` or `running <n> tests` or starts, behind blanks, with `Starting <n> test`. Cargo prints one of these two before any test runs.
+  - pytest: a whole line of `!` characters stands around `Interrupted: <n> error during collection` or `errors` (`[SE-05]`), and the line directly behind it is the summary, which holds ` in <n>s`.
+  - Node: a line starts, also behind `# `, with `Error [ERR_MODULE_NOT_FOUND]:`, `Error: Cannot find module` or `SyntaxError:`, and Node reports the whole file as failed. It does so in one of two forms: the line `✖ <file> (<n>ms)`, where the file ends in `.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx` or `.tsx`, directly followed by a line that holds only `'test failed'`; or the lines `exitCode: <n>`, `signal: <text>` (may be missing) and `error: 'test failed'` directly behind each other.
+  - Dart and Flutter: a line of the form `<time> +<n> -<n>: loading <file> [E]`, also with `~<n>` between the counts, is directly followed by a line that starts, behind blanks, with `Failed to load "`.
+  - Swift: a line is `error: fatalError`, and no line starts with `Test Suite '` or holds `Test run started`. One of these two stands in the output of every run that started a test.
+  - Gradle: a line `* What went wrong:` is directly followed by `Execution failed for task '<name>'`, and in every such pair the last part of the name starts with `compile`.
+- **Source (measured on 2026-12-26)**: these rules gave the right answer for 31 samples: 29 recorded from real runs and 2 of Gradle written by hand. 14 are load failures and 17 are not; in 11 of the 17 a test prints the line of a load failure itself.
+- **New contract (limit)**: a test that prints the whole report of its runner, line for line, is not told apart. Nothing depends on the mark but a question to the reviewer and a line in the audit.
 - **New contract (`run_row`)**: a RED row whose outcome is `PASS` and whose output is a load failure gets the key `red_kind` with the value `load-failure`. No other record gets the key. The whole output is judged, not only the stored tail. There is no second value.
 - **New contract (output of `run_task_checks.py red` and `status`)**: behind the rows, one line `RED_KIND: load-failure (<ids, separated by ", ">): a test file did not load, so this run does not show that each scenario fails`, only when a row has the key. Exit codes and the done gate do not change.
 - **New contract (brief)**: the contract of `task-reviewer` always holds the sentence `For each RED row whose evidence has red_kind "load-failure", say for each scenario of the row why its test would fail without the change; a run whose test file did not load does not show it.` It stands in the variant for `agy` in read-only mode as well. When `.devtool/epic/<epic_dir>/evidence/<task>.json` can be read and marks rows, the line `RED rows with red_kind load-failure: <ids>` follows. A missing or unreadable file adds nothing. The brief of pass 2 has neither.
