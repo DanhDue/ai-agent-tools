@@ -4866,9 +4866,12 @@ _RELATIVE_IMPORT_RE = re.compile(
     r"""\b(?:from|import|require)\s*\(?\s*['"](\.{1,2}/[^'"]+)['"]"""
 )
 _IMPORT_SUFFIXES = ("", ".ts", ".tsx", ".js", ".mjs")
-# One token of a script: the module name of an import, an escape, a comment or a string.
+# Blanks and comments, which may stand between the words of an import.
+_JS_GAP = r"(?:\s|//[^\n]*\n|/\*(?:[^*]|\*(?!/))*\*/)*"
+# One token of a script: an import with its module name, an escape, a comment or a string.
 _JS_TOKEN_RE = re.compile(
-    r"""(?P<module>\b(?:from|import|require)\s*\(?\s*(?:'[^'\\\n]*'|"[^"\\\n]*"))"""
+    rf"""\b(?P<import>from|import|require){_JS_GAP}(?:\({_JS_GAP})?"""
+    r"""(?P<module>'[^'\\\n]*'|"[^"\\\n]*")"""
     r"""|(?P<escape>\\.)|//[^\n]*|/\*.*?\*/"""
     r"""|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`""",
     re.DOTALL,
@@ -4958,7 +4961,11 @@ def _filter_selects(file_filter: str, spec: str) -> bool:
 def _js_code(path: Path) -> str:
     """The script with comments, strings and template literals blanked; the module names of imports stay."""
     return _JS_TOKEN_RE.sub(
-        lambda token: token["module"] or token["escape"] or " ",
+        lambda token: (
+            f"{token['import']} {token['module']}"
+            if token["import"]
+            else token["escape"] or " "
+        ),
         _read_text_if_not_binary(path) or "",
     )
 
@@ -5071,10 +5078,17 @@ def _starts_other_test_runner(check: Checker, tokens: list[str]) -> bool:
     if runner in ("bun", "deno"):
         return words[1:2] == ["test"]
     if runner == "node":
-        return "--test" in words
-    return runner in _OTHER_TEST_RUNNERS or any(
-        Path(word).name == "run_safe_node_test.py" for word in words
-    )
+        # The word behind an option such as `--test-reporter` may be its value and is no script.
+        words = [runner] + [
+            word
+            for before, word in zip(words, words[1:])
+            if word.startswith("-") or not before.startswith("--test-")
+        ]
+    script = _scan_interpreter_prefix(words).script_idx
+    if runner == "node":
+        return "--test" in words[:script]
+    started = runner if script is None else Path(words[script]).name
+    return started in _OTHER_TEST_RUNNERS or started == "run_safe_node_test.py"
 
 
 def _is_playwright_spec(
@@ -5099,7 +5113,13 @@ def _is_playwright_spec(
         if row.phase in ("RED", "GREEN", "REGRESSION", "TIER-C")
         for sub in _split_sequential_subcommands(row.command)
     ]
-    running = [sub for sub in commands if _command_runs_file(shlex.join(sub), spec)]
+    no_runners = _READ_ONLY_CMDS | tc.SHELL_BUILTINS  # They read or print a name.
+    running = [
+        sub
+        for sub in commands
+        if no_runners.isdisjoint(_runner_words(sub)[:1])
+        and _command_runs_file(shlex.join(sub), spec)
+    ]
     if any(_starts_other_test_runner(check, sub) for sub in running):
         return False
     path = check.root / spec

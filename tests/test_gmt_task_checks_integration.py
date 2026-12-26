@@ -394,6 +394,8 @@ def test_gmt_ec_10_commands_decide_first_whether_a_planned_test_is_a_browser_tes
         ("GREEN", "yarn uvu f fresh.spec"),
         ("GREEN", f"node --import tsx --test {fresh}"),
         ("GREEN", "node --import tsx --test f"),
+        ("GREEN", f"node --test-reporter spec --test {fresh}"),
+        ("GREEN", f"./kit/run_safe_node_test.py {fresh}"),
         ("GREEN", f"env CI=1 python3 kit/run_safe_node_test.py {fresh}"),
         ("GREEN", f"bun test {fresh}"),
         ("GREEN", f"deno test --allow-read {fresh}"),
@@ -413,6 +415,10 @@ def test_gmt_ec_10_commands_decide_first_whether_a_planned_test_is_a_browser_tes
         ("g/fresh.spec.ts", "true"): False,
         # A row runs it with a program that is no known test runner.
         (fresh, f"npm run e2e -- {fresh}"): False,
+        # A command that only reads or prints the name of a file does not run it.
+        (fresh, f"test -f {fresh}"): True,
+        (fresh, f"env CI=1 echo {fresh}"): True,
+        (fresh, "cd f && ls"): True,
         # The same file name in another folder is another file.
         ("d/real.spec.ts", "npx vitest run src/real.spec.ts"): True,
         (fresh, "npx vitest run src/fresh.spec.ts"): True,
@@ -508,6 +514,11 @@ def test_gmt_fr_05_a_real_browser_test_without_a_repeated_run_still_fails(
         f"{PLAYWRIGHT} {spec}": True,
         # No filter names it: the import through the helper decides.
         PLAYWRIGHT: True,
+        # A command that only names a runner, or its option, does not start one.
+        f"echo run_safe_node_test.py {spec} && {PLAYWRIGHT}": True,
+        f"python3 tools/show.py run_safe_node_test.py {spec} && {PLAYWRIGHT}": True,
+        f"node tools/show.mjs --test {spec} && {PLAYWRIGHT}": True,
+        f"node tools/show.mjs --test {spec} --test-only && {PLAYWRIGHT}": True,
         f"{PLAYWRIGHT} {spec} --repeat-each=3": False,
     }
     for number, (command, asks) in enumerate(commands.items()):
@@ -517,6 +528,21 @@ def test_gmt_fr_05_a_real_browser_test_without_a_repeated_run_still_fails(
         if asks:
             assert done.returncode == 1, done.stdout
             assert "add --repeat-each=3" in done.stdout
+
+    # Comments and line ends may stand inside an import.
+    helper = "e2e/helpers/fixtures.ts"
+    commented = (
+        {spec: 'import { test } from /* fixture */ "@playwright/test";\n'},
+        {spec: "import { test } from // the runner\n  '@playwright/test';\n"},
+        {spec: "const { test } = require /* a */ ( /* b * c */ '@playwright/test');\n"},
+        {spec: "import { test } from /* shared */ './helpers/fixtures';\n"},
+        {helper: "export { test } from /* it's */ '@playwright/test';\n"},
+    )
+    for number, changed in enumerate(commented):
+        files = {**base_files, **changed}
+        done = checked(tmp_path / f"comment{number}", files, spec, amend, PLAYWRIGHT)
+
+        assert f"{spec} {repeats}" in done.stdout, changed
 
     # The value of a folder option or of an option that leaves files out is no target.
     web = {
