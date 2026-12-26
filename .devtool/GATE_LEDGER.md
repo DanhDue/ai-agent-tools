@@ -255,3 +255,4 @@
 | 2026-12-26T00:44:45.252152+00:00 | reviewer_isolation | 4 | 680eb851 | Gate 4 PASS (680eb85161b9d3944f84de5ea075a0bd446b3a2a) |  | developer |
 | 2026-12-26T01:08:52.334765+00:00 | reviewer_isolation | 5 | 52c8ed9d | Role 1.0 chose option 1: merge into main locally, no push |  | developer |
 | 2026-12-26T06:07:14.075528+00:00 | gate_message_truthfulness | 1 | a5966f63 | Spec approved with decisions D1-D4 unchanged |  | developer |
+| 2026-12-26T06:36:27.883153+00:00 | gate_message_truthfulness | 2 | 7c431cf8 | Role 1.0 fixed the task split (Units 1,2,3; 4-5; 6-7; 8; E2E) and ordered planning and execution at once; stop before merge into main, push or work outside the epic |  | developer |
