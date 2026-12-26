@@ -447,3 +447,81 @@ def test_dtf_fr_01_runner_launch_path_applies_the_rule_and_prose_needs_json_to_f
     relaxed = _run_dev_config_dispatch(project, prompt, tmp_path / "relaxed.log")
     assert relaxed.returncode == 0, (relaxed.stdout, relaxed.stderr)
     assert json.loads(relaxed.stdout)["status"] == "ok"
+
+
+def _json_answer(data: Any) -> str:
+    return f"Review done.\n```json\n{json.dumps(data, indent=2)}\n```\n"
+
+
+def test_the_dispatch_ledger_keeps_the_verdict_of_a_review(
+    tmp_path: Path, real_home: Path
+) -> None:
+    """A review leaves its verdict and finding counts in the ledger; an answer without a verdict leaves none."""
+    mods = _dispatch_modules()
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    prompt = tmp_path / "prompt.txt"
+    prompt.write_text("review\n", encoding="utf-8")
+    rejected = {
+        "task_id": "t1",
+        "pass": 1,
+        "verdict": "CHANGES_REQUESTED",
+        "head_sha": "abc123",
+        "done_gate": "FAIL",
+        "blockers": [{"file": "a.py"}, {"file": "b.py"}],
+        "observations": ["rename x"],
+    }
+    quoted_then_final = _json_answer({"verdict": "FAIL", "blockers": []})
+    cases: list[tuple[str, dict[str, Any] | None]] = [
+        (
+            _json_answer(rejected),
+            {
+                "verdict": "CHANGES_REQUESTED",
+                "pass": 1,
+                "done_gate": "FAIL",
+                "head_sha": "abc123",
+                "blockers": 2,
+                "observations": 1,
+            },
+        ),
+        # The last block is the answer; an earlier one may be a quotation.
+        (
+            quoted_then_final + _json_answer({"verdict": "PASS", "failures": []}),
+            {"verdict": "PASS", "failures": 0},
+        ),
+        # The whole answer is the object, and a field of an unexpected type is left out.
+        (
+            json.dumps({"verdict": "APPROVED", "blockers": "none", "pass": None}),
+            {"verdict": "APPROVED"},
+        ),
+        (_json_answer({"status": "DONE"}), None),
+        (_json_answer({"verdict": ["APPROVED"]}), None),
+        ("All checks passed.", None),
+    ]
+    _make_pool(real_home, ("prof_a",))
+    pooled = {
+        "fetcher": _healthy_fetcher,
+        "resident_probe": lambda _p: False,
+        "preflight": lambda: 0,
+    }
+    ledger = repo / ".devtool" / "logs" / "dispatch_epic_a.jsonl"
+    runs: tuple[tuple[str, dict[str, Any]], ...] = (("claude", {}), ("agy", pooled))
+    for cli, options in runs:
+        for index, (out, expected) in enumerate(cases):
+            result = mods.dispatch.run_on_pool(
+                _binding(mods.pc, cli),
+                "read-only",
+                prompt_file=prompt,
+                cwd=repo,
+                log=tmp_path / f"{cli}_{index}.log",
+                owner={"repo": "repo", "epic": "epic_a", "task": "t1", "slot": 1},
+                real_home=real_home,
+                host_profile="host_x",
+                launcher=_fixed_launcher(0, out, ""),
+                **options,
+            )
+            record = json.loads(ledger.read_text(encoding="utf-8").splitlines()[-1])
+            assert result.status == record["status"] == "ok", (cli, index, result)
+            assert result.review == expected, (cli, index)
+            assert record.get("review") == expected, (cli, index)
+            assert ("review" in record) is (expected is not None), (cli, index)
