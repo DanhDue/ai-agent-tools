@@ -27,6 +27,10 @@ Lets the quality gates of several repositories share one machine, reports a fail
 - **Fast static capabilities run before the first heavy one (`skills/quality_check/resources/scripts/verify_polyglot_registry.py`)**: in every profile and for every provider, `format`, `lint`, `type_check`, `ui_audit`, `ui_review`, `style_audit`, `divergence`, `license`, `anti_stub`, `boundaries`, `security`, `pr_diff_audit`, `contracts` and `contract_diff` move to just before the first heavy capability when the manifest lists them after it; other capabilities keep their place, and a name that the manifest declares heavy does not move. With fail-fast, such a capability is therefore no longer skipped after a heavy one has failed. The set of capabilities a profile runs is unchanged. A manifest in which one of these reads the output of a heavy capability must declare it in `heavy_capabilities`.
 - **The two document reviewer templates name their model (`skills/doc_quality_check/references/document-reviewer-prompt.md`, `skills/writing-plans/plan-document-reviewer-prompt.md`)**: a reviewer subagent that is started from them in Claude Code runs on `sonnet` and not on the model of the session.
 
+### Fixed
+
+- **Two dashboard suites no longer fail when they run beside each other (`tests/test_ltsp_dashboard_ui.py`, `tests/test_rsdh_tasks_dashboard_ui.py`)**: they looked for a free port from a fixed number and opened it later, so two runs could take the same one (`Address already in use`); the system picks the port now. The browser helper retries to remove its folder while Chrome still writes (`ENOTEMPTY`), also in three other suites.
+
 ### After updating
 
 In an agent session, a Cargo command for a whole workspace is refused, and the refusal names the command to run: `python3 <kit>/scripts/heavy_run.py -- cargo test --workspace`, which is `d3nexus heavy-run --` on a `PATH` with the kit. Commands with `-p <crate>` run as before, and so do scripts and your own terminal.

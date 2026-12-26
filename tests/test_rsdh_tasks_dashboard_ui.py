@@ -37,7 +37,7 @@ CHECK_TASKS_SCRIPT_DIR = REPO_ROOT / "skills" / "check-tasks" / "resources" / "s
 if str(CHECK_TASKS_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(CHECK_TASKS_SCRIPT_DIR))
 
-from tasks_server import TasksHandler, TasksServer, find_available_port  # type: ignore[import-not-found]  # noqa: E402
+from tasks_server import TasksHandler, TasksServer  # type: ignore[import-not-found]  # noqa: E402
 
 
 def _resolve_chrome_binary() -> str:
@@ -554,7 +554,8 @@ export async function launchHeadlessChromeCdp(chromeBin) {
     await exitPromise;
     chrome.stderr.destroy();
     clearTimeout(forceTimer);
-    fs.rmSync(userDataDir, { recursive: true, force: true });
+    // A helper process of Chrome can still write for a moment after Chrome has ended.
+    fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 
   await send('Page.enable');
@@ -570,7 +571,6 @@ class _MutableTasksServer(http.server.ThreadingHTTPServer):
     def __init__(self, initial_payload: dict[str, Any]) -> None:
         self.payload = initial_payload
         self.pic_posts: list[dict[str, Any]] = []
-        port = find_available_port(19850)
 
         server_ref = self
 
@@ -633,7 +633,7 @@ class _MutableTasksServer(http.server.ThreadingHTTPServer):
                     return
                 self.send_error(404)
 
-        super().__init__(("127.0.0.1", port), Handler)
+        super().__init__(("127.0.0.1", 0), Handler)
 
 
 def _sample_repo_payload(
@@ -964,10 +964,8 @@ class TestTasksDashboard_Integration:
                 self.send_response(200)
                 self.end_headers()
 
-        ctrl_port = find_available_port(19920)
-        ctrl_server = http.server.ThreadingHTTPServer(
-            ("127.0.0.1", ctrl_port), _ControlHandler
-        )
+        ctrl_server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _ControlHandler)
+        ctrl_port = ctrl_server.server_port
         threading.Thread(target=ctrl_server.serve_forever, daemon=True).start()
 
         cdp_test_script = rf"""
@@ -1183,10 +1181,9 @@ console.log(JSON.stringify({ status: 'ok', rowKeys, openEpicsCalls }));
         os.utime(epic_beta, (t_beta, t_beta))
 
         pid_file = tmp_path / "tasks_server.pid"
-        port = find_available_port(19870)
         server = TasksServer(
             host="127.0.0.1",
-            port=port,
+            port=0,
             workspace_root=ws_root,
             pid_file=pid_file,
         )
@@ -1213,10 +1210,10 @@ console.log(JSON.stringify({ status: 'ok', rowKeys, openEpicsCalls }));
                 self.send_response(200)
                 self.end_headers()
 
-        bump_port = find_available_port(19940)
         bump_server = http.server.ThreadingHTTPServer(
-            ("127.0.0.1", bump_port), _BumpBetaHandler
+            ("127.0.0.1", 0), _BumpBetaHandler
         )
+        bump_port = bump_server.server_port
         threading.Thread(target=bump_server.serve_forever, daemon=True).start()
 
         url = f"http://127.0.0.1:{server.server_port}/"
@@ -1451,10 +1448,8 @@ console.log(JSON.stringify({{ status: 'ok' }}));
                 self.send_response(200)
                 self.end_headers()
 
-        ctrl_port = find_available_port(19960)
-        ctrl_server = http.server.ThreadingHTTPServer(
-            ("127.0.0.1", ctrl_port), _StepHandler
-        )
+        ctrl_server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _StepHandler)
+        ctrl_port = ctrl_server.server_port
         threading.Thread(target=ctrl_server.serve_forever, daemon=True).start()
 
         (tmp_path / "cdp_helper.mjs").write_text(_NODE_CDP_HELPER, encoding="utf-8")

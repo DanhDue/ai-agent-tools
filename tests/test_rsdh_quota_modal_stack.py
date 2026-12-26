@@ -661,7 +661,7 @@ export async function launchHeadlessChromeCdp(chromeBin) {
     await exitPromise;
     chrome.stderr.destroy();
     clearTimeout(forceTimer);
-    fs.rmSync(userDataDir, { recursive: true, force: true });
+    fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 
   await send('Page.enable');
