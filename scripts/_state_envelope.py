@@ -1395,6 +1395,18 @@ def set_epic_execution_state(
                 "reason": clean_reason,
                 "updated_at": now_iso,
             }
+        # The dashboard parks a quiet spec-only entry by itself; a resume must outlast that.
+        resumed = payload.get("resumed")
+        if not isinstance(resumed, dict):
+            resumed = {}
+        resumed = {
+            key: value
+            for key, value in resumed.items()
+            if _normalize_execution_slug(key) != norm_target
+        }
+        if norm_state == "doing":
+            resumed[clean_slug] = now_iso
+        payload["resumed"] = resumed
 
     updated = run_state_transaction(
         start_path,

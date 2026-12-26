@@ -18,6 +18,9 @@ every installed machine on the old cached copy.
 
 ### Fixed
 
+- **The tasks dashboard counts an epic from its own checkout (`skills/check-tasks/resources/scripts/check_tasks.py`)**: an epic that existed only in its worktree showed `0/15` while another epic was the active one. Task status, task counts, history and the card now come from the checkout on `epic/<slug>` or `feat/<slug>`, then from the worktree named after the epic, then from the primary checkout; slot worktrees and detached drafts are never read.
+- **A quality run shows on one card only (`tasks_dashboard.html`, `check_tasks.py`)**: the card of the active epic showed every run of the repository, and a card without a worktree printed a path that did not exist.
+- **Finished and forgotten specs leave Doing (`check_tasks.py`, `scripts/_state_envelope.py`)**: a spec or session note with no worktree moves to Pending after 48 quiet hours, and Resume keeps it in Doing. One whose `fix/` or `feat/` branch is merged into the base shows `Merged, not closed`; the dashboard never marks it done.
 - **A new worktree no longer rebuilds crates whose build script watches a folder (`scripts/_worktree_storage.py`)**: seeding copied the time of every unchanged source file but not of the folders, so `rerun-if-changed=migrations` rebuilt the crate and everything above it. A folder now gets the time of the base when both sides list the same names.
 - **`test_mrtr_hp_03` no longer fails on a busy host (`tests/test_mrtr_prompts_and_symmetry_integration.py`)**: the test wrote its result file more than 5 s before the last commit when the host was slow, and the review then rightly refused the file as stale.
 - **The documented Kiro command works again (`README.md`, `RELEASE_NOTES.md`, `scripts/release.sh`)**: they named `kiro-cli powers install <url>`, but `kiro-cli` takes a catalog name or a folder and refuses a URL. They now name a clone and `scripts/install_kiro_power.sh`.
