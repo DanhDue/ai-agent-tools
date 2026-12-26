@@ -4993,26 +4993,34 @@ _LEAVE_OUT_FLAGS = frozenset(
 def _split_path_options(
     tokens: Sequence[str],
 ) -> tuple[list[str], list[str], list[str]]:
-    """The words without `--cwd`, `--root` and leave-out options, those folders and left-out values."""
+    """The words without folder and leave-out options, those folders, and the values that leave out files."""
     kept: list[str] = []
     folders: list[str] = []
     left_out: list[str] = []
     words = iter(tokens)
     for word in words:
         name, equals, value = word.partition("=")
-        if name in ("--cwd", "--root"):
+        if name in ("--cwd", "--root", "--rootDir", "--roots", "--projects"):
             folders.append(posixpath.normpath(value if equals else next(words, ".")))
         elif name in _LEAVE_OUT_FLAGS:
-            left_out.append(value if equals else next(words, ""))
+            value = value if equals else next(words, "")
+            if "::" not in value:  # `file::name` leaves out one test and not the file.
+                left_out.append(value)
         else:
             kept.append(word)
     return kept, folders, left_out
 
 
+def _views(path: str, folders: Sequence[str]) -> tuple[str, ...]:
+    """The path, and the path as seen from each working folder that holds it."""
+    below = (path.removeprefix(f"{f}/") for f in folders if path.startswith(f"{f}/"))
+    return (path, *below)
+
+
 def _command_runs_file(command: str, path: str) -> bool:
     """Whether a target operand of the command covers the file, or its stem stands as a word in the command.
 
-    A `--cwd` or `--root` value is a working folder and no target; targets are also read below it.
+    A folder option, such as `--cwd`, names a working folder and no target; targets are also read below it.
     A value that leaves files out is no target and no stem, and the command does not run those files.
     A stem with folders in front of it counts only when the file lies in such a folder.
     """
@@ -5023,15 +5031,8 @@ def _command_runs_file(command: str, path: str) -> bool:
     tokens, folders, left_out = _split_path_options(
         [token for token in _command_tokens(command) if token != "--test"]
     )
-    below = [path.removeprefix(f"{f}/") for f in folders if path.startswith(f"{f}/")]
-    views = (path, *below)
-    # `file::name` leaves out one test and not the file.
-    if any(
-        _target_covers_path(v, view)
-        for v in left_out
-        if "::" not in v
-        for view in views
-    ):
+    views = _views(path, folders)
+    if any(_target_covers_path(v, view) for v in left_out for view in views):
         return False
     # The top folder of the file is a root, so that a folder without a slash counts.
     if any(
@@ -6186,18 +6187,19 @@ def _starts_test_runner(check: Checker, tokens: list[str]) -> bool:
     )
 
 
-def _runs_every_test(check: Checker, command: str) -> bool:
-    """Whether a test runner of the command names no path, or only `.`, and leaves no test out."""
+def _runs_every_test(check: Checker, command: str, path: str) -> bool:
+    """Whether a test runner of the command names no path, or only `.`, and does not leave the file out."""
     cargo_parts = {"--lib", "--bins", "--examples", "--benches", "--doc"}
     cargo_parts |= _CARGO_RESTRICTIVE_VALUE_FLAGS
     for sub in _split_sequential_subcommands(command):
         if not _starts_test_runner(check, sub):
             continue
-        words, _, left_out = _split_path_options(sub)
+        words, folders, left_out = _split_path_options(sub)
         cargo = _cargo_test_invocation(sub)
         options = {word.split("=")[0] for word in cargo[1]} if cargo else set()
         part_only = options & cargo_parts and not options & {"--tests", "--all-targets"}
-        if left_out or part_only:
+        views = _views(path, folders)
+        if part_only or any(_target_covers_path(v, p) for v in left_out for p in views):
             continue
         # `deno test` reads as a script named `test`; the safe Node runner is a test path itself.
         if all(
@@ -6233,8 +6235,6 @@ def warn_ids_outside_tier_c(
     reported = [row for row in rows if row.phase == "TIER-C" and row.expect.results]
     if not tier_a_ids or not reported:
         return
-    if any(_runs_every_test(check, row.command) for row in reported):
-        return
     routing_globs = registry.test_path_globs(check.root)
     planned = dict.fromkeys(
         _normalize_rel_claim(entry.pattern)
@@ -6258,7 +6258,11 @@ def warn_ids_outside_tier_c(
             ),
             None,
         )
-        if run is None or any(_command_runs_file(r.command, path) for r in reported):
+        if run is None or any(
+            _runs_every_test(check, r.command, path)
+            or _command_runs_file(r.command, path)
+            for r in reported
+        ):
             continue
         check.warnings.append(
             f"{stem}:{run.id}: {path} is run here but by no TIER-C row, and scenario ids "
