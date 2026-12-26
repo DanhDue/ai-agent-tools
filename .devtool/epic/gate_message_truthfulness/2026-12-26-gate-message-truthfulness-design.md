@@ -5,7 +5,7 @@
 - **Epic name**: `gate_message_truthfulness`
 - **Scope**: Make every stop of a gate name its real cause, stop three checks from failing without a reason, and disclose weak evidence instead of hiding it.
 - **Source**: observations 2525, 2558, 2564, 2467, 2475, 2235, 2530, 2545, 2132, 2187, and with decision D1 also 2576 and 2579
-- **Status**: Waiting for Role 1.0 at Gate 1
+- **Status**: Approved by Role 1.0 at Gate 1 on 2026-12-26, with decisions D1 to D4 as recommended
 
 ## Table of Contents
 

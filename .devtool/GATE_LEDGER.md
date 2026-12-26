@@ -254,3 +254,4 @@
 | 2026-12-25T15:40:50.009673+00:00 | reviewer_isolation | 3 | 6befc7f0 | Execution order auto-resolved: W1 01, W2 02+03, W3 04+05, W4 06+07, W5 08+09, W6 10, W7 11 |  | developer |
 | 2026-12-26T00:44:45.252152+00:00 | reviewer_isolation | 4 | 680eb851 | Gate 4 PASS (680eb85161b9d3944f84de5ea075a0bd446b3a2a) |  | developer |
 | 2026-12-26T01:08:52.334765+00:00 | reviewer_isolation | 5 | 52c8ed9d | Role 1.0 chose option 1: merge into main locally, no push |  | developer |
+| 2026-12-26T06:07:14.075528+00:00 | gate_message_truthfulness | 1 | a5966f63 | Spec approved with decisions D1-D4 unchanged |  | developer |
