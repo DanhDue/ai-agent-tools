@@ -42,3 +42,42 @@ Position: concerns
 Strongest-Objection: The proposed round boundaries are not applied consistently to readers and decision writers, allowing findings to disappear or receive unrelated fix decisions.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-26T07:13:24Z
+- **SHA**: 8b6e7245e1cc3eb60254fa548c3bd64077b61056
+- **Base**: main
+- **CLI**: codex
+- **Profile**: default
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: openai
+- **Sandbox**: provider limits
+- **Secrets**: none copied
+- **Skipped**: claude: deferred (shares excluded family 'anthropic')
+- **Kind**: principal
+- **Scope**: delta from round 1 (3c10bbc)
+- **Position**: concerns
+- **Strongest-Objection**: Task 07’s pinned Gradle signature cannot satisfy its revised mandatory assertion-echo scenario.
+- **Raw log**: `build/reviews/gate_message_truthfulness_principal_round2_8b6e724.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. The required Gradle regression must fail under the specified classifier.
+2. A genuine Node assertion can still receive a false load-failure mark.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | .devtool/epic/gate_message_truthfulness/task_07_red_kind.md:139 | [NEW_REGRESSION] Decisions Already Made identifies Gradle load failures from the compile-error line alone, but revised GMT-EC-11 requires False when an assertion prints that same line. An in-memory probe returned True despite explicit test-execution and assertion-failure output; the pinned rule cannot pass mandatory V2. Proposed: require structural evidence that compilation prevented test execution, and explicitly reject the assertion-echo fixture. |  |
+| 2 | Minor | .devtool/epic/gate_message_truthfulness/task_07_red_kind.md:136 | [INCOMPLETE_FIX] Decisions Already Made still misclassifies Node assertions. A live node --test TAP probe printed the module-error diagnostic and executed assert.fail("test failed"); its error: 'test failed' line satisfied the second sign despite code: 'ERR_ASSERTION'. Proposed: require file-level runner failure context, exclude assertion records, and add this live counterexample to GMT-EC-11. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: Task 07’s pinned Gradle signature cannot satisfy its revised mandatory assertion-echo scenario.
+Verdict: CHANGES REQUIRED
+```
