@@ -228,7 +228,7 @@ Run `land` inside a subshell rooted at `$WORKTREE_PATH` (so the outer shell neve
 
 | Exit | Meaning | Next |
 |------|---------|------|
-| `0` | Landed | Clean up |
+| `0` | Landed; `build cache` in the report lists each Cargo `target/` that was deleted or kept ([rules](../rust-quality-check/references/rust-build-cache.md#after-a-merge)) | Clean up |
 | `1` | A git command failed, for example a commit-msg hook rejected the merge; the merge was aborted and the base is unchanged | Stop and report |
 | `3`, dirty files collide with the merge | The base checkout holds uncommitted copies of files the merge changes | `land` sets added rows of `.devtool/*LEDGER.md` aside and puts them back itself. When it says that `the ledger rows cannot be set aside`, follow its message and never discard a row. Otherwise, if every colliding file is under `.devtool/` or `docs/superpowers/` (copies the archival script writes into every checkout), restore the tracked ones with `git -C <checkout> restore --source=HEAD --staged --worktree -- <files>`, delete the untracked ones, and land again. Any other colliding file: stop and ask |
 | `3`, ledger rows of an earlier landing wait | A landing was killed before it put the rows back | Run `python3 "$INTEGRATE" restore-ledgers --base <base-branch>`, then land again. Do the same after a landing that warns `run restore-ledgers` |

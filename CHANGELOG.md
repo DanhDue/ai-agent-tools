@@ -8,6 +8,12 @@ every installed machine on the old cached copy.
 
 ---
 
+## Unreleased
+
+### Changed
+
+- **`land` deletes the Cargo `target/` of merged work (`skills/finishing-a-development-branch/resources/scripts/integrate_branch.py`)**: after a landing, the worktree of the landed branch and its slots that stay lose `target/`. The report lists each folder under `build cache` as `removed` or `kept` with the reason. A folder in use, a folder of an unmerged branch or of a worktree with changed tracked files, a link, and the `target/` of the main checkout stay. A failed deletion is a warning and does not undo the merge.
+
 ## 1.49.0 — 2026-12-26
 
 Lets the quality gates of several repositories share one machine, reports a failed step when it fails instead of at the end of the run, and keeps the verdicts of task reviews so that their quality can be measured.
