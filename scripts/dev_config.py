@@ -2150,8 +2150,8 @@ def cmd_quota_check_review(
         for entry in ledger:
             # Only the reason: the start of an entry can name a pool profile.
             reason = entry.partition("SKIPPED (")[2].removesuffix(")")
-            # The text of a failed `agy` check is free and can hold a path with a profile name.
-            if provider == "agy" and reason.startswith("quota check error"):
+            # The text of a failed check is free and can hold a path with a profile name.
+            if reason.startswith("quota check error"):
                 reason = "quota check error"
             reasons.append(reason)
         providers.append(

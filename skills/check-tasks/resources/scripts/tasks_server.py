@@ -1540,15 +1540,13 @@ def parse_review_results(
     result["findings"] = findings
 
     # Parse raw output
-    m_raw = re.search(
-        r"Raw output:\s*\n+```(?:text)?\s*\n(.*?)\n```",
-        round_content,
-        re.DOTALL,
-    )
+    # The runner takes a fence longer than each one in the output, so it ends at its own mark.
+    block = r"(`{3,}|~{3,})(?:text)?\s*\n(.*?)\n\1"
+    m_raw = re.search(rf"Raw output:\s*\n+{block}", round_content, re.DOTALL)
     if not m_raw:
-        m_raw = re.search(r"```(?:text)?\s*\n(.*?)\n```", round_content, re.DOTALL)
+        m_raw = re.search(block, round_content, re.DOTALL)
     if m_raw:
-        raw_text = m_raw.group(1).strip()
+        raw_text = m_raw.group(2).strip()
         result["has_raw_output"] = bool(raw_text)
         result["raw_output_bytes"] = len(raw_text.encode("utf-8"))
         result["raw_output"] = raw_text if include_raw else ""

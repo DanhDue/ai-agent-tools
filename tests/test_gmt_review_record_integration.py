@@ -256,12 +256,18 @@ def test_gmt_hp_06_the_quota_check_for_reviews_tells_in_advance_whether_a_review
     assert out.count("5H resets=15:00 (2h 10m)") == 1
     assert "pool-" not in out + err
 
-    # The text of a failed check of a profile can name its folder, so it is left out.
+    # The text of a failed check can name a profile or its folder, so it is left out.
     denied = OSError("cannot read antigravity_homes/pool-alpha/state")
     _hooks(dev_config, monkeypatch, {"agy": denied}, pool=("pool-alpha", "pool-beta"))
     code, out, err = _quota_check(dev_config, tmp_path, capsys, "--review")
 
     assert (code, out) == (2, "agy: INSUFFICIENT [quota check error]\n"), err
+
+    _priority(tmp_path, "claude")
+    _hooks(dev_config, monkeypatch, {"claude": denied})
+    code, out, err = _quota_check(dev_config, tmp_path, capsys, "--review")
+
+    assert (code, out) == (2, "claude: INSUFFICIENT [quota check error]\n"), err
 
 
 def test_gmt_ec_07_a_heading_inside_a_code_fence_does_not_end_a_round() -> None:
@@ -382,6 +388,14 @@ def _page_reads_a_round_outside_its_code_fences(repo: Path) -> None:
     assert page["raw_output"] == "- **Kind**: principal\n- **Verdict**: FAIL"
     assert [finding["id"] for finding in page["findings"]] == ["2"]
 
+    # The raw output is complete also when it quotes code blocks and stands in a longer fence.
+    inner = "a finding\n```text\nquoted\n```\nthe end"
+    for mark in ("````", "~~~"):
+        block = ("Raw output:", "", f"{mark}text", *inner.split("\n"), mark, "")
+        _write_record(repo, "review_results.md", _record(block))
+        page = server.parse_review_results(repo, EPIC, 2)
+        assert page["raw_output"] == inner, mark
+
     # Without any round heading the whole text is the round.
     whole = ["- **Verdict**: PASS", "", *HEADER, _row(1, "Important"), "", *quoted]
     _write_record(repo, "review_results.md", "\n".join(whole))
@@ -452,6 +466,13 @@ def test_gmt_ar_04_every_reader_of_a_review_record_ends_a_round_at_the_same_plac
     for form, text in forms.items():
         path = _write_record(repo, "review_results.md", text)
         assert _what_each_reader_returns(path, text, lifecycle) == round_two, form
+
+    # The section also ends the fields of a round that has no findings table yet.
+    bare_round = ["## Round 2", "", "- **Status**: completed", "- **Verdict**: PASS"]
+    for heading in (SECTION_HEADING, "##\tPost-Merge Review 2026-12-20"):
+        text = "\n".join([*bare_round, "", *_section(heading, *extra)])
+        _write_record(repo, "review_results.md", text)
+        assert lifecycle._read_round_metadata("code", 2)["verdict"] == "PASS", heading
 
     # The arbiter does see a fix that the round itself holds.
     _write_record(repo, "review_results.md", _record(plain, second="fixed in 3333333"))
