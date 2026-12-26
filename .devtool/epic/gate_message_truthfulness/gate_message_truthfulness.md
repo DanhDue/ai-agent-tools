@@ -67,7 +67,7 @@ Checked on 2026-12-26 at `78880c6f`. The files that this epic changes are the sa
 | 2 | `compute_execution_order.py` prints its errors to stderr only, and the scenario coverage runs inside the process of readiness. | The rule for messages gets the output as text, not a process result (`[SE-01]`). |
 | 3 | The text of a skipped capability is `skipped_after_failure: clippy`, not `skipped: clippy failed first`. | The text stays as it is (`[SE-02]`). |
 | 4 | The reset time at the top level of the quota data describes the 5-hour window for Claude and Codex, and the month for Kiro. For Antigravity it is the time of the model pool that was read first. | It may only stand in for the window that it describes (`[SE-03]`). |
-| 5 | Not two but twelve places split a review record into rounds. Five already end a round at any level-two heading, seven do not: two in the runner, one in the critic module, two in the dashboard and two in the lifecycle runner. | Unit 5 changes the seven in one task (`[SE-04]`). |
+| 5 | Not two but eighteen functions find the rounds of a review record on their own. Fourteen of them do not end a round at every level-two heading, or recognise a code fence by a rule of their own: eight readers, and six writers that would put a decision or a header line into the section behind the round. | Unit 5 changes the fourteen in one task (`[SE-04]`). |
 | 6 | In 218 review records of the four repositories, no level-two heading stands inside an active round, outside code fences. | No old record changes its meaning. |
 | 7 | The output of `run_external_review.py triage` holds no heading `## Round <number>`. | The rule for the lifecycle runner can depend on such a heading, so its reading of the triage output does not change. |
 | 8 | A pytest run with a node id in a file that does not load ends with exit code 4, which the red run already refuses. Without a node id it ends with 2 and prints `Interrupted: 1 error during collection`. | The signature for pytest is this whole line (`[SE-05]`). |
@@ -75,6 +75,8 @@ Checked on 2026-12-26 at `78880c6f`. The files that this epic changes are the sa
 | 10 | `skills/dev-designer/SKILL.md` has 22,494 of 22,528 bytes, `skills/dev-implementation/SKILL.md` 4,445 of 4,470 words, `skills/dev-lifecycle/SKILL.md` 2,495 of 2,500 words and `rules/CRITICAL_RULES.md` 8,192 of 8,192 bytes. | The last two are not changed. In the first two, a new sentence replaces an old one. |
 | 11 | `feature/land-drops-rust-target` landed on local `main` as `78880c6f`. | The epic starts behind it, and `CHANGELOG.md` already has a section "Unreleased". |
 | 12 | The kit's own scenario suites run each pytest RED row with one node id and import the module inside the test. | None of the tasks of this epic gets the new mark itself. |
+| 13 | A prototype of the new rule in Unit 5 and Unit 7 ran on 2026-12-26 against all 43 test files that hold a review record or a result of the negative proof. 41 passed. Three tests in the two other files failed; with four changed lines they pass. | Task 05 and Task 07 amend these two files (`[SE-13]`, `[SE-14]`). |
+| 14 | A Node test that reached its assertion can print `Error [ERR_MODULE_NOT_FOUND]` at the start of a line. For a file that did not load, Node also prints a line that holds only `'test failed'`. | A load failure needs two signs (`[SE-14]`). |
 
 ## Architecture and Technical Design
 
@@ -179,7 +181,7 @@ Each contract is written in full in the task that builds it.
 | `_format_quota_reset_hint(q_data, windows) -> str` | Task 03 | `evaluate_provider_quota`, and through it exit code 3 and `quota-check --review` |
 | `author_families(root, hld_text, ...) -> AuthorFamilies` | Task 04 | runner, critic module, `dev_config.py` |
 | `dev_config.py review --epic <epic_dir>`, additional JSON keys | Task 04 | Gate 2 prompt |
-| A round ends at a level-two heading outside a code fence | Task 05 | five readers |
+| A round ends at a level-two heading outside a code fence | Task 05 | eight readers and six writers |
 | `dev_config.py quota-check --review`, exit code 0 or 2 | Task 05 | people and agents before a review |
 | Warning about ids outside TIER-C reports | Task 06 | `R1 WARN` of readiness |
 | `red_kind: "load-failure"` on a RED row | Task 07 | status, brief, audit |
@@ -190,13 +192,13 @@ Each contract is written in full in the task that builds it.
 ### LCD-1: Any Level-Two Heading Ends a Round
 
 - **Assumption**: No program and no person puts a level-two heading into a round, outside a code fence, and expects the text behind it to count as a part of the round.
-- **If wrong**: Findings behind such a heading are no longer open, so `check` can pass while a finding has no decision. That is the dangerous direction. 218 records hold no such case, the runner itself writes only headings of level three into a round, and `GMT-AR-04` holds that all readers agree. A person who adds findings to a round by hand has to use a heading of level three.
+- **If wrong**: Findings behind such a heading are no longer open, so `check` can pass while a finding has no decision. That is the dangerous direction. The epic `external_review_isolation_and_failover` feared this case and decided the opposite: its scenario `ERIF-EC-05` keeps the findings below `## Summary` and `## Findings` in the round. It had no record with such a heading, and 218 records hold none today: the runner puts the text of the reviewer into a code fence and writes only headings of level three itself. The approved spec changes this decision (`[SE-13]`). `GMT-AR-04` holds that all readers agree, `GMT-FR-07` that no writer leaves the round. A person who adds findings to a round by hand has to use a heading of level three.
 - **Tasks**: `task_05_review_record.md`
 
-### LCD-2: The Printed Lines Identify a Load Failure
+### LCD-2: Two Printed Signs Identify a Load Failure
 
-- **Assumption**: Each runner prints its line only when a test file did not load, and a normal failed assertion never holds that line.
-- **If wrong**: A sound RED row gets the mark, and the reviewer answers one more question; or a load failure stays without a mark, as today. Neither changes a result. The rule asks for the line of the runner that the command names, so a text of another runner inside the output of a test does not count. The sample for Gradle is written by hand.
+- **Assumption**: The line of a load failure, together with the sign that no test ran, appears only when a test file did not load. The line alone is not enough: a test can print it (`[SE-14]`).
+- **If wrong**: A sound RED row gets the mark, and the reviewer answers one more question; or a load failure stays without a mark, as today. Neither changes a result. The rule asks for the lines of the runner that the command names, so a text of another runner inside the output of a test does not count. The sample for Gradle is written by hand.
 - **Tasks**: `task_07_red_kind.md`
 
 ### LCD-3: Git Shows Who Works on the Same Files
@@ -225,6 +227,8 @@ Each contract is written in full in the task that builds it.
   - `tests/test_gpr_pre_review_receipt_integration.py`, `tests/test_tto_external_review.py` and `tests/test_vint_audit_and_flag_integration.py` read sections of the audit by their names, so the new section is added and no name changes.
   - `D/test_concurrent_epic_backlog.py` and `tests/test_multi_epic_governance_acceptance.py` hold the first line of `check-conflicts`.
   - `tests/test_dtrp_docs_contract_integration.py` and `tests/test_mrtr_docs_and_stage1_pointer_integration.py` read the skill texts that Task 09 corrects.
+  - `tests/test_erif_scope_and_revision_integration.py` holds in two tests that findings below `## Summary` and `## Findings` belong to the round. Task 05 changes three lines of its fixtures to headings of level three (`[SE-13]`).
+  - `tests/test_vint_prove_classification_integration.py` holds an empty detail for a compile error of Cargo. Task 07 changes this one line.
   - `tests/test_g4t_verify_flags.py` fails while a tracked suite is not registered in `scripts/verify.sh`, so only Task 10 runs it.
 - **Static baseline on `main`** (the `TIER-B` rows are scoped to it): `ruff check` and `mypy --ignore-missing-imports --follow-imports=silent` pass on every file that a task names. `ruff format --check` already fails on `run_external_review.py`, `critic_review.py` and `lifecycle_runner.py`. They are left out of the format check only, and a task must not reformat them.
 - **Cross-Platform Bridges**: none.
@@ -266,7 +270,7 @@ Integration results: python3 -m pytest -q --tb=short --maxfail=3 --junitxml=buil
 
 ## Comprehensive BDD Scenario Coverage
 
-The 47 adversarial scenarios live in [bdd_scenarios.md](bdd_scenarios.md) with the unique prefix `GMT-` across the five dimensions (`HP`, `EC`, `ST`, `AR`, `FR`). The table in [Kanban Tasks Breakdown](#kanban-tasks-breakdown) assigns each of them to exactly one task. The checklist of Role 1.0 maps to them like this:
+The 48 adversarial scenarios live in [bdd_scenarios.md](bdd_scenarios.md) with the unique prefix `GMT-` across the five dimensions (`HP`, `EC`, `ST`, `AR`, `FR`). The table in [Kanban Tasks Breakdown](#kanban-tasks-breakdown) assigns each of them to exactly one task. The checklist of Role 1.0 maps to them like this:
 
 | Item of the checklist | Scenarios |
 |---|---|
@@ -312,7 +316,7 @@ The 47 adversarial scenarios live in [bdd_scenarios.md](bdd_scenarios.md) with t
 | [Task 02](task_02_gate_logs.md) | 1 | No lookup of an old log by its file name | GMT-HP-02, GMT-EC-02, GMT-FR-01 | standard |
 | [Task 03](task_03_quota_reset.md) | 2 | One reset hint for each quota window below its limit, for four providers | GMT-HP-03, GMT-EC-03, GMT-EC-04, GMT-AR-02 | standard |
 | [Task 04](task_04_excluded_families.md) | 3 | `author_families` with sources; `review --epic`; exit code 3; warning for a chosen reviewer | GMT-HP-04, GMT-EC-05, GMT-EC-06, GMT-ST-02, GMT-AR-03, GMT-FR-02, GMT-FR-03 | full |
-| [Task 05](task_05_review_record.md) | 4 | A round ends at a level-two heading in every reader (LCD-1); `quota-check --review` | GMT-HP-05, GMT-HP-06, GMT-EC-07, GMT-ST-03, GMT-AR-04, GMT-FR-04 | full |
+| [Task 05](task_05_review_record.md) | 4 | A round ends at a level-two heading in every reader and writer (LCD-1); `quota-check --review` | GMT-HP-05, GMT-HP-06, GMT-EC-07, GMT-ST-03, GMT-AR-04, GMT-FR-04, GMT-FR-07 | full |
 | [Task 06](task_06_task_checks.md) | 2 | Warning about ids outside TIER-C; brackets in parameters; browser tests; files that the epic created | GMT-HP-07, GMT-EC-08, GMT-EC-09, GMT-EC-10, GMT-ST-04, GMT-FR-05 | full |
 | [Task 07](task_07_red_kind.md) | 3 | `load_failure` (LCD-2); `red_kind` in the evidence, brief, audit and proof | GMT-HP-08, GMT-EC-11, GMT-EC-12, GMT-ST-05, GMT-AR-05, GMT-AR-06 | full |
 | [Task 08](task_08_concurrent_work.md) | 4 | Branches, worktrees and recent plans in `check-conflicts` (LCD-3); `--files`; the notes always printed | GMT-HP-09, GMT-HP-10, GMT-EC-13, GMT-EC-14, GMT-EC-15, GMT-ST-06, GMT-FR-06 | full |
@@ -324,7 +328,7 @@ The 47 adversarial scenarios live in [bdd_scenarios.md](bdd_scenarios.md) with t
 - **[SE-01] What R1 prints without a problem line**: Spec section "Unit 1". The number of problems stands only where problem lines were found. The error of the execution order is on stderr, so its line has the error text and the command and no number. A scenario without a task counts as one problem with the text `<id>: no task covers it`.
 - **[SE-02] The text of a skipped capability**: Spec section "Unit 2". The gate already writes `skipped_after_failure: <capability>`. This text is part of stored results and stays.
 - **[SE-03] Names and sources of the reset times**: Spec section "Unit 3". The names are `5H` and `7D`, `Argon` for the weekly pool of the Argon models, `claude5h` and `claudeWeekly` for the pool of the Claude models in Antigravity, and `monthly` for Kiro. A time at the top level of the quota data counts only for the window that it describes: 5H for Claude and Codex, the month for Kiro, none for Antigravity.
-- **[SE-04] Every reader of a review record**: Spec section "Unit 5". The spec names the split and the archive of the runner. Five more functions split a record in their own way: one in `critic_review.py`, two in `check_tasks.py` and two in `lifecycle_runner.py`. All get the same rule. The rule of the lifecycle runner needs a heading `## Round <number>` before it, so texts without such a heading are read as today.
+- **[SE-04] Every reader of a review record**: Spec section "Unit 5". The spec names the split and the archive of the runner. Six more readers find the rounds in their own way: one in `critic_review.py`, two in `check_tasks.py` and three in `lifecycle_runner.py`. Six writers do so too, two in the runner and four in the lifecycle runner, and would write a decision or a line of the header into the section behind the round. All get the same rule and the same rule for code fences. `_parse_finding_rows` of the lifecycle runner needs a heading `## Round <number>` before it, so texts without such a heading are read as today.
 - **[SE-05] The line of pytest**: Spec section "Unit 7". The signature is the whole line `Interrupted: <number> error(s) during collection` between exclamation marks, because the shorter text can also stand in the output of a test about pytest.
 - **[SE-06] The brief has a fixed sentence and a list**: Spec section "Unit 7". The evidence of a task lies in the worker slot and is often not readable where the brief is written. The brief therefore always holds the rule for rows with `red_kind`, and names the rows when it can read the evidence.
 - **[SE-07] `check-conflicts --files` has no epic**: Spec section "Unit 8". It checks active tasks, branches, worktrees and plans. The order of the queue and the shared surfaces compare two epics, so they need an epic folder.
@@ -333,3 +337,6 @@ The 47 adversarial scenarios live in [bdd_scenarios.md](bdd_scenarios.md) with t
 - **[SE-10] One more existing test changes**: Spec section "Existing Tests That Change". `tests/test_mrtr_cross_family_routing_integration.py` calls the function of the runner that the common function replaces.
 - **[SE-11] The rule of D2 leaves out finished tasks**: Spec section "Unit 6". A task that is done has passed the done gate. A TIER-C row that runs the folder of a test file counts as running the file.
 - **[SE-12] The parallel session has landed**: Spec section "Dependencies and Risks". `feature/land-drops-rust-target` is part of the base (`78880c6f`).
+- **[SE-13] An earlier decision is changed**: Spec section "Unit 5". `ERIF-EC-05` of the epic `external_review_isolation_and_failover` decided that a level-two heading inside a round never ends it. The approved rule of this epic is the opposite. The documents of the finished epic stay as they are; two of its tests get headings of level three in Task 05. The section "Existing Tests That Change" does not name their file.
+- **[SE-14] A load failure needs two signs**: Spec section "Unit 7". The spec names one line for each runner. A test can print this line itself, so the rule also asks for the sign that no test ran. `tests/test_vint_prove_classification_integration.py` holds the empty detail of the negative proof and changes in Task 07; the section "Existing Tests That Change" does not name it.
+- **[SE-15] Worker slots of other epics**: Spec section "Unit 8". `checkout_roots` leaves out all worker slots, so the new function reads the list of worktrees itself. Other callers of `checkout_roots` do not change.

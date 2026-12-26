@@ -56,9 +56,9 @@ When "run_task_checks.py red" and "run_task_checks.py status" run
 Then both rows pass, only the record of "V1" has "red_kind" with the value "load-failure", and both commands print "RED_KIND: load-failure (V1): a test file did not load, so this run does not show that each scenario fails"
 
 Scenario: [GMT-HP-09] [Tier C - Integration] a branch and a worktree that change the same files are named
-Given the demo epic with the Allowed files "src/app.py" and "src/util.py", an unmerged branch "feature/other" that changed "src/app.py", and a worktree ".worktrees/dirty" with a change in "src/util.py" that is not committed
+Given the demo epic with the Allowed files "src/app.py" and "src/util.py", an unmerged branch "feature/other" that changed "src/app.py", a worktree ".worktrees/dirty" with a change in "src/util.py" that is not committed, and the same in the worker slot ".worktrees/other-slot-1" of another epic, whose branch has no commit of its own
 When "sync_task_status.py check-conflicts demo" runs
-Then it exits 0, the first line is "0 conflicts — safe for concurrent execution", and there is one note that names "feature/other" with "src/app.py" and one that names ".worktrees/dirty" with "src/util.py"
+Then it exits 0, the first line is "0 conflicts — safe for concurrent execution", and there is one note that names "feature/other" with "src/app.py", one that names ".worktrees/dirty" with "src/util.py" and one that names ".worktrees/other-slot-1" with "src/util.py"
 
 Scenario: [GMT-HP-10] [Tier C - Integration] the conflict check works before an epic exists
 Given a repository without any epic and with the branch and the worktree of the scenario before
@@ -130,9 +130,9 @@ When the design check looks at each of them
 Then it asks for a repeated run in the first, fourth and sixth case only
 
 Scenario: [GMT-EC-11] [Tier C - Integration] each known runner is recognised by its own output
-Given the recorded output of Cargo, pytest, Node, Flutter and Swift for a test that does not load and for one that fails an assertion, and a hand-written pair for Gradle that the test marks as hand-written
+Given the recorded output of Cargo, pytest, Node, Flutter and Swift for a test that does not load and for one that fails an assertion, a hand-written pair for Gradle that the test marks as hand-written, and one assertion for each runner whose test also prints the line of a load failure of this runner
 When "load_failure" judges each with the command of its runner
-Then it is True for the six that did not load and False for the six assertions
+Then it is True for the six that did not load and False for all assertions
 
 Scenario: [GMT-EC-12] [Tier C - Integration] a run that nobody can judge gets no mark
 Given a RED row with the command "make check" whose output holds "error: could not compile", a RED row of Cargo that fails its Expect, a GREEN row whose output holds the same line, and evidence of an older kit without the new field
@@ -213,9 +213,9 @@ When the runner chooses its candidates, the critic module judges a record, and "
 Then all three name the same excluded families in each combination
 
 Scenario: [GMT-AR-04] [Tier C - Integration] every reader of a review record ends a round at the same place
-Given the record of GMT-HP-05, whose last section also holds "- **Verdict**: FAIL" and the words "fixed in abc1234"
-When the runner, the critic module, the two readers of the dashboard and the two readers of the lifecycle runner read the second round
-Then none of them counts the Critical finding, the verdict or the fix of the section as part of the round
+Given the record of GMT-HP-05, whose last section also holds "- **Verdict**: FAIL" and the words "fixed in abc1234", in five forms: as it is, with a tab behind the marks of the last heading, with two blanks in front of it, with a raw output of round 2 in a fence of tildes that holds "## Notes" and one line of three backticks, and with one that opens with three backticks, holds "## Notes" and closes with five
+When the runner, the critic module, the two readers of the dashboard and the three readers of the lifecycle runner read the second round of each
+Then none of them counts the Critical finding, the verdict or the fix of the section as part of the round, and each returns the same for all five forms
 
 Scenario: [GMT-AR-05] [Tier C - Integration] the Gate 4 audit discloses load failures as weak evidence and changes no result
 Given an audited epic with three RED rows of two done tasks, and the same epic with the mark on one row
@@ -265,4 +265,9 @@ Scenario: [GMT-FR-06] [Tier C - Integration] a question that git cannot answer b
 Given a repository without a base branch that git can name, and another in which the comparison of the branch "feature/broken" fails while "feature/other" changed "src/app.py"
 When "check-conflicts demo" runs in both
 Then both exit 0, the first says that branches were not checked, and the second says so for "feature/broken" only and names "feature/other" with "src/app.py"
+
+Scenario: [GMT-FR-07] [Tier C - Integration] a decision for a round leaves every other section as it is
+Given a review record with "## Round 1", in which the findings 1 and 2 have no decision, and after it "## Post-Merge Review 2026-12-20" with a table that also has the findings 1 and 2 without a decision and a line "- **SHA**: abc1234"
+When the runner records "fixed in <sha>" for all findings of round 1, and each of the three writers of the lifecycle runner does the same on a fresh copy
+Then the two rows of round 1 have the decision in all four copies, and every line from the heading of the section to the end is the same as before
 ```
