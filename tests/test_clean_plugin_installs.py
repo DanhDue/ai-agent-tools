@@ -23,7 +23,10 @@ source = pathlib.Path(sys.argv[3])
 if not source.is_dir():
     sys.exit("No power named that in the catalog, and no directory at that path")
 name = json.loads((source / "plugin.json").read_text())["name"]
-target = pathlib.Path(os.environ["HOME"]) / ".kiro/powers/installed" / name
+home = pathlib.Path(os.environ["HOME"])
+with (pathlib.Path(__file__).parents[1] / "installs.log").open("a") as log:
+    log.write(f"{(home / '.kiro').resolve()}\\n")
+target = home / ".kiro/powers/installed" / name
 shutil.rmtree(target, ignore_errors=True)
 shutil.copytree(source, target, symlinks=True)
 for link in [p for p in target.rglob("*") if p.is_symlink()]:
@@ -59,9 +62,8 @@ def _env(tmp_path: Path, **extra: str) -> dict[str, str]:
         GIT_AUTHOR_EMAIL="test@example.com",
         GIT_COMMITTER_NAME="Test User",
         GIT_COMMITTER_EMAIL="test@example.com",
-        **extra,
     )
-    return env
+    return env | extra
 
 
 def _run(tmp_path: Path, *args: str, **extra: str) -> subprocess.CompletedProcess[str]:
@@ -201,6 +203,34 @@ def test_a_release_installs_the_committed_files_only(tmp_path: Path, kit: Path) 
     # The checkout itself keeps its leftovers.
     assert (kit / ".worktrees/other/unmerged.py").is_file()
     assert (kit / "skills/a b/note.log").is_file()
+
+
+def test_a_release_updates_each_kiro_power_of_the_machine_once(
+    tmp_path: Path, kit: Path
+) -> None:
+    homes = tmp_path / "home/antigravity_homes"
+    for name in ("own copy", "own copy without the power", "linked"):
+        (homes / name).mkdir(parents=True)
+    old = homes / "own copy/.kiro/powers/installed/d3nexus"
+    old.mkdir(parents=True)
+    (old / "plugin.json").write_text(json.dumps({"version": "1.0.0"}))
+    (homes / "own copy without the power/.kiro/powers").mkdir(parents=True)
+    (homes / "linked/.kiro").symlink_to(tmp_path / "home/.kiro")
+
+    # The release runs in a profile that shares the Kiro folder of the real home.
+    done = _run(
+        tmp_path, "bash", "scripts/release.sh", "1.1.0", HOME=str(homes / "linked")
+    )
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    for power in (_power(tmp_path), old):
+        assert _files(power) == _tracked(tmp_path), power
+    other = homes / "own copy without the power/.kiro/powers/installed"
+    assert not other.exists(), "a profile without the power does not get one"
+    installs = (tmp_path / "installs.log").read_text().splitlines()
+    assert sorted(installs) == sorted(
+        [str(tmp_path / "home/.kiro"), str(old.parents[2])]
+    )
 
 
 def test_a_release_says_when_kiro_was_not_updated(tmp_path: Path, kit: Path) -> None:

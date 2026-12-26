@@ -324,13 +324,18 @@ else
 
   if command -v kiro-cli >/dev/null 2>&1; then
     echo "  updating kiro-cli power"
-    seen_homes=""
-    for h in "$REAL_HOME_DIR" "$HOME"; do
-      case " $seen_homes " in *" $h "*) continue ;; esac
-      seen_homes="$seen_homes $h"
-      if [ -d "$h/.kiro" ]; then
-        HOME="$h" bash scripts/install_kiro_power.sh "v$NEW" || echo "  warning: the Kiro power was not updated in $h"
+    seen_kiro="|"
+    for h in "$REAL_HOME_DIR" "$HOME" "$REAL_HOME_DIR"/antigravity_homes/*; do
+      [ -d "$h/.kiro" ] || continue
+      # Most profiles share one Kiro folder through a link.
+      kiro_dir="$(cd "$h/.kiro" && pwd -P)"
+      case "$seen_kiro" in *"|$kiro_dir|"*) continue ;; esac
+      seen_kiro="$seen_kiro$kiro_dir|"
+      # Another profile gets an update of the power it has, never a new one.
+      if [ "$h" != "$REAL_HOME_DIR" ] && [ "$h" != "$HOME" ] && [ ! -d "$h/.kiro/powers/installed/d3nexus" ]; then
+        continue
       fi
+      HOME="$h" bash scripts/install_kiro_power.sh "v$NEW" || echo "  warning: the Kiro power was not updated in $h"
     done
   fi
 fi
