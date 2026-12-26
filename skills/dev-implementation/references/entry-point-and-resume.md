@@ -45,6 +45,8 @@ d3nexus back-pressure --epic <epic_slug>
 
 Quote a `warn` line verbatim to Role 1.0 and continue. On exit code `2`, record `python3 scripts/resume_context.py --pending-decision "<the line>" --decision-kind blocker --epic <epic_slug>` and stop. Role 1.0 releases a full queue with `d3nexus back-pressure --epic <epic_slug> --release --confirm-text "<words>"`; a release is accepted whenever the queue is full.
 
+Run `check-conflicts <epic_dir>` as in row 2 too, and quote its lines to Role 1.0; here they inform and stop nothing.
+
 ## Base Gate
 
 After the bootstrap of the new epic worktree and before Wave 1, run in that worktree:

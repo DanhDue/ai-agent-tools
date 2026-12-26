@@ -29,10 +29,12 @@ EXPECTED_TEXTS: dict[str, tuple[str, ...]] = {
     "skills/dev-designer/references/design-risk-sections.md": (
         "dev_config.py review --epic <epic_dir>",
         "`Excluded families:`",
+        "the sentence that the command prints below `Warnings:`",
     ),
     "skills/dev-lifecycle/references/principal-review.md": (
         "dev_config.py review --epic <epic_dir>",
         "`Excluded families:`",
+        "in place of the `Cross-family review eligible:` line",
     ),
     "skills/dev-brainstorming/SKILL.md": (
         "sync_task_status.py check-conflicts --files <paths>",
@@ -50,15 +52,18 @@ EXPECTED_TEXTS: dict[str, tuple[str, ...]] = {
     "skills/dev-designer/references/verification-rows.md": (
         "new symbol of a compiled language",
         "stub that compiles and returns a wrong value",
+        "when its `Expect` also fits a failed build",
         '`red_kind: "load-failure"`',
     ),
     "skills/dev-implementation/references/worker-execution-rules.md": (
+        "stub that compiles and returns a wrong value",
         "because of a task that was not amended",
         "run `--revise` when that task is done",
     ),
     "skills/dev-implementation/references/entry-point-and-resume.md": (
         "check-conflicts <epic_dir>",
         "do not stop the work",
+        "Run `check-conflicts <epic_dir>` as in row 2 too",
     ),
     "skills/dev-implementation/references/gate4-semantic-integrity.md": (
         "`Negative proof`, `RED by load failure`",

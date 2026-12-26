@@ -29,7 +29,7 @@ produces the test report a `TIER-C` row names after `results`. The table grammar
   imports, domain layers, or manifests are touched (enforced for all 6 stacks by
   `TierBContractAdapter` in `_stack_lifecycle_registry.py`). `TIER-C` rows run integration tests
   and name the report with `results <path>`.
-- For a new symbol of a compiled language, write a stub that compiles and returns a wrong value before the `RED` run, so that each test fails by its own assertion. Otherwise the row gets `red_kind: "load-failure"`, which is weak evidence.
+- For a new symbol of a compiled language, write a stub that compiles and returns a wrong value before the `RED` run, so that each test fails by its own assertion. Otherwise the row fails, or, when its `Expect` also fits a failed build, it gets `red_kind: "load-failure"`, which is weak evidence.
 - At Gate 4 every `RED` command runs again, twice, in a proof worktree: at HEAD, where it must exit 0
   once the task is implemented, and with the epic's production change removed, where it must not
   pass ([Negative-Test Proof](../../dev-implementation/references/gate4-semantic-integrity.md#negative-test-proof)).

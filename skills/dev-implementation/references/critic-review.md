@@ -42,7 +42,7 @@ Exit codes of active review runs and reports:
 - `0`: review passed (`Verdict: PASS`), or `review-report` / `triage` succeeded.
 - `1`: review completed and recorded a verdict with blocking findings (`CHANGES REQUIRED`).
 - `2`: usage/contract error, unparseable verdict, dirty tree, max rounds reached without `--force`, or invocation of retired `--kind critic`, `critic-eligibility`, or `critic-decision` (`ADR 0002`).
-- `3`: `EXIT_CANDIDATES_EXHAUSTED` — no reviewer at all can run (all eligible `(provider, profile)` candidates spent); a load-bearing epic without a free cross-family reviewer falls back to a same-family one with a warning under `--auto-quota`, and only `--strict-cross-family` makes it end with this code instead.
+- `3`: `EXIT_CANDIDATES_EXHAUSTED` — no reviewer that the run may use is left (all eligible `(provider, profile)` candidates spent); a load-bearing epic without a free cross-family reviewer falls back to a same-family one with a warning under `--auto-quota`, and only `--strict-cross-family` makes it end with this code instead.
 
 ## Single SHA-Bound Record and Historical Fallback
 
