@@ -39,8 +39,12 @@ folder is kept when one of these holds:
 - A build or a program that was started from `target/` still runs, or somebody uses the slot.
 
 The main checkout always keeps its `target/`, because new worktrees are seeded from it. A failed deletion is a warning
-and does not undo the merge. Worktrees with other branch names are not touched;
-`d3nexus worktree-gc` lists them and says what it can reclaim.
+and does not undo the merge. Worktrees with other branch names are not touched.
+
+They lose `target/` when the next worktree of the repository is set up, before the disk check. The setup prints their
+names as `MERGED_TARGETS_REMOVED`. It takes only a worktree under `.worktrees/` that is merged, has no changed or
+untracked file, is not in use, and saw no move of HEAD and no build for six hours. `d3nexus worktree-gc` lists the
+others.
 
 ## Cargo configuration and the working directory
 

@@ -236,6 +236,11 @@ PYTHON_VENV_SEEDED=0
 DART_TOOL_SEEDED=0
 PYTHON_SEEDED_PROJECTS=""
 NODE_SUBPROJECTS=""
+if [ -f "$REPO_ROOT/Cargo.toml" ] && [ -f "$KIT_ROOT/scripts/worktree_gc.py" ]; then
+  # Free the build folders of merged worktrees before the disk check of the seeding.
+  python3 "$KIT_ROOT/scripts/worktree_gc.py" --repo-root "$REPO_ROOT" --sweep-merged-targets "$WORKTREE_ABS" ||
+    echo "Warning: build folders of merged worktrees were not swept; continuing." >&2
+fi
 STORAGE_ENGINE="$KIT_ROOT/scripts/_worktree_storage.py"
 if [ -f "$STORAGE_ENGINE" ]; then
   SEED_STATUS=0

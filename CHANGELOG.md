@@ -13,6 +13,12 @@ every installed machine on the old cached copy.
 ### Changed
 
 - **`land` deletes the Cargo `target/` of merged work (`skills/finishing-a-development-branch/resources/scripts/integrate_branch.py`)**: after a landing, the worktree of the landed branch and its slots that stay lose `target/`. The report lists each folder under `build cache` as `removed` or `kept` with the reason. A folder in use, a folder of an unmerged branch or of a worktree with changed tracked files, a link, and the `target/` of the main checkout stay. A failed deletion is a warning and does not undo the merge.
+- **Setting up a worktree deletes the Cargo `target/` of merged worktrees that nobody uses (`scripts/worktree_gc.py`, `skills/dev-implementation/resources/scripts/bootstrap_worktree.sh`)**: the setup runs `worktree-gc --sweep-merged-targets <new worktree>` before the disk check, which prints `MERGED_TARGETS_REMOVED=<names>`. A worktree with changed or untracked files, in use, or with a build or a move of HEAD in the last six hours keeps its folder.
+
+### Fixed
+
+- **A new worktree no longer rebuilds crates whose build script watches a folder (`scripts/_worktree_storage.py`)**: seeding copied the time of every unchanged source file but not of the folders, so `rerun-if-changed=migrations` rebuilt the crate and everything above it. A folder now gets the time of the base when both sides list the same names.
+- **`test_mrtr_hp_03` no longer fails on a busy host (`tests/test_mrtr_prompts_and_symmetry_integration.py`)**: the test wrote its result file more than 5 s before the last commit when the host was slow, and the review then rightly refused the file as stale.
 
 ## 1.49.0 — 2026-12-26
 

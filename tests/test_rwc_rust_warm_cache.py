@@ -104,6 +104,31 @@ class TestMirrorSourceMtimes:
         assert _mtime_ns(wt / "src" / "c.rs") == c_before
         assert result.mirrored == 3  # .gitignore, Cargo.toml, src/a.rs
 
+    def test_mirrors_a_folder_only_when_both_sides_list_the_same_names(
+        self, tmp_path: Path
+    ) -> None:
+        """Cargo takes the folder time for `rerun-if-changed=<folder>`; a file more or less must still rebuild."""
+        repo = _make_repo(tmp_path)
+        for folder in ("same", "added", "removed", "extra_in_base"):
+            (repo / folder).mkdir()
+            for name in ("1.sql", "2.sql"):
+                (repo / folder / name).write_text("select 1;\n", encoding="utf-8")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-q", "-m", "folders")
+        wt = _add_worktree(repo, tmp_path)
+        (wt / "added" / "3.sql").write_text("select 3;\n", encoding="utf-8")
+        (wt / "removed" / "2.sql").unlink()
+        (repo / "extra_in_base" / "3.sql").write_text("select 3;\n", encoding="utf-8")
+        _age_tracked_files(repo)
+        for folder in ("same", "added", "removed", "extra_in_base"):
+            os.utime(repo / folder, ns=(OLD_NS, OLD_NS))
+
+        ws.mirror_source_mtimes(repo, wt)
+
+        assert _mtime_ns(wt / "same") == OLD_NS
+        for folder in ("added", "removed", "extra_in_base"):
+            assert _mtime_ns(wt / folder) != OLD_NS, folder
+
     def test_excludes_files_committed_after_base_head(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
         wt = _add_worktree(repo, tmp_path)
