@@ -1,0 +1,300 @@
+{
+  "schema": 1,
+  "task": "task_07_red_kind",
+  "runs": {
+    "red": {
+      "head": "95cabcbbe4642a5079497154992776c3a993ba80",
+      "tree": "cceedd75b3ec8a923eccf57e292a7a71f8194c50",
+      "patch_id": "6e6303d025f8456b5b8f4da50621f0a62409e9c8",
+      "started": "2026-12-26T10:11:19Z",
+      "finished": "2026-12-26T10:16:55Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_red_kind_integration.py::test_gmt_hp_08_a_red_run_whose_test_file_did_not_load_is_marked_as_weak_evidence",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T10:11:19Z",
+          "finished": "2026-12-26T10:16:54Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_gmt_hp_08_a_red_run_whose_test_file_did_not_load_is_marked_as_weak_evidence _",
+            "tests/test_gmt_red_kind_integration.py:395: in test_gmt_hp_08_a_red_run_whose_test_file_did_not_load_is_marked_as_weak_evidence",
+            "    assert rows[\"V1\"].get(\"red_kind\") == \"load-failure\", red.stdout",
+            "E   AssertionError: V1 RED PASS exit 101",
+            "E     V2 RED PASS exit 101",
+            "E     Result: PASS",
+            "E     Evidence: /private/tmp/claude-501/-Users-danhdueexoictif-AllProjects-ai-agent-tools/e8eb6e1f-ae6a-4b74-a0f5-1d238bc139c4/scratchpad/epicE/w7/pytest-of-danhdueexoictif/pytest-7/test_gmt_hp_08_a_red_run_whose0/repo/.devtool/epic/demo/evidence/task_01_demo.json",
+            "E     TASK_CHECKS: mode=red result=PASS passed=2 failed=0 blocked=0 failing=none",
+            "E     ",
+            "E   assert None == 'load-failure'",
+            "E    +  where None = <built-in method get of dict object at 0x10b16d480>('red_kind')",
+            "E    +    where <built-in method get of dict object at 0x10b16d480> = {'id': 'V1', 'phase': 'RED', 'command': 'cargo test --test demo', 'expect': 'exit non-zero', ...}.get",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_red_kind_integration.py::test_gmt_hp_08_a_red_run_whose_test_file_did_not_load_is_marked_as_weak_evidence",
+            "1 failed in 0.86s"
+          ],
+          "output_sha256": "ba41d47bc6a37ead0e536f64d89bc621c5ae4c059aa0d05b4cb23c977cef7af1",
+          "test_state_wait_seconds": 333.66,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 3
+    },
+    "verify": {
+      "head": "95cabcbbe4642a5079497154992776c3a993ba80",
+      "tree": "785b8b34cdc736f9838db029063e1f4a2c076044",
+      "patch_id": "9bf096d578269eaee331141e35631841a5d99a90",
+      "started": "2026-12-26T10:25:05Z",
+      "finished": "2026-12-26T10:31:46Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_red_kind_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T10:25:05Z",
+          "finished": "2026-12-26T10:25:17Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 11.39s"
+          ],
+          "output_sha256": "bcc14ce6d290ec602aa6fca33823264debb375babc0089ea70358af77de4ccc8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_task_checks.py skills/dev-implementation/resources/scripts/test_audit_epic.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T10:25:17Z",
+          "finished": "2026-12-26T10:26:13Z",
+          "output_tail": [
+            ".............................................. [ 63%]",
+            "...........................                                    [100%]",
+            "73 passed, 36 subtests passed in 55.85s"
+          ],
+          "output_sha256": "e4d53d20a6cf25e74b0266e14b64bb5415bf73297861d00a190d8bab33b14681",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gpr_pre_review_receipt_integration.py tests/test_pcb_audit_load_bearing_integration.py tests/test_phase2a_validator_parity.py tests/test_tto_external_review.py tests/test_vint_audit_and_flag_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T10:26:13Z",
+          "finished": "2026-12-26T10:28:42Z",
+          "output_tail": [
+            "........................................................................ [ 84%]",
+            ".............                                                            [100%]",
+            "85 passed in 148.99s (0:02:28)"
+          ],
+          "output_sha256": "1f4aa800b68a6adb5f5b11891b6fe6c029e9544785afe88505e2f39deaa4b43a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_vint_prove_classification_integration.py tests/test_vint_prove_reuse_and_faults_integration.py tests/test_vint_registry_signals.py tests/test_vint_reports_and_briefs_integration.py tests/test_vint_task_checks_integration.py tests/test_vint_runner_fixtures.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T10:28:42Z",
+          "finished": "2026-12-26T10:29:59Z",
+          "output_tail": [
+            "........................................................................ [ 25%]",
+            "........................................................................ [ 50%]",
+            "........................................................................ [ 75%]",
+            ".....................................................................    [100%]",
+            "285 passed in 76.39s (0:01:16)"
+          ],
+          "output_sha256": "19b574e7cd17dd0fe38e733db5cdc0059a17032b0efd47b85e79ef803a8d0a15",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_hwt_wait_telemetry.py tests/test_rwc_rust_concurrency.py tests/test_tsl_test_state_lock.py tests/test_gpr_task_checks_integration.py tests/test_polyglot_gate4.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T10:29:59Z",
+          "finished": "2026-12-26T10:30:28Z",
+          "output_tail": [
+            "........................................................................ [ 71%]",
+            ".............................                                            [100%]",
+            "101 passed in 29.08s"
+          ],
+          "output_sha256": "70bcf147b9e5ed409890bfb48303ca9ad9e216c060f0fa332c52f7e59f249a2e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_trc_reviewer_briefs_and_governance.py tests/test_fpg_checkpoint_and_briefs.py tests/test_obs2491_2492_reviewer_plan_mode_and_fallback.py tests/test_stack_lifecycle_registry.py tests/test_fpg_governance_text.py tests/test_tto_bilingual_and_surgical.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T10:30:28Z",
+          "finished": "2026-12-26T10:30:58Z",
+          "output_tail": [
+            "........................................................................ [ 80%]",
+            "..................                                                       [100%]",
+            "90 passed in 29.88s"
+          ],
+          "output_sha256": "a29e998e7ee02a7c2efc7cb5fcaf05c156ac1e4d4f26fde599ac8ecb134dc211",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 scripts/test_resume_context.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T10:30:58Z",
+          "finished": "2026-12-26T10:31:30Z",
+          "output_tail": [
+            "...........................                                              [100%]",
+            "27 passed in 31.54s"
+          ],
+          "output_sha256": "518730ebc23e7edd93dfdab20a6190bee7f8818abddc45eb7f97b1683363b1ff",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V9",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py skills/dev-implementation/resources/scripts/run_task_checks.py skills/dev-implementation/resources/scripts/audit_epic.py skills/dev-implementation/resources/scripts/prove_epic_tests.py scripts/resume_context.py tests/test_vint_prove_classification_integration.py tests/test_gmt_red_kind_integration.py && ruff format --check skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py skills/dev-implementation/resources/scripts/run_task_checks.py skills/dev-implementation/resources/scripts/audit_epic.py skills/dev-implementation/resources/scripts/prove_epic_tests.py scripts/resume_context.py tests/test_vint_prove_classification_integration.py tests/test_gmt_red_kind_integration.py && mypy --ignore-missing-imports --follow-imports=silent skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py skills/dev-implementation/resources/scripts/run_task_checks.py skills/dev-implementation/resources/scripts/audit_epic.py skills/dev-implementation/resources/scripts/prove_epic_tests.py scripts/resume_context.py tests/test_vint_prove_classification_integration.py tests/test_gmt_red_kind_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T10:31:30Z",
+          "finished": "2026-12-26T10:31:32Z",
+          "output_tail": [
+            "All checks passed!",
+            "7 files already formatted",
+            "Success: no issues found in 7 source files"
+          ],
+          "output_sha256": "e421c9c58508f297667d9a5de663ddda95a4cbc97ed65076f2011861a41e96f0",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V10",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gmt-task-07.xml tests/test_gmt_red_kind_integration.py",
+          "expect": "exit 0; results build/test-results/gmt-task-07.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T10:31:32Z",
+          "finished": "2026-12-26T10:31:45Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 12.40s"
+          ],
+          "output_sha256": "58f0c225774e370dc116828834572a7a2451e5bc2397c0b84124bdfb41124eec",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/gmt-task-07.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 6,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gmt_hp_08_a_red_run_whose_test_file_did_not_load_is_marked_as_weak_evidence",
+                  "classname": "tests.test_gmt_red_kind_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ec_11_each_known_runner_is_recognised_by_its_own_output",
+                  "classname": "tests.test_gmt_red_kind_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ec_12_a_run_that_nobody_can_judge_gets_no_mark",
+                  "classname": "tests.test_gmt_red_kind_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_st_05_the_mark_and_the_brief_follow_the_last_red_run",
+                  "classname": "tests.test_gmt_red_kind_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ar_05_the_gate_4_audit_discloses_load_failures_as_weak_evidence",
+                  "classname": "tests.test_gmt_red_kind_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ar_06_the_negative_proof_names_a_load_failure_and_stays_the_same_otherwise",
+                  "classname": "tests.test_gmt_red_kind_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/resume_context.py",
+            "skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py",
+            "skills/dev-implementation/resources/scripts/audit_epic.py",
+            "skills/dev-implementation/resources/scripts/prove_epic_tests.py",
+            "skills/dev-implementation/resources/scripts/run_task_checks.py",
+            "tests/test_gmt_red_kind_integration.py",
+            "tests/test_vint_prove_classification_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-26T10:16:55Z",
+      "red_seq": 3
+    }
+  }
+}

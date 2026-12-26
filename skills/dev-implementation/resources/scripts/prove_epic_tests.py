@@ -165,6 +165,8 @@ def classify(
         first, *rest = unsplittable
         more = f" (+{len(rest)} more)" if rest else ""
         return "UNPROVABLE", f"unsplittable inline tests reverted: {first}{more}"
+    if registry.load_failure(unit.command, revert.output):
+        return "PROVEN", "load failure"
     return "PROVEN", ""
 
 
