@@ -260,6 +260,18 @@ def test_gmt_ec_08_the_warning_about_lost_ids_stays_silent_when_nothing_is_lost(
             f"python3 -m pytest -q --ignore {RULES} tests/ && {RUN_RULES}",
             False,
         ),
+        # A whole run keeps every file that no left-out value covers.
+        (RULES, RUN_RULES, f"{TIER_C} --ignore=tests/slow", False),
+        (RULES, RUN_RULES, f"{TIER_C} --deselect=tests/test_other.py::test_x", False),
+        (RULES, RUN_RULES, f"{TIER_C} --deselect {RULES}::test_rules", False),
+        (RULES, RUN_RULES, "npx vitest run --exclude 'e2e/**'", False),
+        (RULES, RUN_RULES, "cargo nextest run --workspace --exclude other", False),
+        (
+            "web/e2e/login.spec.ts",
+            f"{PLAYWRIGHT} web/e2e/login.spec.ts",
+            "npx vitest run --root web --exclude 'e2e/**'",
+            True,
+        ),
         # A file without tests gets no warning.
         ("tests/conftest.py", "python3 -m pytest -q tests/", other, False),
         ("tests/fixtures/a.json", "python3 -m pytest -q tests/", other, False),
@@ -506,7 +518,7 @@ def test_gmt_fr_05_a_real_browser_test_without_a_repeated_run_still_fails(
             assert done.returncode == 1, done.stdout
             assert "add --repeat-each=3" in done.stdout
 
-    # The value of `--cwd`, of `--root` or of an option that leaves files out is no target.
+    # The value of a folder option or of an option that leaves files out is no target.
     web = {
         "e2e/login.spec.ts": BROWSER,
         "web/e2e/login.spec.ts": BROWSER,
@@ -520,7 +532,18 @@ def test_gmt_fr_05_a_real_browser_test_without_a_repeated_run_still_fails(
     )
     vitest = "npx vitest run --root web tests/unit"
     wrapper = "python3 scripts/run_web_e2e.py --cwd web --test-cmd"
+    unit = "web/tests/unit/a.test.mjs"
+    jest = tuple(
+        ("web/e2e/login.spec.ts", amend, f"npx jest {option} {unit} && {PLAYWRIGHT}")
+        for option in (
+            "--rootDir web",
+            "--rootDir=web",
+            "--projects web",
+            "--roots web",
+        )
+    )
     still_asked = (
+        *jest,
         ("web/e2e/login.spec.ts", amend, f"{safe} && {PLAYWRIGHT}"),
         ("web/e2e/login.spec.ts", amend, f"{vitest} && {PLAYWRIGHT}"),
         ("web/e2e/new.spec.ts", "(new)", f"{wrapper} {PLAYWRIGHT}"),
