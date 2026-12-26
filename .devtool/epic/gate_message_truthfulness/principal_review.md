@@ -1,0 +1,44 @@
+# Principal Review: gate_message_truthfulness
+
+## Round 1
+
+- **Date**: 2026-12-26T06:47:35Z
+- **SHA**: 3c10bbcebcfaf541bcf398168f19a2d2a4d16039
+- **Base**: main
+- **CLI**: codex
+- **Profile**: default
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: openai
+- **Sandbox**: provider limits
+- **Secrets**: none copied
+- **Skipped**: claude: deferred (shares excluded family 'anthropic')
+- **Kind**: principal
+- **Position**: concerns
+- **Strongest-Objection**: The proposed round boundaries are not applied consistently to readers and decision writers, allowing findings to disappear or receive unrelated fix decisions.
+- **Raw log**: `build/reviews/gate_message_truthfulness_principal_round1_3c10bbc.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. Review parsing and decision writing disagree about section ownership.
+2. Mandatory regression tests pin behavior that the tasks change but cannot amend.
+3. Worktree enumeration omits other epics’ worker slots.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | `.devtool/epic/gate_message_truthfulness/task_05_review_record.md:58` | Impact Analysis & Blast Radius omits decision writers. `_record_decision_locked` continues through non-round sections (`skills/dev-implementation/resources/scripts/run_external_review.py:9775`); lifecycle writers do likewise (`skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:3978`, `:4112`, `:7041`). An active in-memory probe rewrote findings in both Round 2 and Post-Merge Review. Proposed: include these writers in Task 05’s boundary contract and verify that decisions leave every non-round section unchanged. |  |
+| 2 | Important | `.devtool/epic/gate_message_truthfulness/task_05_review_record.md:129` | Decisions Already Made preserves incompatible fence parsers. The dashboard requires an identical closing delimiter (`skills/check-tasks/resources/scripts/check_tasks.py:1135`); the lifecycle finding parser toggles on any triple-backtick prefix and ignores tilde fences (`skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:7180`). Probes dropped genuine findings after valid fences. The separate `section_re` contract at line 133 also excludes indented and tab-separated headings accepted at line 129. Proposed: specify one fence and heading grammar across all consumers, and extend GMT-AR-04 to exercise those cases through every reader. |  |
+| 3 | Important | `.devtool/epic/gate_message_truthfulness/task_05_review_record.md:111` | Verification V5 cannot remain green under the new boundary contract. `tests/test_erif_scope_and_revision_integration.py:617` places findings beneath unfenced `## Summary` and `## Findings`, then explicitly requires their preservation at lines 635 and 647. That test is outside Allowed files. Proposed: authorize a forward update of its round-internal fixture headings to level three, retain its finding-preservation assertions, and add assertions for the new non-round boundary. |  |
+| 4 | Important | `.devtool/epic/gate_message_truthfulness/task_07_red_kind.md:142` | Decisions Already Made changes the compile-failure detail to `"load failure"`, but mandatory V5 includes an incompatible assertion: `tests/test_vint_prove_classification_integration.py:529` requires `("PROVEN", "")` for the captured Cargo compile error. The test is outside Allowed files. Proposed: add it as an amend target and update that expected detail while preserving the earlier-rule assertions. |  |
+| 5 | Important | `.devtool/epic/gate_message_truthfulness/task_08_concurrent_work.md:58` | Impact Analysis specifies reuse of `checkout_roots`, but that helper filters out every worker slot (`skills/dev-implementation/resources/scripts/sync_task_status.py:270`), contradicting line 130’s inclusion of other epics’ slots. A mocked enumeration probe confirmed the omission. Proposed: specify unfiltered checkout enumeration for `git_overlaps`, preserve existing callers’ filtering, and add a dirty sibling-slot case whose branch has no committed overlap. |  |
+| 6 | Minor | `.devtool/epic/gate_message_truthfulness/task_07_red_kind.md:134` | Decisions Already Made treats any Node output containing `ERR_MODULE_NOT_FOUND` as a load failure. A live Node test reached its assertion and printed that token as the assertion’s actual value, disproving LCD-2’s absolute claim. Proposed: add this false-positive case and qualify the diagnostic as suspected load failure unless runner structure establishes that loading failed. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The proposed round boundaries are not applied consistently to readers and decision writers, allowing findings to disappear or receive unrelated fix decisions.
+Verdict: CHANGES REQUIRED
+```
