@@ -2600,7 +2600,7 @@ Loading evidence data...
         !/-slot-\d+$/.test(wt.path) && !/-slot-\d+$/.test(wt.branch || '') && !wt.is_detached);
 
       // 1. Exact match on worktree folder name or path suffix
-      const matchPath = repo.worktrees.find(wt => {
+      const matchPath = ownable.find(wt => {
         const parts = wt.path.split(/[\/]/);
         const folder = (parts[parts.length - 1] || '').toLowerCase();
         return folder === s || folder === sUnderscore;

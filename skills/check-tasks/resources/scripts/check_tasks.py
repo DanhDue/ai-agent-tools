@@ -31,7 +31,7 @@ _SCAN_CTX = threading.local()
 _SLOT_SUFFIX_RE = re.compile(r"-slot-\d+$")
 _INTEGRATION_BRANCH_RE = re.compile(r"(?:epic|feat)/(.+)")
 _MERGED_BRANCH_RE = re.compile(
-    r"\bMerge (?:branch )?'?(?:fix|feat|feature)/([A-Za-z0-9_\-]+)(?![\w\-/]|\.\w)"
+    r"\bMerge (?:branch )?'?(?:fix|feat|feature)/([A-Za-z0-9_\-]+)(?=$|[\s'\":]|\.(?:$|\s))"
 )
 # A spec or a session note with no worktree counts as parked once nothing touched it for this long.
 _SPEC_QUIET_AFTER = timedelta(hours=48)
@@ -1771,81 +1771,17 @@ def resolve_active_epic(repo_path: Path) -> str | None:
 
 
 def find_epic_worktree_path(repo_path: Path, active_epic: str | None) -> Path:
-    """Locate dedicated worktree directory (.worktrees/<epic_name>) for the active epic, falling back to repo root."""
+    """Return the checkout that stands for the active epic, falling back to repo root."""
     if not active_epic:
         return repo_path
-
     cache = getattr(_SCAN_CTX, "cache", None)
     cache_key = ("epic_wt_path", str(repo_path), active_epic)
     if isinstance(cache, dict) and cache_key in cache:
         return cache[cache_key]
-
     own = authoritative_checkout(repo_path, active_epic)
-    if own != repo_path:
-        if isinstance(cache, dict):
-            cache[cache_key] = own
-        return own
-
-    resolved: Path = repo_path
-    candidates = [
-        repo_path / ".worktrees" / active_epic,
-        repo_path / ".worktrees" / active_epic.replace("-", "_"),
-        repo_path / ".worktrees" / active_epic.replace("_", "-"),
-    ]
-    matched_direct = False
-    for c in candidates:
-        if c.is_dir():
-            resolved = c
-            matched_direct = True
-            break
-
-    if not matched_direct:
-        for wt in scan_worktrees(repo_path):
-            wp = Path(wt.path)
-            if _SLOT_SUFFIX_RE.search(wp.name):
-                continue
-            if wp.name in (
-                active_epic,
-                active_epic.replace("-", "_"),
-                active_epic.replace("_", "-"),
-            ):
-                resolved = wp
-                break
-            if wt.branch and (
-                f"epic/{active_epic}" in wt.branch
-                or f"feat/{active_epic}" in wt.branch
-                or active_epic in wt.branch
-            ):
-                resolved = wp
-                break
-
-            if not wt.is_dirty:
-                continue
-
-            # Check if dirty worktree has active changes in .devtool/epic/<active_epic>
-            porcelain_key = ("git_status_porcelain", str(wp))
-            if isinstance(cache, dict) and porcelain_key in cache:
-                porcelain_out = str(cache[porcelain_key])
-            else:
-                porcelain_out = ""
-                with contextlib.suppress(Exception):
-                    res = subprocess.run(
-                        ["git", "-C", str(wp), "status", "--porcelain"],
-                        capture_output=True,
-                        text=True,
-                        timeout=2,
-                        check=False,
-                    )
-                    porcelain_out = res.stdout or ""
-                if isinstance(cache, dict):
-                    cache[porcelain_key] = porcelain_out
-            if f".devtool/epic/{active_epic}" in porcelain_out:
-                resolved = wp
-                break
-
     if isinstance(cache, dict):
-        cache[cache_key] = resolved
-    return resolved
+        cache[cache_key] = own
+    return own
 
 
 def _has_epic_active_tasks(repo_path: Path, slug: str) -> bool:
@@ -3032,10 +2968,11 @@ def extract_task_progress(
     for ep in [*candidate_epics, *checkout_only]:
         ep_wt = _card_checkout(repo_path, ep)
         if ep_wt != repo_path and ep_wt.is_dir():
+            own_epic_dirs = _find_epic_dirs_for_checkout(ep_wt, ep)
             for d in [
                 ep_wt / ".devtool" / "features",
                 ep_wt / ".devtool" / "features" / "done",
-                ep_wt / ".devtool" / "epic" / ep,
+                *own_epic_dirs,
             ]:
                 if not d.is_dir():
                     continue
@@ -3056,7 +2993,12 @@ def extract_task_progress(
                                 ep.replace("_", "-"),
                                 ep.replace("-", "_"),
                             )
-                        ) or (not task_epic and d.name != ep and ep not in str(d)):
+                        ) or (
+                            not task_epic
+                            and d not in own_epic_dirs
+                            and d.name != ep
+                            and ep not in str(d)
+                        ):
                             continue
 
                         seen_tasks.add(seen_key)

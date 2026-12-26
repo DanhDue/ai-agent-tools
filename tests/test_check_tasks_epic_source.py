@@ -226,6 +226,22 @@ def test_a_stale_primary_copy_adds_no_title_card_or_count(ct, tmp_path):
     assert "Gate 4" in ct.derive_lifecycle_state(repo, "boost").gate_status
 
 
+def test_cards_are_found_in_an_epic_directory_spelled_with_underscores(ct, tmp_path):
+    repo = _repo(tmp_path)
+    features = repo / ".devtool" / "features"
+    features.mkdir(parents=True)
+    card = "---\nstatus: {}\nepic: foo-bar\n---\n# Card\n"
+    (features / "task_2000_old.md").write_text(card.format("todo"), "utf-8")
+    epic = _worktree(repo, "foo-bar", "epic/foo-bar") / ".devtool" / "epic" / "foo_bar"
+    epic.mkdir(parents=True)
+    (epic / "task_1000_x.md").write_text(card.format("done"), "utf-8")
+
+    tasks = ct.extract_task_progress(repo, "foo-bar").tasks
+    assert [(t["id"], t["status"]) for t in tasks] == [("task_1000_x", "done")]
+    history = ct.harvest_epic_history(repo, "foo-bar")
+    assert [t["id"] for t in history["tasks"]] == ["task_1000_x"]
+
+
 def test_an_epic_closed_on_the_primary_stays_closed(ct, tmp_path):
     repo = _repo(tmp_path)
     _stale_primary(repo, "boost", 2, "Done")
@@ -252,6 +268,7 @@ def test_a_slot_or_detached_checkout_never_supplies_an_epic(
     repo = _repo(tmp_path)
     _worktree(repo, directory, branch)
     assert ct.authoritative_checkout(repo, "boost") == repo
+    assert ct.find_epic_worktree_path(repo, "boost") == repo
 
 
 def test_a_checkout_that_is_rebasing_the_epic_branch_still_holds_it(ct, tmp_path):
@@ -297,6 +314,10 @@ def test_only_a_whole_branch_name_counts_as_merged(ct, tmp_path):
         "Merge branch 'fix/quoted' into develop",
         "[C] Merge fix/plain",
         "[D] Merge feature/colon: with a note",
+        "[E] Merge fix/plus+extra",
+        "[F] Merge fix/at@extra",
+        "[G] Merge fix/equals=extra",
+        "[H] Merge fix/sentence.",
     ]
     for number, subject in enumerate(subjects):
         _git(repo, "checkout", "-b", f"tmp-{number}")
@@ -304,7 +325,12 @@ def test_only_a_whole_branch_name_counts_as_merged(ct, tmp_path):
         _git(repo, "checkout", "develop")
         _git(repo, "merge", "--no-ff", f"tmp-{number}", "-m", subject)
 
-    assert ct._branches_merged_into_base(repo) == {"quoted", "plain", "colon"}
+    assert ct._branches_merged_into_base(repo) == {
+        "quoted",
+        "plain",
+        "colon",
+        "sentence",
+    }
 
 
 def _spec(repo: Path, slug: str, *, age_hours: float) -> Path:
@@ -465,6 +491,13 @@ assert.match(sandbox.renderLiveTelemetryBanner(repo, 'alpha', true), /alpha is b
 assert.doesNotMatch(sandbox.renderLiveTelemetryBanner(repo, 'beta', false), /alpha is busy/);
 
 assert.equal(sandbox.findEpicWorktree(repo, 'beta').path, root + '/.worktrees/beta');
+// An entry the harvester did not list: a detached or slot-branch directory is not its checkout.
+repo.worktrees.push(
+  { path: root + '/.worktrees/gamma', branch: null, is_detached: true },
+  { path: root + '/.worktrees/delta', branch: 'epic/delta-slot-1' },
+);
+assert.equal(sandbox.findEpicWorktree(repo, 'gamma'), null);
+assert.equal(sandbox.findEpicWorktree(repo, 'delta'), null);
 const cards = sandbox.renderExecutionEpics(repo);
 assert.doesNotMatch(cards, /\.worktrees\/idea/);
 assert.match(cards, /No worktree/);
