@@ -75,8 +75,11 @@ program_of: Any = _tc.program_of
 red_command_could_not_run: Any = _tc.red_command_could_not_run
 row_problems: Any = _tc.row_problems
 save_evidence: Any = _tc.save_evidence
+load_failure: Any = importlib.import_module("_stack_lifecycle_registry").load_failure
 
 KIT_ROOT = Path(__file__).resolve().parents[4]
+# The only value of `red_kind`: the test file of a passed RED row did not load.
+LOAD_FAILURE = "load-failure"
 
 
 _WORKTREE_STORAGE_LOCK = threading.Lock()
@@ -687,8 +690,24 @@ def run_row(
                 reason = reason or attach_digest(record["results"], files, scenario_ids)
         if reason:
             record.update(outcome="FAIL", reason=reason)
+        elif row.phase == "RED" and load_failure(row.command, text):
+            record["red_kind"] = LOAD_FAILURE
     record["finished"] = utc_now()
     return record
+
+
+def load_failure_rows(records: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The ids of the records marked with `red_kind: load-failure`."""
+    return [str(r["id"]) for r in records if r.get("red_kind") == LOAD_FAILURE]
+
+
+def print_red_kind(records: Sequence[Mapping[str, Any]]) -> None:
+    ids = load_failure_rows(records)
+    if ids:
+        print(
+            f"RED_KIND: {LOAD_FAILURE} ({', '.join(ids)}): a test file did not load, "
+            "so this run does not show that each scenario fails"
+        )
 
 
 def committed_text(root: Path, path: Path) -> str | None:
@@ -1235,6 +1254,7 @@ def run(args: argparse.Namespace) -> int:
         print(
             f"{record['id']} {record['phase']} {record['outcome']} {detail_of(record)}"
         )
+    print_red_kind(records)
     print(f"Result: {'PASS' if passed else 'FAIL'}")
     print(f"Evidence: {layout.evidence}")
     print(verdict_line(args.mode, records))
@@ -1290,6 +1310,9 @@ def status(args: argparse.Namespace) -> int:
         print(f"{kind}: head {run['head']} tree {run['tree']}")
         for record in run["rows"]:
             print(f"  {record['id']} {record['phase']} {record['outcome']}")
+    print_red_kind(
+        [r for run in evidence.get("runs", {}).values() for r in run["rows"]]
+    )
     failures = evaluate_done_gate(task_path)
     caller_resolved = Path(args.task).resolve()
     if caller_resolved != Path(task_path).resolve() and caller_resolved.is_file():

@@ -173,6 +173,49 @@ _NO_TESTS_RUNNER_BY_COMMAND: dict[tuple[str, str], str] = {
 }
 _PYTEST_NO_TESTS_RE = re.compile(r"no tests ran in")
 _CARGO_RUNNING_RE = re.compile(r"^running (\d+) tests?$")
+_LOAD_FAILURE_RUNNER_BY_TOOL = {
+    "pytest": "pytest",
+    "run_safe_node_test.py": "node",
+    "gradle": "gradle",
+    "gradlew": "gradle",
+}
+_LOAD_FAILURE_RUNNER_BY_COMMAND: dict[tuple[str, str], str] = {
+    ("cargo", "nextest"): "cargo",
+    ("cargo", "test"): "cargo",
+    ("node", "--test"): "node",
+    ("dart", "test"): "dart",
+    ("flutter", "test"): "dart",
+    ("swift", "test"): "swift",
+}
+# The patterns of `load_failure` stay on one line or anchor at a line start: `\s` would run
+# across lines and make a long blank output slow.
+_COLOUR_CODE_RE = re.compile(r"\x1b\[[0-9;:]*m")
+_CARGO_NOT_COMPILED_RE = re.compile(r"^error: could not compile ", re.MULTILINE)
+_CARGO_TEST_COUNT_RE = re.compile(
+    r"^(?:running \d+ tests?$|[ \t]*Starting \d+ tests? )", re.MULTILINE
+)
+_PYTEST_INTERRUPTED_RE = re.compile(r"!+ Interrupted: \d+ errors? during collection !+")
+_PYTEST_SUMMARY_TIME_RE = re.compile(r" in [\d.]+s")
+_NODE_LOAD_ERROR_RE = re.compile(
+    r"^(?:# )?(?:Error \[ERR_MODULE_NOT_FOUND\]:|Error: Cannot find module|SyntaxError:)",
+    re.MULTILINE,
+)
+# Node reports a whole file: in the spec form under the file's own name at line 1, column 1,
+# in the TAP form with the exit code of the file's process.
+_NODE_FAILED_FILE_RE = re.compile(
+    r"^test at (?P<file>.+):1:1\n✖ (?:/.*/)?(?P=file) \([\d.]+ms\)\n[ \t]+'test failed'$"
+    r"|^[ \t]*exitCode: \d+\n(?:[ \t]*signal: .*\n)?[ \t]*error: 'test failed'$",
+    re.MULTILINE,
+)
+_DART_LOAD_FAILURE_RE = re.compile(
+    r'^\S+ \+\d+(?: ~\d+)? -\d+: loading .+\.dart \[E\]\n[ \t]+Failed to load "',
+    re.MULTILINE,
+)
+_SWIFT_BUILD_ERROR_RE = re.compile(r"^error: fatalError$", re.MULTILINE)
+_SWIFT_TEST_STARTED_RE = re.compile(r"^Test Suite '|Test run started", re.MULTILINE)
+_GRADLE_FAILED_TASK_RE = re.compile(
+    r"^\* What went wrong:\nExecution failed for task '([^'\n]+)'", re.MULTILINE
+)
 _RUST_CFG_TEST = r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]"
 _RUST_TEST_ATTR = r"#\s*\[\s*(?:[A-Za-z_]\w*\s*::\s*)*test\s*[\](]"
 _RUST_TOKEN_RE = re.compile(
@@ -2368,6 +2411,61 @@ def no_tests_ran(command: str, exit_code: int | None, output: str) -> bool:
     if runner == "swift-test":
         return exit_code == 0 and "No matching test cases were run" in output
     return False
+
+
+def _load_failure_runner(command: str) -> str | None:
+    """The first runner named by the command tokens that has a load-failure rule."""
+    tokens = _command_tokens(command)
+    for idx, token in enumerate(tokens):
+        tool = Path(token).name
+        following = tokens[idx + 1] if idx + 1 < len(tokens) else ""
+        runner = _LOAD_FAILURE_RUNNER_BY_TOOL.get(
+            tool
+        ) or _LOAD_FAILURE_RUNNER_BY_COMMAND.get((tool, following))
+        if runner is not None:
+            return runner
+    return None
+
+
+def load_failure(command: str, output: str) -> bool:
+    """True when the runner that `command` names reports that a test file did not load.
+
+    Only the report of that runner decides, never a line that a test can print alone. A test
+    that prints the whole report of its runner is not told apart.
+    """
+    runner = _load_failure_runner(command)
+    if runner is None:
+        return False
+    text = _COLOUR_CODE_RE.sub("", output).replace("\r\n", "\n")
+    if runner == "cargo":
+        return (
+            _CARGO_NOT_COMPILED_RE.search(text) is not None
+            and _CARGO_TEST_COUNT_RE.search(text) is None
+        )
+    if runner == "pytest":
+        # The banner and then the summary end the report of an interrupted collection.
+        lines = text.rstrip().rsplit("\n", 2)
+        return (
+            len(lines) > 1
+            and _PYTEST_INTERRUPTED_RE.fullmatch(lines[-2]) is not None
+            and _PYTEST_SUMMARY_TIME_RE.search(lines[-1]) is not None
+        )
+    if runner == "node":
+        return (
+            _NODE_LOAD_ERROR_RE.search(text) is not None
+            and _NODE_FAILED_FILE_RE.search(text) is not None
+        )
+    if runner == "dart":
+        return _DART_LOAD_FAILURE_RE.search(text) is not None
+    if runner == "swift":
+        return (
+            _SWIFT_BUILD_ERROR_RE.search(text) is not None
+            and _SWIFT_TEST_STARTED_RE.search(text) is None
+        )
+    tasks = _GRADLE_FAILED_TASK_RE.findall(text)
+    return bool(tasks) and all(
+        task.rsplit(":", 1)[-1].startswith("compile") for task in tasks
+    )
 
 
 @dataclass(frozen=True)
