@@ -1,7 +1,7 @@
-"""The two local dashboards answer their own pages and programs of the user, and no other web page.
+"""Each local dashboard answers its own page and programs of the user, and no other web page.
 
 Both servers listen on 127.0.0.1 without a login, and some of their requests start programs. A page of
-any web site can send requests to 127.0.0.1, so the server has to tell its own pages from the others.
+any web site can send requests to 127.0.0.1, so the server has to tell its own page from the others.
 """
 
 from __future__ import annotations
@@ -97,6 +97,8 @@ FOREIGN = {
     "page-without-origin": {"Origin": "null"},
     "look-alike-name": {"Origin": "http://127.0.0.1.site.example:8766"},
     "other-local-page": {"Origin": "http://127.0.0.1:3000"},
+    "local-page-on-a-port-of-the-other-dashboard": {"Origin": "http://127.0.0.1:8765"},
+    "local-page-on-the-next-port": {"Origin": "http://localhost:8767"},
     "other-scheme": {"Origin": "https://127.0.0.1:8766"},
     "broken-origin": {"Origin": "http://127.0.0.1:port"},
     "image-of-a-web-site": {"Sec_Fetch_Site": "cross-site"},
@@ -131,60 +133,48 @@ def test_a_name_that_only_points_to_this_machine_is_refused(
     assert _ask(port, "GET", path, host=host)[0] == 403
 
 
-def _own(port: int) -> dict[str, dict[str, str]]:
-    return {
-        "program": {},
-        "own page": {
-            "Origin": f"http://127.0.0.1:{port}",
-            "Sec_Fetch_Site": "same-origin",
-        },
-        "own page as localhost": {"Origin": f"http://localhost:{port}"},
-        "own page by GET": {"Sec_Fetch_Site": "same-origin"},
-        "address typed by the user": {"Sec_Fetch_Site": "none"},
-        "quota dashboard": {
-            "Origin": "http://127.0.0.1:8765",
-            "Sec_Fetch_Site": "same-site",
-        },
-        "tasks dashboard": {
-            "Origin": "http://localhost:8766",
-            "Sec_Fetch_Site": "cross-site",
-        },
-        "tasks dashboard on its last port": {"Origin": "http://127.0.0.1:8775"},
-    }
-
-
-def test_the_own_pages_and_programs_are_answered(
+def test_the_own_page_and_programs_are_answered(
     server: tuple[str, int, list[Any]],
 ) -> None:
-    """The handler runs (it refuses the invented profile name with 400); only the asking page may read the answer."""
+    """The handler runs (it refuses the invented profile name with 400), on any port and under each name of this machine."""
     name, port, started = server
     method, path, body = PROBES[name]
-    for caller, headers in _own(port).items():
-        status, answer = _ask(port, method, path, body, **headers)
-        assert status == 400, caller
-        assert answer.get("access-control-allow-origin") == headers.get("Origin"), (
-            caller
-        )
-    assert _ask(port, method, path, body, host=f"localhost:{port}")[0] == 400
-    assert _ask(port, method, path, body, host=f"[::1]:{port}")[0] == 400
+    for host in (f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"):
+        for caller, headers in {
+            "program": {},
+            "own page": {"Origin": f"http://{host}", "Sec_Fetch_Site": "same-origin"},
+            "own page by GET": {"Sec_Fetch_Site": "same-origin"},
+            "address typed by the user": {"Sec_Fetch_Site": "none"},
+        }.items():
+            status, answer = _ask(port, method, path, body, host=host, **headers)
+            assert status == 400, (host, caller)
+            assert "access-control-allow-origin" not in answer, (host, caller)
     assert started == []
 
 
-def test_a_question_before_a_request_follows_the_same_rule(
+def test_a_page_under_an_other_name_of_this_machine_is_refused(
     server: tuple[str, int, list[Any]],
 ) -> None:
-    """`OPTIONS` allows a page of the kit and refuses any other."""
+    """An other program can serve `[::1]` on the same port; its page is not the page of the dashboard."""
+    name, port, _ = server
+    method, path, body = PROBES[name]
+    for other in (f"http://[::1]:{port}", f"http://localhost:{port}"):
+        assert _ask(port, method, path, body, Origin=other)[0] == 403
+
+
+def test_the_question_before_a_request_allows_nothing(
+    server: tuple[str, int, list[Any]],
+) -> None:
+    """A browser asks with `OPTIONS` before a foreign page may send JSON; the answer never allows it."""
     _, port, _ = server
-    own, foreign = "http://localhost:8766", "https://site.example"
-
-    status, answer = _ask(port, "OPTIONS", "/api/status", Origin=own)
-    assert status == 204
-    assert answer["access-control-allow-origin"] == own
-    assert answer["vary"] == "Origin"
-
-    status, answer = _ask(port, "OPTIONS", "/api/status", Origin=foreign)
-    assert status == 403
-    assert "access-control-allow-origin" not in answer
+    for headers in (
+        {"Origin": "https://site.example"},
+        {"Origin": f"http://127.0.0.1:{port}"},
+        {},
+    ):
+        status, answer = _ask(port, "OPTIONS", "/api/status", **headers)
+        assert status >= 400
+        assert not [name for name in answer if name.startswith("access-control-")]
 
 
 def test_a_link_from_a_web_site_still_opens_the_page(

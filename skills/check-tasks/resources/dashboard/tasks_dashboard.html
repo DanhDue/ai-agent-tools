@@ -8590,22 +8590,11 @@ let currentReviewRepo = null;
       fetchPersonaModels(activeFocusTab);
       setInterval(updateAgyQuotaCountdowns, 30000);
       setInterval(updateLiveEpicDurations, 60000);
-      // 1. Fetch from tasks server
       fetch(getApiUrl('/api/profiles'))
         .then(res => res.json())
         .then(data => {
           if (data && Array.isArray(data.profiles)) {
             updateAvailableProfiles(data.profiles);
-          }
-        })
-        .catch(() => {});
-
-      // 2. Fetch directly from check-quota server (port 8765) as secondary source
-      fetch('http://127.0.0.1:8765/api/status')
-        .then(res => res.json())
-        .then(data => {
-          if (data && data.profiles) {
-            updateAvailableProfiles(Object.keys(data.profiles));
           }
         })
         .catch(() => {});

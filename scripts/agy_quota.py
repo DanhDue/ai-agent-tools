@@ -5765,7 +5765,6 @@ class QuotaDashboardHandler(_local_request_guard.LocalRequestGuard):
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
-            self.send_cors_header()
             self.end_headers()
             self.wfile.write(body)
             self.wfile.flush()
@@ -5776,7 +5775,6 @@ class QuotaDashboardHandler(_local_request_guard.LocalRequestGuard):
     def do_HEAD(self):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_cors_header()
         self.end_headers()
 
     def _read_json_body(self) -> dict:
@@ -5930,13 +5928,6 @@ class QuotaDashboardHandler(_local_request_guard.LocalRequestGuard):
             "label": inst.get("label"),
             **{k: v for k, v in status.items() if k != "success"},
         })
-
-    def do_OPTIONS(self):
-        self.send_response(204)
-        self.send_cors_header()
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.end_headers()
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)

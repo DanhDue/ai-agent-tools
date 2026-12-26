@@ -2492,9 +2492,6 @@ class TasksHandler(_LocalRequestGuard):
         self.send_response(status_code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
-        self.send_cors_header()
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header(
             "Cache-Control", "no-cache, no-store, must-revalidate, max-age=0"
         )
@@ -2502,13 +2499,6 @@ class TasksHandler(_LocalRequestGuard):
         self.send_header("Expires", "0")
         self.end_headers()
         self.wfile.write(raw)
-
-    def do_OPTIONS(self) -> None:
-        self.send_response(204)
-        self.send_cors_header()
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Focus-Repo")
-        self.end_headers()
 
     def _resolve_repo_for_query(
         self, repo_name: str
