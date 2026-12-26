@@ -241,6 +241,12 @@ if [ "$LOCAL_ONLY" -eq 1 ]; then
 elif command -v claude >/dev/null 2>&1; then
   claude plugin marketplace update danhdue-agent-tools 2>/dev/null || true
   claude plugin update d3nexus@danhdue-agent-tools 2>/dev/null || true
+  # From a marketplace on disk, the cache gets a copy of the whole checkout, worktrees included.
+  CLAUDE_CACHE="${CLAUDE_CODE_PLUGIN_CACHE_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins}/cache/danhdue-agent-tools/d3nexus/$NEW"
+  if [ -d "$CLAUDE_CACHE" ]; then
+    { rm -rf "$CLAUDE_CACHE" && mkdir "$CLAUDE_CACHE" && git archive "v$NEW" | tar -x -C "$CLAUDE_CACHE"; } ||
+      echo "  warning: the Claude Code cache was not reduced to the release: $CLAUDE_CACHE"
+  fi
 fi
 
 REAL_HOME_DIR="${REAL_HOME:-${HOME%%/antigravity_homes/*}}"
@@ -302,7 +308,7 @@ PY
 
 if [ "$LOCAL_ONLY" -eq 1 ]; then
   echo "  skipped codex plugin add (--local-only; run 'codex plugin add d3nexus@danhdue-agent-tools' after pushing)"
-  echo "  skipped kiro-cli power install (--local-only; run 'kiro-cli powers install .' manually if needed)"
+  echo "  skipped kiro-cli power install (--local-only; run 'scripts/install_kiro_power.sh' manually if needed)"
 else
   if command -v codex >/dev/null 2>&1; then
     echo "  updating codex plugin"
@@ -323,7 +329,7 @@ else
       case " $seen_homes " in *" $h "*) continue ;; esac
       seen_homes="$seen_homes $h"
       if [ -d "$h/.kiro" ]; then
-        HOME="$h" kiro-cli powers install . 2>/dev/null || true
+        HOME="$h" bash scripts/install_kiro_power.sh "v$NEW" || echo "  warning: the Kiro power was not updated in $h"
       fi
     done
   fi
@@ -335,5 +341,5 @@ echo "On any other machine, run only step 4."
 echo "For Codex, refresh the registered marketplace and reinstall:"
 echo "  codex plugin marketplace upgrade danhdue-agent-tools"
 echo "  codex plugin add d3nexus@danhdue-agent-tools"
-echo "For Kiro CLI, reinstall or update power:"
-echo "  kiro-cli powers install https://github.com/DanhDue/ai-agent-tools.git"
+echo "For Kiro CLI, pull a clone of this repository and run:"
+echo "  scripts/install_kiro_power.sh"

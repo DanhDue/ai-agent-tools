@@ -726,10 +726,8 @@ def _start_isolated_quota_and_tasks_servers(
             self.send_response(204)
             self.end_headers()
 
-    quota_port = tasks_server.find_available_port(19600)
-    quota_http = http.server.ThreadingHTTPServer(
-        ("127.0.0.1", quota_port), _QuotaHandler
-    )
+    quota_http = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _QuotaHandler)
+    quota_port = quota_http.server_port
     threading.Thread(target=quota_http.serve_forever, daemon=True).start()
 
     # Isolated workspace for real TasksServer + safe /api/launch/quota override
@@ -748,10 +746,9 @@ def _start_isolated_quota_and_tasks_servers(
         },
     )
 
-    tasks_port = tasks_server.find_available_port(19700)
     srv = tasks_server.TasksServer(
         host="127.0.0.1",
-        port=tasks_port,
+        port=0,
         workspace_root=ws_root,
         pid_file=tmp_path / "tasks_server.pid",
     )
@@ -1682,10 +1679,10 @@ console.log(JSON.stringify({ status: 'ok' }));
         }
         monkeypatch.setattr(agy_quota, "load_cached_profiles", lambda: sample_profiles)
 
-        port = tasks_server.find_available_port(19800)
         httpd = http.server.ThreadingHTTPServer(
-            ("127.0.0.1", port), agy_quota.QuotaDashboardHandler
+            ("127.0.0.1", 0), agy_quota.QuotaDashboardHandler
         )
+        port = httpd.server_port
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         time.sleep(0.1)
 

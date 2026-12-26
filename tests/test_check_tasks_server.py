@@ -10,8 +10,10 @@ Covers BDD Scenarios:
 # mypy: disable-error-code="attr-defined"
 # scripts/{tasks_server,check_tasks}.py wrappers shadow skills/check-tasks/resources/scripts/ in multi-root mypy runs.
 
+import contextlib
 import json
 from pathlib import Path
+import random
 import socket
 import sys
 import tempfile
@@ -65,13 +67,13 @@ class TestCheckTasksServer_Integration(unittest.TestCase):
 
     def test_ctd_hp_04(self) -> None:
         """[CTD-HP-04] [Tier C - Integration] Web server daemon starts cleanly and serves REST API."""
-        port = find_available_port(18766)
         server = TasksServer(
             host="127.0.0.1",
-            port=port,
+            port=0,
             workspace_root=self.workspace_root,
             pid_file=self.pid_file,
         )
+        port = server.server_port
 
         server_thread = threading.Thread(target=server.serve_forever, daemon=True)
         server_thread.start()
@@ -110,16 +112,21 @@ class TestCheckTasksServer_Integration(unittest.TestCase):
 
     def test_ctd_ar_01(self) -> None:
         """[CTD-AR-01] [Tier C - Integration] Daemon server increments port safely on port collision."""
-        base_port = find_available_port(19766)
         # Bind base port with a raw socket to simulate collision
         blocker = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         blocker.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        blocker.bind(("127.0.0.1", base_port))
+        # Not a port of the system: it hands out neighbours of that one to other programs.
+        while True:
+            base_port = random.randrange(20000, 30000)
+            with contextlib.suppress(OSError):
+                blocker.bind(("127.0.0.1", base_port))
+                break
         blocker.listen(1)
+        later_ports = range(base_port + 1, base_port + 10)
 
         try:
             next_port = find_available_port(base_port)
-            self.assertEqual(next_port, base_port + 1)
+            self.assertIn(next_port, later_ports)
 
             server = TasksServer(
                 host="127.0.0.1",
@@ -127,8 +134,8 @@ class TestCheckTasksServer_Integration(unittest.TestCase):
                 workspace_root=self.workspace_root,
                 pid_file=self.pid_file,
             )
-            # Server automatically bumped to base_port + 1
-            self.assertEqual(server.server_port, base_port + 1)
+            # Server automatically bumped past base_port
+            self.assertIn(server.server_port, later_ports)
             server.server_close()
         finally:
             blocker.close()
@@ -425,13 +432,13 @@ class TestCheckTasksServer_Integration(unittest.TestCase):
 
     def test_api_profiles_endpoint(self) -> None:
         """Test GET /api/profiles returns list of discovered Antigravity profiles."""
-        port = find_available_port(18770)
         server = TasksServer(
             host="127.0.0.1",
-            port=port,
+            port=0,
             workspace_root=self.workspace_root,
             pid_file=self.pid_file,
         )
+        port = server.server_port
         server_thread = threading.Thread(target=server.serve_forever, daemon=True)
         server_thread.start()
         time.sleep(0.1)
@@ -499,13 +506,13 @@ class TestCheckTasksServer_Integration(unittest.TestCase):
         """[CTD-FR-03] /api/status and meta sidecar expose code fingerprint for stale daemon detection."""
         from tasks_server import compute_server_code_fingerprint, pid_meta_path
 
-        port = find_available_port(18790)
         server = TasksServer(
             host="127.0.0.1",
-            port=port,
+            port=0,
             workspace_root=self.workspace_root,
             pid_file=self.pid_file,
         )
+        port = server.server_port
         meta_path = pid_meta_path(self.pid_file)
         server_thread = threading.Thread(target=server.serve_forever, daemon=True)
         server_thread.start()

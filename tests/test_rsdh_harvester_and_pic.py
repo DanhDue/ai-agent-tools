@@ -405,11 +405,10 @@ class TestRsdhHarvesterAndPic_Integration:
             )
         assert demo_root["en_hld"].read_bytes() == demo_before
 
-        port = tasks_server.find_available_port(18850)
         pid_file = tmp_path / "tasks_server_ec05.pid"
         server = tasks_server.TasksServer(
             host="127.0.0.1",
-            port=port,
+            port=0,
             workspace_root=tmp_path,
             pid_file=pid_file,
         )

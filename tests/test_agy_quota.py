@@ -6,6 +6,7 @@ import io
 import json
 import os
 import shutil
+import socket
 import sys
 import tempfile
 import unittest
@@ -51,7 +52,9 @@ class TestAgyQuotaServer(unittest.TestCase):
 
     def test_is_server_alive_false_on_closed_port(self):
         """is_server_alive returns False when port has no HTTP listener."""
-        self.assertFalse(agy_quota.is_server_alive(port=59998))
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))  # reserved, nobody listens
+            self.assertFalse(agy_quota.is_server_alive(port=sock.getsockname()[1]))
 
     def test_get_server_pid_empty_when_no_file(self):
         """get_server_pid returns None when PID file does not exist."""

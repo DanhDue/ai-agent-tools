@@ -72,7 +72,8 @@ The full list of changes, with file names and flags, is the `1.49.0` entry of `C
 - **Kiro CLI**:
 
   ```bash
-  kiro-cli powers install https://github.com/DanhDue/ai-agent-tools.git
+  git clone https://github.com/DanhDue/ai-agent-tools.git   # or `git pull` in a clone you have
+  kiro-cli powers install "$PWD/ai-agent-tools"
   ```
 
 Reload the IDE window or start a new CLI session afterwards, so the `1.49.0` skills and hooks load. A machine that skipped `1.48.0` also needs the steps of that release, above all the change of the keychain password; they are under "After updating" in the `1.48.0` entry of `CHANGELOG.md`.

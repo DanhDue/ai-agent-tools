@@ -121,7 +121,7 @@ def _seed_checkpoint(repo: Path, epic: str, **fields: Any) -> None:
 def _running_server(workspace: Path, pid_file: Path) -> Iterator[int]:
     server = tasks_server.TasksServer(
         host="127.0.0.1",
-        port=19350,
+        port=0,
         workspace_root=workspace,
         pid_file=pid_file,
     )

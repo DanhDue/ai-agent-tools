@@ -984,6 +984,10 @@ SUITES = [
     # 68. Live gate step events, fast-first order, stall reports and --watch
     ("68", "pytest", "tests/test_gate_step_events.py", 65, False),
     ("68", "pytest", "tests/test_heavy_step_budget.py", 10, False),
+
+    # 69. Plugin installs of committed files only, and no fixed ports in tests
+    ("69", "pytest", "tests/test_clean_plugin_installs.py", 5, False),
+    ("69", "pytest", "tests/test_test_ports.py", 1, False),
 ]
 
 active_suites = [
