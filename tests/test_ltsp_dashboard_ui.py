@@ -40,7 +40,7 @@ CHECK_TASKS_SCRIPT_DIR = REPO_ROOT / "skills" / "check-tasks" / "resources" / "s
 if str(CHECK_TASKS_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(CHECK_TASKS_SCRIPT_DIR))
 
-from tasks_server import TasksHandler, TasksServer, find_available_port  # type: ignore[import-not-found]  # noqa: E402
+from tasks_server import TasksHandler, TasksServer  # type: ignore[import-not-found]  # noqa: E402
 from tests.test_rsdh_tasks_dashboard_ui import (  # noqa: E402
     _MutableTasksServer,
     _NODE_CDP_HELPER,
@@ -560,10 +560,8 @@ class TestLtspDashboardUi_Integration:
                 self.send_response(200)
                 self.end_headers()
 
-        ctrl_port = find_available_port(19960)
-        ctrl_server = http.server.ThreadingHTTPServer(
-            ("127.0.0.1", ctrl_port), _CtrlHandler
-        )
+        ctrl_server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _CtrlHandler)
+        ctrl_port = ctrl_server.server_port
         threading.Thread(target=ctrl_server.serve_forever, daemon=True).start()
 
         cdp_script = rf"""
@@ -842,10 +840,8 @@ def test_four_location_confirmation_alerts_and_english_ui(tmp_path: Path) -> Non
             self.send_response(200)
             self.end_headers()
 
-    ctrl_port = find_available_port(19980)
-    ctrl_server = http.server.ThreadingHTTPServer(
-        ("127.0.0.1", ctrl_port), _CtrlHandler
-    )
+    ctrl_server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _CtrlHandler)
+    ctrl_port = ctrl_server.server_port
     threading.Thread(target=ctrl_server.serve_forever, daemon=True).start()
 
     cdp_script = rf"""

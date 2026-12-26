@@ -8,6 +8,49 @@ every installed machine on the old cached copy.
 
 ---
 
+## 1.49.0 — 2026-12-26
+
+Lets the quality gates of several repositories share one machine, reports a failed step when it fails instead of at the end of the run, and keeps the verdicts of task reviews so that their quality can be measured.
+
+### Added
+
+- **A gate run reports each step when it ends, a step that hangs, and the runner's own end (`skills/quality_check/resources/scripts/_gate_events.py`, `verify_polyglot_registry.py`, `skills/web-quality-check/resources/scripts/validate_web_quality.py`, `scripts/_process_safety.py`)**: `GATE_STEP: status=FAIL step=web-quality:ui_review elapsed=8.5s run_elapsed=41.0s log=<path> run=<id>` goes to stderr and to `build/quality/gate_events.log` at that moment, also with `--compact` and `--no-fail-fast`, between a `GATE_RUN: status=STARTED` and a final `GATE_RUN:` line. Before, a step that failed after eight minutes became known when the last of 41 steps had ended. `GATE_STALL:` names a running step that wrote no log output and used almost no CPU for `--stall-after` seconds (default 300, `0` = off); it ends nothing, and a step that waits for a host slot is not reported. `--watch` follows the file and returns at the first failed, blocked or stalled step, at the end of the run, or when the runner is dead, silent or never started; `--watch-from <offset>` continues. Stdout, verdicts, receipts and exit codes of a run are unchanged. `dev-implementation` Phase 4 and `orchestration-roles.md` tell the Orchestrator how to follow a run and why no file may change before it has ended.
+- **Heavy steps share the host by the cores they need (`skills/quality_check/resources/scripts/_host_heavy_semaphore.py`, `verify_polyglot_registry.py`, `_gate_events.py`)**: a slot records the cores of its step, and a step starts beside others only when the cores fit the host and at least 8 GB of memory and disk are free. A step that was never measured is charged 6 cores (`pytest` 4, `type_check` and `mypy` 2, `diff_coverage` 1). The runner measures each heavy step that passes, and a higher measured value is charged the next time. After ten minutes of waiting a free slot is enough, so small steps cannot hold a large one back for ever. `D3NEXUS_HEAVY_CPU_BUDGET` sets the budget. A Cargo step that starts alone gets the budget minus 2 jobs instead of 6.
+- **`d3nexus heavy-run -- <command>` puts a command typed by hand into the same queue (`scripts/heavy_run.py`, `scripts/verify.sh`, `hooks/pre_tool_command_guard.py`)**: `verify.sh` uses it by itself. The command guard refuses a Cargo command for a whole workspace and names the command to run; one limited to a part of the workspace (`-p`, `--bin`, `--test`, `--manifest-path`) or one that compiles nothing is not touched. After `--max-wait` seconds (default 600) the command runs anyway, with low priority and four Cargo jobs.
+- **A failed step says what competed for the host**: `GATE_STEP: status=FAIL` ends with `beside=`, `load=` and `short=` when other heavy steps ran, the load was above one per core, or memory or disk was short. `GATE_WARN:` reports short memory or disk at the start of a run. The verdict does not change.
+- **The dispatch ledger keeps the verdict of a review, and `d3nexus tune` reports it (`scripts/_dispatch_answer.py`, `scripts/agy_dispatch.py`, `scripts/tune_lifecycle.py`)**: a dispatch whose answer names a `verdict` gets a `review` field in `.devtool/logs/dispatch_<epic>.jsonl` and in the printed result, with the verdict, the pass, the done gate, the reviewed commit and the number of blockers, observations and failures. Before, a line said only that the reviewer had run. `tune` adds `first_pass_reviews`, `first_pass_approved` and `first_pass_blockers`; its recommendations do not change.
+- **Section `68` of `scripts/verify.sh` runs `tests/test_gate_step_events.py` and `tests/test_heavy_step_budget.py`.**
+
+### Changed
+
+- **The default number of host heavy slots is 4 instead of 2 (`_host_heavy_semaphore.py`)**: the core budget now decides how many steps run at once. A project that sets `host_heavy_concurrency` keeps its number.
+- **Fast static capabilities run before the first heavy one (`skills/quality_check/resources/scripts/verify_polyglot_registry.py`)**: in every profile and for every provider, `format`, `lint`, `type_check`, `ui_audit`, `ui_review`, `style_audit`, `divergence`, `license`, `anti_stub`, `boundaries`, `security`, `pr_diff_audit`, `contracts` and `contract_diff` move to just before the first heavy capability when the manifest lists them after it; other capabilities keep their place, and a name that the manifest declares heavy does not move. With fail-fast, such a capability is therefore no longer skipped after a heavy one has failed. The set of capabilities a profile runs is unchanged. A manifest in which one of these reads the output of a heavy capability must declare it in `heavy_capabilities`.
+- **The two document reviewer templates name their model (`skills/doc_quality_check/references/document-reviewer-prompt.md`, `skills/writing-plans/plan-document-reviewer-prompt.md`)**: a reviewer subagent that is started from them in Claude Code runs on `sonnet` and not on the model of the session.
+
+### Fixed
+
+- **Two dashboard suites no longer fail when they run beside each other (`tests/test_ltsp_dashboard_ui.py`, `tests/test_rsdh_tasks_dashboard_ui.py`)**: they looked for a free port from a fixed number and opened it later, so two runs could take the same one (`Address already in use`); the system picks the port now. The browser helper retries to remove its folder while Chrome still writes (`ENOTEMPTY`), also in three other suites.
+
+### After updating
+
+In an agent session, a Cargo command for a whole workspace is refused, and the refusal names the command to run: `python3 <kit>/scripts/heavy_run.py -- cargo test --workspace`, which is `d3nexus heavy-run --` on a `PATH` with the kit. Commands with `-p <crate>` run as before, and so do scripts and your own terminal.
+
+A gate can now show `[waiting for host slot]` although fewer than four heavy steps run, because the cores of the machine are taken or less than 8 GB of memory or disk is free. `D3NEXUS_HEAVY_CPU_BUDGET=0` leaves only the number of slots as a limit. A project that sets `host_heavy_concurrency` keeps its number and can wait although the machine has room.
+
+An older copy of the kit on the same machine keeps working beside this one: it knows slots 1 and 2 only and does not look at the cores, and each of its steps counts here as one that was never measured.
+
+### Known limitations
+
+- The larger number of jobs for a Cargo step that runs alone is an estimate. It was not yet measured on a large workspace.
+- Waiting steps have no order. Within the ten minutes, small steps can overtake a large one.
+- A step under about 45 seconds is never measured, and a measurement misses processes that ended between two samples. Both keep the default charge.
+- The limit for memory is a fixed 8 GB of free memory, not the need of the step.
+- Commands in your own terminal, containers and database servers are not in the queue.
+- `verify.sh` is charged 6 cores when `VERIFY_SH_WORKERS` is not set, and can start more workers on an idle machine.
+- A step that loops and uses the processor is not reported as stalled. A step that waits for the lock of another Cargo build can be reported although it only waits.
+
+---
+
 ## 1.48.0 — 2026-12-26
 
 Publishes five epics that were merged between 2026-12-24 and 2026-12-26, and the fixes made since `1.47.0`. It closes the observations an epic resolves when it lands, fixes confirmed defects from the observation log, and takes the keychain password, the live quota snapshot and real account addresses out of the tracked files (epic `account_exposure_hardening`). A dispatch now reports what its worker did: a run without an answer fails, a refused reviewer is not mistaken for a bad review, a slot is reported when it ends, unfinished work survives a forced reset, a worker that lost its supervisor is ended, and changed files are compared with `Allowed files` (epic `dispatch_truthfulness`). The base branch is now tested before the first task, the full profile runs before the first reviewer, and the done gate of a task applies the rules on scenario IDs and Playwright specs that the final gate applied alone (epic `gate_parity_round2`). Reviews by Kiro and Claude now run in a macOS sandbox with the known secret files removed from the review copy, a cleanup no longer removes a worktree that somebody uses, and `archive-done` and `land` touch one epic (epic `reviewer_isolation`). The tasks dashboard and the quota dashboard no longer answer other web pages.

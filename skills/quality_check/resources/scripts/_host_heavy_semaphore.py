@@ -1,9 +1,11 @@
 """Host-wide stdlib fcntl.flock semaphore for heavy quality capabilities.
 
 Bounds concurrent heavy quality runs (test, coverage, acceptance, wasm, ffi, or
-manifest-configured heavy_capabilities) to K slots (default 2) per workstation
+manifest-configured heavy_capabilities) to K slots (default 4) per workstation
 under $REAL_HOME/.d3nexus/locks/ while letting static checks execute with zero
-lock wait. Uses 100% Python 3 stdlib and has zero upward lifecycle imports.
+lock wait. A slot also records the cores its step uses, and a step starts beside
+others only when it fits in the host's cores and memory and disk are not short.
+Uses 100% Python 3 stdlib and has zero upward lifecycle imports.
 """
 
 from __future__ import annotations
@@ -20,12 +22,19 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping, MutableMapping, Sequence
-from dataclasses import dataclass
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterator,
+    Mapping,
+    MutableMapping,
+    Sequence,
+)
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-DEFAULT_HEAVY_SLOT_COUNT = 2
+DEFAULT_HEAVY_SLOT_COUNT = 4
 DEFAULT_HEAVY_CAPABILITIES: frozenset[str] = frozenset(
     {
         "coverage",
@@ -38,6 +47,23 @@ DEFAULT_HEAVY_CAPABILITIES: frozenset[str] = frozenset(
         "ffi",
     }
 )
+# Cores charged for a step that was never measured. The kit caps Cargo at 6 jobs and test
+# runners at 4 workers; the other names are close to single-threaded.
+DEFAULT_STEP_CORES = 6
+_KNOWN_STEP_CORES: Mapping[str, float] = {
+    "pytest": 4.0,
+    "mypy": 2.0,
+    "type_check": 2.0,
+    "diff_coverage": 1.0,
+}
+# After this wait a free slot is enough: small steps must not overtake a large one for ever.
+BUDGET_WAIT_SECONDS = 600.0
+# Below either value only one heavy step runs at a time.
+SHARED_MIN_FREE_MEMORY_GB = 8.0
+SHARED_MIN_FREE_DISK_GB = 8.0
+_STEP_COSTS_FILE = "heavy_step_costs.json"
+_MEMORY_READ_SECONDS = 5.0
+_free_memory_read: tuple[float, float | None] = (-math.inf, None)
 _CONTENTION_ERRNOS: frozenset[int] = frozenset(
     {errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES}
 )
@@ -207,6 +233,11 @@ def is_heavy_capability(
     return cap_name in DEFAULT_HEAVY_CAPABILITIES
 
 
+def _is_hermetic(env: Mapping[str, str]) -> bool:
+    """Under the kit's own tests the state of the real host must not decide anything."""
+    return env.get("VERIFY_SH_ACTIVE") == "1" or bool(env.get("PYTEST_CURRENT_TEST"))
+
+
 def _env_non_negative_float(env: Mapping[str, str], key: str, default: float) -> float:
     raw = (env.get(key) or "").strip()
     if not raw:
@@ -227,9 +258,7 @@ def resolve_host_load_gate(env: Mapping[str, str] | None = None) -> HostLoadGate
     # the gate; its own nested runs must never wait on that run's load.
     if (active_env.get("D3NEXUS_HEAVY_SLOT_HELD_DIR") or "").strip():
         return None
-    hermetic = active_env.get("VERIFY_SH_ACTIVE") == "1" or bool(
-        active_env.get("PYTEST_CURRENT_TEST")
-    )
+    hermetic = _is_hermetic(active_env)
 
     default_load_max = 0.0 if hermetic else DEFAULT_HOST_LOAD_MAX
     max_ratio = _env_non_negative_float(
@@ -407,29 +436,254 @@ def _warn_unlocked(err: OSError) -> None:
     sys.stderr.flush()
 
 
-def _write_lock_metadata(
-    fd: int,
-    *,
-    slot: int,
-    provider_id: str,
-    capability: str,
-    repo_root: Path | None,
-) -> None:
+def _write_lock_metadata(fd: int, fields: Mapping[str, Any]) -> None:
     try:
-        meta = {
-            "pid": os.getpid(),
-            "slot": slot,
-            "provider_id": provider_id,
-            "capability": capability,
-            "repo_root": str(repo_root) if repo_root is not None else "",
-            "acquired_at": time.time(),
-        }
+        meta = {"pid": os.getpid(), "acquired_at": time.time(), **fields}
         payload = (json.dumps(meta, sort_keys=True) + "\n").encode("utf-8")
         os.ftruncate(fd, 0)
         os.lseek(fd, 0, os.SEEK_SET)
         os.write(fd, payload)
     except OSError:
         pass
+
+
+def resolve_cpu_budget(env: Mapping[str, str] | None = None) -> float:
+    """Cores that heavy steps may use together; 0 turns the budget off."""
+    active_env = os.environ if env is None else env
+    return _env_non_negative_float(
+        active_env, "D3NEXUS_HEAVY_CPU_BUDGET", float(os.cpu_count() or 1)
+    )
+
+
+def _project_name(repo_root: Path | None) -> str:
+    """The folder name of the main checkout, the same for all worktrees of a project."""
+    if repo_root is None:
+        return ""
+    return Path(str(repo_root.resolve()).split("/.worktrees/", 1)[0]).name
+
+
+def _step_key(repo_root: Path | None, provider_id: str, capability: str) -> str:
+    return f"{_project_name(repo_root)}/{provider_id}/{capability}"
+
+
+def _read_step_costs(lock_dir: Path) -> dict[str, float]:
+    try:
+        data = json.loads((lock_dir / _STEP_COSTS_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {
+        key: float(cores)
+        for key, cores in data.items()
+        if isinstance(cores, (int, float)) and math.isfinite(cores) and cores > 0
+    }
+
+
+def record_step_cores(
+    lock_dir: Path,
+    *,
+    repo_root: Path | None,
+    provider_id: str,
+    capability: str,
+    cores: float,
+) -> None:
+    """Remember what a finished step used; each run moves the stored value half way."""
+    key = _step_key(repo_root, provider_id, capability)
+    with contextlib.suppress(OSError):
+        lock_dir.mkdir(parents=True, exist_ok=True)
+        with (lock_dir / "heavy_budget.lock").open("a") as guard:
+            fcntl.flock(guard, fcntl.LOCK_EX)
+            costs = _read_step_costs(lock_dir)
+            costs[key] = round((costs.get(key, cores) + cores) / 2, 2)
+            target = lock_dir / _STEP_COSTS_FILE
+            fresh = target.with_suffix(".tmp")
+            fresh.write_text(
+                json.dumps(costs, indent=1, sort_keys=True) + "\n", encoding="utf-8"
+            )
+            fresh.replace(target)
+
+
+def _step_cores(
+    lock_dir: Path,
+    budget: float,
+    *,
+    repo_root: Path | None,
+    provider_id: str,
+    capability: str,
+) -> float:
+    """Cores to charge: a default two of which always fit, or the measured value when higher.
+
+    A measurement misses processes that ended between two samples, as the many short ones of a
+    compiler do, so a low value proves nothing.
+    """
+    default = min(_KNOWN_STEP_CORES.get(capability, DEFAULT_STEP_CORES), budget / 2)
+    measured = _read_step_costs(lock_dir).get(
+        _step_key(repo_root, provider_id, capability), 0.0
+    )
+    return max(default, measured)
+
+
+def _read_free_memory_gb() -> float | None:
+    """Memory macOS could still give out, read at most every few seconds; None when unknown."""
+    global _free_memory_read
+    read_at, value = _free_memory_read
+    now = time.monotonic()
+    if sys.platform == "darwin" and now - read_at >= _MEMORY_READ_SECONDS:
+        level = _command_stdout(["sysctl", "-n", "kern.memorystatus_level"]).strip()
+        total = _command_stdout(["sysctl", "-n", "hw.memsize"]).strip()
+        value = (
+            int(level) / 100 * int(total) / 1024**3
+            if level.isdigit() and total.isdigit()
+            else None
+        )
+        _free_memory_read = (now, value)
+    return value
+
+
+def shared_run_blocker(repo_root: Path | None) -> str | None:
+    """Why heavy steps should not run side by side now: too little free memory or disk."""
+    env = os.environ
+    memory = _parse_optional_non_negative_float(
+        env.get("D3NEXUS_SIMULATE_FREE_MEMORY_GB")
+    )
+    disk = _parse_optional_non_negative_float(env.get("D3NEXUS_SIMULATE_FREE_DISK_GB"))
+    if not _is_hermetic(env):
+        memory = _read_free_memory_gb() if memory is None else memory
+        disk = _read_free_disk_gib(repo_root or Path.cwd(), env)
+    if disk is not None and disk < SHARED_MIN_FREE_DISK_GB:
+        return f"free disk {disk:.1f} GiB"
+    if memory is not None and memory < SHARED_MIN_FREE_MEMORY_GB:
+        return f"free memory {memory:.1f} GB"
+    return None
+
+
+def contention_note(beside: Collection[str], repo_root: Path | None) -> dict[str, str]:
+    """What competed with a failed step for the host, as event fields; empty when nothing did."""
+    ratio = None if _is_hermetic(os.environ) else _read_load_ratio()
+    short = shared_run_blocker(repo_root)
+    return {
+        "beside": ",".join(sorted(beside)),
+        "load": f"{ratio:.2f}" if ratio and ratio > DEFAULT_HOST_LOAD_MAX else "",
+        "short": json.dumps(short) if short else "",
+    }
+
+
+def _try_flock(fd: int, operation: int = fcntl.LOCK_EX) -> bool:
+    """Lock without waiting; False when somebody else holds it, OSError for anything else."""
+    try:
+        fcntl.flock(fd, operation | fcntl.LOCK_NB)
+    except OSError as exc:
+        if isinstance(exc, BlockingIOError) or exc.errno in _CONTENTION_ERRNOS:
+            return False
+        raise
+    return True
+
+
+def _read_holder(fd: int) -> dict[str, Any]:
+    """What the holder of a slot wrote into it; an older kit writes no `cores`."""
+    try:
+        data = json.loads(os.pread(fd, 4096, 0).decode("utf-8", errors="replace"))
+    except (OSError, ValueError):
+        data = None
+    holder: dict[str, Any] = data if isinstance(data, dict) else {}
+    cores = holder.get("cores")
+    if not isinstance(cores, (int, float)) or not math.isfinite(cores):
+        budget = resolve_cpu_budget()
+        holder["cores"] = float(min(DEFAULT_STEP_CORES, budget / 2))
+    return holder
+
+
+def _slot_number(path: Path) -> int:
+    digits = path.stem.rpartition("_")[2]
+    return int(digits) if digits.isdigit() else 0
+
+
+def other_heavy_steps(
+    lock_dir: Path, *, own_slot: int | None = None
+) -> list[dict[str, Any]]:
+    """The heavy steps running on this host now, without the one in `own_slot`.
+
+    Each entry has the metadata of its slot and `step`, the project and the capability.
+    """
+    steps: list[dict[str, Any]] = []
+    for path in sorted(lock_dir.glob("heavy_quality_slot_*.lock")):
+        if _slot_number(path) == own_slot:
+            continue
+        with contextlib.suppress(OSError), path.open("rb") as handle:
+            if not _try_flock(handle.fileno(), fcntl.LOCK_SH):
+                holder = _read_holder(handle.fileno())
+                project = _project_name(Path(str(holder.get("repo_root") or "unknown")))
+                holder["step"] = f"{project}:{holder.get('capability') or 'unknown'}"
+                steps.append(holder)
+    return steps
+
+
+def cargo_jobs(lock_dir: Path, slot: int | None) -> int:
+    """Cargo jobs for the step in `slot`: more than the usual limit while it runs alone.
+
+    The step is still charged `DEFAULT_STEP_CORES`, so another one may join it; the host is
+    then over-committed by the difference for as long as the first step compiles.
+    """
+    cpus = os.cpu_count() or 1
+    alone = slot is not None and not other_heavy_steps(lock_dir, own_slot=slot)
+    lone_jobs = max(DEFAULT_STEP_CORES, int(resolve_cpu_budget()) - 2)
+    return min(cpus, lone_jobs if alone else DEFAULT_STEP_CORES)
+
+
+def _take_slot(
+    lock_dir: Path,
+    *,
+    slot_count: int,
+    cores: float,
+    budget: float,
+    blocker: str | None,
+    metadata: Mapping[str, Any],
+) -> tuple[int, int, float] | None:
+    """Lock a free slot when the step fits beside the running ones, else None.
+
+    Returns the descriptor, the slot number and the cores of the other steps. One lock covers
+    the look at all slots and the claim of one, so two waiters cannot both take the last cores.
+    """
+    guard = os.open(lock_dir / "heavy_budget.lock", os.O_CREAT | os.O_RDWR, 0o644)
+    taken: tuple[int, int] | None = None
+    used = 0.0
+    others = 0
+    try:
+        if not _try_flock(guard):
+            return None
+        known = {_slot_number(p) for p in lock_dir.glob("heavy_quality_slot_*.lock")}
+        # High slots first: a project or an older kit limited to two slots knows only 1 and 2.
+        for index in sorted(known | set(range(1, slot_count + 1)), reverse=True):
+            fd = os.open(
+                lock_dir / f"heavy_quality_slot_{index}.lock",
+                os.O_CREAT | os.O_RDWR,
+                0o644,
+            )
+            keep = False
+            try:
+                if not _try_flock(fd):
+                    used += float(_read_holder(fd)["cores"])
+                    others += 1
+                elif taken is None and 1 <= index <= slot_count:
+                    taken, keep = (fd, index), True
+            finally:
+                if not keep:
+                    os.close(fd)
+        fits = (
+            others == 0 or budget <= 0 or (blocker is None and used + cores <= budget)
+        )
+        if taken is None or not fits:
+            return None
+        _write_lock_metadata(
+            taken[0], {**metadata, "slot": taken[1], "cores": round(float(cores), 2)}
+        )
+        claimed, taken = taken, None
+        return (*claimed, used)
+    finally:
+        if taken is not None:
+            os.close(taken[0])
+        os.close(guard)
 
 
 def _record_wait(
@@ -456,8 +710,13 @@ def acquire_heavy_capability_slot(
     load_gate: HostLoadGate | None = None,
     on_load_wait_tick: Callable[[], None] | None = None,
     wait_stats: MutableMapping[str, float] | None = None,
+    cores: float | None = None,
 ) -> Iterator[int | None]:
     """Acquire an exclusive fcntl.flock host heavy slot (1..slot_count) or degrade safely.
+
+    A step starts at once when no other heavy step runs. Beside others it also needs room for
+    its cores (`cores`, else the measured or default value) in `resolve_cpu_budget`, which is
+    no longer asked after `BUDGET_WAIT_SECONDS`, and enough free memory and disk on the host.
 
     With `load_gate`, the host load gate runs after the slot is held and before the
     body: it may raise HostBusyError (wait budget exhausted) or HeavySlotAbortedError;
@@ -488,8 +747,20 @@ def acquire_heavy_capability_slot(
         yield None
         return
 
-    acquired_fd: int | None = None
-    acquired_slot: int | None = None
+    budget = resolve_cpu_budget()
+    if cores is None:
+        cores = _step_cores(
+            target_dir,
+            budget,
+            repo_root=repo_root,
+            provider_id=provider_id,
+            capability=capability,
+        )
+    metadata = {
+        "provider_id": provider_id,
+        "capability": capability,
+        "repo_root": str(repo_root) if repo_root is not None else "",
+    }
     waited = False
     last_heartbeat = wait_start = time.monotonic()
 
@@ -502,50 +773,28 @@ def acquire_heavy_capability_slot(
             )
             raise HeavySlotAbortedError("aborted while waiting for host heavy slot")
 
-        for slot_idx in range(1, slot_count + 1):
-            slot_path = target_dir / f"heavy_quality_slot_{slot_idx}.lock"
-            try:
-                fd = os.open(slot_path, os.O_CREAT | os.O_RDWR, 0o644)
-            except OSError as exc:
-                infra_err = exc
-                break
-
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError as lock_err:
-                try:
-                    os.close(fd)
-                except OSError:
-                    pass
-                if (
-                    isinstance(lock_err, BlockingIOError)
-                    or lock_err.errno in _CONTENTION_ERRNOS
-                ):
-                    continue
-                if lock_err.errno in _UNSUPPORTED_FLOCK_ERRNOS:
-                    infra_err = lock_err
-                    break
+        overdue = budget > 0 and time.monotonic() - wait_start >= BUDGET_WAIT_SECONDS
+        try:
+            taken = _take_slot(
+                target_dir,
+                slot_count=slot_count,
+                cores=cores,
+                budget=math.inf if overdue else budget,
+                blocker=shared_run_blocker(repo_root) if budget > 0 else None,
+                metadata=metadata,
+            )
+        except OSError as exc:
+            # An error of `flock` names no file; only a missing lock support is tolerated there.
+            if exc.filename is None and exc.errno not in _UNSUPPORTED_FLOCK_ERRNOS:
                 raise
-
-            acquired_fd = fd
-            acquired_slot = slot_idx
-            break
-
+            infra_err = exc
         if infra_err is not None:
             _warn_unlocked(infra_err)
             yield None
             return
-
-        if acquired_fd is not None and acquired_slot is not None:
+        if taken is not None:
+            acquired_fd, acquired_slot, cores_beside = taken
             break
-
-        if is_aborted is not None and is_aborted():
-            _record_wait(
-                wait_stats,
-                slot_wait_seconds=time.monotonic() - wait_start,
-                host_load_wait_seconds=0.0,
-            )
-            raise HeavySlotAbortedError("aborted while waiting for host heavy slot")
 
         waited = True
         now = time.monotonic()
@@ -564,13 +813,12 @@ def acquire_heavy_capability_slot(
         slot_wait_seconds=(time.monotonic() - wait_start) if waited else 0.0,
         host_load_wait_seconds=0.0,
     )
-    _write_lock_metadata(
-        acquired_fd,
-        slot=acquired_slot,
-        provider_id=provider_id,
-        capability=capability,
-        repo_root=repo_root,
-    )
+    if load_gate is not None and load_gate.max_load_ratio > 0:
+        # The budget let the other steps in; only load it does not know may hold this one back.
+        known_load = cores_beside / float(os.cpu_count() or 1)
+        load_gate = replace(
+            load_gate, max_load_ratio=load_gate.max_load_ratio + known_load
+        )
     try:
         if load_gate is not None:
             load_wait_start = time.monotonic()
@@ -989,11 +1237,7 @@ def preflight_low_swap_disk(
         return None
     free_gib = _read_free_disk_gib(repo_root, eff_env)
     swap_used_gb = _read_swap_used_gb(eff_env)
-    if (
-        free_gib is not None
-        and free_gib < critical_floor
-        and _under_memory_pressure()
-    ):
+    if free_gib is not None and free_gib < critical_floor and _under_memory_pressure():
         return {
             "code": "host_low_swap_disk",
             "free_disk_gib": round(free_gib, 2),

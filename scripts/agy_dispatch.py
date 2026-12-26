@@ -220,6 +220,7 @@ class DispatchResult:
     exec_intervals: tuple[tuple[str, str], ...] = ()
     scope: str | None = None
     scope_note: str | None = None
+    review: dict[str, Any] | None = None
 
 
 def _is_quota_stderr(stderr: str) -> bool:
@@ -1872,6 +1873,7 @@ def _dispatch_direct_non_pool(
             report=answer_report,
             queued_seconds=q_sec,
             exec_intervals=exec_ivs,
+            review=_da.review_summary(out),
         )
     status = (
         "model_unavailable" if failure_kind == "model_unavailable" else "task_failure"
@@ -2111,6 +2113,7 @@ def _run_leased_attempt(
                     exit_code=answer_rc,
                     reason=answer_reason,
                     report=answer_report,
+                    review=_da.review_summary(out),
                 ),
                 answer_rc,
                 preflight_passed,
@@ -2270,6 +2273,7 @@ def _record_dispatch(
                 "cwd": str(cwd),
                 "status": result.status,
                 "exit_code": result.exit_code,
+                **({"review": result.review} if result.review else {}),
             },
         )
     except Exception:  # telemetry must never change a dispatch result

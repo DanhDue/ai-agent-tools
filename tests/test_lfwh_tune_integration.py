@@ -1044,3 +1044,57 @@ def test_tune_emits_loosen_recommendation_when_clean_epics_overuse_full_review_t
     assert hold_report["status"] == "ok"
     assert hold_report["stance"] == "HOLD"
     assert hold_report["recommendations"] == []
+
+
+def test_tune_reports_first_pass_verdicts_of_the_task_reviewer(tmp_path: Path) -> None:
+    """The dispatch ledger of the analysed epics gives first-pass approvals and blockers; other lines do not count."""
+    import tune_lifecycle
+
+    repo = _init_repo(tmp_path / "verdict_repo")
+
+    def line(review: Any, persona: str = "ai_architect_reviewer") -> str:
+        return json.dumps({"persona": persona, "status": "ok", "review": review})
+
+    ledger = [
+        line({"verdict": "APPROVED", "pass": 1, "blockers": 0}),
+        line({"verdict": "APPROVED", "pass": "1", "blockers": 0}),
+        line({"verdict": "APPROVED"}),
+        line({"verdict": "CHANGES_REQUESTED", "pass": 1, "blockers": 3}),
+        line({"verdict": "APPROVED", "pass": 2, "blockers": 0}),
+        line({"verdict": "PASS", "failures": 0}, persona="programmer"),
+        json.dumps({"persona": "ai_architect_reviewer", "status": "ok"}),
+        line("APPROVED"),
+        "not json",
+    ]
+    _commit_files(
+        repo,
+        "[LEDGER] Record two epics",
+        {
+            ".devtool/PROJECT_LEDGER.md": (
+                "# Project Ledger\n- **[2026-12-16] `alpha-hyphen`**: Shipped\n"
+            ),
+            ".devtool/epic/alpha_hyphen/review_results.md": _render_round(
+                number=1, position="approve"
+            ),
+            ".devtool/logs/dispatch_alpha-hyphen.jsonl": "\n".join(ledger) + "\n",
+            ".devtool/logs/dispatch_other_epic.jsonl": ledger[0] + "\n",
+        },
+    )
+
+    rc, report = tune_lifecycle.run_tune(repo, max_epics=5)
+
+    assert rc == 0
+    signal = report["task_reviewer"]
+    assert signal["first_pass_reviews"] == 4
+    assert signal["first_pass_approved"] == 3
+    assert signal["first_pass_blockers"] == 3
+    text = _run_cli("--repo", str(repo)).stdout
+    assert "- first_pass_reviews: 4 (approved=3, blockers=3)" in text
+
+
+def test_tune_reports_no_verdict_line_without_records(tmp_path: Path) -> None:
+    """Epics dispatched before verdicts were stored show zero reviews and no approval figure."""
+    repo = _init_repo(tmp_path / "old_repo")
+    text = _run_cli("--repo", str(repo)).stdout
+    assert "- first_pass_reviews: 0" in text
+    assert "approved=" not in text

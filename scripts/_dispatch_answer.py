@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""What a worker answered: the one place that knows agy's refusal text and judges an answer as blank or without JSON."""
+"""What a worker answered: the one place that knows agy's refusal text, judges an answer as blank or without JSON, and reads a verdict."""
 
 from __future__ import annotations
 
 import json
 import re
+from typing import Any
 
 REFUSAL_MARKER = "jetski: no output produced"
 
@@ -46,6 +47,26 @@ def has_json_object(text: str) -> bool:
     return any(
         _is_json_object(block.strip()) for block in _FENCED_JSON_RE.findall(text)
     )
+
+
+def review_summary(text: str) -> dict[str, Any] | None:
+    """The verdict and the finding counts of the last JSON object that names a `verdict`, else None."""
+    for block in (text, *reversed(_FENCED_JSON_RE.findall(text))):
+        try:
+            data = json.loads(block.strip())
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(data, dict) or not isinstance(data.get("verdict"), str):
+            continue
+        summary: dict[str, Any] = {"verdict": data["verdict"]}
+        for key in ("pass", "done_gate", "head_sha"):
+            if isinstance(data.get(key), (str, int)):
+                summary[key] = data[key]
+        for key in ("blockers", "observations", "failures"):
+            if isinstance(data.get(key), list):
+                summary[key] = len(data[key])
+        return summary
+    return None
 
 
 def _is_blank(out: str) -> bool:

@@ -29,6 +29,7 @@ SUBCOMMANDS: dict[str, str] = {
     "doctor": "scripts/doctor.py",
     "external-review": "skills/dev-implementation/resources/scripts/run_external_review.py",
     "full-auto": "scripts/full_auto_mode.py",
+    "heavy-run": "scripts/heavy_run.py",
     "integrate": "skills/finishing-a-development-branch/resources/scripts/integrate_branch.py",
     "keychain-rotate": "scripts/keychain_rotate.py",
     "lifecycle-runner": "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",

@@ -15,6 +15,7 @@ see; this catches what only a reader can.
 ```text
 Task tool (general-purpose):
   description: "Review document"
+  model: sonnet
   prompt: |
     You are a document reviewer. Verify this bilingual document pair is ready to publish.
 

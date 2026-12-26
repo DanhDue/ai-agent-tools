@@ -25,6 +25,7 @@ elif sys.path[0] != str(_SCRIPTS_DIR):
     sys.path.remove(str(_SCRIPTS_DIR))
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
+import _state_envelope
 import project_charter
 
 DEFAULT_MAX_EPICS = 10
@@ -84,6 +85,9 @@ class ReviewTelemetry:
     total_tasks: int = 0
     full_review_tasks: int = 0
     non_blocking_observations: int = 0
+    first_pass_reviews: int = 0
+    first_pass_approved: int = 0
+    first_pass_blockers: int = 0
 
 
 @dataclass(frozen=True)
@@ -426,6 +430,26 @@ def _count_non_blocking_audit_notes(audit_path: Path) -> int:
     return count
 
 
+def _first_pass_reviews(root: Path, epic_slug: str) -> list[dict[str, Any]]:
+    """The first-pass `task-reviewer` verdicts in the dispatch ledger of one epic."""
+    reviews: list[dict[str, Any]] = []
+    for variant in _state_envelope.epic_slug_variants(epic_slug):
+        ledger = root / ".devtool" / "logs" / f"dispatch_{variant}.jsonl"
+        for line in _read_text_ro(ledger).splitlines():
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            review = record.get("review") if isinstance(record, dict) else None
+            if (
+                isinstance(review, dict)
+                and review.get("verdict") in ("APPROVED", "CHANGES_REQUESTED")
+                and str(review.get("pass", 1)) == "1"
+            ):
+                reviews.append(review)
+    return reviews
+
+
 def _resolve_epic_dirs(
     root: Path, analyzed_slugs: Sequence[str], max_epics: int
 ) -> list[Path]:
@@ -480,8 +504,10 @@ def _collect_telemetry(
     total_tasks = 0
     full_review_tasks = 0
     non_blocking_observations = 0
+    first_pass: list[dict[str, Any]] = []
 
     for epic_dir in epic_dirs:
+        first_pass += _first_pass_reviews(root, epic_dir.name)
         code_rounds = [
             r
             for r in _parse_review_file(epic_dir / "review_results.md")
@@ -552,6 +578,9 @@ def _collect_telemetry(
         total_tasks=total_tasks,
         full_review_tasks=full_review_tasks,
         non_blocking_observations=non_blocking_observations,
+        first_pass_reviews=len(first_pass),
+        first_pass_approved=sum(r["verdict"] == "APPROVED" for r in first_pass),
+        first_pass_blockers=sum(int(r.get("blockers") or 0) for r in first_pass),
     )
 
 
@@ -693,6 +722,9 @@ def run_tune(
             "full_review_tasks": telemetry.full_review_tasks,
             "full_review_ratio": full_review_ratio,
             "non_blocking_observations": telemetry.non_blocking_observations,
+            "first_pass_reviews": telemetry.first_pass_reviews,
+            "first_pass_approved": telemetry.first_pass_approved,
+            "first_pass_blockers": telemetry.first_pass_blockers,
         },
         "recommendations": [
             {
@@ -750,6 +782,12 @@ def _format_text_report(report: Mapping[str, Any]) -> str:
         f"- total_tasks: {tr['total_tasks']}",
         f"- full_review_tasks: {tr['full_review_tasks']}",
         f"- non_blocking_observations: {tr['non_blocking_observations']}",
+        f"- first_pass_reviews: {tr['first_pass_reviews']}"
+        + (
+            f" (approved={tr['first_pass_approved']}, blockers={tr['first_pass_blockers']})"
+            if tr["first_pass_reviews"]
+            else ""
+        ),
         "",
         "## Recommendations",
     ]

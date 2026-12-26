@@ -235,7 +235,8 @@ def _verify_gfhs_hp_01_semaphore_bounds_concurrency_and_bypasses_static(
         encoding="utf-8",
     )
 
-    env = _clean_env(D3NEXUS_LOCK_DIR=str(lock_dir))
+    # The slot count alone is under test, so the budget must not look at this host.
+    env = _clean_env(D3NEXUS_LOCK_DIR=str(lock_dir), D3NEXUS_HEAVY_CPU_BUDGET="0")
     t0 = time.monotonic()
     procs = [
         subprocess.Popen(
@@ -485,8 +486,8 @@ def _verify_gfhs_ec_01_zero_slots_disables_lock_and_real_home_unifies_profiles(
 
     assert sem.resolve_lock_dir(env_p1) == expected_locks
     assert sem.resolve_lock_dir(env_p2) == expected_locks
-    assert sem.resolve_heavy_slot_count(env=env_p1) == 2
-    assert sem.resolve_heavy_slot_count(env=env_p2) == 2
+    assert sem.resolve_heavy_slot_count(env=env_p1) == 4
+    assert sem.resolve_heavy_slot_count(env=env_p2) == 4
 
     # Explicit D3NEXUS_HEAVY_QUALITY_SLOTS=0 disables locking and opens 0 lock files
     env_zero = {**env_p1, "D3NEXUS_HEAVY_QUALITY_SLOTS": "0"}
@@ -549,7 +550,7 @@ def _verify_gfhs_ec_01_zero_slots_disables_lock_and_real_home_unifies_profiles(
                 "D3NEXUS_LOCK_DIR": str(explicit_dir),
             }
         )
-        == 2
+        == 4
     )
     assert (
         sem.resolve_heavy_slot_count(

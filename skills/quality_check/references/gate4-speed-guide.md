@@ -7,6 +7,7 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
 ## Table of Contents
 
 - [Reading timings and declaring speed-ups](#reading-timings-and-declaring-speed-ups)
+- [How heavy steps share the host](#how-heavy-steps-share-the-host)
 - [Host load gate and worktree tokens](#host-load-gate-and-worktree-tokens)
 - [Tuning a new host](#tuning-a-new-host)
 - [D3Nexus](#d3nexus)
@@ -29,12 +30,18 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
   ran under a slot or the test-state lock, in `runs.<red|verify|measure>.rows[]` of the task
   evidence JSON. Other checks, steps and rows carry no such field, and none of them enters a
   verdict, hash or fingerprint.
-- **Capability order**: a provider runs its capabilities in the declared order. In profiles `pr` and
+- **Capability order**: a provider runs its capabilities in the declared order, with one exception in
+  every profile: a fast static capability declared after the first heavy one runs just before that
+  one. These are `format`, `lint`, `type_check`, `ui_audit`, `ui_review`, `style_audit`,
+  `divergence`, `license`, `anti_stub`, `boundaries`, `security`, `pr_diff_audit`, `contracts` and
+  `contract_diff`, unless the manifest declares the name heavy; none of them may read the output of a
+  heavy capability. `--plan` shows the resulting order. In profiles `pr` and
   `epic`, once a capability has failed, the next heavy capability and every later one are recorded
   `BLOCKED` with blocker code `skipped_after_failure`; `--no-fail-fast` runs them all, and profiles
-  `scheduled` and `release` always do. List cheap static capabilities before heavy ones.
-- **`heavy_capabilities`**: the capabilities that take a host heavy slot (`host_heavy_concurrency`,
-  default 2) and that fail-fast treats as expensive. Without the key the heavy set is `test`,
+  `scheduled` and `release` always do. List other cheap capabilities before heavy ones.
+- **`heavy_capabilities`**: the capabilities that take a host heavy slot
+  ([How heavy steps share the host](#how-heavy-steps-share-the-host)) and that fail-fast treats as
+  expensive. Without the key the heavy set is `test`,
   `test_unit`, `test_e2e`, `coverage`, `diff_coverage`, `acceptance`, `wasm` and `ffi`. A declared
   list replaces that set, so it must name every heavy capability, not only the additions.
 - **`capability_cache`**: an optional top-level map from capability name to `closure` (required),
@@ -85,6 +92,45 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
 }
 ```
 
+## How heavy steps share the host
+
+All repositories on a host share one set of slots under `$REAL_HOME/.d3nexus/locks/`. A slot also
+says how many cores its step uses. A heavy step starts at once when no other one runs; beside others
+it starts when all of this holds, and waits with `[waiting for host slot]` otherwise:
+
+- a slot is free;
+- its cores and those of the running steps are together at most the core count of the host;
+- the host has at least 8 GB of available memory and 8 GB of free disk.
+
+A step that was never measured is charged 6 cores (`pytest` 4, `type_check` and `mypy` 2,
+`diff_coverage` 1), and never more than half the budget. The runner measures each heavy step that
+passes and keeps its need per project in `heavy_step_costs.json` beside the locks, so all worktrees
+of a project share it. A measurement only raises the charge, because it misses processes that ended
+between two samples. A step too short for three measurements keeps the default. Slots free
+themselves when their process ends, also after a kill. Waiting steps have no order among
+themselves, so small ones can overtake a large one; after ten minutes its cores are no longer
+counted and a free slot is enough.
+
+A Cargo step that starts alone gets more jobs than the usual 6 (the budget minus 2) and is still
+charged 6, so another step may join it. An explicit `CARGO_BUILD_JOBS` wins.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `D3NEXUS_HEAVY_CPU_BUDGET` | CPU count | Cores that heavy steps may use together; `0` turns the budget off and leaves only the slot count |
+| `host_heavy_concurrency` in `check_quality.json`, or `D3NEXUS_HEAVY_QUALITY_SLOTS` | `4` | Highest number of heavy steps at once for this project; `0` turns the slots off. A project with a lower number may wait while the host has room |
+
+Commands typed by hand belong in the same queue. `scripts/verify.sh` queues by itself. For anything
+else use `d3nexus heavy-run [--cores <n>] [--max-wait <s>] -- <command>`: it waits up to ten minutes
+and then runs the command anyway, with low priority and four Cargo jobs. The command guard refuses a
+Cargo command for a whole workspace in an agent session and names the command to run; one limited
+with `-p <crate>`, `--test <name>` or `--bin <name>` runs at once.
+
+A run says what competed with it. `GATE_WARN: short="free disk 4.1 GiB" run=<id>` at the start means
+that memory or disk is short. A `GATE_STEP: status=FAIL` line ends with `beside=<project>:<step>,...`
+for heavy steps of other runs, `load=<ratio>` for a load above one per core and `short="..."`. The
+result stays `FAIL`: the note is a reason to run the step again on a quiet host before changing code,
+not a reason to pass it.
+
 ## Host load gate and worktree tokens
 
 Before the first heavy capability of a run starts, and after it holds its host heavy slot, the
@@ -94,7 +140,8 @@ own. While the host is busy it waits and prints heartbeat lines ending in
 `[waiting for host load]`. When the wait budget of the run is used up, the capability is
 `BLOCKED` with blocker code `host_busy`: the candidate was not evaluated, so retry when the host
 is idle and do not change code in response. The gate does not protect a capability that is
-already running.
+already running. The cores charged to other heavy steps are added to the limit, because the budget
+has already let them in.
 
 | Setting | Default | Meaning |
 |---|---|---|

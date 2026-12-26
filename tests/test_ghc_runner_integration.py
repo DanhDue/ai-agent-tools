@@ -227,7 +227,7 @@ def test_ghc_ec_04_busy_host_blocks_generic_loop(tmp_path: Path) -> None:
     assert checks["test"]["summary"].startswith("host_busy: test not evaluated; ")
     assert checks["test"]["summary"].endswith("retry when the host is idle")
     assert _codes(provider, "test") == ["host_busy"]
-    assert _markers(repo) == {"format", "lint"}
+    assert _markers(repo) == {"format", "lint", "contracts"}
 
 
 def test_ghc_ec_05_later_heavy_capability_is_skipped(tmp_path: Path) -> None:

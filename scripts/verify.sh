@@ -31,6 +31,25 @@ for arg in "$@"; do
   esac
 done
 
+# Started by hand, the suites queue with the heavy steps of the gates on this host. A gate has
+# already taken a slot, and a nested run belongs to the outer one.
+SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ "$STATIC_ONLY" -eq 0 ] && [ "$INHERITED_VERIFY_SH_ACTIVE" != "1" ] \
+  && [ -z "${D3NEXUS_HEAVY_SLOT_HELD_DIR:-}" ] && [ "${D3NEXUS_HEAVY_RUN_TRIED:-}" != "1" ] \
+  && [ -f "$SCRIPTS_DIR/heavy_run.py" ]; then
+  case "${VERIFY_SH_WORKERS:-}" in
+    '' | 0* | *[!0-9]*) QUEUE_CORES=6 ;;
+    *) QUEUE_CORES="$VERIFY_SH_WORKERS" ;;
+  esac
+  # VERIFY_SH_ACTIVE, set above, turns the queue off.
+  unset VERIFY_SH_ACTIVE
+  export D3NEXUS_HEAVY_RUN_TRIED=1
+  exec python3 "$SCRIPTS_DIR/heavy_run.py" --cores "$QUEUE_CORES" -- bash "$SCRIPTS_DIR/verify.sh" "$@"
+fi
+# Its own slot, unlike the slot of a gate, says nothing about the load of the host.
+QUEUED_BY_ITSELF="${D3NEXUS_HEAVY_RUN_TRIED:-}"
+unset D3NEXUS_HEAVY_RUN_TRIED
+
 VERIFY_HOST_LOAD_MAX="${D3NEXUS_VERIFY_HOST_LOAD_MAX:-}"
 VERIFY_HOST_LOAD_WAIT="${D3NEXUS_VERIFY_HOST_LOAD_WAIT:-600}"
 unset D3NEXUS_VERIFY_HOST_LOAD_MAX D3NEXUS_VERIFY_HOST_LOAD_WAIT
@@ -385,7 +404,7 @@ fi
 if [ "$STATIC_ONLY" -eq 0 ]; then
 if [ -n "$VERIFY_HOST_LOAD_MAX" ] \
    && [ "$INHERITED_VERIFY_SH_ACTIVE" != "1" ] \
-   && [ -z "${D3NEXUS_HEAVY_SLOT_HELD_DIR:-}" ]; then
+   && { [ -z "${D3NEXUS_HEAVY_SLOT_HELD_DIR:-}" ] || [ "$QUEUED_BY_ITSELF" = "1" ]; }; then
   VerifyHostLoadMax="$VERIFY_HOST_LOAD_MAX" \
   VerifyHostLoadWait="$VERIFY_HOST_LOAD_WAIT" \
   python3 - <<'PY'
@@ -959,6 +978,10 @@ SUITES = [
     ("67", "pytest", "tests/test_rvi_review_run_integration.py", 20, False),
     ("67", "pytest", "tests/test_rvi_texts_integration.py", 20, True),
     ("67", "pytest", "tests/test_rvi_end_to_end_integration.py", 20, True),
+
+    # 68. Live gate step events, fast-first order, stall reports and --watch
+    ("68", "pytest", "tests/test_gate_step_events.py", 65, False),
+    ("68", "pytest", "tests/test_heavy_step_budget.py", 10, False),
 ]
 
 active_suites = [
@@ -979,6 +1002,7 @@ TIMING_SENSITIVE_SUITES = frozenset(
         "tests/test_dtf_worker_records_integration.py",
         "tests/test_dtf_wave_integration.py",
         "tests/test_dtf_end_to_end_integration.py",
+        "tests/test_gate_step_events.py",
         # Keep the VLH path split across adjacent string literals so static
         # literal scans (VLH-HP-07) see its SUITES entry exactly once while
         # Python folds it to the exact suite path at parse/runtime.
