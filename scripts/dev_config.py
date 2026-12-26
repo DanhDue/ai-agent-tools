@@ -307,7 +307,8 @@ def _print_epic_families(design: Any, code: Any, code_eligible: Sequence[str]) -
     if code.dropped:
         print(
             f"the programmer family {code.dropped} is not excluded, "
-            "because no provider of the priority would be left to review"
+            "because no provider of the priority with a known family "
+            "would be left to review"
         )
 
 
@@ -332,8 +333,8 @@ def _cross_family_review_warnings(
                 "provider counts as cross-family for a design review."
             ]
         return [
-            "Cross-family review: no provider in review.provider_priority is outside "
-            f"the '{family}' design model family; a load-bearing epic falls back to a "
+            "Cross-family review: no provider in review.provider_priority is known to be "
+            f"outside the '{family}' design model family; a load-bearing epic falls back to a "
             "same-family reviewer with a warning, and --strict-cross-family makes it "
             "stop with exit 3 instead."
         ]

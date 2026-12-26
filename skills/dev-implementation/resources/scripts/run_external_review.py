@@ -8026,7 +8026,8 @@ def run(args: argparse.Namespace) -> int:
                 if authors is not None and authors.dropped:
                     print(
                         f"note: the programmer family {authors.dropped} is not excluded, "
-                        "because no provider of the priority would be left to review",
+                        "because no provider of the priority with a known family "
+                        "would be left to review",
                         file=sys.stderr,
                     )
                 has_eligible, preflight_ledger, lb_blocked = (

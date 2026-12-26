@@ -36,7 +36,15 @@ OPENAI = "gpt-6.1-sol"
 FROM_HLD = f"anthropic (HLD Design model {ANTHROPIC})"
 BY_PROGRAMMER = "google (programmer binding gemini-4-hydrogen-xhigh)"
 HINT = "design family from the architect binding; use --epic <epic_dir> for an epic"
-DROPPED = "the programmer family {} is not excluded, because no provider of the priority would be left to review"
+DROPPED = (
+    "the programmer family {} is not excluded, because no provider of the priority "
+    "with a known family would be left to review"
+)
+NONE_OUTSIDE = (
+    "Cross-family review: no provider in review.provider_priority is known to be outside the '{}' "
+    "design model family; a load-bearing epic falls back to a same-family reviewer with a "
+    "warning, and --strict-cross-family makes it stop with exit 3 instead."
+)
 # A catalogue entry whose model id names no family.
 MYSTERY = {"mystery": {"cli": "claude", "id": "mystery-9", "efforts": ["high"]}}
 # A free quota of an agy profile.
@@ -68,7 +76,7 @@ def _personas(
     architect: str | None = None,
     programmer: str | None = None,
     models: dict[str, Any] | None = None,
-    reviewer_model: str | None = None,
+    reviewer_models: dict[str, str] | None = None,
 ) -> None:
     """The personal configuration of the temporary home of `folder`; a persona without a name keeps the default."""
     overrides = {
@@ -86,7 +94,8 @@ def _personas(
         "review": {
             "provider_priority": list(priority),
             "providers": {
-                name: {"model": reviewer_model} for name in priority if reviewer_model
+                name: {"model": model}
+                for name, model in (reviewer_models or {}).items()
             },
         },
         "overrides": overrides,
@@ -372,16 +381,26 @@ def test_gmt_st_02_the_text_about_a_load_bearing_epic_says_what_the_runner_does(
             assert _starts(folder, "codex") == 1
 
     warnings = _json(folder, repo, "review", "--epic", EPIC)["warnings"]
-    assert (
-        "Cross-family review: no provider in review.provider_priority is outside the 'openai' "
-        "design model family; a load-bearing epic falls back to a same-family reviewer with a "
-        "warning, and --strict-cross-family makes it stop with exit 3 instead."
-    ) in warnings
+    assert NONE_OUTSIDE.format("openai") in warnings
+
+    # One provider of the design family and one of an unknown family: neither sentence speaks for the second one.
+    folder = tmp_path / "mixed"
+    _personas(folder, ("claude", "codex"), reviewer_models={"codex": "mystery-9"})
+    repo = _repo(folder)
+    shown = _json(folder, repo, "review", "--epic", EPIC)
+    cross = [
+        line for line in shown["warnings"] if line.startswith("Cross-family review:")
+    ]
+    assert cross == [NONE_OUTSIDE.format("anthropic")]
+    done = _review(folder, repo, rs.stub_bin(folder, {"codex": PASS}), "--cli", "codex")
+    assert done.returncode == 0, done.stderr
+    assert done.stderr.splitlines().count(f"note: {DROPPED.format('google')}") == 1
+    assert _starts(folder, "codex") == 1
 
     # No provider of the priority has a known family: --auto-quota starts nobody, also without a charter.
     providers = ("claude", "codex", "kiro", "agy")
     folder = tmp_path / "no_family"
-    _personas(folder, providers, reviewer_model="mystery-9")
+    _personas(folder, providers, reviewer_models=dict.fromkeys(providers, "mystery-9"))
     repo = _repo(folder)
     done = _review(
         folder,
