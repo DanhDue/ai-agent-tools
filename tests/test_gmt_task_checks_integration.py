@@ -415,6 +415,11 @@ def test_gmt_ec_10_commands_decide_first_whether_a_planned_test_is_a_browser_tes
         ("g/fresh.spec.ts", "true"): False,
         # A row runs it with a program that is no known test runner.
         (fresh, f"npm run e2e -- {fresh}"): False,
+        # `test` and `exec` of a package manager are no commands of the shell.
+        (fresh, f"pnpm test {fresh}"): False,
+        (fresh, f"yarn test {fresh}"): False,
+        (fresh, f"yarn exec vitest run {fresh}"): False,
+        (fresh, f"exec npx vitest run {fresh}"): False,
         # A command that only reads or prints the name of a file does not run it.
         (fresh, f"test -f {fresh}"): True,
         (fresh, f"env CI=1 echo {fresh}"): True,

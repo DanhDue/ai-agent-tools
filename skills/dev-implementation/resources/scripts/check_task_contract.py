@@ -5113,11 +5113,12 @@ def _is_playwright_spec(
         if row.phase in ("RED", "GREEN", "REGRESSION", "TIER-C")
         for sub in _split_sequential_subcommands(row.command)
     ]
-    no_runners = _READ_ONLY_CMDS | tc.SHELL_BUILTINS  # They read or print a name.
+    # These programs only read or print a name. `pnpm` and `yarn` stay in front of `test`.
+    quiet = _READ_ONLY_CMDS | {"cd", "echo", "printf"}
     running = [
         sub
         for sub in commands
-        if no_runners.isdisjoint(_runner_words(sub)[:1])
+        if Path(next(iter(registry._strip_command_wrappers(sub)), "")).name not in quiet
         and _command_runs_file(shlex.join(sub), spec)
     ]
     if any(_starts_other_test_runner(check, sub) for sub in running):
