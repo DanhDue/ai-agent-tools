@@ -1,13 +1,13 @@
 ---
 id: "task_03_quota_reset"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate_message_truthfulness"
 dueDate: null
 created: "2026-12-26T00:00:00Z"
-modified: "2026-12-26T00:00:00Z"
-completedAt: null
+modified: "2026-12-26T07:55:45Z"
+completedAt: "2026-12-26T07:55:45Z"
 labels: ["feature", "bugfix"]
 order: "a03"
 review_tier: "standard"
@@ -15,7 +15,7 @@ review_tier: "standard"
 
 # Task 03: The Reset Time of the Window That Blocks
 
-Epic: [gate_message_truthfulness](../epic/gate_message_truthfulness/gate_message_truthfulness.md)
+Epic: [gate_message_truthfulness](../../epic/gate_message_truthfulness/gate_message_truthfulness.md)
 
 ## Requirement Analysis
 
@@ -115,21 +115,21 @@ Then it exits 3, the line of each provider holds the hint of its weekly window, 
 
 ## Definition of Done
 
-- [ ] The detail names each window that blocks once, with its own reset, and no other window (V3)
-- [ ] A missing time says `reset unknown`, and nothing is guessed from another window (V3)
-- [ ] The table covers the short window, the long window, both and an unknown reset for all four providers (V3)
-- [ ] Exit code 3 carries the hints (V3)
-- [ ] No provider is judged differently, and the suites of the quota check pass without a change (V4, V5, V6)
-- [ ] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1, V2)
-- [ ] The static checks pass on the files of this task (V7)
-- [ ] The 4 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-03.xml` (V8)
+- [x] The detail names each window that blocks once, with its own reset, and no other window (V3) — exit 0, 4 passed
+- [x] A missing time says `reset unknown`, and nothing is guessed from another window (V3) — exit 0, 4 passed; EC-03 and EC-04 assert it
+- [x] The table covers the short window, the long window, both and an unknown reset for all four providers (V3) — exit 0, 4 passed; EC-03 table with the three Antigravity pools
+- [x] Exit code 3 carries the hints (V3) — exit 0, AR-02 passed with the exact lines of codex and agy
+- [x] No provider is judged differently, and the suites of the quota check pass without a change (V4, V5, V6) — exit 0: 74 passed and 3 subtests, 42 passed, 70 passed
+- [x] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1, V2) — exit 1 on the old runner: the old hint text failed both assertions
+- [x] The static checks pass on the files of this task (V7) — exit 0
+- [x] The 4 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-03.xml` (V8) — exit 0, 4 tests, 0 failures, 0 skipped
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 02](../epic/gate_message_truthfulness/task_02_gate_logs.md)
+- Blocked by: [Task 02](../../epic/gate_message_truthfulness/task_02_gate_logs.md)
 
 ## References & Rollback
 
-- Reference HLD: [gate_message_truthfulness.md](../epic/gate_message_truthfulness/gate_message_truthfulness.md)
-- Reference BDD: [bdd_scenarios.md](../epic/gate_message_truthfulness/bdd_scenarios.md)
+- Reference HLD: [gate_message_truthfulness.md](../../epic/gate_message_truthfulness/gate_message_truthfulness.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/gate_message_truthfulness/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its functions; no data migration is needed.

@@ -540,11 +540,13 @@ _PLACEHOLDER_COUNTDOWN_LOWER: frozenset[str] = frozenset(
 
 
 def _format_quota_reset_hint(
-    q_data: Mapping[str, Any], bucket_keys: Sequence[str]
+    q_data: Mapping[str, Any], windows: Sequence[tuple[str, str]]
 ) -> str:
-    """Format `, resets=<resetTimeLocal> (<countdown>)` for quota-exhausted skip details."""
-    reset_local = ""
-    countdown = ""
+    """Format `, <label> resets=<resetTimeLocal> (<countdown>)` for each blocking `(label, bucket key)` window.
+
+    The time at the top level stands in only for `5H` and `monthly`. A window without a time, and an
+    empty list, say `reset unknown`.
+    """
 
     def _clean_countdown(raw_cd: str, local_str: str) -> str:
         cleaned = raw_cd.strip().lstrip("⏱").strip()
@@ -554,35 +556,30 @@ def _format_quota_reset_hint(
             cleaned = cleaned.replace(f"({local_str})", "").strip()
         return cleaned
 
-    for key in bucket_keys:
+    parts: list[str] = []
+    for label, key in windows:
         bucket = q_data.get(key)
         if not isinstance(bucket, Mapping):
-            continue
-        cand_local = str(
+            bucket = {}
+        reset_local = str(
             bucket.get("resetTimeLocal") or bucket.get("resetTime") or ""
         ).strip()
-        cand_cd = _clean_countdown(str(bucket.get("countdown") or ""), cand_local)
-        if cand_local or cand_cd:
-            reset_local, countdown = cand_local, cand_cd
-            break
-
-    if not reset_local and not countdown:
-        cand_local = str(
-            q_data.get("resetTimeLocal") or q_data.get("resetTime") or ""
-        ).strip()
-        cand_cd = _clean_countdown(
-            str(q_data.get("remainingCountdown") or q_data.get("countdown") or ""),
-            cand_local,
-        )
-        reset_local, countdown = cand_local, cand_cd
-
-    if reset_local and countdown:
-        return f", resets={reset_local} ({countdown})"
-    if reset_local:
-        return f", resets={reset_local}"
-    if countdown:
-        return f", resets={countdown}"
-    return ""
+        countdown = _clean_countdown(str(bucket.get("countdown") or ""), reset_local)
+        if not reset_local and not countdown and label in ("5H", "monthly"):
+            reset_local = str(
+                q_data.get("resetTimeLocal") or q_data.get("resetTime") or ""
+            ).strip()
+            countdown = _clean_countdown(
+                str(q_data.get("remainingCountdown") or q_data.get("countdown") or ""),
+                reset_local,
+            )
+        if reset_local and countdown:
+            parts.append(f", {label} resets={reset_local} ({countdown})")
+        elif reset_local or countdown:
+            parts.append(f", {label} resets={reset_local or countdown}")
+        else:
+            parts.append(f", {label} reset unknown")
+    return "".join(parts) or ", reset unknown"
 
 
 def evaluate_provider_quota(
@@ -617,30 +614,33 @@ def evaluate_provider_quota(
         pct_7d = f"{raw_7d * 100:.1f}%" if raw_7d is not None else "n/a"
         detail = f"5H={frac_5h * 100:.1f}%, 7D={pct_7d}, status={status}"
         if not ok:
+            windows = []
+            if not ok_5h:
+                windows.append(("5H", "gemini5h"))
+            if not ok_7d:
+                windows.append(("7D", "geminiWeekly"))
+            hint = _format_quota_reset_hint(quota_data, windows)
             if not status_ok:
                 if status.upper().startswith("EXHAUSTED"):
-                    hint = _format_quota_reset_hint(
-                        quota_data, ("gemini5h", "geminiWeekly")
-                    )
                     detail = f"quota: {detail}{hint}"
                 else:
                     detail = f"account status={status or 'UNKNOWN'}"
             elif not ok_5h:
-                hint = _format_quota_reset_hint(quota_data, ("gemini5h",))
                 detail = (
                     f"quota: {detail} — below 5h_min_fraction {thresh_5h * 100:.1f}%{hint}"
                 )
             else:
-                hint = _format_quota_reset_hint(quota_data, ("geminiWeekly",))
                 detail = (
                     f"quota: {detail} — below 7d_min_fraction {thresh_7d * 100:.1f}%{hint}"
                 )
         return ok, detail
 
     if cli == "kiro":
-        cp_raw = quota_data.get("creditsPool")
+        cp_key = "creditsPool"
+        cp_raw = quota_data.get(cp_key)
         if not isinstance(cp_raw, Mapping):
-            cp_raw = quota_data.get("gemini5h")
+            cp_key = "gemini5h"
+            cp_raw = quota_data.get(cp_key)
         cp = cp_raw if isinstance(cp_raw, Mapping) else {}
         frac = _safe_num(cp, "fraction", 0.0)
         limit = _safe_num(cp, "limit", 1000.0)
@@ -651,21 +651,20 @@ def evaluate_provider_quota(
         ok = status_ok and frac >= min_frac and remaining >= min_credits
         detail = f"monthly={frac * 100:.1f}% ({remaining:.1f} credits), status={status}"
         if not ok:
+            empty = frac < min_frac or remaining < min_credits
+            hint = _format_quota_reset_hint(
+                quota_data, [("monthly", cp_key)] if empty else []
+            )
             if not status_ok:
                 if status.upper().startswith("EXHAUSTED"):
-                    hint = _format_quota_reset_hint(
-                        quota_data, ("creditsPool", "gemini5h")
-                    )
                     detail = f"quota: {detail}{hint}"
                 else:
                     detail = f"account status={status or 'UNKNOWN'}"
             elif frac < min_frac:
-                hint = _format_quota_reset_hint(quota_data, ("creditsPool", "gemini5h"))
                 detail = (
                     f"quota: {detail} — below kiro_min_fraction {min_frac * 100:.1f}%{hint}"
                 )
             else:
-                hint = _format_quota_reset_hint(quota_data, ("creditsPool", "gemini5h"))
                 detail = (
                     f"quota: {detail} — below kiro_min_credits {min_credits:.1f}{hint}"
                 )
@@ -682,20 +681,33 @@ def evaluate_provider_quota(
 
     # cli == "agy"
     status_ok = status == "ACTIVE" or (not status and bool(quota_data.get("success")))
-    if not status_ok:
-        if status.upper().startswith("EXHAUSTED"):
-            hint = _format_quota_reset_hint(
-                quota_data, ("gemini5h", "argonWeekly", "claude5h")
-            )
-            return False, f"quota: status={status}{hint}"
+    if not status_ok and not status.upper().startswith("EXHAUSTED"):
         return False, f"account status={status or 'UNKNOWN'}"
     pool_mod = _pool_override if _pool_override is not None else _load_pool_module()
     eff_model = effective_model("agy", model_id)
-    offered, offer_reason = pool_mod.agy_profile_offers_model(quota_data, eff_model)
-    if not offered:
-        return False, offer_reason
+    if status_ok:
+        offered, offer_reason = pool_mod.agy_profile_offers_model(quota_data, eff_model)
+        if not offered:
+            return False, offer_reason
     q_pool = pool_mod.agy_quota_pool_for_model(eff_model)
     verdict = pool_mod.evaluate_agy_quota(quota_data, q_pool, eff_thresholds)
+    failing = {str(item.get("window")) for item in verdict.failing}
+    names = (
+        {"5h": ("claude5h", "claude5h"), "weekly": ("claudeWeekly", "claudeWeekly")}
+        if q_pool == "claude5h"
+        else {
+            "5h": ("5H", "gemini5h"),
+            "weekly": ("7D", "geminiWeekly"),
+            "argonWeekly": ("Argon", "argonWeekly"),
+        }
+    )
+    windows = [names[n] for n in ("5h", "weekly", "argonWeekly") if n in failing]
+    # The buckets alone: the time at the top level may belong to another model pool.
+    hint = _format_quota_reset_hint(
+        {key: quota_data.get(key) for _, key in windows}, windows
+    )
+    if not status_ok:
+        return False, f"quota: status={status}{hint}"
     _, raw_5h, _ = _safe_win(quota_data, "gemini5h")
     _, raw_argon, _ = _safe_win(quota_data, "argonWeekly")
     _, raw_cld5h, _ = _safe_win(quota_data, "claude5h")
@@ -707,12 +719,6 @@ def evaluate_provider_quota(
         ar_pct = (raw_argon if raw_argon is not None else 0.0) * 100
         detail = f"5H={f5_pct:.1f}%, Argon={ar_pct:.1f}%, pool={q_pool}, status={status or 'ACTIVE'}"
     if not verdict.sufficient:
-        bucket_keys = (
-            ("claude5h", "claudeWeekly")
-            if q_pool == "claude5h"
-            else (q_pool, "gemini5h", "argonWeekly")
-        )
-        hint = _format_quota_reset_hint(quota_data, bucket_keys)
         detail = f"quota: {detail}{hint}"
     return verdict.sufficient, detail
 
