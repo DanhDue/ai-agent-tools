@@ -139,10 +139,14 @@ def _fake_claude(bin_dir: Path) -> Path:
 def _review(
     repo: Path, tmp_path: Path, *extra: str
 ) -> tuple[subprocess.CompletedProcess[str], Path]:
-    """Run `run_external_review.py run` in code mode with a fake claude; return the marker path."""
+    """Run `run_external_review.py run` in code mode with a fake claude; return the marker path.
+
+    Claude starts in the sandbox, so the marker lies in the cache folder of its CLI, where the rules let it write.
+    """
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
-    marker = tmp_path / "reviewer_invoked"
+    marker = home / "Library" / "Caches" / "claude-cli-nodejs" / "reviewer_invoked"
+    marker.parent.mkdir(parents=True, exist_ok=True)
     marker.unlink(missing_ok=True)
     bin_dir = _fake_claude(tmp_path / "bin")
     env = _git_env(

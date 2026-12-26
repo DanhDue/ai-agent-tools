@@ -322,6 +322,17 @@ class TestAuditAccountBlock(unittest.TestCase):
         self.assertEqual(report_after["profiles"]["prof_rogue"]["risk_level"], "CLEAN")
 
     def test_audit_detects_and_remediates_missing_login_keychain_symlink(self):
+        # The audit asks the keychain tool for a login; a stand-in that finds none keeps it off the host.
+        stand_in_dir = os.path.join(self.test_dir.name, "bin")
+        os.makedirs(stand_in_dir)
+        stand_in = os.path.join(stand_in_dir, "security")
+        with open(stand_in, "w") as f:
+            f.write("#!/bin/sh\nexit 44\n")
+        os.chmod(stand_in, 0o755)
+        path_patch = patch.dict(os.environ, {"PATH": os.pathsep.join([stand_in_dir, os.environ.get("PATH", "")])})
+        path_patch.start()
+        self.addCleanup(path_patch.stop)
+
         p_dir = self._create_mock_profile("prof_kc", machine_id="mid_kc_link")
         kc_dir = os.path.join(p_dir, "Library/Keychains")
         os.makedirs(kc_dir, exist_ok=True)

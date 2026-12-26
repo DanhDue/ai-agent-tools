@@ -1,13 +1,13 @@
 ---
 id: "task_05_stage4_one_epic"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "reviewer_isolation"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T18:00:49Z"
+completedAt: "2026-12-25T18:00:49Z"
 labels: ["feature", "concurrency"]
 order: "a05"
 review_tier: "full"
@@ -162,18 +162,18 @@ Then it exits 0, a warning names the folder of the set-aside and "run restore-le
 
 ## Definition of Done
 
-- [ ] A landing with foreign rows succeeds, keeps each row once and commits none of them (V2)
-- [ ] The subject of a base merge follows the commit format (V2)
-- [ ] `archive-done` archives one epic, and refuses when it cannot tell which (V2)
-- [ ] A row that arrives during the landing is kept (V2)
-- [ ] After a kill at each of three points `restore-ledgers` gives every row back once (V2)
-- [ ] A used slot survives the landing and goes away with a later cleanup (V2)
-- [ ] A rejected merge and a failed check leave the ledgers byte for byte (V2)
-- [ ] Each broken condition stops the landing with its own text and changes nothing (V2)
-- [ ] Rows that cannot be put back are reported and kept (V2)
-- [ ] The suites of the landing and of the task status pass (V3, V4)
-- [ ] The static checks pass on the files of this task (V5)
-- [ ] The ten assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-05.xml` (V6)
+- [x] A landing with foreign rows succeeds, keeps each row once and commits none of them (V2) — exit 0, 10 passed (RVI-HP-05)
+- [x] The subject of a base merge follows the commit format (V2) — exit 0, 10 passed (RVI-HP-06)
+- [x] `archive-done` archives one epic, and refuses when it cannot tell which (V2) — exit 0, 10 passed (RVI-EC-07)
+- [x] A row that arrives during the landing is kept (V2) — exit 0, 10 passed (RVI-ST-06)
+- [x] After a kill at each of three points `restore-ledgers` gives every row back once (V2) — exit 0, 10 passed (RVI-ST-07)
+- [x] A used slot survives the landing and goes away with a later cleanup (V2) — exit 0, 10 passed (RVI-ST-08)
+- [x] A rejected merge and a failed check leave the ledgers byte for byte (V2) — exit 0, 10 passed (RVI-AR-04, RVI-FR-06)
+- [x] Each broken condition stops the landing with its own text and changes nothing (V2) — exit 0, 10 passed (RVI-FR-07)
+- [x] Rows that cannot be put back are reported and kept (V2) — exit 0, 10 passed (RVI-FR-08)
+- [x] The suites of the landing and of the task status pass (V3, V4) — exit 0, 38 + 53 + 14 + 9 + 6 + 73 + 5 + 18 passed
+- [x] The static checks pass on the files of this task (V5) — exit 0, ruff clean, mypy no issues in 5 files
+- [x] The ten assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-05.xml` (V6) — exit 0, 10 passed (10 scenarios)
 
 ## Dependencies & Blockers
 

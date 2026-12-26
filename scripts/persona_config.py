@@ -181,6 +181,9 @@ _MODEL_FAILURE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"failed to authenticate",
         r"oauth (?:token|session) (?:has )?expired",
         r"(?:oauth|session|token|credential|auth)[^\n]*could not be refreshed",
+        r"^sandbox unavailable",
+        r"InvalidModelError",
+        r"model [^\n]*is not available",
     )
 )
 

@@ -1,0 +1,83 @@
+{"note_id": "task_02_worktree_in_use:p1:0", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "1cdaf6ec", "ts": "2026-12-25T22:48:28+00:00"}
+{"note_id": "task_02_worktree_in_use:p1:2", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "1cdaf6ec", "ts": "2026-12-25T22:48:28+00:00"}
+{"note_id": "task_02_worktree_in_use:p1:4", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "1cdaf6ec", "ts": "2026-12-25T22:48:29+00:00"}
+{"note_id": "task_02_worktree_in_use:p1:6", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "1cdaf6ec", "ts": "2026-12-25T22:48:29+00:00"}
+{"note_id": "task_04_review_copy:p1:1", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "1cdaf6ec", "ts": "2026-12-25T22:48:29+00:00"}
+{"note_id": "task_04_review_copy:p1:2", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "1cdaf6ec", "ts": "2026-12-25T22:48:29+00:00"}
+{"note_id": "task_04_review_copy:p1:3", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "1cdaf6ec", "ts": "2026-12-25T22:48:29+00:00"}
+{"note_id": "task_06_provider_ready:p1:2", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "1cdaf6ec", "ts": "2026-12-25T22:48:29+00:00"}
+{"note_id": "task_06_provider_ready:p1:5", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "1cdaf6ec", "ts": "2026-12-25T22:48:30+00:00"}
+{"note_id": "task_09_review_runner:p1:0", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "1cdaf6ec", "ts": "2026-12-25T22:48:30+00:00"}
+{"note_id": "task_09_review_runner:p1:1", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "1cdaf6ec", "ts": "2026-12-25T22:48:30+00:00"}
+{"note_id": "task_09_review_runner:p1:2", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "1cdaf6ec", "ts": "2026-12-25T22:48:30+00:00"}
+{"note_id": "task_09_review_runner:p1:3", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "1cdaf6ec", "ts": "2026-12-25T22:48:31+00:00"}
+{"note_id": "task_09_review_runner:p1:4", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "1cdaf6ec", "ts": "2026-12-25T22:48:31+00:00"}
+{"note_id": "task_09_review_runner:p1:5", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "1cdaf6ec", "ts": "2026-12-25T22:48:31+00:00"}
+{"note_id": "task_09_review_runner:p1:6", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "1cdaf6ec", "ts": "2026-12-25T22:48:31+00:00"}
+{"note_id": "task_09_review_runner:p1:7", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "1cdaf6ec", "ts": "2026-12-25T22:48:31+00:00"}
+{"note_id": "task_03_quota_server:p1:0", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "853c28ce", "ts": "2026-12-25T22:48:32+00:00"}
+{"note_id": "task_03_quota_server:p1:1", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "853c28ce", "ts": "2026-12-25T22:48:32+00:00"}
+{"note_id": "task_03_quota_server:p1:2", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "853c28ce", "ts": "2026-12-25T22:48:32+00:00"}
+{"note_id": "task_03_quota_server:p1:3", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "853c28ce", "ts": "2026-12-25T22:48:33+00:00"}
+{"note_id": "task_06_provider_ready:p1:0", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "853c28ce", "ts": "2026-12-25T22:48:33+00:00"}
+{"note_id": "task_06_provider_ready:p1:1", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "853c28ce", "ts": "2026-12-25T22:48:33+00:00"}
+{"note_id": "task_06_provider_ready:p1:3", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "853c28ce", "ts": "2026-12-25T22:48:33+00:00"}
+{"note_id": "task_06_provider_ready:p1:4", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "853c28ce", "ts": "2026-12-25T22:48:34+00:00"}
+{"note_id": "task_07_sandbox:p2:0", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "853c28ce", "ts": "2026-12-25T22:48:34+00:00"}
+{"note_id": "task_07_sandbox:p2:1", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "853c28ce", "ts": "2026-12-25T22:48:34+00:00"}
+{"note_id": "task_07_sandbox:p2:2", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "853c28ce", "ts": "2026-12-25T22:48:35+00:00"}
+{"note_id": "task_07_sandbox:p2:3", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "853c28ce", "ts": "2026-12-25T22:48:35+00:00"}
+{"note_id": "task_08_dispatchers:p1:3", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "853c28ce", "ts": "2026-12-25T22:48:35+00:00"}
+{"note_id": "task_08_dispatchers:p1:4", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "853c28ce", "ts": "2026-12-25T22:48:36+00:00"}
+{"note_id": "task_01_host_isolation:p1:6", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "e5d344a2", "ts": "2026-12-25T22:48:36+00:00"}
+{"note_id": "task_05_stage4_one_epic:p1:0", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "e5d344a2", "ts": "2026-12-25T22:48:36+00:00"}
+{"note_id": "task_05_stage4_one_epic:p1:1", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "e5d344a2", "ts": "2026-12-25T22:48:37+00:00"}
+{"note_id": "task_05_stage4_one_epic:p1:3", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "e5d344a2", "ts": "2026-12-25T22:48:37+00:00"}
+{"note_id": "task_05_stage4_one_epic:p1:6", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "e5d344a2", "ts": "2026-12-25T22:48:37+00:00"}
+{"note_id": "task_05_stage4_one_epic:p1:7", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "e5d344a2", "ts": "2026-12-25T22:48:37+00:00"}
+{"note_id": "task_05_stage4_one_epic:p1:9", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "e5d344a2", "ts": "2026-12-25T22:48:38+00:00"}
+{"note_id": "task_10_texts:p1:0", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "e5d344a2", "ts": "2026-12-25T22:48:38+00:00"}
+{"note_id": "task_10_texts:p1:1", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "e5d344a2", "ts": "2026-12-25T22:48:38+00:00"}
+{"note_id": "task_10_texts:p1:2", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "e5d344a2", "ts": "2026-12-25T22:48:39+00:00"}
+{"note_id": "task_10_texts:p1:3", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "e5d344a2", "ts": "2026-12-25T22:48:39+00:00"}
+{"note_id": "task_11_registration_and_acceptance:p1:1", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "e5d344a2", "ts": "2026-12-25T22:48:39+00:00"}
+{"note_id": "task_11_registration_and_acceptance:p1:2", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "e5d344a2", "ts": "2026-12-25T22:48:40+00:00"}
+{"note_id": "task_11_registration_and_acceptance:p1:3", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "e5d344a2", "ts": "2026-12-25T22:48:40+00:00"}
+{"note_id": "task_11_registration_and_acceptance:p1:4", "disposition": "FIX_NOW", "rationale": "fixed in the fix round", "ref": "e5d344a2", "ts": "2026-12-25T22:48:40+00:00"}
+{"note_id": "task_02_worktree_in_use:p1:3", "disposition": "FIX_NOW", "rationale": "recorded in the HLD (SE-22, SE-23, LCD-3)", "ref": "33e27dd5", "ts": "2026-12-25T22:48:41+00:00"}
+{"note_id": "task_05_stage4_one_epic:p1:2", "disposition": "FIX_NOW", "rationale": "recorded in the HLD (SE-22, SE-23, LCD-3)", "ref": "33e27dd5", "ts": "2026-12-25T22:48:41+00:00"}
+{"note_id": "task_05_stage4_one_epic:p1:4", "disposition": "FIX_NOW", "rationale": "recorded in the HLD (SE-22, SE-23, LCD-3)", "ref": "33e27dd5", "ts": "2026-12-25T22:48:41+00:00"}
+{"note_id": "task_11_registration_and_acceptance:p1:0", "disposition": "FIX_NOW", "rationale": "recorded in the HLD (SE-22, SE-23, LCD-3)", "ref": "33e27dd5", "ts": "2026-12-25T22:48:42+00:00"}
+{"note_id": "task_04_review_copy:p1:5", "disposition": "DEFER", "rationale": "Linux only: a start time can move after a clock step; the kit's hosts are macOS", "ref": null, "ts": "2026-12-25T22:48:42+00:00"}
+{"note_id": "task_11_registration_and_acceptance:p1:6", "disposition": "DEFER", "rationale": "verify.sh does not list suites that skipped their sandbox tests; small follow-up", "ref": null, "ts": "2026-12-25T22:48:42+00:00"}
+{"note_id": "task_01_host_isolation:p1:1", "disposition": "DISMISS", "rationale": "tests on main copy verify.sh into a kit without the folder; when the folder is missing here, the guard suite of section 67 fails", "ref": null, "ts": "2026-12-25T22:48:42+00:00"}
+{"note_id": "task_01_host_isolation:p1:0", "disposition": "DISMISS", "rationale": "declared deviation, confirmed", "ref": null, "ts": "2026-12-25T22:48:43+00:00"}
+{"note_id": "task_01_host_isolation:p1:2", "disposition": "DISMISS", "rationale": "limit of the design; verify.sh covers the whole suite run", "ref": null, "ts": "2026-12-25T22:48:43+00:00"}
+{"note_id": "task_01_host_isolation:p1:3", "disposition": "DISMISS", "rationale": "as the task prescribes", "ref": null, "ts": "2026-12-25T22:48:43+00:00"}
+{"note_id": "task_01_host_isolation:p1:4", "disposition": "DISMISS", "rationale": "harmless", "ref": null, "ts": "2026-12-25T22:48:44+00:00"}
+{"note_id": "task_01_host_isolation:p1:5", "disposition": "DISMISS", "rationale": "harmless", "ref": null, "ts": "2026-12-25T22:48:44+00:00"}
+{"note_id": "task_01_host_isolation:p1:7", "disposition": "DISMISS", "rationale": "a note in the task text only", "ref": null, "ts": "2026-12-25T22:48:44+00:00"}
+{"note_id": "task_01_host_isolation:p1:8", "disposition": "DISMISS", "rationale": "fails loudly", "ref": null, "ts": "2026-12-25T22:48:45+00:00"}
+{"note_id": "task_01_host_isolation:p1:9", "disposition": "DISMISS", "rationale": "the gate before the review runs the whole verify.sh", "ref": null, "ts": "2026-12-25T22:48:45+00:00"}
+{"note_id": "task_02_worktree_in_use:p1:1", "disposition": "DISMISS", "rationale": "a test on main asks for the present behaviour (SE-24)", "ref": null, "ts": "2026-12-25T22:48:45+00:00"}
+{"note_id": "task_02_worktree_in_use:p1:5", "disposition": "DISMISS", "rationale": "errs to 'in use', so nothing is lost", "ref": null, "ts": "2026-12-25T22:48:46+00:00"}
+{"note_id": "task_03_quota_server:p1:4", "disposition": "DISMISS", "rationale": "wording of the task text only", "ref": null, "ts": "2026-12-25T22:48:46+00:00"}
+{"note_id": "task_04_review_copy:p1:0", "disposition": "DISMISS", "rationale": "the test is stronger than the wording", "ref": null, "ts": "2026-12-25T22:48:46+00:00"}
+{"note_id": "task_04_review_copy:p1:4", "disposition": "DISMISS", "rationale": "the task says the helper stays", "ref": null, "ts": "2026-12-25T22:48:47+00:00"}
+{"note_id": "task_04_review_copy:p1:6", "disposition": "DISMISS", "rationale": "the contract asks for a fresh answer before each removal", "ref": null, "ts": "2026-12-25T22:48:47+00:00"}
+{"note_id": "task_04_review_copy:p1:7", "disposition": "DISMISS", "rationale": "test hygiene without effect", "ref": null, "ts": "2026-12-25T22:48:48+00:00"}
+{"note_id": "task_05_stage4_one_epic:p1:5", "disposition": "DISMISS", "rationale": "cosmetic", "ref": null, "ts": "2026-12-25T22:48:48+00:00"}
+{"note_id": "task_05_stage4_one_epic:p1:8", "disposition": "DISMISS", "rationale": "as the contract says", "ref": null, "ts": "2026-12-25T22:48:48+00:00"}
+{"note_id": "task_06_provider_ready:p1:6", "disposition": "DISMISS", "rationale": "checked on the host on 2026-12-26: Kiro offers all three ids of the catalogue", "ref": null, "ts": "2026-12-25T22:48:49+00:00"}
+{"note_id": "task_07_sandbox:p1:0", "disposition": "DISMISS", "rationale": "checked on the host: the cache folder is empty and run-receipts holds a lock only", "ref": null, "ts": "2026-12-25T22:48:49+00:00"}
+{"note_id": "task_07_sandbox:p1:1", "disposition": "DISMISS", "rationale": "confirmation", "ref": null, "ts": "2026-12-25T22:48:49+00:00"}
+{"note_id": "task_07_sandbox:p1:2", "disposition": "DISMISS", "rationale": "confirmation", "ref": null, "ts": "2026-12-25T22:48:50+00:00"}
+{"note_id": "task_07_sandbox:p1:3", "disposition": "DISMISS", "rationale": "confirmation", "ref": null, "ts": "2026-12-25T22:48:50+00:00"}
+{"note_id": "task_07_sandbox:p1:4", "disposition": "DISMISS", "rationale": "confirmation", "ref": null, "ts": "2026-12-25T22:48:51+00:00"}
+{"note_id": "task_07_sandbox:p2:4", "disposition": "DISMISS", "rationale": "confirmation", "ref": null, "ts": "2026-12-25T22:48:51+00:00"}
+{"note_id": "task_08_dispatchers:p1:0", "disposition": "DISMISS", "rationale": "a test on main asks for the present behaviour; every production call names the mode (SE-25)", "ref": null, "ts": "2026-12-25T22:48:51+00:00"}
+{"note_id": "task_08_dispatchers:p1:1", "disposition": "DISMISS", "rationale": "only stderr of a failed run is searched", "ref": null, "ts": "2026-12-25T22:48:52+00:00"}
+{"note_id": "task_08_dispatchers:p1:2", "disposition": "DISMISS", "rationale": "the refusal is the whole text in both dispatchers", "ref": null, "ts": "2026-12-25T22:48:52+00:00"}
+{"note_id": "task_08_dispatchers:p1:5", "disposition": "DISMISS", "rationale": "wording of the task text only", "ref": null, "ts": "2026-12-25T22:48:52+00:00"}
+{"note_id": "task_08_dispatchers:p1:6", "disposition": "DISMISS", "rationale": "harmless", "ref": null, "ts": "2026-12-25T22:48:52+00:00"}
+{"note_id": "task_11_registration_and_acceptance:p1:5", "disposition": "DISMISS", "rationale": "a note in the task text only", "ref": null, "ts": "2026-12-25T22:48:53+00:00"}

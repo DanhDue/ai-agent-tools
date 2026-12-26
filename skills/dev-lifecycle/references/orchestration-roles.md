@@ -61,7 +61,7 @@ python3 scripts/resume_context.py --emit-prompt brief --brief-role <task-impleme
 | `gate4-verifier` | Role 2.3 | `write` | Runs full Gate 4 on a fresh context |
 | `principal-reviser` | Role 2.1 | inline or same-model subagent | Revises HLD, BDD and task prose after `/principal-review` findings; read-only on `src/`/`tests/` |
 | `fix-planner` | Role 2.1 | `read-only` | Drafts fix plan for high-risk findings (returns `plan_markdown` mandating `## Same-Family Enumeration`, `## Before/After Trace`, and `## Convergence Options`; Orchestrator writes `fix_plan_round<N>.md`) and classifies against halt criteria |
-| `stage4-integrator` | Role 2.3 | `write` | Executes Stage 4 `archive-done`, rebase/verify-tier, and `integrate_branch.py land` after Role 1.0 Gate 5 sign-off |
+| `stage4-integrator` | Role 2.3 | `write` | Executes Stage 4 `archive-done --epic-dir <epic_dir>`, rebase/verify-tier, and `integrate_branch.py land` after Role 1.0 Gate 5 sign-off |
 
 ## 3. Summary Contracts
 

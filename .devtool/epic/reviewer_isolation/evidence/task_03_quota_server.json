@@ -1,0 +1,226 @@
+{
+  "schema": 1,
+  "task": "task_03_quota_server",
+  "runs": {
+    "red": {
+      "head": "7d71c96a25018d7caf7d668885f24d37a8040f98",
+      "tree": "43ffc518264d5454fa461b106294a90c26f03296",
+      "patch_id": "f2edd96ba671bfad4783f155f26f61f64a1627b2",
+      "started": "2026-12-25T16:28:02Z",
+      "finished": "2026-12-25T16:28:10Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_quota_server_integration.py::test_rvi_hp_03_stopping_the_quota_server_leaves_its_clients_alone",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T16:28:02Z",
+          "finished": "2026-12-25T16:28:09Z",
+          "output_tail": [
+            "F.                                                                       [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_rvi_hp_03_stopping_the_quota_server_leaves_its_clients_alone[on-the-port] _",
+            "tests/test_rvi_quota_server_integration.py:237: in test_rvi_hp_03_stopping_the_quota_server_leaves_its_clients_alone",
+            "    assert {pid for pid, _ in signals.sent} == {server.pid}",
+            "E   assert {61333, 61338} == {61333}",
+            "E     ",
+            "E     Extra items in the left set:",
+            "E     61338",
+            "E     Use -v to get more diff",
+            "----------------------------- Captured stdout call -----------------------------",
+            "\u001b[38;2;56;189;248m🛑 Đang dừng Quota Web Server (PID 61333)...\u001b[0m",
+            "\u001b[1m\u001b[38;2;114;188;130m✅ Đã dừng Quota Web Server thành công.\u001b[0m",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_rvi_quota_server_integration.py::test_rvi_hp_03_stopping_the_quota_server_leaves_its_clients_alone[on-the-port]",
+            "1 failed, 1 passed in 7.44s"
+          ],
+          "output_sha256": "ff3394fdd29592f838aef3db982fa4e52e31fbd073f5a03b87a46c37e10d4560",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "7d71c96a25018d7caf7d668885f24d37a8040f98",
+      "tree": "d0dd9d68e5aa7d11b85fda4932952f67ff35fb7a",
+      "patch_id": "cc07a4c402f4a7dd0b31e94bbe82d54d0cfade5c",
+      "started": "2026-12-25T16:31:37Z",
+      "finished": "2026-12-25T16:32:41Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_quota_server_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T16:31:37Z",
+          "finished": "2026-12-25T16:31:57Z",
+          "output_tail": [
+            "............                                                             [100%]",
+            "12 passed in 19.60s"
+          ],
+          "output_sha256": "52c23470f66a17658021af6ef3b88e8d396eb84878c903b5f078f236dc4e10c8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_agy_quota.py tests/test_check_quota_dynamic_provider_tiers.py tests/test_kiro_quota.py tests/test_claude_quota.py tests/test_cqra_quota_discovery.py tests/test_cqra_quota_ui.py tests/test_aeh_dashboard_state_integration.py tests/test_rsdh_quota_modal_stack.py tests/test_asdl_check_document_and_quota_reload_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T16:31:57Z",
+          "finished": "2026-12-25T16:32:22Z",
+          "output_tail": [
+            "........................................................................ [ 47%]",
+            ".................................................................. [ 91%]",
+            ".............                                                            [100%]",
+            "151 passed, 6 subtests passed in 25.19s"
+          ],
+          "output_sha256": "bb3d0b94c3b00e91e3844f873b15f3ccd588c0c1d27c30281c747cf62820a892",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/agy_quota.py tests/test_rvi_quota_server_integration.py tests/test_agy_quota.py tests/test_check_quota_dynamic_provider_tiers.py && ruff format --check tests/test_rvi_quota_server_integration.py tests/test_agy_quota.py tests/test_check_quota_dynamic_provider_tiers.py && mypy --ignore-missing-imports --follow-imports=silent scripts/agy_quota.py tests/test_rvi_quota_server_integration.py tests/test_agy_quota.py tests/test_check_quota_dynamic_provider_tiers.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T16:32:22Z",
+          "finished": "2026-12-25T16:32:22Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 4 source files"
+          ],
+          "output_sha256": "da0368434d916272e2ddfe3344f33e905d7e7fe1f44c79b917f5a3154ee98b06",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/rvi-task-03.xml tests/test_rvi_quota_server_integration.py",
+          "expect": "exit 0; results build/test-results/rvi-task-03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T16:32:22Z",
+          "finished": "2026-12-25T16:32:40Z",
+          "output_tail": [
+            "............                                                             [100%]",
+            "12 passed in 17.49s"
+          ],
+          "output_sha256": "05ba86063bc0fcd7aa046f40b739516b58bf11f527120fe23a1a26102f87aeb7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/rvi-task-03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 12,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_rvi_hp_03_stopping_the_quota_server_leaves_its_clients_alone[on-the-port]",
+                  "classname": "tests.test_rvi_quota_server_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_hp_03_stopping_the_quota_server_leaves_its_clients_alone[moved-to-a-later-port]",
+                  "classname": "tests.test_rvi_quota_server_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ec_05_a_stale_pid_file_does_not_point_at_another_program",
+                  "classname": "tests.test_rvi_quota_server_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_04_a_server_that_ignores_the_polite_signal_is_ended_and_a_taken_over_port_is_not_touched[ignores-sigterm]",
+                  "classname": "tests.test_rvi_quota_server_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_04_a_server_that_ignores_the_polite_signal_is_ended_and_a_taken_over_port_is_not_touched[ends-on-sigterm-and-the-port-is-taken]",
+                  "classname": "tests.test_rvi_quota_server_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_04_a_server_that_ignores_the_polite_signal_is_ended_and_a_taken_over_port_is_not_touched[ends-during-the-protection-check]",
+                  "classname": "tests.test_rvi_quota_server_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_04_a_server_that_ignores_the_polite_signal_is_ended_and_a_taken_over_port_is_not_touched[reused-number-from-the-protection-check]",
+                  "classname": "tests.test_rvi_quota_server_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_04_a_server_that_ignores_the_polite_signal_is_ended_and_a_taken_over_port_is_not_touched[reused-number-from-the-first-signal]",
+                  "classname": "tests.test_rvi_quota_server_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_fr_04_the_server_is_not_stopped_when_nobody_can_say_who_listens[lsof-answers-nobody]",
+                  "classname": "tests.test_rvi_quota_server_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_fr_04_the_server_is_not_stopped_when_nobody_can_say_who_listens[path-without-lsof]",
+                  "classname": "tests.test_rvi_quota_server_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_fr_04_the_server_is_not_stopped_when_nobody_can_say_who_listens[lsof-runs-too-long]",
+                  "classname": "tests.test_rvi_quota_server_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ar_03_a_protected_process_is_never_stopped",
+                  "classname": "tests.test_rvi_quota_server_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/agy_quota.py",
+            "tests/test_agy_quota.py",
+            "tests/test_check_quota_dynamic_provider_tiers.py",
+            "tests/test_rvi_quota_server_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T16:28:10Z",
+      "red_seq": 1
+    }
+  }
+}

@@ -1,13 +1,13 @@
 ---
 id: "task_04_review_copy"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "reviewer_isolation"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T18:00:45Z"
+completedAt: "2026-12-25T18:00:45Z"
 labels: ["feature", "concurrency", "security"]
 order: "a04"
 review_tier: "full"
@@ -140,14 +140,14 @@ Then the first answer has an entry with the path of the worktree and "in use by 
 
 ## Definition of Done
 
-- [ ] A worktree of a person whose name ends in `-review-2` survives a review and `worktree-gc` (V2)
-- [ ] Only a marker that proves a dead owner counts, and both callers use the same function (V2)
-- [ ] A review does not replace a folder in its place (V2)
-- [ ] After each kill the next review removes the copy, or the copy holds no secret file (V2)
-- [ ] The dashboard keeps a worktree in use and removes it later (V2)
-- [ ] The suites of the review copies, of `worktree-gc` and of the dashboard pass (V3, V4, V5)
-- [ ] The static checks pass on the files of this task (V6)
-- [ ] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-04.xml` (V7)
+- [x] A worktree of a person whose name ends in `-review-2` survives a review and `worktree-gc` (V2) — V2 exit 0, 8 passed; RVI-HP-04 passes (`notes.txt` kept, `DIRTY_PROTECTED` / `uncommitted_changes`)
+- [x] Only a marker that proves a dead owner counts, and both callers use the same function (V2) — V2 exit 0, 8 passed; RVI-EC-04 passes (12 folder cases, spy sees `is_dead_review_copy` from `classify_worktrees` and `prune_dead_review_worktrees`)
+- [x] A review does not replace a folder in its place (V2) — V2 exit 0, 8 passed; RVI-EC-06 passes (`ProofBlocked`, `notes.txt` kept)
+- [x] After each kill the next review removes the copy, or the copy holds no secret file (V2) — V2 exit 0, 8 passed; RVI-ST-05 passes at all 4 kill points
+- [x] The dashboard keeps a worktree in use and removes it later (V2) — V2 exit 0, 8 passed; RVI-FR-05 passes (`skipped_in_use`, then `removed`)
+- [x] The suites of the review copies, of `worktree-gc` and of the dashboard pass (V3, V4, V5) — V3 exit 0, V4 exit 0, V5 exit 0 (`run_task_checks.py verify`, passed=7 failed=0)
+- [x] The static checks pass on the files of this task (V6) — V6 exit 0 (ruff check, ruff format --check, mypy: 7 files, no issues)
+- [x] The five assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-04.xml` (V7) — V7 exit 0, 8 tests, 0 failures, report written 2026-12-26 00:41
 
 ## Dependencies & Blockers
 

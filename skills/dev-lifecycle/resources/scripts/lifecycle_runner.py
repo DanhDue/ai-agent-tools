@@ -1451,6 +1451,39 @@ class ModelDispatcher:
         launch_env = pc.build_dispatch_env(cmd, os.environ)
         if self.worktree_dir:
             launch_env = inject_worktree_kit_env(launch_env, Path(self.worktree_dir))
+        mode = (
+            str(ctx["mode"])
+            if isinstance(ctx, dict) and "mode" in ctx
+            else _mode_from_args(args)
+        )
+        agy = _agy_dispatch()
+        try:
+            with agy.read_only_box(mode, cmd, launch_env) as (run_cmd, run_env):
+                return self._run_direct(
+                    cli, run_cmd, run_env, prompt, ctx, direct_log_path
+                )
+        except agy.SandboxUnavailable as exc:
+            err_msg = str(exc)
+            self._write_direct_dispatch_log(
+                direct_log_path,
+                cli=cli,
+                cmd=cmd,
+                returncode=1,
+                stdout="",
+                stderr=err_msg,
+            )
+            return 1, "", err_msg
+
+    def _run_direct(
+        self,
+        cli: str,
+        cmd: list[str],
+        launch_env: dict[str, str],
+        prompt: str,
+        ctx: object,
+        direct_log_path: Path | None,
+    ) -> tuple[int, str, str]:
+        """Start `cmd` as a supervised process group, feed it `prompt`, and return its exit code, output and error text."""
         agy = _agy_dispatch()
         try:
             proc = agy.spawn_supervised(

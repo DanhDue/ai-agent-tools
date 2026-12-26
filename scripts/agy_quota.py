@@ -2487,27 +2487,21 @@ def _resolve_host_username() -> str:
     )
 
 
+def _claude_keychain_find_commands(
+    user: str, kc_path: Path | None
+) -> tuple[list[str], list[str]]:
+    """The two forms of the lookup of 'Claude Code-credentials': by service, then by service and account `user`."""
+    suffix = [str(kc_path)] if kc_path is not None else []
+    item = ["security", "find-generic-password", "-s", "Claude Code-credentials"]
+    return [*item, "-w", *suffix], [*item, "-a", user, "-w", *suffix]
+
+
 def _probe_claude_keychain_json(user: str, kc_path: Path | None = None) -> dict | None:
     """Read-only lookup of 'Claude Code-credentials' in a specific keychain (or default when None)."""
-    suffix = [str(kc_path)] if kc_path is not None else []
-    cmd = ["security", "find-generic-password", "-s", "Claude Code-credentials", "-w", *suffix]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=2.0)
+    by_service, by_account = _claude_keychain_find_commands(user, kc_path)
+    proc = subprocess.run(by_service, capture_output=True, text=True, timeout=2.0)
     if proc.returncode != 0:
-        proc = subprocess.run(
-            [
-                "security",
-                "find-generic-password",
-                "-s",
-                "Claude Code-credentials",
-                "-a",
-                user,
-                "-w",
-                *suffix,
-            ],
-            capture_output=True,
-            text=True,
-            timeout=2.0,
-        )
+        proc = subprocess.run(by_account, capture_output=True, text=True, timeout=2.0)
     if proc.returncode == 0 and proc.stdout:
         stdout_clean = proc.stdout.strip()
         if stdout_clean.startswith("{") and stdout_clean.endswith("}"):
@@ -2534,12 +2528,15 @@ def _own_profile_claude_keychains() -> list[Path]:
 
 def _sync_claude_credentials_to_host_keychain(
     user: str, data: dict, host_kc: Path | None
-) -> None:
-    """Persist refreshed/discovered Claude credentials strictly to host login.keychain-db (never profile keychains)."""
+) -> bool:
+    """Persist refreshed/discovered Claude credentials strictly to host login.keychain-db (never profile keychains).
+
+    True when the keychain took the record.
+    """
     if host_kc is None or "antigravity_homes" in str(host_kc):
-        return
+        return False
     try:
-        subprocess.run(
+        stored = subprocess.run(
             [
                 "security",
                 "add-generic-password",
@@ -2556,20 +2553,24 @@ def _sync_claude_credentials_to_host_keychain(
             timeout=2.0,
         )
     except Exception:
-        pass
+        return False
+    return stored.returncode == 0
 
 
-def get_claude_oauth_token() -> tuple[str | None, str | None, bool]:
+def get_claude_oauth_token(
+    min_valid_seconds: int = 60,
+) -> tuple[str | None, str | None, bool]:
     """Retrieve Claude Code OAuth access token.
 
-    Returns (token, email, is_logged_in).
+    Returns (token, email, is_logged_in). A stored token counts as valid when it ends later than
+    `min_valid_seconds` from now; otherwise the renewal below runs.
     Checks:
     1. Environment variable CLAUDE_CODE_OAUTH_TOKEN
     2. macOS Keychain item 'Claude Code-credentials' (host login.keychain-db first, then read-only
        fallback to the calling session's own profile keychain; no other profile's keychain is read)
        - Never mutates profile keychains or global security default-keychain / list-keychains
        - If access token is empty or expired but refresh token exists, auto-refreshes via platform.claude.com/v1/oauth/token
-    3. Plaintext fallback ~/.claude/.credentials.json
+    3. Plaintext fallback ~/.claude/.credentials.json, judged by its end time like a stored record
     """
     # 1. Environment variable
     env_token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
@@ -2589,7 +2590,9 @@ def get_claude_oauth_token() -> tuple[str | None, str | None, bool]:
             oauth_primary = primary_data.get("claudeAiOauth", {})
             acc_primary = (oauth_primary.get("accessToken") or "").strip()
             exp_primary = int(oauth_primary.get("expiresAt") or 0)
-            if acc_primary and (exp_primary == 0 or exp_primary > now_ms + 60000):
+            if acc_primary and (
+                exp_primary == 0 or exp_primary > now_ms + min_valid_seconds * 1000
+            ):
                 return acc_primary, None, True
             records.append((True, primary_data))
 
@@ -2616,7 +2619,9 @@ def get_claude_oauth_token() -> tuple[str | None, str | None, bool]:
             oauth = rec_data.get("claudeAiOauth", {})
             access_token = (oauth.get("accessToken") or "").strip()
             expires_at = int(oauth.get("expiresAt") or 0)
-            if access_token and (expires_at == 0 or expires_at > now_ms + 60000):
+            if access_token and (
+                expires_at == 0 or expires_at > now_ms + min_valid_seconds * 1000
+            ):
                 if not is_host_rec:
                     _sync_claude_credentials_to_host_keychain(user, rec_data, host_kc)
                 return access_token, None, True
@@ -2659,10 +2664,16 @@ def get_claude_oauth_token() -> tuple[str | None, str | None, bool]:
                             updated_doc["claudeAiOauth"]["expiresAt"] = now_ms + (
                                 exp_in * 1000
                             )
-                            _sync_claude_credentials_to_host_keychain(
+                            if _sync_claude_credentials_to_host_keychain(
                                 user, updated_doc, host_kc
+                            ):
+                                return new_acc, None, True
+                            # The renewal replaced the refresh token: a login that was not stored is lost,
+                            # and each further renewal would lose one more.
+                            sys.stderr.write(
+                                "Warning: renewed Claude login could not be stored; not renewing further.\n"
                             )
-                            return new_acc, None, True
+                            break
             except Exception as ref_err:
                 sys.stderr.write(
                     f"Warning: Claude token auto-refresh failed: {ref_err}\n"
@@ -2678,7 +2689,11 @@ def get_claude_oauth_token() -> tuple[str | None, str | None, bool]:
                 c_json = json.load(f)
             oauth = c_json.get("claudeAiOauth", {})
             token = (oauth.get("accessToken") or "").strip()
-            if token:
+            expires_at = int(oauth.get("expiresAt") or 0)
+            if token and (
+                expires_at == 0
+                or expires_at > int(time.time() * 1000) + min_valid_seconds * 1000
+            ):
                 return token, None, True
         except Exception:
             pass
@@ -4202,6 +4217,125 @@ def parse_kiro_usage_limits(
     }
 
 
+def _kiro_env() -> dict[str, str]:
+    """The only two variables that the Kiro CLI gets when the kit asks it for quota or models."""
+    return {
+        "HOME": REAL_HOME,
+        "PATH": f"{REAL_HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
+    }
+
+
+def fetch_kiro_models() -> list[str] | None:
+    """Model ids that `kiro-cli chat --list-models` offers, or None when Kiro cannot say.
+
+    A missing program, an error, other data or an empty list all give None, and a caller never
+    refuses a model on None: other versions of the CLI may lack the command.
+    """
+    kiro_bin = get_kiro_bin_path()
+    if not kiro_bin:
+        return None
+    try:
+        proc = subprocess.run(
+            [kiro_bin, "chat", "--list-models", "--format", "json"],
+            env=_kiro_env(),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=15.0,
+        )
+        if proc.returncode != 0:
+            return None
+        entries = json.loads(proc.stdout).get("models")
+    except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+        return None
+    if not isinstance(entries, list):
+        return None
+    ids = [
+        entry["model_id"]
+        for entry in entries
+        if isinstance(entry, dict) and isinstance(entry.get("model_id"), str)
+    ]
+    return ids or None
+
+
+_KEYCHAIN_ITEM_NOT_FOUND = 44  # exit code of `security` for errSecItemNotFound
+
+
+def _oauth_holds_token(oauth: object) -> bool:
+    """True when the `claudeAiOauth` value `oauth` holds an access token or a refresh token."""
+    return isinstance(oauth, dict) and any(
+        str(oauth.get(key) or "").strip() for key in ("accessToken", "refreshToken")
+    )
+
+
+def _record_holds_no_login(text: str) -> bool:
+    """True only when `text` is a JSON object that holds no access token and no refresh token.
+
+    A record without `claudeAiOauth` counts: Claude keeps other data in the same item. Text that is not a JSON
+    object is not a record that was read.
+    """
+    try:
+        record = json.loads(text)
+    except ValueError:
+        return False
+    return isinstance(record, dict) and not _oauth_holds_token(record.get("claudeAiOauth"))
+
+
+def _keychain_holds_no_login(user: str, keychain: Path) -> bool:
+    """True only when it is certain that `keychain` holds no Claude login. Reads only.
+
+    That is so when `security` says for both forms of the lookup that the item does not exist, or when the record
+    that it gives holds no token. A time limit, another exit code and output that is not a record leave a login
+    that may be stored.
+    """
+    for command in _claude_keychain_find_commands(user, keychain):
+        try:
+            proc = subprocess.run(command, capture_output=True, text=True, timeout=2.0)
+        except Exception:
+            return False
+        if proc.returncode == 0:
+            return _record_holds_no_login(proc.stdout)
+        if proc.returncode != _KEYCHAIN_ITEM_NOT_FOUND:
+            return False
+    return True
+
+
+def _claude_login_certainly_absent(host_kc: Path) -> bool:
+    """True only when it is certain that no Claude login is stored: not in `host_kc`, the own profile keychain or ~/.claude/.credentials.json.
+
+    A place is certain to hold none when it does not exist (the item for `security`, the file) or when its
+    record was read and holds no token. Anything else counts as a login that may be stored: a time limit,
+    another exit code, output that is not JSON, a file that cannot be read. Reads only: nothing is renewed.
+    """
+    user = _resolve_host_username()
+    keychains = (host_kc, *_own_profile_claude_keychains())
+    if not all(_keychain_holds_no_login(user, keychain) for keychain in keychains):
+        return False
+    credentials = Path(REAL_HOME) / ".claude" / ".credentials.json"
+    try:
+        return not credentials.exists() or _record_holds_no_login(
+            credentials.read_text(encoding="utf-8")
+        )
+    except Exception:
+        return False
+
+
+def claude_login_outlasts(seconds: int) -> bool:
+    """False unless a token is found or it is certain that no Claude login is stored.
+
+    A home without a login keychain is never asked, and `CLAUDE_CODE_OAUTH_TOKEN` counts as a login that
+    outlasts. The token is asked for once, so a login that is too short is renewed at most once per
+    refresh token. Without a token, only a login that is certain to be absent gives True (Claude then reports
+    the missing login itself); a stored login that has ended, or ends within `seconds`, and cannot be renewed
+    gives False, and so does a place that cannot be read, because it may hold a login.
+    """
+    host_kc = Path(REAL_HOME) / "Library" / "Keychains" / "login.keychain-db"
+    if not host_kc.is_file():
+        return True
+    token, _email, _logged_in = get_claude_oauth_token(min_valid_seconds=seconds)
+    return bool(token) or _claude_login_certainly_absent(host_kc)
+
+
 def fetch_kiro_quota() -> dict:
     kiro_bin = get_kiro_bin_path()
     if not kiro_bin:
@@ -4231,10 +4365,7 @@ def fetch_kiro_quota() -> dict:
             },
         }
 
-    env = {
-        "HOME": REAL_HOME,
-        "PATH": f"{REAL_HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
-    }
+    env = _kiro_env()
 
     # 1. Check whoami
     email = ""
@@ -6361,26 +6492,73 @@ def is_server_alive(port: int = 8765) -> bool:
         return False
 
 
-def get_server_pid(port: int = 8765) -> int | None:
-    if PID_FILE.is_file():
-        try:
-            pid = int(PID_FILE.read_text().strip())
-            os.kill(pid, 0)
-            return pid
-        except Exception:
-            try:
-                PID_FILE.unlink(missing_ok=True)
-            except Exception:
-                pass
+def _server_listeners(ports: str) -> dict[int, str] | None:
+    """Start time by process number of each quota server that listens on `ports` (`8765` or `8765-8774`).
+
+    A listener is the quota server when its command line names `agy_quota`. None means that nobody can tell.
+    """
     try:
-        out = subprocess.check_output(["lsof", "-ti", f":{port}"], text=True, stderr=subprocess.DEVNULL).strip()
-        if out:
-            pids = [int(p) for p in out.split() if p.isdigit()]
-            if pids:
-                return pids[0]
-    except Exception:
-        pass
+        found = subprocess.run(
+            ["lsof", "-nP", f"-iTCP:{ports}", "-sTCP:LISTEN", "-t"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if found.returncode not in (0, 1) or (found.returncode == 1 and found.stderr.strip()):
+        return None
+    ps_env = {**os.environ, "LC_ALL": "C", "TZ": "UTC0"}
+    servers: dict[int, str] = {}
+    for token in found.stdout.split():
+        if not token.isdigit():
+            continue
+        try:
+            row = subprocess.run(
+                ["ps", "-ww", "-p", token, "-o", "lstart=,command="],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                env=ps_env,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if row.returncode == 1 and not row.stderr.strip():
+            continue  # the process ended after lsof listed it
+        if row.returncode != 0:
+            return None
+        words = row.stdout.split(None, 5)  # five words of start time, then the command line
+        if len(words) == 6 and "agy_quota" in words[5]:
+            servers[int(token)] = " ".join(words[:5])
+    return servers
+
+
+def get_server_pid(port: int = 8765) -> int | None:
+    """The first listener on `port`, else the process of PID_FILE when it listens on `port` to `port + 9`."""
+    listeners = _server_listeners(str(port))
+    if listeners:
+        return next(iter(listeners))
+    if listeners is None:
+        return None
+    try:
+        pid = int(PID_FILE.read_text().strip())
+    except (OSError, ValueError):
+        return None
+    if pid > 1 and pid in (_server_listeners(f"{port}-{port + 9}") or {}):
+        return pid
     return None
+
+
+def _still_serves(pid: int, started: str | None, port: int) -> bool | None:
+    """True while `pid` listens on `port` to `port + 9` as the quota server that started at `started`.
+
+    A number that the system gave to another process fails this check, also when it is a new quota server.
+    None means that nobody can tell.
+    """
+    listeners = _server_listeners(f"{port}-{port + 9}")
+    if listeners is None:
+        return None
+    return pid in listeners and listeners[pid] == started
 
 
 def _is_protected_quota_pid(pid: int) -> bool:
@@ -6396,42 +6574,55 @@ def _is_protected_quota_pid(pid: int) -> bool:
     return False
 
 
+def _no_answer_about_listeners(port: int) -> bool:
+    print(f"\n{AMBER}ℹ️ Không xác định được tiến trình nào đang lắng nghe cổng {port} (lsof thiếu hoặc không trả lời); không dừng gì.{RESET}\n")
+    return False
+
+
 def stop_server(port: int = 8765) -> bool:
+    if _server_listeners(str(port)) is None:
+        return _no_answer_about_listeners(port)
     pid = get_server_pid(port)
-    alive = is_server_alive(port)
-    if not pid and not alive:
+    if pid is None:
+        time.sleep(1)  # a hot reload replaces the listener for a moment
+        pid = get_server_pid(port)
+    if pid is None:
+        if _server_listeners(str(port)) is None or _server_listeners(f"{port}-{port + 9}") is None:
+            return _no_answer_about_listeners(port)
+        PID_FILE.unlink(missing_ok=True)
         print(f"\n{AMBER}ℹ️ Quota Web Server hiện không chạy trên cổng {port}.{RESET}\n")
         return False
 
-    print(f"\n{CYAN}🛑 Đang dừng Quota Web Server (PID {pid or 'unknown'})...{RESET}")
-    killed = False
-    if pid and not _is_protected_quota_pid(pid):
-        try:
-            os.kill(pid, signal.SIGTERM)
+    listeners = _server_listeners(f"{port}-{port + 9}")
+    if listeners is None:
+        return _no_answer_about_listeners(port)
+    started = listeners.get(pid)
+    if _is_protected_quota_pid(pid):
+        print(f"\n{AMBER}ℹ️ PID {pid} là tiến trình được bảo vệ; không dừng.{RESET}\n")
+        return False
+
+    print(f"\n{CYAN}🛑 Đang dừng Quota Web Server (PID {pid})...{RESET}")
+    try:
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            if _still_serves(pid, started, port) is not True:
+                break  # ended by itself, the number belongs to another process now, or nobody can tell
+            os.kill(pid, sig)
             for _ in range(25):
                 time.sleep(0.1)
-                try:
-                    os.kill(pid, 0)
-                except OSError:
-                    killed = True
+                if _still_serves(pid, started, port) is not True:
                     break
-            if not killed:
-                os.kill(pid, signal.SIGKILL)
-                killed = True
-        except Exception:
-            pass
-
-    try:
-        out = subprocess.check_output(["lsof", "-ti", f":{port}"], text=True, stderr=subprocess.DEVNULL).strip()
-        for p in out.split():
-            if p.isdigit():
-                try:
-                    os.kill(int(p), signal.SIGKILL)
-                    killed = True
-                except Exception:
-                    pass
-    except Exception:
+    except ProcessLookupError:
         pass
+    except OSError as exc:
+        print(f"{RED}❌ Không dừng được PID {pid}: {exc}{RESET}\n")
+        return False
+    serving = _still_serves(pid, started, port)
+    if serving is None:
+        print(f"{RED}❌ Không xác định được PID {pid} còn lắng nghe cổng {port} hay không; chưa xác nhận đã dừng.{RESET}\n")
+        return False
+    if serving:
+        print(f"{RED}❌ PID {pid} vẫn đang lắng nghe cổng {port}; chưa dừng được.{RESET}\n")
+        return False
 
     PID_FILE.unlink(missing_ok=True)
     print(f"{BOLD}{GREEN}✅ Đã dừng Quota Web Server thành công.{RESET}\n")

@@ -2,12 +2,14 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import sys
 import threading
 import urllib.request
 
 import pytest
+import rvi_support
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
@@ -188,6 +190,11 @@ def test_agy_quota_update_cached_profile_syncs_pool_leases(
     monkeypatch.setattr(agy_quota, "REAL_HOME", str(tmp_path))
     monkeypatch.setattr(agy_quota, "get_dashboard_html_path", lambda: fake_html)
     monkeypatch.setattr(agy_quota, "CACHED_PROFILES_DATA", {})
+    # The update looks for a login in the keychain; a stand-in that finds none keeps it off the host.
+    stand_in = rvi_support.stub(tmp_path / "bin", "security", "exit 44")
+    monkeypatch.setenv(
+        "PATH", os.pathsep.join([str(stand_in.parent), os.environ["PATH"]])
+    )
 
     agy_quota.update_cached_profile(
         "tess",
@@ -226,6 +233,7 @@ def test_tasks_server_invalidates_warmup_cache_when_leases_mtime_changes(
     (repo / ".git").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("REAL_HOME", str(tmp_path))
+    monkeypatch.setenv("D3NEXUS_AGY_POOL_HOME", str(tmp_path))
 
     srv = tasks_server.TasksServer(
         port=0,

@@ -38,7 +38,7 @@ The `check-quota` executable CLI is available globally in PATH:
 | `check-quota --ui` or `check-quota --web` | Open the interactive Dark Mode HTML dashboard in default browser as a detached daemon (can safely close Terminal) |
 | `check-quota --ui -f` | Run Quota Dashboard in foreground terminal mode (useful for debugging) |
 | `check-quota --render-dashboard` | Write the dashboard page under `~/.d3nexus/quota_dashboard/` from the template and the cache, and print its absolute path (no network call) |
-| `check-quota --stop` | Stop the running background Quota Dashboard web server |
+| `check-quota --stop` | Stop the Quota Dashboard web server that listens on the port; browsers and other programs keep running |
 | `check-quota --status` | Check running state, PID, URL, and log path of the Quota Web Server |
 | `check-quota -h` | Display help and usage options |
 

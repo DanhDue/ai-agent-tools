@@ -148,6 +148,7 @@ class ReviewCase(unittest.TestCase):
                 (self.bin / tool).symlink_to(tool_path)
         (self.bin / "python3").symlink_to(sys.executable)
         self.stdin, self.args = tmp / "stdin.txt", tmp / "args.txt"
+        self.counter = tmp / "fake_counter.txt"
         self.fake_home = tmp / "home"
         self.fake_home.mkdir()
         env = {
@@ -175,7 +176,26 @@ class ReviewCase(unittest.TestCase):
         git(self.root, "add", "-A")
         git(self.root, "commit", "-q", "-m", message)
 
+    def use_state_folder(self, name: str) -> None:
+        """Keep the evidence files of the stub `name` where its CLI may write when a review starts it in the sandbox.
+
+        A stub `claude` writes below `Library/Caches/claude-cli-nodejs/` of the temporary home and a stub
+        `kiro-cli` below `Library/Caches/kiro-cli/`. The others have no sandbox and write wherever the folder in
+        use lies, so they change nothing: a test that installs `claude` and then `codex` keeps one folder for both.
+        """
+        cache = {"claude": "claude-cli-nodejs", "kiro-cli": "kiro-cli"}.get(name)
+        if cache is None:
+            return
+        folder = self.fake_home / "Library" / "Caches" / cache
+        folder.mkdir(parents=True, exist_ok=True)
+        self.stdin = folder / "stdin.txt"
+        self.args = folder / "args.txt"
+        self.counter = folder / "fake_counter.txt"
+        os.environ["FAKE_STDIN"] = str(self.stdin)
+        os.environ["FAKE_ARGS"] = str(self.args)
+
     def install(self, name: str) -> None:
+        self.use_state_folder(name)
         path = self.bin / name
         path.write_text(FAKE, encoding="utf-8")
         path.chmod(0o755)
@@ -909,7 +929,7 @@ class PrincipalReviewTest(ReviewCase):
     def test_prv_ar_01_second_round_before_commit_refused(self) -> None:
         """PRV-AR-01: A second round before the first is committed is refused and rounds number in order."""
         self.install("claude")
-        counter = self.bin.parent / "fake_counter.txt"
+        counter = self.counter
         with mock.patch.dict(os.environ, {"FAKE_COUNTER": str(counter)}):
             code1, _, _ = self.run_principal()
             self.assertEqual(code1, 0)
@@ -956,7 +976,7 @@ class PrincipalReviewTest(ReviewCase):
         self.commit("Break R5 readiness")
 
         self.install("claude")
-        counter = self.bin.parent / "fake_counter.txt"
+        counter = self.counter
         with mock.patch.dict(os.environ, {"FAKE_COUNTER": str(counter)}):
             code, _out, err = self.run_principal()
             self.assertEqual(code, 2)
@@ -1009,7 +1029,7 @@ class TestPrincipalReviewDocMode(ReviewCase):
     def test_srs_ec_01_doc_mode_missing_document_refuses(self) -> None:
         """[SRS-EC-01] Missing standalone document refuses without calling CLI."""
         self.install("claude")
-        counter = self.bin.parent / "fake_counter.txt"
+        counter = self.counter
         with mock.patch.dict(os.environ, {"FAKE_COUNTER": str(counter)}):
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -1037,7 +1057,7 @@ class TestPrincipalReviewDocMode(ReviewCase):
         self.commit("Add broken document")
 
         self.install("claude")
-        counter = self.bin.parent / "fake_counter.txt"
+        counter = self.counter
         with mock.patch.dict(os.environ, {"FAKE_COUNTER": str(counter)}):
             out, err = io.StringIO(), io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):

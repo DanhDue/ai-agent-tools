@@ -1,0 +1,190 @@
+{
+  "schema": 1,
+  "task": "task_11_registration_and_acceptance",
+  "runs": {
+    "red": {
+      "head": "1085f395fc9d29d8e2c16d84712a792d4f2d0a9a",
+      "tree": "107d3c4de53c5fb677f090585c22f3b00324e33c",
+      "patch_id": "7930b61d0d4315d3507acb5c55c10040f776671f",
+      "started": "2026-12-25T21:35:17Z",
+      "finished": "2026-12-25T21:35:18Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_end_to_end_integration.py::test_rvi_st_12_every_new_suite_is_part_of_the_verification_of_the_kit",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T21:35:17Z",
+          "finished": "2026-12-25T21:35:17Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____ test_rvi_st_12_every_new_suite_is_part_of_the_verification_of_the_kit _____",
+            "tests/test_rvi_end_to_end_integration.py:278: in test_rvi_st_12_every_new_suite_is_part_of_the_verification_of_the_kit",
+            "    assert sorted(entry[\"path\"] for entry in entries) == on_disk",
+            "E   AssertionError: assert ['tests/test_...tegration.py'] == ['tests/test_...tion.py', ...]",
+            "E     ",
+            "E     At index 0 diff: 'tests/test_rvi_host_guard_integration.py' != 'tests/test_rvi_dispatch_integration.py'",
+            "E     Right contains 10 more items, first extra item: 'tests/test_rvi_end_to_end_integration.py'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_rvi_end_to_end_integration.py::test_rvi_st_12_every_new_suite_is_part_of_the_verification_of_the_kit",
+            "1 failed in 0.54s"
+          ],
+          "output_sha256": "9d2018259508bb175da93305296e9fedf984060f242cc7a6517bc4e8b8e83855",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "1085f395fc9d29d8e2c16d84712a792d4f2d0a9a",
+      "tree": "b28d9888ead21091e0cfc4e84455393514d0f92b",
+      "patch_id": "a9fa1322aac633fac6150bb048ea1482ac84c226",
+      "started": "2026-12-25T21:43:28Z",
+      "finished": "2026-12-25T21:46:45Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_end_to_end_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T21:43:28Z",
+          "finished": "2026-12-25T21:43:31Z",
+          "output_tail": [
+            "..                                                                       [100%]",
+            "2 passed in 2.92s"
+          ],
+          "output_sha256": "aa2b5769c0f506f95664d74ecf7e47795ab6f737b18d17ce2235be34b7211269",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_verify_flags.py tests/test_rvi_host_guard_integration.py tests/test_rvi_worktree_in_use_integration.py tests/test_rvi_quota_server_integration.py tests/test_rvi_review_copy_integration.py tests/test_rvi_stage4_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T21:43:31Z",
+          "finished": "2026-12-25T21:45:26Z",
+          "output_tail": [
+            "...........................................................              [100%]",
+            "59 passed in 115.12s (0:01:55)"
+          ],
+          "output_sha256": "dc6a56bec45899f62b634fba53b03001faf62913e17a7a080e9f9bde6a5bba61",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_provider_ready_integration.py tests/test_rvi_sandbox_integration.py tests/test_rvi_dispatch_integration.py tests/test_rvi_review_run_integration.py tests/test_rvi_texts_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T21:45:26Z",
+          "finished": "2026-12-25T21:46:37Z",
+          "output_tail": [
+            "...............................                                          [100%]",
+            "31 passed in 69.82s (0:01:09)"
+          ],
+          "output_sha256": "b5d252f205671b51c8e27cca8982e5a67b3ad8501e5175ca37deaa21d38a098f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_rvi_end_to_end_integration.py && ruff format --check tests/test_rvi_end_to_end_integration.py && mypy --ignore-missing-imports --follow-imports=silent tests/test_rvi_end_to_end_integration.py && bash -n scripts/verify.sh && python3 skills/doc_quality_check/resources/scripts/check_document.py CHANGELOG.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T21:46:37Z",
+          "finished": "2026-12-25T21:46:37Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 1 source file",
+            "  checked 1 documents, 0 findings"
+          ],
+          "output_sha256": "823f639500ee81a956e50d08d912a78c32e803150be90b38495149f0b0e148f7",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/rvi-task-11.xml tests/test_rvi_end_to_end_integration.py",
+          "expect": "exit 0; results build/test-results/rvi-task-11.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T21:46:37Z",
+          "finished": "2026-12-25T21:46:41Z",
+          "output_tail": [
+            "..                                                                       [100%]",
+            "2 passed in 4.05s"
+          ],
+          "output_sha256": "57850c6c857abe00ecf772592083d9b352361720be4e0d503c4cef6c95ebad9b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/rvi-task-11.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 2,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_rvi_hp_12_one_epic_is_reviewed_in_the_sandbox_and_lands_beside_another_epic",
+                  "classname": "tests.test_rvi_end_to_end_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_12_every_new_suite_is_part_of_the_verification_of_the_kit",
+                  "classname": "tests.test_rvi_end_to_end_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "CHANGELOG.md",
+            "scripts/verify.sh",
+            "tests/test_rvi_end_to_end_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T21:35:18Z",
+      "red_seq": 1
+    }
+  }
+}

@@ -118,6 +118,32 @@ def _aeh_host_state_isolation(
     host_state = tmp_path_factory.getbasetemp() / "host_state" / uuid.uuid4().hex
     monkeypatch.setenv("D3NEXUS_LOCK_DIR", str(host_state / "locks"))
     monkeypatch.setenv("D3NEXUS_WORKER_DIR", str(host_state / "workers"))
+    monkeypatch.setenv("D3NEXUS_AGY_POOL_HOME", str(host_state / "pool_home"))
+
+
+@pytest.fixture(autouse=True)
+def _host_keychain_guard(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[None]:
+    """Put the stand-in for `security` first on `PATH` and fail the test that called it.
+
+    The log is opened before the test and read through that descriptor, because some tests replace
+    the file functions of Python and a path-based read would see their stand-ins.
+    """
+    log = tmp_path_factory.getbasetemp() / f"host_guard_{uuid.uuid4().hex}.log"
+    descriptor = os.open(log, os.O_CREAT | os.O_RDONLY, 0o600)
+    monkeypatch.setenv("D3NEXUS_HOST_GUARD_LOG", str(log))
+    guard_dir = Path(__file__).resolve().parent / "host_guard"
+    monkeypatch.setenv(
+        "PATH", os.pathsep.join([str(guard_dir), os.environ.get("PATH", "")])
+    )
+    try:
+        yield
+        lines = os.pread(descriptor, 200, 0).decode("utf-8", "replace").splitlines()
+        if lines:
+            pytest.fail(f"the test called the keychain tool of the host: {lines[0]}")
+    finally:
+        os.close(descriptor)
 
 
 @pytest.fixture(autouse=True)

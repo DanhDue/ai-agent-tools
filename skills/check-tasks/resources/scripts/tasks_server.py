@@ -115,6 +115,20 @@ def _load_state_envelope() -> Any | None:
     return None
 
 
+def _worktree_in_use(wt_path: Path) -> str | None:
+    """Ask `scripts/_worktree_usage.py`, as the pool does: `in use by <pid> (<program>)`, `cannot check: <problem>` or `None`.
+
+    A module that cannot be loaded gives `cannot check: <exception>`, so that the worktree stays (`LCD-2`).
+    """
+    try:
+        from check_tasks import _load_kit_module
+
+        usage = _load_kit_module("_worktree_usage", "scripts", "_worktree_usage.py")
+        return usage.in_use(wt_path)  # type: ignore[no-any-return]
+    except Exception as exc:
+        return f"cannot check: {exc}"
+
+
 def _load_agy_profile_pool() -> Any:
     """Lazily load shared `scripts/agy_profile_pool.py` via check_tasks loader or kit path."""
     global _AGY_PROFILE_POOL_MOD, _AGY_PROFILE_POOL_SIG
@@ -1817,7 +1831,12 @@ def _cleanup_epic_worktrees_if_clean(
     epic_slug: str,
 ) -> dict[str, Any]:
     """Safely remove clean epic worktrees (and worker slots) while preserving git branches and dirty worktrees."""
-    result: dict[str, Any] = {"removed": [], "skipped_dirty": [], "errors": []}
+    result: dict[str, Any] = {
+        "removed": [],
+        "skipped_dirty": [],
+        "skipped_in_use": [],
+        "errors": [],
+    }
     repo_resolved = repo_path.resolve()
     allowed_wt_roots = (
         (repo_resolved / ".worktrees").resolve(),
@@ -1877,6 +1896,11 @@ def _cleanup_epic_worktrees_if_clean(
                     "dirty_files": len(dirty_lines),
                 }
             )
+            continue
+
+        in_use = _worktree_in_use(wt_path)
+        if in_use is not None:
+            result["skipped_in_use"].append({"path": str(wt_path), "reason": in_use})
             continue
 
         rm_proc = subprocess.run(
@@ -2128,6 +2152,7 @@ def set_epic_execution_state_for_repo(
     worktree_cleanup: dict[str, Any] = {
         "removed": [],
         "skipped_dirty": [],
+        "skipped_in_use": [],
         "errors": [],
     }
     if remove_worktree and norm_state in ("pending", "cancelled"):

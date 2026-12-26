@@ -47,6 +47,7 @@ from _stack_lifecycle_registry import (  # noqa: E402
 import _slot_snapshot as _ss  # noqa: E402
 import _worker_records as _wr  # noqa: E402
 import _worktree_storage as _ws  # noqa: E402
+import _worktree_usage as _wu  # noqa: E402
 
 _STATE_ENVELOPE: Any | None = None
 try:
@@ -1211,6 +1212,7 @@ def _init_locked_slots(
         _ws.sweep_ghost_worktrees(
             repo_root,
             reclaimable_paths=[Path(u["path"]) for u in init_slot_updates.values()],
+            keep=_wu.in_use,
         )
         _emit_pool_heartbeat(
             root,
@@ -3735,11 +3737,29 @@ def cleanup_slots_report(
     removed_slots: list[str] = []
     preserved_dirty: list[str] = []
     preserved_unmerged: list[str] = []
+    preserved_in_use: list[str] = []
 
     for branch, (slot_key, _, default_path) in candidates.items():
-        with _pool_state_lock(repo_root):
-            wt_path = wt_by_branch.get(branch, default_path)
+        wt_path = wt_by_branch.get(branch, default_path)
+        with contextlib.ExitStack() as held:
+            # The write lock of the slot comes before the state lock of the pool: a dispatch holds the
+            # first one while it works and takes the second one at its end. `stale_only` removes no folder.
+            guarded = False
+            if not stale_only and wt_path is not None and wt_path.is_dir():
+                try:
+                    held.enter_context(_wr.checkout_guard(wt_path, real_home=None))
+                except _wr.CheckoutBusy as exc:
+                    preserved_in_use.append(f"{branch}: {exc}")
+                    continue
+                guarded = True
+            held.enter_context(_pool_state_lock(repo_root))
             wt_exists = wt_path is not None and wt_path.is_dir()
+            if wt_exists and not stale_only and not guarded:
+                preserved_in_use.append(
+                    f"{branch}: the folder appeared after the check for its write lock, "
+                    "so the lock was not taken; run the cleanup again"
+                )
+                continue
             branch_exists = _ref_exists(repo_root, branch)
 
             if not wt_exists and not branch_exists:
@@ -3806,6 +3826,11 @@ def cleanup_slots_report(
                 if discard_unmerged:
                     rm_cmd.append("--force")
                 rm_cmd.append(str(wt_path))
+                # The question about users is the last step before the removal; nothing runs between them.
+                answer = _wu.in_use(wt_path)
+                if answer is not None:
+                    preserved_in_use.append(f"{branch}: {answer}")
+                    continue
                 rm_res = subprocess.run(
                     rm_cmd,
                     cwd=repo_root,
@@ -3846,7 +3871,7 @@ def cleanup_slots_report(
             capture_output=True,
             check=False,
         )
-        ghosts_removed = _ws.sweep_ghost_worktrees(repo_root)
+        ghosts_removed = _ws.sweep_ghost_worktrees(repo_root, keep=_wu.in_use)
         try:
             reaped_dd = _ws.reap_orphaned_xcode_derived_data(repo_root, dry_run=False)
         except Exception:
@@ -3859,15 +3884,19 @@ def cleanup_slots_report(
             repo_root,
             epic_slug,
             remove_slots=removed_slots,
-            last_event=f"Cleaned {len(removed)} worker slot(s); preserved {len(preserved_dirty) + len(preserved_unmerged)}",
+            last_event=(
+                f"Cleaned {len(removed)} worker slot(s); preserved "
+                f"{len(preserved_dirty) + len(preserved_unmerged) + len(preserved_in_use)}"
+            ),
         )
 
-    clean_ok = not preserved_dirty and not preserved_unmerged
+    clean_ok = not preserved_dirty and not preserved_unmerged and not preserved_in_use
     return {
         "ok": clean_ok,
         "removed": removed,
         "preserved_dirty": sorted(set(preserved_dirty)),
         "preserved_unmerged": sorted(set(preserved_unmerged)),
+        "preserved_in_use": sorted(set(preserved_in_use)),
         "ghosts_removed": ghosts_removed,
         "derived_data_removed": derived_data_removed,
     }
@@ -4795,6 +4824,11 @@ def main(argv: list[str] | None = None) -> int:
         if report["preserved_unmerged"]:
             print(
                 f"Preserved unmerged slot(s): {', '.join(report['preserved_unmerged'])}",
+                file=sys.stderr,
+            )
+        if report["preserved_in_use"]:
+            print(
+                f"Preserved slot(s) in use: {', '.join(report['preserved_in_use'])}",
                 file=sys.stderr,
             )
         return 0 if report["ok"] else 1

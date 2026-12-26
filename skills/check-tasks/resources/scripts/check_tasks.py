@@ -6487,7 +6487,7 @@ def _build_agy_pool_view(repo_path: Path) -> _AgyPoolView:
     """Read the global agy profile pool; any failure becomes a notice, never an exception."""
     try:
         pool_mod = _load_kit_module("agy_profile_pool", *_AGY_POOL_REL)
-        status = pool_mod.pool_status()
+        status = pool_mod.pool_status(os.environ.get("D3NEXUS_AGY_POOL_HOME") or None)
         now = datetime.now(timezone.utc)
         state = str(status.get("state") or "")
         view = _AgyPoolView(

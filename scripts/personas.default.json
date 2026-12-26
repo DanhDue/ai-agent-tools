@@ -53,6 +53,11 @@
       "id": "claude-sonnet-5.5",
       "efforts": ["high"]
     },
+    "kiro-sol": {
+      "cli": "kiro",
+      "id": "gpt-5.6-sol",
+      "efforts": ["low", "medium", "high", "xhigh"]
+    },
     "kiro-opus": {
       "cli": "kiro",
       "id": "claude-opus-5.5",

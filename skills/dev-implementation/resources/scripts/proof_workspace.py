@@ -10,13 +10,14 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import functools
 import importlib.util
-import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -28,14 +29,14 @@ if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 import manage_worker_pool  # noqa: E402
+import _worktree_usage  # noqa: E402  (`manage_worker_pool` puts `scripts/` on `sys.path`)
 
 KIT_ROOT = Path(__file__).resolve().parents[4]
 NAME_PATTERN = re.compile(r"[A-Za-z0-9_.-]+")
 AMBIENT_GIT = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
 COLD_WARNING = "warning: proof cache seed is cold"
-REVIEW_WORKTREE_MARKER = ".d3nexus_review_worktree"
+REVIEW_WORKTREE_MARKER = _worktree_usage.REVIEW_WORKTREE_MARKER
 REVIEW_GC_LOCK = ".worktrees/.review-gc.lock"
-_DEAD_REVIEW_WT_RE = re.compile(r"^.+?-review-(\d+)$")
 
 
 class ProofBlocked(Exception):
@@ -180,21 +181,6 @@ def _registered_worktrees(primary: Path) -> dict[Path, str | None] | None:
     return result
 
 
-def _is_pid_dead(pid: int) -> bool:
-    """Return True strictly when `pid > 1`, `pid != os.getpid()`, and `os.kill(pid, 0)` raises `ProcessLookupError`."""
-    if pid <= 1 or pid == os.getpid():
-        return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return True
-    except PermissionError:
-        return False
-    except OSError:
-        return False
-    return False
-
-
 def _ensure_excluded(common_dir: Path, *patterns: str) -> None:
     """Idempotently add `patterns` to `<git-common-dir>/info/exclude`; best-effort."""
     exclude_path = common_dir / "info" / "exclude"
@@ -225,7 +211,7 @@ def _git_common_dir(repo: Path) -> Path | None:
 
 
 def prune_dead_review_worktrees(primary: Path) -> list[Path]:
-    """Prune dead-PID detached or marker-owned `*-review-<dead_pid>` worktrees under `<primary>/.worktrees`."""
+    """Remove each dead review copy under `<primary>/.worktrees`: `is_dead_review_copy` decides, and a copy on a branch stays."""
     wt_dir = primary / ".worktrees"
     if wt_dir.is_symlink() or not wt_dir.is_dir():
         return []
@@ -256,39 +242,15 @@ def prune_dead_review_worktrees(primary: Path) -> list[Path]:
             children = sorted(wt_dir.iterdir(), key=lambda p: p.name)
         except OSError:
             return []
+        git = functools.partial(_git, primary, check=False)
         for entry in children:
-            if entry.is_symlink() or not entry.is_dir():
-                continue
-            match = _DEAD_REVIEW_WT_RE.match(entry.name)
-            if match is None:
+            if not _worktree_usage.is_dead_review_copy(entry):
                 continue
             try:
-                owner_pid = int(match.group(1))
-            except ValueError:
-                continue
-            if not _is_pid_dead(owner_pid):
-                continue
-            try:
-                resolved = entry.resolve()
+                branch = registered.get(entry.resolve())
             except OSError:
                 continue
-            if resolved in registered:
-                registered_branch = registered[resolved]
-                if registered_branch is not None:
-                    continue
-                _git(primary, "worktree", "remove", "--force", str(entry), check=False)
-                if entry.exists():
-                    shutil.rmtree(entry, ignore_errors=True)
-                if not entry.exists():
-                    removed.append(entry)
-            else:
-                marker = entry / REVIEW_WORKTREE_MARKER
-                if marker.is_symlink() or not marker.is_file():
-                    continue
-                try:
-                    shutil.rmtree(entry)
-                except OSError:
-                    continue
+            if branch is None and _worktree_usage.remove_review_copy(entry, git):
                 removed.append(entry)
         if removed:
             _git(primary, "worktree", "prune", check=False)
@@ -299,6 +261,25 @@ def prune_dead_review_worktrees(primary: Path) -> list[Path]:
                 fcntl.flock(lock_fd, fcntl.LOCK_UN)
             with contextlib.suppress(OSError):
                 os.close(lock_fd)
+
+
+def _mark_review_copy(
+    source_wt: Path, common_dir: str, path: Path, seed_caches: bool
+) -> tuple[str, tuple[str, ...]]:
+    """Mark the added copy `path` as a review copy and seed its caches when asked."""
+    _ensure_excluded(Path(common_dir), REVIEW_WORKTREE_MARKER)
+    _worktree_usage.write_review_marker(path)
+    if seed_caches:
+        return _seed_caches(source_wt, path)
+    return "cold", ()
+
+
+def _add_review_copy(
+    source_wt: Path, common_dir: str, path: Path, sha: str, seed_caches: bool
+) -> tuple[str, tuple[str, ...]]:
+    """Add the detached copy `path` at `sha`, mark it as a review copy and seed its caches when asked."""
+    _git(Path(common_dir).parent, "worktree", "add", "--detach", str(path), sha)
+    return _mark_review_copy(source_wt, common_dir, path, seed_caches)
 
 
 @contextmanager
@@ -320,27 +301,58 @@ def review_worktree(
     if _load_worktree_storage().check_disk_budget(primary).status == "BLOCK":
         raise ProofBlocked("disk budget")
     path = primary / ".worktrees" / f"{safe_name}-review-{os.getpid()}"
-    if path.exists():
-        _replace_stale(primary, path)
+    if path.exists() or path.is_symlink():
+        if _worktree_usage.is_dead_review_copy(path):
+            raise ProofBlocked(
+                f"{path} is a review copy that the prune step could not remove"
+            )
+        raise ProofBlocked(f"{path} exists and is not a review copy")
     path.parent.mkdir(parents=True, exist_ok=True)
+    added = False
     try:
         _git(primary, "worktree", "add", "--detach", str(path), target_sha)
-        _ensure_excluded(Path(common_dir), REVIEW_WORKTREE_MARKER)
-        (path / REVIEW_WORKTREE_MARKER).write_text(
-            json.dumps({"owner_pid": os.getpid(), "kind": "review_worktree"}) + "\n",
-            encoding="utf-8",
+        added = True
+        cache_seed, cache_mounts = _mark_review_copy(
+            source_wt, common_dir, path, seed_caches
         )
-        if seed_caches:
-            cache_seed, cache_mounts = _seed_caches(source_wt, path)
-        else:
-            cache_seed, cache_mounts = "cold", ()
         yield ProofWorkspace(path, target_sha, cache_seed, cache_mounts)
     finally:
-        with contextlib.suppress(OSError):
-            (path / REVIEW_WORKTREE_MARKER).unlink(missing_ok=True)
-        _git(primary, "worktree", "remove", "--force", str(path), check=False)
-        shutil.rmtree(path, ignore_errors=True)
-        _git(primary, "worktree", "prune", check=False)
+        git = functools.partial(_git, primary, check=False)
+        if added and not _worktree_usage.remove_review_copy(path, git):
+            print(
+                f"warning: the review copy {path} could not be removed; the next review tries again",
+                file=sys.stderr,
+            )
+        git("worktree", "prune")
+
+
+def renew_review_worktree(
+    source_wt: Path, path: Path, sha: str, *, seed_caches: bool
+) -> tuple[str, ...]:
+    """Replace the used review copy `path` by a new one at `sha`, on the same path; return the cache mounts of the new copy.
+
+    A reviewer in a sandbox may leave files in a cache or in another ignored file that `git clean` keeps, so the
+    old copy is removed and not cleaned. A program that the earlier reviewer left in a process group of its own
+    may still write there, so the copy is asked about its users up to three times, one second apart; no process
+    is ended. `ProofBlocked` when the old copy is still in use or stays.
+    """
+    common_dir = _git(
+        source_wt, "rev-parse", "--path-format=absolute", "--git-common-dir"
+    )
+    primary = Path(common_dir).parent
+    git = functools.partial(_git, primary, check=False)
+    answer = _worktree_usage.in_use(path)
+    for _ in range(2):
+        if answer is None:
+            break
+        time.sleep(1)
+        answer = _worktree_usage.in_use(path)
+    if answer is not None:
+        raise ProofBlocked(f"the used review copy is still in use: {answer}")
+    if not _worktree_usage.remove_review_copy(path, git):
+        raise ProofBlocked("the used review copy could not be removed")
+    git("worktree", "prune")
+    return _add_review_copy(source_wt, common_dir, path, sha, seed_caches)[1]
 
 
 def reset_detached_worktree(

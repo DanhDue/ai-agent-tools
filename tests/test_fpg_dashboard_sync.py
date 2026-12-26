@@ -53,6 +53,7 @@ def _isolated_host_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     home.mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("REAL_HOME", str(home))
+    monkeypatch.setenv("D3NEXUS_AGY_POOL_HOME", str(home))
     monkeypatch.delenv("AGY_PROFILE", raising=False)
     monkeypatch.delenv("ANTIGRAVITY_PROFILE", raising=False)
     # CLI lookups must not stat shims that live inside host Antigravity profiles

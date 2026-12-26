@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 import fnmatch
 import importlib.util
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -254,7 +255,7 @@ def test_erif_hp_01_review_worktree_cold_linked_stale_and_exception_cleanup(
     raw_name: str,
     expected_prefix: str,
 ) -> None:
-    """[ERIF-HP-01] [Tier C - Integration] review_worktree sanitizes names, defaults to cold caches and HEAD from linked worktrees, replaces stale dirs, and cleans up on exception."""
+    """[ERIF-HP-01] [Tier C - Integration] review_worktree sanitizes names, defaults to cold caches and HEAD from linked worktrees, refuses a folder without a marker, replaces the copy of a dead review whose process number is used again, and cleans up on exception."""
     fixture = _init_repo(
         tmp_path,
         monkeypatch,
@@ -281,6 +282,26 @@ def test_erif_hp_01_review_worktree_cold_linked_stale_and_exception_cleanup(
     expected_path.mkdir(parents=True, exist_ok=True)
     (expected_path / "stale.txt").write_text("leftover\n", encoding="utf-8")
 
+    # A folder without a marker is not a review copy: the review stops and leaves it alone.
+    with (
+        pytest.raises(pw.ProofBlocked, match="exists and is not a review copy"),
+        pw.review_worktree(linked, raw_name),
+    ):
+        raise AssertionError("the review must not start")
+    assert (expected_path / "stale.txt").read_text(encoding="utf-8") == "leftover\n"
+
+    # The copy of a dead review whose process number is used again by this process is replaced.
+    (expected_path / pw.REVIEW_WORKTREE_MARKER).write_text(
+        json.dumps(
+            {
+                "kind": "review_worktree",
+                "owner_pid": os.getpid(),
+                "owner_started": "Thu Jan  1 00:00:00 1970",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
     with (
         pytest.raises(RuntimeError, match="boom"),
         pw.review_worktree(linked, raw_name) as ws,

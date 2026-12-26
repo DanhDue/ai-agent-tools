@@ -5344,9 +5344,12 @@ Loading evidence data...
             const wtInfo = data.worktree_cleanup || {};
             const removedCount = Array.isArray(wtInfo.removed) ? wtInfo.removed.length : 0;
             const dirtyCount = Array.isArray(wtInfo.skipped_dirty) ? wtInfo.skipped_dirty.length : 0;
+            const inUseCount = Array.isArray(wtInfo.skipped_in_use) ? wtInfo.skipped_in_use.length : 0;
             if (typeof showToast === 'function') {
               if (dirtyCount > 0) {
                 showToast(`⚠️ Epic ${epicSlug}: ${label} — kept ${dirtyCount} dirty worktree(s) with uncommitted files`, 'warning');
+              } else if (inUseCount > 0) {
+                showToast(`⚠️ Epic ${epicSlug}: ${label} — kept ${inUseCount} worktree(s) in use`, 'warning');
               } else if (removedCount > 0) {
                 showToast(`✅ Epic ${epicSlug}: ${label} (removed ${removedCount} worktree${removedCount > 1 ? 's' : ''})`, 'success');
               } else {

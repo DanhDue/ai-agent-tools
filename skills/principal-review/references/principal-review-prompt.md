@@ -49,6 +49,8 @@ Do not rely solely on static diff inspection. For any language processing logic,
 
 In plan-only / no-shell sandboxes (`agy --sandbox --mode plan`), where terminal execution is unavailable, perform equivalent read-only static file reads (via read-only file tools) and AST/control-flow trace checks instead of running shell commands.
 
+You may run in a macOS sandbox that lets you write to your working folder only. A command that fails with `Operation not permitted`, or a test that fails with `sandbox unavailable`, shows a limit of this review and is not a finding.
+
 ## Rules
 
 $rules
