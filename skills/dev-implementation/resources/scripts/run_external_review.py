@@ -5085,56 +5085,59 @@ def _excluded_author_families(
     order: Sequence[str],
     config: Mapping[str, Any],
     real_home: Path,
-) -> tuple[list[str], list[str]]:
-    """Return `(design_fams, effective_excluded_fams)` for cross-family candidate routing."""
+) -> critic_review.AuthorFamilies:
+    """The families that may not review `kind` of the epic, judged with the providers of `order`."""
     pc = _load_persona_config_module()
     try:
         models = pc.load_persona_config(root, real_home=real_home)["models"]
     except Exception:
         models = {}
 
-    design_fams: list[str] = []
     hld_doc = (
         resolve_epic_doc(root / ".devtool" / "epic" / epic_dir, epic_dir)
         if epic_dir
         else None
     )
-    if hld_doc is not None:
-        hld_text = hld_doc.read_text(encoding="utf-8", errors="replace")
-        design_fams = list(critic_review.design_families(root, hld_text)[1])
-    else:
-        with contextlib.suppress(Exception):
-            arch_binding = pc.resolve_persona(
-                "ai_architect_reviewer", root, real_home=real_home
-            )
-            arch_fam = pc.model_family_for(arch_binding.model_id, models)
-            if arch_fam is not None:
-                design_fams = [str(arch_fam)]
+    hld_text = (
+        hld_doc.read_text(encoding="utf-8", errors="replace")
+        if hld_doc is not None
+        else ""
+    )
 
-    if kind not in ("code", "epic"):
-        return design_fams, list(design_fams)
-
-    prog_fam: str | None = None
-    with contextlib.suppress(Exception):
-        prog_binding = pc.resolve_persona("programmer", root, real_home=real_home)
-        raw_prog_fam = pc.model_family_for(prog_binding.model_id, models)
-        prog_fam = str(raw_prog_fam) if raw_prog_fam is not None else None
-
-    union_fams = sorted(set(design_fams) | ({prog_fam} if prog_fam else set()))
-    has_outside_union = False
-    for prov in order:
+    code_review = kind in ("code", "epic")
+    reviewer_families: list[str | None] = []
+    for prov in order if code_review else ():
         if prov == "ollama":
             continue
         raw_model, resolved_model, _ = _resolve_provider_model_and_thinking(
             root, real_home, prov, config
         )
-        cand_fam = _family_for_model(resolved_model, raw_model, models, pc)
-        if cand_fam is not None and cand_fam not in union_fams:
-            has_outside_union = True
-            break
+        reviewer_families.append(
+            _family_for_model(resolved_model, raw_model, models, pc)
+        )
+    return critic_review.author_families(
+        root,
+        hld_text,
+        code_review=code_review,
+        reviewer_families=reviewer_families,
+        real_home=real_home,
+    )
 
-    excluded = union_fams if has_outside_union else list(design_fams)
-    return design_fams, excluded
+
+def _author_families_of(
+    args: argparse.Namespace,
+) -> critic_review.AuthorFamilies | None:
+    """The author families that the candidate resolution of this run stored, or None."""
+    partition = getattr(args, "_candidate_partition", None)
+    return partition.get("author_families") if isinstance(partition, Mapping) else None
+
+
+def _exhaustion_list(args: argparse.Namespace, ledger: Sequence[str]) -> list[str]:
+    """The printed list of exit code 3: the excluded families first, then the candidates with their reasons."""
+    authors = _author_families_of(args)
+    if authors is None or not authors.excluded:
+        return list(ledger)
+    return [f"excluded families: {authors.describe()}", *ledger]
 
 
 def is_load_bearing_epic(
@@ -5309,9 +5312,10 @@ def _resolve_candidate_providers(
             or config.get("provider_priority")
             or list(PROVIDER_PRIORITY)
         )
-        design_fams, excluded_fams = _excluded_author_families(
+        authors = _excluded_author_families(
             root, epic_dir, kind, order, config, real_home
         )
+        excluded_fams = authors.excluded
         cross_entries: list[tuple[str, str, str, str]] = []
         same_entries: list[tuple[str, str, str, str]] = []
         unknown_skips: list[str] = []
@@ -5344,8 +5348,9 @@ def _resolve_candidate_providers(
             "same_entries": same_entries,
             "unknown_skips": unknown_skips,
             "deferred_notes": deferred_notes,
-            "design_fams": design_fams,
+            "design_fams": authors.design,
             "excluded_fams": excluded_fams,
+            "author_families": authors,
             "order": list(order),
             "explicit_cli": False,
         }
@@ -5387,7 +5392,7 @@ def _resolve_candidate_providers(
         root, real_home, single_cli, base_model, t_lvl
     )
     cfg_order = list(config.get("provider_priority") or PROVIDER_PRIORITY)
-    design_fams, excluded_fams = _excluded_author_families(
+    authors = _excluded_author_families(
         root, epic_dir, kind, cfg_order, config, real_home
     )
     single_fam = _family_for_model(resolved_model, base_model, models, pc) or "unknown"
@@ -5396,8 +5401,9 @@ def _resolve_candidate_providers(
         "same_entries": [],
         "unknown_skips": [],
         "deferred_notes": [],
-        "design_fams": design_fams,
-        "excluded_fams": excluded_fams,
+        "design_fams": authors.design,
+        "excluded_fams": authors.excluded,
+        "author_families": authors,
         "order": [single_cli],
         "explicit_cli": True,
     }
@@ -6064,6 +6070,7 @@ def _run_with_candidate_exhaustion(
         explicit_cli = not auto_quota
 
     ledger: list[str] = list(unknown_skips)
+    authors = _author_families_of(args)
     verdict_routing_meta: dict[str, str] = {}
     skipped_full: list[str] = []
     attempt_num = 0
@@ -6315,6 +6322,26 @@ def _run_with_candidate_exhaustion(
             timeout=args.timeout,
         )
 
+    warned_chosen: list[str] = []
+
+    def _warn_chosen_reviewer(provider: str, family: str) -> None:
+        """Before the first start of a reviewer of `--cli` or of the last round: say that its family may not review."""
+        if warned_chosen:
+            return
+        if explicit_cli and authors is not None and family in excluded_fams:
+            warned_chosen.append(provider)
+            # Only a review of an epic writes a record that could name the family.
+            recorded = (
+                "; the review is recorded as (same-family)"
+                if adhoc_title_prefix is None
+                else ""
+            )
+            print(
+                f"warning: {provider} is of the excluded family {family} "
+                f"({'; '.join(authors.sources[family])}){recorded}",
+                file=sys.stderr,
+            )
+
     def _try_candidate_entry(
         provider: str,
         model_id: str,
@@ -6351,6 +6378,7 @@ def _run_with_candidate_exhaustion(
                     f"falling back to same-family {provider}/default ({family})",
                     file=sys.stderr,
                 )
+            _warn_chosen_reviewer(provider, family)
 
             attempt_num += 1
             args.cli = provider
@@ -6573,6 +6601,7 @@ def _run_with_candidate_exhaustion(
                             f"falling back to same-family agy/{prof} ({family})",
                             file=sys.stderr,
                         )
+                    _warn_chosen_reviewer("agy", family)
                     args.cli = "agy"
                     args.model = model_id
                     args.thinking_level = thinking_level
@@ -6751,6 +6780,7 @@ def _run_with_candidate_exhaustion(
                 f"falling back to same-family agy/{prof} ({family})",
                 file=sys.stderr,
             )
+        _warn_chosen_reviewer("agy", family)
 
         attempt_num += 1
         args.cli = "agy"
@@ -6897,7 +6927,7 @@ def _run_with_candidate_exhaustion(
                     "error: all cross-family review provider/profile candidates exhausted on load-bearing epic (same-family fallback forbidden):",
                     file=sys.stderr,
                 )
-                for item in ledger:
+                for item in _exhaustion_list(args, ledger):
                     print(f"  - {item}", file=sys.stderr)
                 return EXIT_CANDIDATES_EXHAUSTED
             if same_entries and is_load_bearing_epic(
@@ -6928,7 +6958,7 @@ def _run_with_candidate_exhaustion(
         else "error: all review provider/profile candidates exhausted (0 verdicts produced):",
         file=sys.stderr,
     )
-    for item in ledger:
+    for item in ledger if continue_on_defect else _exhaustion_list(args, ledger):
         print(f"  - {item}", file=sys.stderr)
     return EXIT_CANDIDATES_EXHAUSTED
 
@@ -7992,6 +8022,13 @@ def run(args: argparse.Namespace) -> int:
             )
             preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] = {}
             if not is_ollama_only:
+                authors = _author_families_of(args)
+                if authors is not None and authors.dropped:
+                    print(
+                        f"note: the programmer family {authors.dropped} is not excluded, "
+                        "because no provider of the priority would be left to review",
+                        file=sys.stderr,
+                    )
                 has_eligible, preflight_ledger, lb_blocked = (
                     _preflight_has_eligible_candidate(
                         root=root,
@@ -8011,7 +8048,7 @@ def run(args: argparse.Namespace) -> int:
                         ),
                         file=sys.stderr,
                     )
-                    for item in preflight_ledger:
+                    for item in _exhaustion_list(args, preflight_ledger):
                         print(f"  - {item}", file=sys.stderr)
                     return EXIT_CANDIDATES_EXHAUSTED
 

@@ -152,6 +152,20 @@ def _load_external_review_module() -> ModuleType:
     )
 
 
+def _load_critic_review_module() -> ModuleType:
+    critic_path = (
+        _SCRIPTS_DIR.parent
+        / "skills"
+        / "dev-implementation"
+        / "resources"
+        / "scripts"
+        / "critic_review.py"
+    )
+    return _load_module_by_path(
+        "critic_review", critic_path, extra_sys_path=critic_path.parent
+    )
+
+
 def _load_wave_disk_module() -> ModuleType:
     wave_disk_path = (
         _SCRIPTS_DIR.parent
@@ -248,29 +262,80 @@ def _cross_family_review_state(
     review_cfg: Any, models: Mapping[str, Any], design_alias: str
 ) -> dict[str, Any]:
     family = _pc.model_family_for(design_alias, models)
-    cross_candidates, _, _ = _pc.cross_family_review_candidates(
-        review_cfg, models, [family] if family else []
-    )
+    return _cross_family_state_of(review_cfg, models, [family] if family else [])
+
+
+def _cross_family_state_of(
+    review_cfg: Any, models: Mapping[str, Any], design_families: Sequence[str]
+) -> dict[str, Any]:
     return {
-        "design_family": family or "unknown",
-        "eligible": [
-            c.provider if c.profile is None else f"{c.provider}:{c.profile}"
-            for c in cross_candidates
-        ],
+        "design_family": ", ".join(design_families) or "unknown",
+        "eligible": _cross_family_eligible(review_cfg, models, design_families),
         "provider_priority": list(review_cfg.provider_priority),
         "source": review_cfg.sources["provider_priority"],
     }
 
 
+def _cross_family_eligible(
+    review_cfg: Any, models: Mapping[str, Any], excluded: Sequence[str]
+) -> list[str]:
+    cross_candidates, _, _ = _pc.cross_family_review_candidates(
+        review_cfg, models, excluded
+    )
+    return [
+        c.provider if c.profile is None else f"{c.provider}:{c.profile}"
+        for c in cross_candidates
+    ]
+
+
+def _excluded_entries(authors: Any) -> list[dict[str, Any]]:
+    return [
+        {"family": family, "sources": list(authors.sources[family])}
+        for family in authors.excluded
+    ]
+
+
+def _print_epic_families(design: Any, code: Any, code_eligible: Sequence[str]) -> None:
+    label = "HLD Design model" if design.design_source == "hld" else "architect binding"
+    unknown = f"none (no known family for {label} {', '.join(design.identifiers)})"
+    print(f"Excluded families: {design.describe() or unknown}")
+    if len(code.excluded) > len(design.excluded):
+        print(
+            f"Code review: excluded families: {code.describe()}; "
+            f"eligible: {', '.join(code_eligible) or 'none'}"
+        )
+    if code.dropped:
+        print(
+            f"the programmer family {code.dropped} is not excluded, "
+            "because no provider of the priority would be left to review"
+        )
+
+
+def _priority_has_known_family(review_cfg: Any, models: Mapping[str, Any]) -> bool:
+    # With no excluded family, every provider with a known family is listed as same-family.
+    return bool(_pc.cross_family_review_candidates(review_cfg, models, [])[1])
+
+
 def _cross_family_review_warnings(
-    cross_family_review: Mapping[str, Any],
+    cross_family_review: Mapping[str, Any], *, priority_has_known_family: bool = True
 ) -> list[str]:
     if not cross_family_review["eligible"]:
+        if not priority_has_known_family:
+            return [
+                "Cross-family review: no provider in review.provider_priority has a known "
+                "model family, so --auto-quota finds no reviewer and stops with exit 3."
+            ]
         family = cross_family_review["design_family"]
+        if family == "unknown":
+            return [
+                "Cross-family review: the design model has no known family, so no "
+                "provider counts as cross-family for a design review."
+            ]
         return [
             "Cross-family review: no provider in review.provider_priority is outside "
-            f"the '{family}' design model family; load-bearing epics will fail closed "
-            "with exit 3 until a cross-family provider is configured."
+            f"the '{family}' design model family; a load-bearing epic falls back to a "
+            "same-family reviewer with a warning, and --strict-cross-family makes it "
+            "stop with exit 3 instead."
         ]
     return []
 
@@ -516,7 +581,14 @@ def cmd_status(
     cross_family_review = _cross_family_review_state(
         review_cfg, cfg["models"], bindings["ai_architect_reviewer"].alias
     )
-    warnings.extend(_cross_family_review_warnings(cross_family_review))
+    warnings.extend(
+        _cross_family_review_warnings(
+            cross_family_review,
+            priority_has_known_family=_priority_has_known_family(
+                review_cfg, cfg["models"]
+            ),
+        )
+    )
 
     payload: dict[str, Any] = {
         "schema_version": cfg["schema_version"],
@@ -1265,20 +1337,52 @@ def cmd_review_status(
     project_root: Path,
     *,
     json_output: bool = False,
+    epic: str | None = None,
     real_home: Path | None = None,
 ) -> int:
-    """Show resolved external review priority, providers, quota thresholds, and warnings."""
+    """Show resolved external review priority, providers, quota thresholds, and warnings.
+
+    With `epic`, a folder below `.devtool/epic/`, the families come from its HLD and are listed with their sources.
+    """
+    critic = _load_critic_review_module()
+    hld_text = ""
+    if epic is not None:
+        name = epic.rstrip("/")
+        folder = project_root / ".devtool" / "epic" / name
+        if name in ("", ".", "..") or "/" in name or not folder.is_dir():
+            raise PersonaConfigError(f"no epic folder .devtool/epic/{epic}")
+        hld_text = critic._hld_text(project_root, name)
     review_cfg = _pc.resolve_review_config(project_root, real_home=real_home)
     warnings = _pc.detect_legacy_warnings(project_root, real_home=real_home)
     payload = _serialize_review_config(project_root, review_cfg)
     payload["limits"] = asdict(review_cfg.limits)
-    design = _pc.resolve_persona(
-        "ai_architect_reviewer", project_root, real_home=real_home
-    )
     models = _pc.load_persona_config(project_root, real_home=real_home)["models"]
-    cross_family_review = _cross_family_review_state(review_cfg, models, design.alias)
-    warnings.extend(_cross_family_review_warnings(cross_family_review))
+    design = critic.author_families(
+        project_root, hld_text, code_review=False, real_home=real_home
+    )
+    cross_family_review = _cross_family_state_of(review_cfg, models, design.design)
+    warnings.extend(
+        _cross_family_review_warnings(
+            cross_family_review,
+            priority_has_known_family=_priority_has_known_family(review_cfg, models),
+        )
+    )
     payload["cross_family_review"] = cross_family_review
+    if epic is not None:
+        code = critic.author_families(
+            project_root, hld_text, code_review=True, real_home=real_home
+        )
+        code_eligible = _cross_family_eligible(review_cfg, models, code.excluded)
+        payload["cross_family_review"] = {
+            **cross_family_review,
+            "design_family_source": design.design_source,
+            "excluded_families": _excluded_entries(design),
+            "code_review": {
+                "excluded_families": _excluded_entries(code),
+                "eligible": code_eligible,
+                "dropped_family": code.dropped,
+            },
+        }
     payload["critic"] = {**cross_family_review, "order_source": "provider_priority"}
     payload["warnings"] = warnings
     if json_output:
@@ -1287,6 +1391,12 @@ def cmd_review_status(
 
     _print_review_summary(project_root, review_cfg)
     _print_cross_family_review_line(cross_family_review)
+    if epic is None:
+        print(
+            "design family from the architect binding; use --epic <epic_dir> for an epic"
+        )
+    else:
+        _print_epic_families(design, code, code_eligible)
     print("\nQuota thresholds:")
     for key, val in review_cfg.quota_thresholds.items():
         src = review_cfg.sources.get(f"quota_thresholds.{key}", "kit")
@@ -3014,6 +3124,9 @@ def _build_parser() -> _DevConfigParser:
         "review", help="Inspect or configure external review settings."
     )
     p_review.add_argument("--json", action="store_true")
+    p_review.add_argument(
+        "--epic", default=None, help="Epic folder below .devtool/epic/."
+    )
     review_sub = p_review.add_subparsers(
         dest="review_action", parser_class=_DevConfigParser
     )
@@ -3022,6 +3135,9 @@ def _build_parser() -> _DevConfigParser:
         "status", help="Show resolved external review settings."
     )
     p_rstatus.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    p_rstatus.add_argument(
+        "--epic", default=argparse.SUPPRESS, help="Epic folder below .devtool/epic/."
+    )
 
     p_rprio = review_sub.add_parser(
         "priority", help="Set shared external review provider priority."
@@ -3411,6 +3527,7 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
             return cmd_review_status(
                 project_root,
                 json_output=bool(getattr(args, "json", False)),
+                epic=getattr(args, "epic", None),
             )
         if action == "priority":
             return cmd_review_priority(
