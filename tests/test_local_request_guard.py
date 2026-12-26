@@ -189,6 +189,21 @@ def test_a_link_from_a_web_site_still_opens_the_page(
         assert _ask(port, "HEAD", "/", Sec_Fetch_Site="cross-site")[0] == 200
 
 
+def test_a_foreign_page_cannot_show_the_dashboard_in_a_frame(
+    server: tuple[str, int, list[Any]],
+) -> None:
+    """A click in a hidden frame would come from the own page. Only the tasks page shows the quota page, as a local page."""
+    name, port, _ = server
+    allowed = {
+        "tasks": "'none'",
+        "quota": "http://localhost:* http://127.0.0.1:*",
+    }
+    for method, path in (("GET", "/api/open-cli?profile=bad%3Bname"), ("HEAD", "/")):
+        _, answer = _ask(port, method, path)
+        rule = answer["content-security-policy"]
+        assert rule == f"frame-ancestors {allowed[name]}"
+
+
 HOSTILE_PATHS = [
     "~/plain/repo",
     "~/two words",

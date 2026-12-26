@@ -11,6 +11,8 @@ headers that a browser sets and a page cannot change:
 - `Sec-Fetch-Site` says for a request without `Origin`, such as an image or a link, that it comes from the page
   itself or from the user. This counts only for `/api/`: a link may open the page.
 
+Every answer says which pages may show it in a frame, because a click in a hidden frame comes from the own page.
+
 A program that sends none of these headers is answered. It runs with the rights of the user already.
 """
 
@@ -32,6 +34,8 @@ def _names_this_machine(host: str) -> bool:
 
 class LocalRequestGuard(http.server.BaseHTTPRequestHandler):
     """A request handler that refuses the requests of foreign web pages before any `do_*` method runs."""
+
+    FRAMED_BY = "'none'"
 
     def _is_foreign(self) -> bool:
         host = self.headers.get("Host")
@@ -55,3 +59,7 @@ class LocalRequestGuard(http.server.BaseHTTPRequestHandler):
             self.rfile.read(min(int(length), _MAX_UNREAD))
         self.send_error(403, "This page may not use the dashboard")
         return False
+
+    def end_headers(self) -> None:
+        self.send_header("Content-Security-Policy", f"frame-ancestors {self.FRAMED_BY}")
+        super().end_headers()

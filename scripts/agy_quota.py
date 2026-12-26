@@ -5745,6 +5745,9 @@ def parse_refresh_profiles_query(query: dict[str, list[str]]) -> list[str] | Non
 
 
 class QuotaDashboardHandler(_local_request_guard.LocalRequestGuard):
+    # The tasks dashboard shows this page in a frame; it is opened as localhost, on a port of its own.
+    FRAMED_BY = "http://localhost:* http://127.0.0.1:*"
+
     def log_message(self, format, *args):
         if "/favicon.ico" in self.path:
             return
