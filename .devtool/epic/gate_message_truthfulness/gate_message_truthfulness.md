@@ -107,7 +107,7 @@ flowchart TD
     end
 
     subgraph W6["Wave 6 (task_10)"]
-        ACC["verify.sh section 69, CHANGELOG, end-to-end acceptance"]
+        ACC["verify.sh section 70, CHANGELOG, end-to-end acceptance"]
     end
 
     GATE --> QUOTA
@@ -322,7 +322,7 @@ The 48 adversarial scenarios live in [bdd_scenarios.md](bdd_scenarios.md) with t
 | [Task 07](task_07_red_kind.md) | 3 | `load_failure` (LCD-2); `red_kind` in the evidence, brief, audit and proof | GMT-HP-08, GMT-EC-11, GMT-EC-12, GMT-ST-05, GMT-AR-05, GMT-AR-06 | full |
 | [Task 08](task_08_concurrent_work.md) | 4 | Branches, worktrees and recent plans in `check-conflicts` (LCD-3); `--files`; the notes always printed | GMT-HP-09, GMT-HP-10, GMT-EC-13, GMT-EC-14, GMT-EC-15, GMT-ST-06, GMT-FR-06 | full |
 | [Task 09](task_09_texts.md) | 5 | Exit code 3 as it is since 1.47.0; the new commands and rules in the skills | GMT-HP-11, GMT-AR-07 | full |
-| [Task 10](task_10_registration_and_acceptance.md) | 6 | `verify.sh` section 69; `CHANGELOG.md`; one epic from the design to the audit | GMT-HP-12, GMT-ST-07 | full |
+| [Task 10](task_10_registration_and_acceptance.md) | 6 | `verify.sh` section 70; `CHANGELOG.md`; one epic from the design to the audit | GMT-HP-12, GMT-ST-07 | full |
 
 ## Spec Errata
 
@@ -342,3 +342,4 @@ The 48 adversarial scenarios live in [bdd_scenarios.md](bdd_scenarios.md) with t
 - **[SE-14] The report of the runner decides**: Spec section "Unit 7". The spec names one line for each runner. A test can print this line itself, so the rule asks for the form in which the runner reports a file that did not load, or for the absence of every line that a started test leaves. Role 1.0 chose this on 2026-12-26 after round 2 of the Principal Review. After round 3 the rule for Node compares the name with the place that Node reports, and Role 1.0 decided to go on without a fourth round, because the tests of Task 07 and the review of the code check the rule again. A test that prints the whole report is not told apart. `tests/test_vint_prove_classification_integration.py` holds the empty detail of the negative proof and changes in Task 07; the section "Existing Tests That Change" does not name it.
 - **[SE-15] Worker slots of other epics**: Spec section "Unit 8". `checkout_roots` leaves out all worker slots, so the new function reads the list of worktrees itself. Other callers of `checkout_roots` do not change.
 - **[SE-16] The command goes before the imports**: Spec section "Unit 6". The approved order says that a file which another test runner runs is no browser test. `GPR-FR-13` of an earlier epic holds the opposite for one of its thirteen commands, a Vitest run of a file that imports Playwright. Task 06 removes this one command from the test. The section "Existing Tests That Change" does not name its file.
+- **[SE-17] Section 70 of the full check**: Spec section "Dependencies and Risks". Another session took section 69 of `scripts/verify.sh` while this epic was running, so Task 10 registers its suites in section 70.

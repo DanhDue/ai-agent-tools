@@ -21,7 +21,7 @@ Epic: [gate_message_truthfulness](gate_message_truthfulness.md)
 
 The new suites must run in every full check, the change must be announced, and one test must show all messages together.
 
-1. **Registration**: `scripts/verify.sh` gets section 69 with the ten suites of this epic.
+1. **Registration**: `scripts/verify.sh` gets section 70 with the ten suites of this epic.
 2. **Change log**: an entry in the section "Unreleased".
 3. **End-to-end acceptance**: one epic goes through readiness, `check-conflicts`, `review --epic`, `quota-check --review`, a RED run, the compact gate and the audit.
 
@@ -96,7 +96,7 @@ Then each file "tests/test_gmt_*_integration.py" is registered exactly once in o
 
 ## Decisions Already Made
 
-- **New contract (section 69)**: one entry for each of the ten files `tests/test_gmt_*_integration.py`, in the form `("69", "pytest", "<file>", 20, <bool>)` that the entries of section 68 have. The last field is `True` for the texts and the end-to-end suite, as section 68 does it for suites that read the working tree. The usage text names the section `69` with the title `Gate Message Truthfulness`. When another session has taken the number 69, the next free number is used.
+- **New contract (section 70)**: one entry for each of the ten files `tests/test_gmt_*_integration.py`, in the form `("70", "pytest", "<file>", 20, <bool>)` that the entries of section 68 have. The last field is `True` for the texts and the end-to-end suite, as section 68 does it for suites that read the working tree. The usage text names the section `70` with the title `Gate Message Truthfulness`. When another session has taken the number 70, the next free number is used.
 - **New contract (`CHANGELOG.md`)**: an entry in the existing section `## Unreleased`, behind what stands there, in the style of the entries of 1.49.0. It names `check-conflicts --files`, `review --epic`, `quota-check --review` and `red_kind`, says that no gate became stricter, and says that load failures are weak evidence and are not equal to a failed assertion. No version number changes.
 - **New contract (`GMT-HP-12`)**: one test function with the seven steps in the order of the scenario. The exit codes are: readiness 1 and then 0, `check-conflicts` 0, `review --epic` 0, `quota-check --review` 2, the red run 0, the gate 1, the audit 0. The quota data come from the hooks of the runner module, the compiled test from a stub. All state lies in the temporary folder.
 - **Source (`tests/test_g4t_verify_flags.py`)**: it is not changed.
@@ -104,7 +104,7 @@ Then each file "tests/test_gmt_*_integration.py" is registered exactly once in o
 
 ## Definition of Done
 
-- [ ] All ten suites run in section 69 of the full check (V2, V3)
+- [ ] All ten suites run in section 70 of the full check (V2, V3)
 - [ ] The change log names the three commands and the new field, and says that a load failure is weak evidence (V2)
 - [ ] One epic shows each new message, and every exit code is the one of before (V2)
 - [ ] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1)
