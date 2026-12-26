@@ -34,3 +34,8 @@
 {"note_id": "task_09_texts:p1:5", "disposition": "FIX_NOW", "rationale": "The RED step of the worker names the stub.", "ref": "6b57ddd3", "ts": "2026-12-26T14:49:39+00:00"}
 {"note_id": "task_09_texts:p1:6", "disposition": "FIX_NOW", "rationale": "The sentence says what SKILL_DIR is.", "ref": "6b57ddd3", "ts": "2026-12-26T14:49:39+00:00"}
 {"note_id": "task_09_texts:p1:7", "disposition": "DEFER", "rationale": "The module docstring is corrected in 410201e9. The guide of 2026-12-17 lies outside this epic and is named at Gate 5; the checklist item is ticked after landing.", "ref": null, "ts": "2026-12-26T14:49:39+00:00"}
+{"note_id": "task_10_registration_and_acceptance:p1:0", "disposition": "FIX_NOW", "rationale": "The entry names the exception and speaks only about these changes.", "ref": "c047b357", "ts": "2026-12-26T15:23:57+00:00"}
+{"note_id": "task_10_registration_and_acceptance:p1:1", "disposition": "FIX_NOW", "rationale": "The entry says which lines give a number.", "ref": "c047b357", "ts": "2026-12-26T15:23:57+00:00"}
+{"note_id": "task_10_registration_and_acceptance:p1:2", "disposition": "FIX_NOW", "rationale": "The entries name the neighbour rule, the JSON keys and the line of review without --epic.", "ref": "c047b357", "ts": "2026-12-26T15:23:57+00:00"}
+{"note_id": "task_10_registration_and_acceptance:p1:3", "disposition": "FIX_NOW", "rationale": "The full windows have a reset time; a mutant that always names 7D fails now.", "ref": "c047b357", "ts": "2026-12-26T15:23:57+00:00"}
+{"note_id": "task_10_registration_and_acceptance:p1:4", "disposition": "FIX_NOW", "rationale": "Both suites remove FORCE_COLOR from their environment.", "ref": "c047b357", "ts": "2026-12-26T15:23:57+00:00"}

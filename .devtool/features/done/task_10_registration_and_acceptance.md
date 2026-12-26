@@ -73,7 +73,7 @@ Then each output holds its new message, and each exit code is the one that the s
 Scenario: [GMT-ST-07] [Tier C - Integration] the epic is registered for every full run and announced
 Given the files "scripts/verify.sh" and "CHANGELOG.md" of the kit
 When the list of suites and the section "Unreleased" are read
-Then each file "tests/test_gmt_*_integration.py" is registered exactly once in one section of its own, the usage text and the list agree on the last section, and the change log names "check-conflicts --files", "review --epic", "quota-check --review" and "red_kind"
+Then each file "tests/test_gmt_*_integration.py" is registered exactly once in one section of its own, and the change log names "check-conflicts --files", "review --epic", "quota-check --review" and "red_kind"
 ```
 
 ## Verification
@@ -96,7 +96,7 @@ Then each file "tests/test_gmt_*_integration.py" is registered exactly once in o
 
 ## Decisions Already Made
 
-- **New contract (section 70)**: one entry for each of the ten files `tests/test_gmt_*_integration.py`, in the form `("70", "pytest", "<file>", 20, <bool>)` that the entries of section 68 have. The last field is `True` for the texts and the end-to-end suite, as section 68 does it for suites that read the working tree. The usage text names the section `70` with the title `Gate Message Truthfulness`. When another session has taken the number 70, the next free number is used.
+- **New contract (section 70)**: one entry for each of the ten files `tests/test_gmt_*_integration.py`, in the form `("70", "pytest", "<file>", 20, <bool>)` that the entries of section 68 have. The last field is `True` for the texts and the end-to-end suite, as section 68 does it for suites that read the working tree. The comment above the entries gives the title `Gate Message Truthfulness` (SE-27). When another session has taken the number 70, the next free number is used.
 - **New contract (`CHANGELOG.md`)**: an entry in the existing section `## Unreleased`, behind what stands there, in the style of the entries of 1.49.0. It names `check-conflicts --files`, `review --epic`, `quota-check --review` and `red_kind`, says that no gate became stricter, and says that load failures are weak evidence and are not equal to a failed assertion. No version number changes.
 - **New contract (`GMT-HP-12`)**: one test function with the seven steps in the order of the scenario. The exit codes are: readiness 1 and then 0, `check-conflicts` 0, `review --epic` 0, `quota-check --review` 2, the red run 0, the gate 1, the audit 0. The quota data come from the hooks of the runner module, the compiled test from a stub. All state lies in the temporary folder.
 - **Source (`tests/test_g4t_verify_flags.py`)**: it is not changed.

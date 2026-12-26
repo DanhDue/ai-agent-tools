@@ -191,7 +191,7 @@ Then the first run exits 1, names the conflict on stderr and prints the note abo
 Scenario: [GMT-ST-07] [Tier C - Integration] the epic is registered for every full run and announced
 Given the files "scripts/verify.sh" and "CHANGELOG.md" of the kit
 When the list of suites and the section "Unreleased" are read
-Then each file "tests/test_gmt_*_integration.py" is registered exactly once in one section of its own, the usage text and the list agree on the last section, and the change log names "check-conflicts --files", "review --epic", "quota-check --review" and "red_kind"
+Then each file "tests/test_gmt_*_integration.py" is registered exactly once in one section of its own, and the change log names "check-conflicts --files", "review --epic", "quota-check --review" and "red_kind"
 ```
 
 ## Architectural and Boundary Rules (AR)
