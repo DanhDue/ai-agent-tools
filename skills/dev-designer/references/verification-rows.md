@@ -19,9 +19,13 @@ produces the test report a `TIER-C` row names after `results`. The table grammar
 
 ## How to Read the Examples
 
-- `RED` rows run before implementation and must fail for the right reason, so their Expect names
-  the failure (`exit 1; contains "ModuleNotFoundError"`). `GREEN` rows run the new/modified test
-  file(s) after implementation. `REGRESSION` rows run the existing test suite of the entire touched
+- `RED` rows run before implementation and must fail for the right reason: at an assertion, not at
+  an import. If every symbol the test touches already exists when the task starts, the Expect names the
+  assertion (`exit 1; contains "AssertionError"`). The runner's keyword is enough; do not guess the
+  exact message. Keywords: `AssertionError` (pytest; with `--tb=short` it is printed only when the
+  `assert` has a message), `Expected:` (Flutter), `ERR_ASSERTION` (Node), `test result: FAILED`
+  (Rust). `GREEN` rows run the new/modified test file(s) after implementation. `REGRESSION` rows
+  run the existing test suite of the entire touched
   module plus all *Downstream Callers* listed in `## Impact Analysis & Blast Radius` (never let a
   `Verification` table run only a newly created unit test file). `TIER-B` rows run static lint,
   format check, and strict type-check across **all** `Allowed files` (both production and test
@@ -30,6 +34,10 @@ produces the test report a `TIER-C` row names after `results`. The table grammar
   `TierBContractAdapter` in `_stack_lifecycle_registry.py`). `TIER-C` rows run integration tests
   and name the report with `results <path>`.
 - For a new symbol of a compiled language, write a stub that compiles and returns a wrong value before the `RED` run, so that each test fails by its own assertion. Otherwise the row fails, or, when its `Expect` also fits a failed build, it gets `red_kind: "load-failure"`, which is weak evidence.
+  A new Python module or function needs the stub too: without it the test fails at the missing
+  symbol, which is as weak and gets no mark. Plan no stub when the row covers one scenario, or when
+  the stub needs code generation or FFI. Then say so in the task, and use an Expect that also fits
+  the failed build: `exit non-zero`, or for pytest `exit 1` with the import inside the test function.
 - At Gate 4 every `RED` command runs again, twice, in a proof worktree: at HEAD, where it must exit 0
   once the task is implemented, and with the epic's production change removed, where it must not
   pass ([Negative-Test Proof](../../dev-implementation/references/gate4-semantic-integrity.md#negative-test-proof)).
@@ -59,6 +67,15 @@ produces the test report a `TIER-C` row names after `results`. The table grammar
   (e.g., `- \`.devtool/epic/<epic>/evidence/summary.md\` (derived)`) and are bound to `verify`
   digests. `RED: n/a` measurement-only tasks pass the done gate and `audit_epic.py` without a code
   patch when at least one `MEASURE` row passes and declared `Evidence files:` are non-empty.
+
+The first group that fits the task gives its `RED` tactic:
+
+| Task group | `RED` tactic |
+|---|---|
+| C. Migration, contract or gate wiring | One `RED` row without `Needs` where possible (parsing, mapping, SQL text), then as B or A |
+| B. New symbol with new behaviour | Stub, or a planned exception |
+| A. Logic or bug fix on an existing API | The Expect names the assertion; no stub |
+| D. Refactor or documentation, no new behaviour | `RED: n/a` with a reason; the existing suite passes before and after |
 
 ## Tier C1 vs. Tier C2 Standard Across All 6 Stacks
 

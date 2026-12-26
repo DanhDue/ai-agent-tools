@@ -53,7 +53,9 @@ Every other row runs twice with the same command in the proof worktree: a **cont
 | Revert run ran no tests | `UNPROVABLE` | `tests removed with the code` |
 | Revert exit is 0 | `NOT_PROVEN` | `passes without the change` |
 | An unsplittable file was reverted whole and the row's stack is `rust` | `UNPROVABLE` | `unsplittable inline tests reverted: <path>` |
-| Otherwise | `PROVEN` | empty |
+| Otherwise | `PROVEN` | `load failure` when a test file did not load, else empty |
+
+`PROVEN` shows that the row needs the epic's change, not that an assertion failed; an empty detail does not show it either. The revert also removes stubs. For each scenario, use the stronger of the task's RED run and this proof.
 
 The proof is `FAIL` when any row is `NOT_PROVEN`, else `BLOCKED` when any row is `BLOCKED`, else `PASS`. `EXEMPT` and `UNPROVABLE` rows do not fail the proof; they are disclosed and raise the human-read flag. A compile failure after a passing control is a valid `PROVEN`; a missing command (exit 126 or 127) fails the control run and is never proof. The row's own `Expect` is not enforced on the revert run.
 
