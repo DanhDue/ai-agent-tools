@@ -205,17 +205,21 @@ def test_a_release_installs_the_committed_files_only(tmp_path: Path, kit: Path) 
     assert (kit / "skills/a b/note.log").is_file()
 
 
-def test_a_release_updates_each_kiro_power_of_the_machine_once(
+def test_a_release_installs_the_power_once_for_every_profile_that_uses_kiro(
     tmp_path: Path, kit: Path
 ) -> None:
     homes = tmp_path / "home/antigravity_homes"
-    for name in ("own copy", "own copy without the power", "linked"):
-        (homes / name).mkdir(parents=True)
-    old = homes / "own copy/.kiro/powers/installed/d3nexus"
+    # The launcher of the profiles makes `.gemini` in each of them.
+    for name in ("old power", "no power yet", "linked", "no kiro"):
+        (homes / name / ".gemini").mkdir(parents=True)
+    old = homes / "old power/.kiro/powers/installed/d3nexus"
     old.mkdir(parents=True)
     (old / "plugin.json").write_text(json.dumps({"version": "1.0.0"}))
-    (homes / "own copy without the power/.kiro/powers").mkdir(parents=True)
+    new = homes / "no power yet/.kiro/powers/installed/d3nexus"
+    (homes / "no power yet/.kiro").mkdir()
     (homes / "linked/.kiro").symlink_to(tmp_path / "home/.kiro")
+    # A folder of projects beside the profiles; `.kiro` holds the settings of a workspace here.
+    (homes / "AllProjects/.kiro").mkdir(parents=True)
 
     # The release runs in a profile that shares the Kiro folder of the real home.
     done = _run(
@@ -223,13 +227,13 @@ def test_a_release_updates_each_kiro_power_of_the_machine_once(
     )
 
     assert done.returncode == 0, done.stdout + done.stderr
-    for power in (_power(tmp_path), old):
+    for power in (_power(tmp_path), old, new):
         assert _files(power) == _tracked(tmp_path), power
-    other = homes / "own copy without the power/.kiro/powers/installed"
-    assert not other.exists(), "a profile without the power does not get one"
+    assert not (homes / "no kiro/.kiro").exists(), "a profile without Kiro gets nothing"
+    assert not list((homes / "AllProjects/.kiro").iterdir()), "not a profile"
     installs = (tmp_path / "installs.log").read_text().splitlines()
     assert sorted(installs) == sorted(
-        [str(tmp_path / "home/.kiro"), str(old.parents[2])]
+        str(power.parents[2]) for power in (_power(tmp_path), old, new)
     )
 
 
