@@ -27,6 +27,21 @@ does not change.
   force. A server started from an older shell brings the old limit back.
 - **Freed space** is what `df` reports. `du` counts blocks that clones share once per clone.
 
+## After a merge
+
+`integrate_branch.py land` deletes `target/` in the worktree of the landed branch and in its slots that stay, for example
+because of untracked files. The report lists each folder under `build cache` as `removed` or `kept` with the reason. A
+folder is kept when one of these holds:
+
+- The branch of the worktree is not merged into the base.
+- Tracked files are changed, except `.vscode/settings.json`, where the kit writes the window title.
+- `target/` is a link, is not ignored by Git, or has no `CACHEDIR.TAG` of Cargo.
+- A build or a program that was started from `target/` still runs, or somebody uses the slot.
+
+The main checkout always keeps its `target/`, because new worktrees are seeded from it. A failed deletion is a warning
+and does not undo the merge. Worktrees with other branch names are not touched;
+`d3nexus worktree-gc` lists them and says what it can reclaim.
+
 ## Cargo configuration and the working directory
 
 Cargo reads `.cargo/config.toml` from the working directory and its parents, not from `--manifest-path`. A script of

@@ -27,6 +27,7 @@ import fnmatch
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -42,6 +43,7 @@ for _scripts in (_DEV_IMPL_SCRIPTS, _KIT_SCRIPTS, Path(__file__).resolve().paren
 
 import _ledger_set_aside
 import _worker_records as _wr
+import _worktree_storage as _ws
 import _worktree_usage as _wu
 from _epic_closure import (
     closing_steps,
@@ -976,6 +978,8 @@ def cmd_land(args) -> tuple[int, dict]:
         warnings.append(note)
     base_gate = store_base_gate(args.base)
     pool_cleanup = cleanup_landed_worker_branches(branch, args.base)
+    build_cache, problems = drop_landed_build_caches(branch, args.base)
+    warnings.extend(problems)
     return EXIT_OK, {
         "command": "land",
         "branch": branch,
@@ -984,6 +988,7 @@ def cmd_land(args) -> tuple[int, dict]:
         "verified_sha": sha,
         "checkout": str(checkout) if checkout else None,
         "pool_cleanup": pool_cleanup,
+        "build_cache": build_cache,
         "base_gate": base_gate,
         "warnings": warnings,
     }
@@ -1004,20 +1009,25 @@ def with_note(text: str, note: str | None) -> str:
     return f"{text}; {note}" if note else text
 
 
-def cleanup_landed_worker_branches(branch: str, base: str) -> dict[str, list[str]]:
-    """Safely prune stale worktrees and delete merged slot/orphan branches for a landed epic."""
+def slot_prefixes(branch: str) -> tuple[str, ...]:
+    """How the names of the slot branches of `branch` start; empty when it has no epic name."""
     epic_raw = branch.removeprefix("epic/").strip("/")
     variants = list(
         dict.fromkeys(
             [epic_raw, epic_raw.replace("-", "_"), epic_raw.replace("_", "-")]
         )
     )
-    prefixes = tuple(
+    return tuple(
         prefix
         for v in variants
         if v
         for prefix in (f"epic/{v}-slot-", f"worker/{v}/slot-")
     )
+
+
+def cleanup_landed_worker_branches(branch: str, base: str) -> dict[str, list[str]]:
+    """Safely prune stale worktrees and delete merged slot/orphan branches for a landed epic."""
+    prefixes = slot_prefixes(branch)
     removed: list[str] = []
     preserved: list[str] = []
     preserved_in_use: list[str] = []
@@ -1075,6 +1085,63 @@ def cleanup_landed_worker_branches(branch: str, base: str) -> dict[str, list[str
         "preserved": preserved,
         "preserved_in_use": preserved_in_use,
     }
+
+
+def drop_landed_build_caches(branch: str, base: str) -> tuple[list[str], list[str]]:
+    """Delete the Cargo `target/` of the landed branch and of the slots that stay; return `(report, warnings)`.
+
+    The merge is final by now, so a problem is a warning and never an error.
+    """
+    report: list[str] = []
+    warnings: list[str] = []
+    try:
+        refs = out("for-each-ref", "--format=%(refname:short)", "refs/heads/")
+        prefixes = slot_prefixes(branch)
+        slots = [r for r in refs.splitlines() if prefixes and r.startswith(prefixes)]
+        for candidate in (branch, *sorted(slots)):
+            checkout = checkout_of(candidate)
+            # The main checkout has a `.git` folder; new worktrees are seeded from its `target/`.
+            if checkout is None or (checkout / ".git").is_dir():
+                continue
+            target = checkout / "target"
+            if not os.path.lexists(target):
+                continue
+            # The caller of `land` stands in the landed worktree, so only its `target/` is asked about.
+            asked = target if candidate == branch else checkout
+            try:
+                with _wr.checkout_guard(checkout, real_home=None):
+                    reason = why_target_stays(candidate, base, checkout, asked)
+                    if reason is None:
+                        shutil.rmtree(target)
+            except _wr.CheckoutBusy as busy:
+                reason = str(busy)
+            except OSError as error:
+                warnings.append(f"{target} could not be deleted: {error}")
+                continue
+            report.append(f"kept {target}: {reason}" if reason else f"removed {target}")
+    except (GitError, OSError) as error:
+        warnings.append(f"build folders were not checked: {error}")
+    return report, warnings
+
+
+def why_target_stays(branch: str, base: str, checkout: Path, asked: Path) -> str | None:
+    """Why `target/` of `checkout` must stay, or `None`; the question about users comes last."""
+    target = checkout / "target"
+    if not is_ancestor(branch, base):
+        return f"not merged into {base}"
+    if target.is_symlink():
+        return "a link"
+    if not _ws._is_untracked_and_gitignored(checkout, "target"):
+        return "not ignored by git"
+    if not (target / "CACHEDIR.TAG").is_file():
+        return "not a Cargo build folder"
+    # The kit writes the window title into this file of every worktree; it is no sign of work.
+    if set(dirty_files(checkout, untracked=False)) - {".vscode/settings.json"}:
+        return "changed files"
+    answer = _wu.in_use(asked)
+    if answer is None and _ws.probe_active_writer_lock(target):
+        return "a build runs"
+    return answer
 
 
 def guard_checkout(
