@@ -2109,6 +2109,68 @@ def cmd_quota_check(
     return 0 if overall_sufficient else 2
 
 
+def cmd_quota_check_review(
+    project_root: Path,
+    *,
+    json_output: bool = False,
+    real_home: Path | None = None,
+) -> int:
+    """Say for each provider of the review priority whether a review could start with it now.
+
+    The answer comes from the preflight of the review runner, so like the start of a review it may
+    renew a stored Claude login. Exit code 0 when at least one provider can run, else 2.
+    """
+    review_mod = _load_external_review_module()
+    home = Path(_pc.get_real_home(real_home))
+    config = review_mod.load_review_config(project_root, real_home=home)
+    quota_cache: dict[tuple[str, str | None], dict[str, Any]] = {}
+    providers: list[dict[str, Any]] = []
+    for provider in config["provider_priority"]:
+        args = argparse.Namespace(
+            auto_quota=True,
+            provider_priority=provider,
+            cli=None,
+            model=None,
+            profile=None,
+            thinking_level=None,
+            epic_dir=None,
+            doc=None,
+            base=None,
+            timeout=1800,
+            strict_cross_family=False,
+        )
+        sufficient, ledger, _ = review_mod._preflight_has_eligible_candidate(
+            root=project_root,
+            args=args,
+            kind="principal",
+            real_home=home,
+            quota_cache=quota_cache,
+        )
+        reasons: list[str] = []
+        for entry in ledger:
+            # Only the reason: the start of an entry can name a pool profile.
+            reason = entry.partition("SKIPPED (")[2].removesuffix(")")
+            # The text of a failed `agy` check is free and can hold a path with a profile name.
+            if provider == "agy" and reason.startswith("quota check error"):
+                reason = "quota check error"
+            reasons.append(reason)
+        providers.append(
+            {
+                "provider": provider,
+                "sufficient": sufficient,
+                "detail": "; ".join(dict.fromkeys(reasons)),
+            }
+        )
+    overall = any(item["sufficient"] for item in providers)
+    if json_output:
+        print(json.dumps({"sufficient": overall, "providers": providers}, indent=2))
+    else:
+        for item in providers:
+            state = "OK" if item["sufficient"] else f"INSUFFICIENT [{item['detail']}]"
+            print(f"{item['provider']}: {state}")
+    return 0 if overall else 2
+
+
 def cmd_resolve(
     project_root: Path,
     *,
@@ -3184,6 +3246,14 @@ def _build_parser() -> _DevConfigParser:
     p_qc = sub.add_parser("quota-check", help="Evaluate quota gate for personas.")
     p_qc.add_argument("--personas", default=None)
     p_qc.add_argument("--json", action="store_true")
+    p_qc.add_argument(
+        "--review",
+        action="store_true",
+        help=(
+            "Check the providers of review.provider_priority instead of the personas. "
+            "Like the start of a review, it may renew a stored Claude login that is about to end."
+        ),
+    )
 
     p_res = sub.add_parser("resolve", help="Resolve persona binding or dispatch argv.")
     p_res.add_argument("persona")
@@ -3571,6 +3641,10 @@ def _dispatch_args(args: argparse.Namespace, project_root: Path) -> int:
             )
         raise PersonaConfigError(f"Unknown review action '{action}'")
     if cmd == "quota-check":
+        if args.review:
+            if args.personas is not None:
+                raise PersonaConfigError("--review cannot be combined with --personas")
+            return cmd_quota_check_review(project_root, json_output=bool(args.json))
         parsed_personas: tuple[str, ...] | None = None
         if args.personas is not None:
             items = tuple(p.strip() for p in args.personas.split(",") if p.strip())

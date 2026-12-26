@@ -1,0 +1,368 @@
+{
+  "schema": 1,
+  "task": "task_05_review_record",
+  "runs": {
+    "red": {
+      "head": "aa063edb1b245402fe7e00196dc05a1abdfb8e20",
+      "tree": "eee756c9bdefbe41d253e9237c3389a7bf4f4bb7",
+      "patch_id": "9ee311f79069e2a5d60d6b0c948852036e309b8f",
+      "started": "2026-12-26T12:58:25Z",
+      "finished": "2026-12-26T12:58:28Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_review_record_integration.py::test_gmt_hp_05_a_section_after_the_last_round_belongs_to_no_round",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T12:58:25Z",
+          "finished": "2026-12-26T12:58:26Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______ test_gmt_hp_05_a_section_after_the_last_round_belongs_to_no_round _______",
+            "tests/test_gmt_review_record_integration.py:142: in test_gmt_hp_05_a_section_after_the_last_round_belongs_to_no_round",
+            "    assert rounds[1][1] == second[1:]",
+            "E   AssertionError: assert ['', '- **SHA...ision |', ...] == ['', '- **SHA...ision |', ...]",
+            "E     ",
+            "E     Left contains 5 more items, first extra item: '## Post-Merge Review 2026-12-20'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_review_record_integration.py::test_gmt_hp_05_a_section_after_the_last_round_belongs_to_no_round",
+            "1 failed in 0.28s"
+          ],
+          "output_sha256": "c5ea148b057a41f980dd9a9bd48bd0a5790d5504026c6a6d14f563ed54d03535"
+        },
+        {
+          "id": "V2",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_review_record_integration.py::test_gmt_hp_06_the_quota_check_for_reviews_tells_in_advance_whether_a_reviewer_can_run",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T12:58:26Z",
+          "finished": "2026-12-26T12:58:26Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_gmt_hp_06_the_quota_check_for_reviews_tells_in_advance_whether_a_reviewer_can_run _",
+            "tests/test_gmt_review_record_integration.py:214: in test_gmt_hp_06_the_quota_check_for_reviews_tells_in_advance_whether_a_reviewer_can_run",
+            "    code, out, err = _quota_check(dev_config, tmp_path, capsys, \"--review\")",
+            "                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/test_gmt_review_record_integration.py:189: in _quota_check",
+            "    code = dev_config.main([\"--project-root\", str(project), \"quota-check\", *args])",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "scripts/dev_config.py:3723: in main",
+            "    args = parser.parse_args(normalized)",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/argparse.py:2153: in parse_args",
+            "    self.error(msg)",
+            "scripts/dev_config.py:125: in error",
+            "    raise SystemExit(1)",
+            "E   SystemExit: 1",
+            "----------------------------- Captured stderr call -----------------------------",
+            "Error: unrecognized arguments: --review",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_review_record_integration.py::test_gmt_hp_06_the_quota_check_for_reviews_tells_in_advance_whether_a_reviewer_can_run",
+            "1 failed in 0.18s"
+          ],
+          "output_sha256": "db89e4cb6f8f2c7f2e6bfa28affc8348175696fe7e87fa35aa0e4df2e53043fe"
+        },
+        {
+          "id": "V3",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_review_record_integration.py::test_gmt_fr_07_a_decision_for_a_round_leaves_every_other_section_as_it_is",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T12:58:26Z",
+          "finished": "2026-12-26T12:58:27Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "__ test_gmt_fr_07_a_decision_for_a_round_leaves_every_other_section_as_it_is ___",
+            "tests/test_gmt_review_record_integration.py:501: in test_gmt_fr_07_a_decision_for_a_round_leaves_every_other_section_as_it_is",
+            "    assert text[text.index(SECTION_HEADING) :] == behind, index",
+            "E   AssertionError: 0",
+            "E   assert '## Post-Merg...n 31edde8 |\\n' == '## Post-Merg...blem 2 |  |\\n'",
+            "E     ",
+            "E     Skipping 160 identical leading characters in diff, use -v to show",
+            "E     - oblem 1 |  |",
+            "E     + oblem 1 | fixed in 31edde8 |",
+            "E     - | 2 | Important | `src/app.py:2` | Problem 2 |  |",
+            "E     + | 2 | Important | `src/app.py:2` | Problem 2 | fixed in 31edde8 |",
+            "E     ?                                                ++++++++++++++++",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_review_record_integration.py::test_gmt_fr_07_a_decision_for_a_round_leaves_every_other_section_as_it_is",
+            "1 failed in 0.62s"
+          ],
+          "output_sha256": "439c404e0374258abe39401693e937416d829ca6336a817c8d9907e5a134fda7"
+        }
+      ],
+      "passed": true,
+      "red_seq": 2
+    },
+    "verify": {
+      "head": "f34c61c953d296984947cc9c57d46b7293a4c64b",
+      "tree": "e4a8e54839aee88f2afba5ee15a8dc0b0a7b3a92",
+      "patch_id": "71b72c20431f453fd11a41d74a3180bf067bc642",
+      "started": "2026-12-26T13:33:10Z",
+      "finished": "2026-12-26T13:44:07Z",
+      "rows": [
+        {
+          "id": "V4",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_review_record_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:33:10Z",
+          "finished": "2026-12-26T13:33:13Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 2.67s"
+          ],
+          "output_sha256": "8fc19a26a1ffdbe2049e59f54066a69f17b80ba2f96f54e3848865886ea31d6c"
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_external_review.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:33:13Z",
+          "finished": "2026-12-26T13:35:04Z",
+          "output_tail": [
+            "..................................................................... [ 93%]",
+            ".....                                                                    [100%]",
+            "74 passed, 3 subtests passed in 111.15s (0:01:51)"
+          ],
+          "output_sha256": "0a919e10f547cc1f2b213f9e78e79a76a49476dc306ddab5a0a2f7bea9c2efcc"
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_cqra_external_review_proposed.py tests/test_erif_scope_and_revision_integration.py tests/test_mrtr_prompts_and_symmetry_integration.py tests/test_phase1a_review_and_streaming.py tests/test_tto_external_review.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:35:04Z",
+          "finished": "2026-12-26T13:36:17Z",
+          "output_tail": [
+            ".........................................................                [100%]",
+            "57 passed in 72.34s (0:01:12)"
+          ],
+          "output_sha256": "fc548ce282c80e1b7e5078fa016ed47677da407812d1805ba39213003aa58045"
+        },
+        {
+          "id": "V7",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ltsp_harvester_pipeline.py tests/test_tdpt_review_worktree_and_sdd_plans_integration.py tests/test_fam_runner_arbiter.py tests/test_dtrp_critic_core_unit.py tests/test_mrtr_audit_and_fallback_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:36:17Z",
+          "finished": "2026-12-26T13:37:39Z",
+          "output_tail": [
+            "........................................................................ [ 36%]",
+            "........................................................................ [ 73%]",
+            "....................................................                     [100%]",
+            "196 passed in 81.77s (0:01:21)"
+          ],
+          "output_sha256": "db43af4621ca0b9b1900dbb3c5c724b2a13ee124465e9962c956f3c97aa80a7d"
+        },
+        {
+          "id": "V8",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_dispatch_and_quota.py tests/test_fpg_agy_profile_pool.py tests/test_fpg_acceptance.py tests/test_lfwh_charter_init_and_quota_integration.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py tests/test_rvi_provider_ready_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:37:39Z",
+          "finished": "2026-12-26T13:38:51Z",
+          "output_tail": [
+            "........................................................................ [ 45%]",
+            ".................................................................... [ 88%]",
+            "..................                                                       [100%]",
+            "158 passed, 4 subtests passed in 72.50s (0:01:12)"
+          ],
+          "output_sha256": "44ebca8757d288d6e8021c2d1ea73f7829af34817762b1d09d98752accbb9abd"
+        },
+        {
+          "id": "V9",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_end_to_end_acceptance.py tests/test_lfwh_doctor_integration.py tests/test_phase1b_pool_and_envelopes.py tests/test_phase3_watchdog_se12_and_c7.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:38:51Z",
+          "finished": "2026-12-26T13:40:01Z",
+          "output_tail": [
+            "....................................                                     [100%]",
+            "36 passed in 69.11s (0:01:09)"
+          ],
+          "output_sha256": "aace2d5cec197afe1f0d076d6bf0d66d7116773fcdc0e7a67f9c7249c52a85a0"
+        },
+        {
+          "id": "V10",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lifecycle_runner.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:40:01Z",
+          "finished": "2026-12-26T13:40:30Z",
+          "output_tail": [
+            "....................................                                     [100%]",
+            "36 passed in 29.34s"
+          ],
+          "output_sha256": "e91acaa6e5f0379a4cc00b24aad579fc0757f9880d75c23a555135b05486989c"
+        },
+        {
+          "id": "V11",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_runner_personas.py tests/test_mrtr_full_auto_oppose_and_stamp_integration.py tests/test_urc_lifecycle_runner_review_config.py tests/test_check_tasks_server.py tests/test_check_tasks_epic_source.py tests/test_check_tasks_harvester.py tests/test_ltsp_state_and_producers.py tests/test_cehm_dashboard_modal_ui.py tests/test_cehm_history_aggregator.py tests/test_cqra_review_action_e2e.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:40:30Z",
+          "finished": "2026-12-26T13:44:01Z",
+          "output_tail": [
+            "........................................................................ [ 38%]",
+            "......................................................... [ 68%]",
+            "..........................................................               [100%]",
+            "187 passed, 15 subtests passed in 210.42s (0:03:30)"
+          ],
+          "output_sha256": "c5685e002c5679c0b7809a76b5984723ba8e0a360b08e542c82247622d63cc7f"
+        },
+        {
+          "id": "V12",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/critic_review.py scripts/dev_config.py skills/check-tasks/resources/scripts/check_tasks.py skills/check-tasks/resources/scripts/tasks_server.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_erif_scope_and_revision_integration.py tests/test_gmt_review_record_integration.py && ruff format --check scripts/dev_config.py skills/check-tasks/resources/scripts/check_tasks.py skills/check-tasks/resources/scripts/tasks_server.py tests/test_erif_scope_and_revision_integration.py tests/test_gmt_review_record_integration.py && mypy --ignore-missing-imports --follow-imports=silent skills/dev-implementation/resources/scripts/run_external_review.py skills/dev-implementation/resources/scripts/critic_review.py scripts/dev_config.py skills/check-tasks/resources/scripts/check_tasks.py skills/check-tasks/resources/scripts/tasks_server.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_erif_scope_and_revision_integration.py tests/test_gmt_review_record_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:44:01Z",
+          "finished": "2026-12-26T13:44:01Z",
+          "output_tail": [
+            "All checks passed!",
+            "5 files already formatted",
+            "Success: no issues found in 8 source files"
+          ],
+          "output_sha256": "962ee7c9c9d38a0ad022056323cdf4aba3aa26da787874def49b52d32202b5de"
+        },
+        {
+          "id": "V13",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gmt-task-05.xml tests/test_gmt_review_record_integration.py",
+          "expect": "exit 0; results build/test-results/gmt-task-05.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:44:01Z",
+          "finished": "2026-12-26T13:44:05Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 3.22s"
+          ],
+          "output_sha256": "3e737c31144aad0d61bf9330737e33b7b50ea163ea321f24b8a28a4efa0d8e51",
+          "results": {
+            "path": "build/test-results/gmt-task-05.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 7,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gmt_hp_05_a_section_after_the_last_round_belongs_to_no_round",
+                  "classname": "tests.test_gmt_review_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_hp_06_the_quota_check_for_reviews_tells_in_advance_whether_a_reviewer_can_run",
+                  "classname": "tests.test_gmt_review_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ec_07_a_heading_inside_a_code_fence_does_not_end_a_round",
+                  "classname": "tests.test_gmt_review_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_st_03_a_new_revision_archives_the_rounds_and_keeps_the_other_sections",
+                  "classname": "tests.test_gmt_review_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ar_04_every_reader_of_a_review_record_ends_a_round_at_the_same_place",
+                  "classname": "tests.test_gmt_review_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_fr_04_the_quota_check_for_reviews_refuses_a_mixed_call_and_does_not_block_without_data",
+                  "classname": "tests.test_gmt_review_record_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_fr_07_a_decision_for_a_round_leaves_every_other_section_as_it_is",
+                  "classname": "tests.test_gmt_review_record_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/dev_config.py",
+            "skills/check-tasks/resources/scripts/check_tasks.py",
+            "skills/check-tasks/resources/scripts/tasks_server.py",
+            "skills/dev-implementation/resources/scripts/critic_review.py",
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/test_erif_scope_and_revision_integration.py",
+            "tests/test_gmt_review_record_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-26T12:58:28Z",
+      "red_seq": 2
+    }
+  }
+}
