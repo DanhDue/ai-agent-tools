@@ -117,6 +117,25 @@ def test_a_waiting_step_starts_when_a_running_one_ends(locks: Path) -> None:
     waiter.join(timeout=WAIT_SECONDS)
 
 
+@pytest.mark.parametrize(("free_disk", "starts"), [("100", True), ("1", False)])
+def test_a_large_step_is_not_overtaken_for_ever(
+    locks: Path, monkeypatch: pytest.MonkeyPatch, free_disk: str, starts: bool
+) -> None:
+    """After the wait limit a free slot is enough, but never on a host short of disk."""
+    monkeypatch.setattr(sem, "BUDGET_WAIT_SECONDS", 0.2)
+    monkeypatch.setenv("D3NEXUS_SIMULATE_FREE_DISK_GB", free_disk)
+    began = time.monotonic()
+    started = False
+    with (
+        contextlib.suppress(sem.HeavySlotAbortedError),
+        _step(locks, 4),
+        _step(locks, 9, is_aborted=lambda: time.monotonic() - began > 1),
+    ):
+        started = True
+        assert time.monotonic() - began >= 0.2
+    assert started is starts
+
+
 def test_a_step_larger_than_the_budget_runs_alone(locks: Path) -> None:
     with _step(locks, 99):
         assert not _fits(locks, 1)
@@ -185,24 +204,31 @@ def test_a_slot_held_by_an_older_kit_counts_as_an_ordinary_step(locks: Path) -> 
         assert _fits(locks, 5)
 
 
-def test_a_measured_step_is_charged_what_it_used(tmp_path: Path, locks: Path) -> None:
+def test_a_step_that_needs_more_than_the_default_is_charged_what_it_used(
+    tmp_path: Path, locks: Path
+) -> None:
     """The cost belongs to the project, so a measurement in one worktree serves the others."""
     repo = tmp_path / "app"
     slot = repo / ".worktrees" / "epic-a"
     step = {"provider_id": "web", "capability": "test_e2e"}
-    with _step(locks, 6):
+    sem.record_step_cores(locks, repo_root=slot, cores=8.0, **step)
+    with _step(locks, 4):
         assert not _fits(locks, repo_root=repo, **step)
-
-    sem.record_step_cores(locks, repo_root=slot, cores=2.0, **step)
-    with _step(locks, 6):
-        assert _fits(locks, repo_root=repo, **step)
-        assert not _fits(locks, repo_root=tmp_path / "other", **step)
+        assert _fits(locks, repo_root=tmp_path / "other", **step)
 
     # One unusual run moves the cost half way, not all the way.
-    sem.record_step_cores(locks, repo_root=repo, cores=8.0, **step)
-    with _step(locks, 5):
+    sem.record_step_cores(locks, repo_root=repo, cores=4.0, **step)
+    with _step(locks, 4):
         assert _fits(locks, repo_root=repo, **step)
-        assert not _fits(locks, 6)
+        assert not _fits(locks, 7)
+
+
+def test_a_low_measurement_never_lowers_the_charge(tmp_path: Path, locks: Path) -> None:
+    """Processes that ended between two samples are not in the measured value."""
+    step = {"repo_root": tmp_path, "provider_id": "rust", "capability": "coverage"}
+    sem.record_step_cores(locks, cores=0.5, **step)
+    with _step(locks, 6):
+        assert not _fits(locks, **step)
 
 
 def test_an_unreadable_cost_file_means_the_default_cost(
@@ -338,6 +364,8 @@ def test_heavy_run_reports_a_missing_command(locks: Path) -> None:
     [
         pytest.param(["--full"], {}, True, id="by-hand"),
         pytest.param(["--full"], {"VERIFY_SH_WORKERS": "3"}, True, id="workers"),
+        pytest.param(["--full"], {"VERIFY_SH_WORKERS": "auto"}, True, id="no-number"),
+        pytest.param(["--full"], {"VERIFY_SH_WORKERS": "-1"}, True, id="negative"),
         pytest.param(["--static-only"], {}, False, id="static-only"),
         pytest.param(
             ["--full"], {"D3NEXUS_HEAVY_SLOT_HELD_DIR": "/held"}, False, id="in-a-gate"
@@ -375,8 +403,47 @@ def test_verify_sh_queues_as_a_heavy_step(
     first = calls.read_text(encoding="utf-8").splitlines()[0]
     assert ("heavy_run.py" in first) is wrapped, first
     if wrapped:
-        assert f"--cores {env.get('VERIFY_SH_WORKERS', '6')} " in first
+        workers = env.get("VERIFY_SH_WORKERS", "")
+        assert f"--cores {workers if workers.isdigit() else 6} " in first
         assert first.endswith("scripts/verify.sh --full")
+
+
+def test_verify_sh_still_checks_the_host_load_after_it_queued(tmp_path: Path) -> None:
+    """The slot it took for itself must not count as a gate that has checked the load."""
+    scripts = tmp_path / "kit" / "scripts"
+    scripts.mkdir(parents=True)
+    verify = (REPO_ROOT / "scripts" / "verify.sh").read_text(encoding="utf-8")
+    # Everything after the load check would start the suites.
+    head, mark, _ = verify.partition("  gate_rc=$?\n")
+    assert mark
+    (scripts / "verify.sh").write_text(
+        head + mark + '  echo "load gate: $gate_rc"\nfi\nfi\n', encoding="utf-8"
+    )
+    (scripts / "heavy_run.py").write_text(
+        "import os, subprocess, sys\n"
+        "command = sys.argv[sys.argv.index('--') + 1 :]\n"
+        "env = {**os.environ, 'D3NEXUS_HEAVY_SLOT_HELD_DIR': '/held'}\n"
+        "sys.exit(subprocess.run(command, env=env).returncode)\n",
+        encoding="utf-8",
+    )
+    clean = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in ("VERIFY_SH_ACTIVE", "D3NEXUS_HEAVY_SLOT_HELD_DIR")
+    }
+    done = subprocess.run(
+        ["bash", str(scripts / "verify.sh"), "--suites-only", "--host-load-gate"],
+        env={
+            **clean,
+            "D3NEXUS_VERIFY_HOST_LOAD_MAX": "0.000001",
+            "D3NEXUS_VERIFY_HOST_LOAD_WAIT": "0",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=WAIT_SECONDS,
+    )
+    assert "load gate: 75" in done.stdout, done.stdout + done.stderr
 
 
 # --- the command guard ------------------------------------------------------------------------
@@ -429,6 +496,11 @@ def test_the_guard_sends_a_full_cargo_command_to_the_queue(command: str) -> None
         "cargo fmt --all",
         "cargo run -p xtask -- provider-check",
         "cargo test --help",
+        "cargo clippy --version",
+        "cargo clippy -V",
+        "cargo nextest show-config version",
+        "cargo llvm-cov report --lcov",
+        "cargo llvm-cov clean --workspace",
         "d3nexus heavy-run -- cargo test --workspace",
         f'python3 "{HEAVY_RUN}" -- cargo test --workspace',
     ],

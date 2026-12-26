@@ -132,7 +132,11 @@ CARGO_NARROW_FLAGS = {
     "--manifest-path",
     "-h",
     "--help",
+    "-V",
+    "--version",
 }
+# The part of `cargo nextest` and `cargo llvm-cov` that compiles nothing.
+CARGO_LIGHT_ACTIONS = {"clean", "report", "show-config", "show-env"}
 
 
 @dataclass(frozen=True)
@@ -1004,8 +1008,10 @@ def _check_full_cargo(tokens: Sequence[ShellToken], cmd_idx: int) -> str | None:
     args = [tok.val for tok in tokens[cmd_idx + 1 :]]
     if "--" in args:
         args = args[: args.index("--")]
-    subcmd = next((arg for arg in args if not arg.startswith(("+", "-"))), None)
-    if subcmd not in CARGO_HEAVY_SUBCMDS:
+    words = [arg for arg in args if not arg.startswith(("+", "-"))]
+    if not words or words[0] not in CARGO_HEAVY_SUBCMDS:
+        return None
+    if words[0] in ("llvm-cov", "nextest") and CARGO_LIGHT_ACTIONS & set(words[1:2]):
         return None
     if any(
         arg.split("=", 1)[0] in CARGO_NARROW_FLAGS

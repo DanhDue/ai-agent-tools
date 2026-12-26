@@ -37,11 +37,17 @@ SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ "$STATIC_ONLY" -eq 0 ] && [ "$INHERITED_VERIFY_SH_ACTIVE" != "1" ] \
   && [ -z "${D3NEXUS_HEAVY_SLOT_HELD_DIR:-}" ] && [ "${D3NEXUS_HEAVY_RUN_TRIED:-}" != "1" ] \
   && [ -f "$SCRIPTS_DIR/heavy_run.py" ]; then
+  case "${VERIFY_SH_WORKERS:-}" in
+    '' | 0* | *[!0-9]*) QUEUE_CORES=6 ;;
+    *) QUEUE_CORES="$VERIFY_SH_WORKERS" ;;
+  esac
   # VERIFY_SH_ACTIVE, set above, turns the queue off.
   unset VERIFY_SH_ACTIVE
   export D3NEXUS_HEAVY_RUN_TRIED=1
-  exec python3 "$SCRIPTS_DIR/heavy_run.py" --cores "${VERIFY_SH_WORKERS:-6}" -- bash "$SCRIPTS_DIR/verify.sh" "$@"
+  exec python3 "$SCRIPTS_DIR/heavy_run.py" --cores "$QUEUE_CORES" -- bash "$SCRIPTS_DIR/verify.sh" "$@"
 fi
+# Its own slot, unlike the slot of a gate, says nothing about the load of the host.
+QUEUED_BY_ITSELF="${D3NEXUS_HEAVY_RUN_TRIED:-}"
 unset D3NEXUS_HEAVY_RUN_TRIED
 
 VERIFY_HOST_LOAD_MAX="${D3NEXUS_VERIFY_HOST_LOAD_MAX:-}"
@@ -398,7 +404,7 @@ fi
 if [ "$STATIC_ONLY" -eq 0 ]; then
 if [ -n "$VERIFY_HOST_LOAD_MAX" ] \
    && [ "$INHERITED_VERIFY_SH_ACTIVE" != "1" ] \
-   && [ -z "${D3NEXUS_HEAVY_SLOT_HELD_DIR:-}" ]; then
+   && { [ -z "${D3NEXUS_HEAVY_SLOT_HELD_DIR:-}" ] || [ "$QUEUED_BY_ITSELF" = "1" ]; }; then
   VerifyHostLoadMax="$VERIFY_HOST_LOAD_MAX" \
   VerifyHostLoadWait="$VERIFY_HOST_LOAD_WAIT" \
   python3 - <<'PY'

@@ -335,6 +335,16 @@ def _pid_alive(start: _Event) -> bool:
     return True
 
 
+def _died(path: Path, start: _Event) -> bool:
+    """Whether the runner is gone without having written its last line."""
+    return not _pid_alive(start) and not any(
+        e.kind == "GATE_RUN"
+        and not _is_start(e)
+        and e.fields.get("run") == start.fields.get("run")
+        for e in _read_events(path)
+    )
+
+
 def _needs_attention(event: _Event) -> bool:
     status = event.fields.get("status")
     if event.kind == "GATE_STEP":
@@ -361,17 +371,20 @@ def watch(
     Returns 0 for a run that passed, 2 when no run started in time, 1 for everything else.
     """
     events = _read_events(path)
+    next_run_only = False
     if offset is None:
         end = events[-1].end if events else 0
         active = _open_run(events, end)
-        offset = active.start if active is not None and _pid_alive(active) else end
+        next_run_only = active is None or not _pid_alive(active)
+        offset = active.start if active is not None and not next_run_only else end
     began = signed = clock()
     mtime = 0.0
     while True:
-        first = _open_run(events, offset)
-        start = first or next(
-            (e for e in events if e.start >= offset and _is_start(e)), None
-        )
+        newer = next((e for e in events if e.start >= offset and _is_start(e)), None)
+        first = None if next_run_only else _open_run(events, offset)
+        if first is not None and newer is not None and _died(path, first):
+            first = None
+        start = first or newer
         # Read after the check, so the last line of a run that just ended is not missed.
         alive = start is None or _pid_alive(start)
         events = _read_events(path)

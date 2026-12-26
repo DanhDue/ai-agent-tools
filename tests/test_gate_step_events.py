@@ -634,7 +634,17 @@ def test_watch_reports_a_killed_runner(tmp_path: Path) -> None:
         proc = _watch(repo, "--watch-from", offset)
 
     assert proc.returncode == 1
-    assert _result(proc)["status"] == "RUN_DEAD"
+    dead = _result(proc)
+    assert dead["status"] == "RUN_DEAD"
+
+    # A new watch waits for the next run, and neither way of watching goes back to the dead one.
+    idle = _watch(repo, "--watch-start-timeout", "0.5")
+    assert _result(idle)["status"] == "NOT_STARTED"
+    with _started(repo, "--compact") as run:
+        run.proc.wait(timeout=WAIT_SECONDS)
+    after = _result(_watch(repo, "--watch-from", dead["next"]))
+    assert after["status"] == "RUN_PASS"
+    assert after["run"] != dead["run"]
 
 
 def test_watch_reports_a_runner_that_gives_no_sign_of_life(tmp_path: Path) -> None:

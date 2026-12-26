@@ -105,9 +105,11 @@ it starts when all of this holds, and waits with `[waiting for host slot]` other
 A step that was never measured is charged 6 cores (`pytest` 4, `type_check` and `mypy` 2,
 `diff_coverage` 1), and never more than half the budget. The runner measures each heavy step that
 passes and keeps its need per project in `heavy_step_costs.json` beside the locks, so all worktrees
-of a project share it. A step too short for three measurements keeps the default. Slots free
+of a project share it. A measurement only raises the charge, because it misses processes that ended
+between two samples. A step too short for three measurements keeps the default. Slots free
 themselves when their process ends, also after a kill. Waiting steps have no order among
-themselves, so a large step can be overtaken by small ones.
+themselves, so small ones can overtake a large one; after ten minutes its cores are no longer
+counted and a free slot is enough.
 
 A Cargo step that starts alone gets more jobs than the usual 6 (the budget minus 2) and is still
 charged 6, so another step may join it. An explicit `CARGO_BUILD_JOBS` wins.

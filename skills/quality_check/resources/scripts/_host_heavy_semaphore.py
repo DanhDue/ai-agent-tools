@@ -56,6 +56,8 @@ _KNOWN_STEP_CORES: Mapping[str, float] = {
     "type_check": 2.0,
     "diff_coverage": 1.0,
 }
+# After this wait a free slot is enough: small steps must not overtake a large one for ever.
+BUDGET_WAIT_SECONDS = 600.0
 # Below either value only one heavy step runs at a time.
 SHARED_MIN_FREE_MEMORY_GB = 8.0
 SHARED_MIN_FREE_DISK_GB = 8.0
@@ -510,13 +512,16 @@ def _step_cores(
     provider_id: str,
     capability: str,
 ) -> float:
-    """Cores to charge: the measured value, else a default two of which always fit."""
+    """Cores to charge: a default two of which always fit, or the measured value when higher.
+
+    A measurement misses processes that ended between two samples, as the many short ones of a
+    compiler do, so a low value proves nothing.
+    """
+    default = min(_KNOWN_STEP_CORES.get(capability, DEFAULT_STEP_CORES), budget / 2)
     measured = _read_step_costs(lock_dir).get(
-        _step_key(repo_root, provider_id, capability)
+        _step_key(repo_root, provider_id, capability), 0.0
     )
-    if measured is not None:
-        return measured
-    return min(_KNOWN_STEP_CORES.get(capability, DEFAULT_STEP_CORES), budget / 2)
+    return max(default, measured)
 
 
 def _read_free_memory_gb() -> float | None:
@@ -710,8 +715,8 @@ def acquire_heavy_capability_slot(
     """Acquire an exclusive fcntl.flock host heavy slot (1..slot_count) or degrade safely.
 
     A step starts at once when no other heavy step runs. Beside others it also needs room for
-    its cores (`cores`, else the measured or default value) in `resolve_cpu_budget`, and
-    enough free memory and disk on the host.
+    its cores (`cores`, else the measured or default value) in `resolve_cpu_budget`, which is
+    no longer asked after `BUDGET_WAIT_SECONDS`, and enough free memory and disk on the host.
 
     With `load_gate`, the host load gate runs after the slot is held and before the
     body: it may raise HostBusyError (wait budget exhausted) or HeavySlotAbortedError;
@@ -768,12 +773,13 @@ def acquire_heavy_capability_slot(
             )
             raise HeavySlotAbortedError("aborted while waiting for host heavy slot")
 
+        overdue = budget > 0 and time.monotonic() - wait_start >= BUDGET_WAIT_SECONDS
         try:
             taken = _take_slot(
                 target_dir,
                 slot_count=slot_count,
                 cores=cores,
-                budget=budget,
+                budget=math.inf if overdue else budget,
                 blocker=shared_run_blocker(repo_root) if budget > 0 else None,
                 metadata=metadata,
             )
