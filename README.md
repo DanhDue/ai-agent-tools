@@ -125,18 +125,15 @@ and [plugin packaging reference](https://developers.openai.com/plugins/build/plu
 
 ### 1.4. Kiro CLI
 
-Install the power directly into Kiro CLI via GitHub repository URL:
+Clone this repository, or use a clone you already have, and run its install script:
 
 ```bash
-kiro-cli powers install https://github.com/DanhDue/ai-agent-tools.git
+git clone https://github.com/DanhDue/ai-agent-tools.git ~/AllProjects/ai-agent-tools
+~/AllProjects/ai-agent-tools/scripts/install_kiro_power.sh
 ```
 
-Or from a local checkout of this repository:
-
-```bash
-cd ~/AllProjects/ai-agent-tools
-kiro-cli powers install .
-```
+`kiro-cli powers install` takes a folder, not a URL, and copies everything in it, also files that git
+ignores. The script therefore installs an export of the last commit, or of the tag you give it.
 
 Kiro automatically discovers the shared skills and rules via `plugin.json` and `AGENTS.md`. Start a new chat session to activate the power.
 
@@ -246,7 +243,8 @@ git -C ~/.gemini/config/plugins/d3nexus pull
 **Kiro CLI**:
 
 ```bash
-kiro-cli powers install https://github.com/DanhDue/ai-agent-tools.git
+git -C ~/AllProjects/ai-agent-tools pull
+~/AllProjects/ai-agent-tools/scripts/install_kiro_power.sh
 ```
 
 ### 2.4. Command reference
@@ -268,7 +266,7 @@ kiro-cli powers install https://github.com/DanhDue/ai-agent-tools.git
 | `claude plugin validate <path>` | Check manifests before publishing |
 | `claude plugin disable d3nexus` / `enable` | Toggle without uninstalling |
 | `claude plugin uninstall d3nexus` | Remove it |
-| `kiro-cli powers install <path-or-url>` | Install or update power in Kiro CLI |
+| `scripts/install_kiro_power.sh [ref]` | Install or update the power in Kiro CLI from the committed files |
 | `kiro-cli powers uninstall d3nexus` | Remove power from Kiro CLI |
 
 ---
@@ -306,8 +304,8 @@ Worth knowing, because it explains why the layout looks the way it does:
 | | Antigravity | Claude Code | Codex | Kiro CLI |
 |---|---|---|---|---|
 | Plugin manifest | root `plugin.json` | `.claude-plugin/plugin.json` | `.codex-plugin/plugin.json` | root `plugin.json` |
-| Distribution | clone into `~/.gemini/config/plugins/` | marketplace + versioned cache | marketplace + managed plugin cache | `kiro-cli powers install <path-or-url>` |
-| Picking up a release | `git pull` | marketplace update + plugin update | marketplace upgrade + plugin add; new thread | `kiro-cli powers install <path-or-url>` |
+| Distribution | clone into `~/.gemini/config/plugins/` | marketplace + versioned cache | marketplace + managed plugin cache | clone + `scripts/install_kiro_power.sh` |
+| Picking up a release | `git pull` | marketplace update + plugin update | marketplace upgrade + plugin add; new thread | `git pull` + `scripts/install_kiro_power.sh` |
 | Project entry point | `AGENTS.md` | `CLAUDE.md` → `AGENTS.md` | `AGENTS.md` | `AGENTS.md` |
 | Loading Markdown rules | native discovery | explicit `@` imports | explicit instructions to read the rule files | `AGENTS.md` instructions |
 | Rule frontmatter `trigger: always_on` | honoured | ignored | not a Codex rule mechanism | ignored |

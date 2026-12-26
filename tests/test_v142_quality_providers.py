@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import namedtuple
 import os
 from pathlib import Path
+import random
 import socket
 import subprocess
 import sys
@@ -185,7 +186,8 @@ def test_2328_monorepo_dirty_outside_and_empty_commit_short_circuit_while_ui_cha
 def _bind_occupied_listener(
     host: str = "127.0.0.1", base_port: int = 20000, span: int = 10000
 ) -> tuple[socket.socket, int]:
-    for candidate in range(base_port + 200, base_port + span):
+    first = random.randrange(base_port + 200, base_port + span - 200)
+    for candidate in range(first, base_port + span):
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
             sock.bind((host, candidate))
@@ -325,7 +327,7 @@ def test_2328_playwright_harness_auto_worktree_port_and_foreign_daemon_rejection
         foreign_sock.close()
 
     # 4. Early webServer crash on a free port aborts healthcheck immediately instead of waiting full timeout
-    free_port = pw_harness.resolve_worktree_port("00000111")
+    free_port = pw_harness.resolve_worktree_port(worktree_id)
     t0 = time.monotonic()
     crash_res = pw_harness.run_playwright_suite(
         test_command=[sys.executable, "-c", "import sys; sys.exit(0)"],

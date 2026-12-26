@@ -26,7 +26,6 @@ import check_tasks  # type: ignore[import-not-found]  # noqa: E402
 from tasks_server import (  # type: ignore[import-not-found]  # noqa: E402
     TasksHandler,
     TasksServer,
-    find_available_port,
     set_epic_execution_state_for_repo,
 )
 from tests.test_rsdh_tasks_dashboard_ui import (  # noqa: E402
@@ -168,8 +167,7 @@ def test_tasks_server_execution_state_api_validation(tmp_path: Path) -> None:
             tmp_path, "../escape", "handoff_epic", "pending", "bad"
         )
 
-    port = find_available_port(19720)
-    server = TasksServer("127.0.0.1", port, workspace_root=tmp_path)
+    server = TasksServer("127.0.0.1", 0, workspace_root=tmp_path)
     actual_port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -412,8 +410,7 @@ def test_e2e_headless_chrome_execution_tabs_modal_and_kanban_filter(
         pytest.skip("Headless Chrome binary not available on this host")
 
     _seed_demo_workspace(tmp_path)
-    port = find_available_port(19760)
-    server = TasksServer("127.0.0.1", port, workspace_root=tmp_path)
+    server = TasksServer("127.0.0.1", 0, workspace_root=tmp_path)
     actual_port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
