@@ -1951,14 +1951,18 @@ sys.stdout.write(
     ext_doc.write_text(
         "# External RFC Snapshot v1\n\nOriginal body.\n", encoding="utf-8"
     )
-    ext_prompt_2 = tmp_path / "ext_prompt_2.txt"
+    # Claude starts in the sandbox, so its stub writes into the cache folder of its CLI; Codex has no sandbox
+    # and is the stub that changes a document outside its copy.
+    claude_cache = home_dir / "Library" / "Caches" / "claude-cli-nodejs"
+    claude_cache.mkdir(parents=True, exist_ok=True)
+    ext_prompt_2 = claude_cache / "ext_prompt_2.txt"
 
     _install_bin(
         bin_dir,
-        "claude",
+        "codex",
         f"""#!/usr/bin/env python3
 import pathlib, sys
-# Mutate external source doc mid-review and fail with quota error so failover runs codex
+# Mutate external source doc mid-review and fail with quota error so failover runs claude
 pathlib.Path({str(ext_doc)!r}).write_text(
     "# MUTATED EXTERNAL v2\\n\\nTampered mid-review.\\n", encoding="utf-8"
 )
@@ -1968,7 +1972,7 @@ sys.exit(1)
     )
     _install_bin(
         bin_dir,
-        "codex",
+        "claude",
         f"""#!/usr/bin/env python3
 import pathlib, sys
 pathlib.Path({str(ext_prompt_2)!r}).write_text(sys.stdin.read(), encoding="utf-8")
@@ -1994,7 +1998,7 @@ sys.stdout.write(
             base_sha,
             "--auto-quota",
             "--provider-priority",
-            "claude,codex",
+            "codex,claude",
         ],
         bin_dir=bin_dir,
     )

@@ -1,0 +1,248 @@
+{
+  "schema": 1,
+  "task": "task_06_provider_ready",
+  "runs": {
+    "red": {
+      "head": "5a6f02de0161da7445e2615e0ddcc1a6c58b4e1f",
+      "tree": "fb08d16bcdfef280420f878f7574a9edcdcfc6af",
+      "patch_id": "75fe4ea4e68106ab6881aab2b4305ad3784e6bb3",
+      "started": "2026-12-25T18:06:43Z",
+      "finished": "2026-12-25T18:06:48Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_provider_ready_integration.py::test_rvi_hp_07_the_catalogue_offers_the_new_kiro_model_and_the_shipped_presets_do_not_use_it",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T18:06:43Z",
+          "finished": "2026-12-25T18:06:46Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_rvi_hp_07_the_catalogue_offers_the_new_kiro_model_and_the_shipped_presets_do_not_use_it _",
+            "tests/test_rvi_provider_ready_integration.py:102: in test_rvi_hp_07_the_catalogue_offers_the_new_kiro_model_and_the_shipped_presets_do_not_use_it",
+            "    with_binding = _resolve(repo, env)",
+            "                   ^^^^^^^^^^^^^^^^^^^",
+            "tests/test_rvi_provider_ready_integration.py:65: in _resolve",
+            "    assert proc.returncode == 0, proc.stderr",
+            "E   AssertionError: Error: Unknown model alias 'kiro-sol' in overrides.ai_architect_reviewer",
+            "E     ",
+            "E   assert 1 == 0",
+            "E    +  where 1 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to... 'json'], returncode=1, stdout='', stderr=\"Error: Unknown model alias 'kiro-sol' in overrides.ai_architect_reviewer\\n\").returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_rvi_provider_ready_integration.py::test_rvi_hp_07_the_catalogue_offers_the_new_kiro_model_and_the_shipped_presets_do_not_use_it",
+            "1 failed in 1.91s"
+          ],
+          "output_sha256": "56cd75ef7bcfbcccb8d283cd38a14c2375f5c3450687a57b81b0737aeab5aec2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "5a6f02de0161da7445e2615e0ddcc1a6c58b4e1f",
+      "tree": "98699deb63a7719eb24693a860d69437458190ff",
+      "patch_id": "e4b92e619887ef7dedfb6f28cf13b9573d467543",
+      "started": "2026-12-25T18:15:26Z",
+      "finished": "2026-12-25T18:20:47Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_provider_ready_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T18:15:26Z",
+          "finished": "2026-12-25T18:15:29Z",
+          "output_tail": [
+            "....                                                                     [100%]",
+            "4 passed in 2.58s"
+          ],
+          "output_sha256": "13768a4fe31b67c5677e4a7b158d8e8fe60133579ad335b8fc0340b4c0caa4e2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_agy_quota.py tests/test_check_quota_dynamic_provider_tiers.py tests/test_kiro_quota.py tests/test_claude_quota.py tests/test_cqra_quota_discovery.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_rvi_quota_server_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T18:15:29Z",
+          "finished": "2026-12-25T18:16:00Z",
+          "output_tail": [
+            "........................................................................ [ 54%]",
+            "............................................................       [100%]",
+            "132 passed, 6 subtests passed in 30.67s"
+          ],
+          "output_sha256": "8db5f08312b5234ebe47c2f10f5a0b66b176a61f141077bf6b7dd12e49235c6e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_dispatch_and_quota.py tests/test_fpg_persona_config.py tests/test_agy_effortless_models.py tests/test_mrtr_config_and_limits_integration.py tests/test_urc_persona_review_config.py tests/test_urc_dev_config_cli.py tests/test_lfwh_charter_init_and_quota_integration.py tests/test_rpe_review_exhaustion.py tests/test_mrtr_e2e_acceptance.py tests/test_urc_external_review_integration.py tests/test_fpg_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T18:16:00Z",
+          "finished": "2026-12-25T18:17:10Z",
+          "output_tail": [
+            "........................................................................ [ 34%]",
+            "........................................................................ [ 68%]",
+            "...................................................................  [100%]",
+            "211 passed, 4 subtests passed in 69.69s (0:01:09)"
+          ],
+          "output_sha256": "53551905415c4702fc417c9fe2386c8f77df5aa72a1dbd78550bd87f2f61a857",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_lifecycle_runner.py tests/test_aeh_dashboard_state_integration.py tests/test_cqra_quota_ui.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T18:17:10Z",
+          "finished": "2026-12-25T18:19:15Z",
+          "output_tail": [
+            "..................................................................... [ 52%]",
+            "...............................................................          [100%]",
+            "132 passed, 3 subtests passed in 124.72s (0:02:04)"
+          ],
+          "output_sha256": "af79393d06e7515da9b712926c5c23191c4f0dc5750153bb3298fefcbba11d29",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/agy_quota.py scripts/dev_config.py skills/dev-implementation/resources/scripts/run_external_review.py tests/test_rvi_provider_ready_integration.py && ruff format --check scripts/dev_config.py tests/test_rvi_provider_ready_integration.py && mypy --ignore-missing-imports --follow-imports=silent scripts/agy_quota.py scripts/dev_config.py skills/dev-implementation/resources/scripts/run_external_review.py tests/test_rvi_provider_ready_integration.py && python3 -m json.tool scripts/personas.default.json",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T18:19:15Z",
+          "finished": "2026-12-25T18:19:15Z",
+          "output_tail": [
+            "        \"providers\": {",
+            "            \"claude\": {",
+            "                \"model\": \"claude-opus\",",
+            "                \"effort\": \"high\"",
+            "            },",
+            "            \"codex\": {",
+            "                \"model\": \"codex-gpt\",",
+            "                \"effort\": \"high\"",
+            "            },",
+            "            \"kiro\": {",
+            "                \"model\": \"kiro-opus\",",
+            "                \"effort\": \"high\"",
+            "            },",
+            "            \"agy\": {",
+            "                \"model\": \"argon\",",
+            "                \"effort\": \"high\"",
+            "            },",
+            "            \"ollama\": {",
+            "                \"model\": \"gemma4:31b-it-qat\",",
+            "                \"effort\": \"high\",",
+            "                \"host\": \"http://localhost:11434\"",
+            "            }",
+            "        }",
+            "    }",
+            "}"
+          ],
+          "output_sha256": "691ad1ab8b9e4f746c89658338247cc1f35bbc40e11bbfbd3c425bfffefa697c",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/rvi-task-06.xml tests/test_rvi_provider_ready_integration.py",
+          "expect": "exit 0; results build/test-results/rvi-task-06.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T18:19:15Z",
+          "finished": "2026-12-25T18:20:45Z",
+          "output_tail": [
+            "....                                                                     [100%]",
+            "4 passed in 2.29s"
+          ],
+          "output_sha256": "b03e90d16821b59d78a5521187dc6c644890b9227e966c3b04bfbd0684f8b1f9",
+          "test_state_wait_seconds": 87.932,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/rvi-task-06.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 4,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_rvi_hp_07_the_catalogue_offers_the_new_kiro_model_and_the_shipped_presets_do_not_use_it",
+                  "classname": "tests.test_rvi_provider_ready_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ec_08_kiro_is_ready_only_when_it_offers_the_bound_model",
+                  "classname": "tests.test_rvi_provider_ready_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ec_09_claude_starts_only_with_a_login_that_outlasts_the_review",
+                  "classname": "tests.test_rvi_provider_ready_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_09_kiro_is_asked_for_its_models_once_per_run",
+                  "classname": "tests.test_rvi_provider_ready_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/agy_quota.py",
+            "scripts/dev_config.py",
+            "scripts/personas.default.json",
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "tests/test_rvi_provider_ready_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T18:06:48Z",
+      "red_seq": 1
+    }
+  }
+}

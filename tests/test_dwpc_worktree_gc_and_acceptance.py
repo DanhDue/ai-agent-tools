@@ -414,6 +414,8 @@ class TestDwpcWorktreeGcAndAcceptance_Integration:
             [
                 "--repo-root",
                 str(repo),
+                "--quiet-hours",
+                "0",
                 "--prune-caches",
                 "--prune-cache-dir",
                 "target",
@@ -451,6 +453,8 @@ class TestDwpcWorktreeGcAndAcceptance_Integration:
         """[DWPC-FR-02] worktree-gc --apply --prune-caches reaps DerivedData of MERGED_CLEAN worktrees removed in the same GC transaction and honors active writer locks."""
         _isolate_home_env(monkeypatch, tmp_path)
         gc = _gc_mod()
+        # The test holds the writer lock itself, so it has a file open in the worktree and `lsof` would show it.
+        monkeypatch.setattr(gc._worktree_usage, "in_use", lambda *a, **k: None)
 
         repo = _init_repo(tmp_path / "repo", branch="main")
         (repo / ".gitignore").write_text(
@@ -494,6 +498,8 @@ class TestDwpcWorktreeGcAndAcceptance_Integration:
                 [
                     "--repo-root",
                     str(repo),
+                    "--quiet-hours",
+                    "0",
                     "--apply",
                     "--prune-caches",
                     "--prune-cache-dir",

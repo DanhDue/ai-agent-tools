@@ -900,6 +900,7 @@ def test_cleanup_slots_report_path_scoped_ide_restore_and_reaps_orphaned_derived
         "removed",
         "preserved_dirty",
         "preserved_unmerged",
+        "preserved_in_use",
         "ghosts_removed",
         "derived_data_removed",
     }

@@ -1,0 +1,272 @@
+{
+  "schema": 1,
+  "task": "task_02_worktree_in_use",
+  "runs": {
+    "red": {
+      "head": "7d71c96a25018d7caf7d668885f24d37a8040f98",
+      "tree": "3a782b9b11164e310c6d6c5f1023890d55109f7d",
+      "patch_id": "19946c29b6f46ec0e53d7537c06247753965186b",
+      "started": "2026-12-25T16:29:42Z",
+      "finished": "2026-12-25T16:29:43Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_worktree_in_use_integration.py::test_rvi_hp_02_every_kind_of_use_of_a_worktree_is_found",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T16:29:42Z",
+          "finished": "2026-12-25T16:29:42Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___________ test_rvi_hp_02_every_kind_of_use_of_a_worktree_is_found ____________",
+            "tests/test_rvi_worktree_in_use_integration.py:188: in test_rvi_hp_02_every_kind_of_use_of_a_worktree_is_found",
+            "    usage = _module(\"_worktree_usage\")",
+            "            ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/test_rvi_worktree_in_use_integration.py:88: in _module",
+            "    return importlib.import_module(name)",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/importlib/__init__.py:88: in import_module",
+            "    return _bootstrap._gcd_import(name[level:], package, level)",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "<frozen importlib._bootstrap>:1389: in _gcd_import",
+            "    ???",
+            "<frozen importlib._bootstrap>:1353: in _find_and_load",
+            "    ???",
+            "<frozen importlib._bootstrap>:1242: in _find_and_load_unlocked",
+            "    ???",
+            "E   ModuleNotFoundError: No module named '_worktree_usage'. Did you mean: '_worktree_storage'?",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_rvi_worktree_in_use_integration.py::test_rvi_hp_02_every_kind_of_use_of_a_worktree_is_found",
+            "1 failed in 0.08s"
+          ],
+          "output_sha256": "6c8b4b13de99025c2d269aece5490731d96e0c23199063f43c126afa2a17d7bb",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "6bf61c59a3bd76a79fbe6d71c26757fe19a00f93",
+      "tree": "de05274424e7e6df1ebe66f4947c4c469538d25e",
+      "patch_id": "66a53c85d3ccb761711433d304fb4f7fa3125a6d",
+      "started": "2026-12-25T17:06:48Z",
+      "finished": "2026-12-25T17:14:19Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_worktree_in_use_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:06:48Z",
+          "finished": "2026-12-25T17:07:23Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 34.85s"
+          ],
+          "output_sha256": "a840c58ebc309da3280f6083d9d86a360c06ec1677936a7a3c62636738ef5bc1",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_awso_worktree_gc_and_disk_guard.py tests/test_dwpc_worktree_gc_and_acceptance.py tests/test_awso_end_to_end_acceptance.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:07:23Z",
+          "finished": "2026-12-25T17:08:49Z",
+          "output_tail": [
+            "................................................                         [100%]",
+            "48 passed in 85.95s (0:01:25)"
+          ],
+          "output_sha256": "c24bd35954a75a6312f098fd8b2b135ac075bcee26be1d2479a0df8e9d3b41de",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_manage_worker_pool.py tests/test_dwpc_worker_pool_codegen_and_cleanup.py tests/test_rsdh_orchestration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:08:49Z",
+          "finished": "2026-12-25T17:10:53Z",
+          "output_tail": [
+            "..................................                                       [100%]",
+            "34 passed in 122.72s (0:02:02)"
+          ],
+          "output_sha256": "d437c90268d7c07ec9f18ea81a7480842e9fbfe51d471f7920e4171ccaf96d69",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_pool_slug_and_observations_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:10:53Z",
+          "finished": "2026-12-25T17:12:07Z",
+          "output_tail": [
+            "..........................                                               [100%]",
+            "26 passed in 73.96s (0:01:13)"
+          ],
+          "output_sha256": "19249bd0b70b5aeb533d5a93e978d9d25e4920d81e3779da77d0dfbf97df89b0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:12:07Z",
+          "finished": "2026-12-25T17:13:44Z",
+          "output_tail": [
+            ".......................................                                  [100%]",
+            "39 passed in 97.30s (0:01:37)"
+          ],
+          "output_sha256": "b5a3958004a470c87470686887fc4f2f27450053e3870ce9ffe6b3024ebe19e3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/_worktree_usage.py scripts/worktree_gc.py skills/dev-implementation/resources/scripts/manage_worker_pool.py tests/test_rvi_worktree_in_use_integration.py tests/test_awso_worktree_gc_and_disk_guard.py tests/test_dwpc_worktree_gc_and_acceptance.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py tests/test_dwpc_worker_pool_codegen_and_cleanup.py && ruff format --check scripts/_worktree_usage.py skills/dev-implementation/resources/scripts/manage_worker_pool.py tests/test_rvi_worktree_in_use_integration.py tests/test_awso_worktree_gc_and_disk_guard.py tests/test_dwpc_worktree_gc_and_acceptance.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py tests/test_dwpc_worker_pool_codegen_and_cleanup.py && mypy --ignore-missing-imports --follow-imports=silent scripts/_worktree_usage.py scripts/worktree_gc.py skills/dev-implementation/resources/scripts/manage_worker_pool.py tests/test_rvi_worktree_in_use_integration.py tests/test_awso_worktree_gc_and_disk_guard.py tests/test_dwpc_worktree_gc_and_acceptance.py tests/test_dspf_argv_tree_and_worktree_gc_integration.py tests/test_dwpc_worker_pool_codegen_and_cleanup.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:13:44Z",
+          "finished": "2026-12-25T17:13:45Z",
+          "output_tail": [
+            "All checks passed!",
+            "7 files already formatted",
+            "Success: no issues found in 8 source files"
+          ],
+          "output_sha256": "162aa991b47036e245685ef6663797f41e7f6b8617acd391a2db9c099f6139ff",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/rvi-task-02.xml tests/test_rvi_worktree_in_use_integration.py",
+          "expect": "exit 0; results build/test-results/rvi-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T17:13:45Z",
+          "finished": "2026-12-25T17:14:17Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 32.52s"
+          ],
+          "output_sha256": "7f755fc5b028ec1e1748934c61e0a6b407892e7e7cbae8fec0790c5aaef3acdd",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/rvi-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 7,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_rvi_hp_02_every_kind_of_use_of_a_worktree_is_found",
+                  "classname": "tests.test_rvi_worktree_in_use_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ec_02_only_the_exact_path_of_a_worktree_matches",
+                  "classname": "tests.test_rvi_worktree_in_use_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ec_03_a_caller_is_not_taken_for_a_user_because_it_names_the_worktree",
+                  "classname": "tests.test_rvi_worktree_in_use_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_02_a_process_that_starts_after_the_listing_protects_its_worktree",
+                  "classname": "tests.test_rvi_worktree_in_use_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_03_a_merged_worktree_is_removed_only_after_a_quiet_period",
+                  "classname": "tests.test_rvi_worktree_in_use_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ar_02_the_pool_cleanup_asks_for_the_slot_before_it_removes_it",
+                  "classname": "tests.test_rvi_worktree_in_use_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_fr_03_a_worktree_stays_when_the_system_gives_no_usable_answer",
+                  "classname": "tests.test_rvi_worktree_in_use_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/_worktree_usage.py",
+            "scripts/worktree_gc.py",
+            "skills/dev-implementation/resources/scripts/manage_worker_pool.py",
+            "tests/test_awso_worktree_gc_and_disk_guard.py",
+            "tests/test_dspf_argv_tree_and_worktree_gc_integration.py",
+            "tests/test_dwpc_worker_pool_codegen_and_cleanup.py",
+            "tests/test_dwpc_worktree_gc_and_acceptance.py",
+            "tests/test_rvi_worktree_in_use_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T16:29:43Z",
+      "red_seq": 1,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V3",
+        "V8"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=1: rerun passed after prior failure (V3, V8); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}

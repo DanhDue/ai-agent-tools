@@ -1158,6 +1158,37 @@ def _filter_roots_for_epic(roots: Sequence[Path], epic_dir: str) -> list[Path]:
     ]
 
 
+def _epics_to_archive(root: Path, finished: list[str], named: str | None) -> list[str]:
+    """The finished epics that `archive-done` archives when `--all` is not given.
+
+    A name on the command line decides; else the epic behind `refs/heads/epic/` of the current branch;
+    else the only finished epic. A name matches an epic when `_epic_branch_refs` of the name shares an
+    entry with that of the epic folder or of its slug. Several finished epics and no name raise `ValueError`.
+    """
+    prefix = "refs/heads/epic/"
+    branch = _checkout_branch(root)
+    name = named or (
+        branch.removeprefix(prefix) if branch and branch.startswith(prefix) else None
+    )
+    if name is None:
+        if len(finished) > 1:
+            raise ValueError(
+                f"{len(finished)} epics are finished: {', '.join(finished)}. "
+                "Name one with --epic-dir, or pass --all."
+            )
+        return finished
+    wanted = _epic_branch_refs(name)
+    return [
+        epic_dir
+        for epic_dir in finished
+        if wanted
+        & (
+            _epic_branch_refs(epic_dir)
+            | _epic_branch_refs(find_epic_slug(root, epic_dir) or epic_dir)
+        )
+    ]
+
+
 def archive_all_done_epics(roots: list[Path]) -> list[str]:
     """Find all completed tasks in .devtool/features/done/ and archive them into their epics.
 
@@ -2546,9 +2577,18 @@ def main() -> None:
         "epic_dir", help="Epic directory name (e.g. logging_refactor)"
     )
 
-    subparsers.add_parser(
+    archive_done_parser = subparsers.add_parser(
         "archive-done",
-        help="Find all completed tasks in .devtool/features/done/ and archive them into their respective epic directories",
+        help="Archive the completed tasks in .devtool/features/done/ of one epic into its epic directory",
+    )
+    archive_which = archive_done_parser.add_mutually_exclusive_group()
+    archive_which.add_argument(
+        "--epic-dir",
+        metavar="NAME",
+        help="Epic to archive; default: the epic of the current epic/<slug> branch, or the only finished epic",
+    )
+    archive_which.add_argument(
+        "--all", action="store_true", help="Archive every finished epic"
     )
 
     render_parser = subparsers.add_parser(
@@ -2668,8 +2708,18 @@ def main() -> None:
     elif args.command == "archive-done":
         git_root = _current_checkout_root()
         current_root = git_root or Path.cwd()
+        finished = sorted(_discover_done_epics(current_root))
+        try:
+            chosen = (
+                finished
+                if args.all
+                else _epics_to_archive(current_root, finished, args.epic_dir)
+            )
+        except ValueError as error:
+            sys.stderr.write(f"error: {error}\n")
+            sys.exit(1)
         done_epics: list[str] = []
-        for epic_dir in sorted(_discover_done_epics(current_root)):
+        for epic_dir in chosen:
             target_roots = (
                 epic_checkout_roots(epic_dir)
                 if git_root is not None

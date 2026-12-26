@@ -1,13 +1,13 @@
 ---
 id: "task_08_dispatchers"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "reviewer_isolation"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T21:10:44Z"
+completedAt: "2026-12-25T21:10:44Z"
 labels: ["feature", "security"]
 order: "a08"
 review_tier: "full"
@@ -134,21 +134,21 @@ Then both runs are "model_unavailable", and the error text of each is "CLI binar
 - **Source (`scripts/persona_config.py:1593`)**: `build_dispatch_argv(binding, mode, ...)` returns the command with the program first.
 - **New contract (tests, direct dispatcher)**: `agy_dispatch._dispatch_direct_non_pool(binding, mode, prompt_text="hi", cwd_path=<folder>, log_path=<file>, extra_env=None, extra_agy_args=[], profile_label=None, launcher=None)` with `PersonaBinding(persona="ai_architect_reviewer", alias="kiro-sol", cli="kiro", model_id="gpt-5.6-sol", effort="high", quota_pool="provider", fallback_alias=None, sources={})`.
 - **New contract (tests, lifecycle runner)**: `d = ModelDispatcher(<folder>, real_home=<home>)`, `d._ctx_local.context = {"mode": <mode>, "persona": "ai_architect_reviewer"}` and `d._dispatch_direct("kiro-cli", build_dispatch_argv(binding, <mode>)[1:], "hi")`.
-- **New contract (`RVI-FR-10`)**: the missing program is a replaced `SANDBOX_EXEC` with a cleared cache of `unavailable_reason`. The caller inside a sandbox is a child process that the test starts with `/usr/bin/sandbox-exec -p '(version 1)(allow default)'`. The stub writes a file into the folder `.kiro/` of the temporary home when it starts; the rules would let it.
+- **New contract (`RVI-FR-10`)**: the missing program is a replaced `SANDBOX_EXEC` with a cleared cache of `unavailable_reason`. The caller inside a sandbox is a child process that the test starts with `/usr/bin/sandbox-exec -p '(version 1)(allow default)'`. The stub writes a file into the folder `Library/Caches/kiro-cli/` of the temporary home when it starts; the rules would let it.
 - **New contract (`RVI-FR-11`)**: the stub prints what it reads. The output of the run is in the report of the dispatcher and in its log.
 - **New contract (tests)**: Each test function carries its scenario id in its name (`test_rvi_hp_10_...`) and in its docstring (`[RVI-HP-10] [Tier C - Integration] ...`), and each scenario id is on exactly one test function; the cases of a scenario are parametrised or run in a loop inside it. The module under test is imported inside the test function or a fixture, never at the top of the test file, so a missing module or function makes the test fail (exit `1`) and not the collection. Every test sets `REAL_HOME` and `HOME` to a folder under `tmp_path`. No test starts a real agent CLI, reads `~/.d3nexus/` of the host, or opens a keychain. A process that a test starts is ended by that test through its own process id, also when an assertion fails. No test file holds an address outside the reserved domains (`example.com`, `example.net`, `example.org`, `.example`, `.invalid`, `.test`).
 
 ## Definition of Done
 
-- [ ] The printed read-only command for Kiro starts with the sandbox, in `resolve` and in the brief; the others do not change (V2)
-- [ ] Exactly the read-only runs of Kiro are sandboxed, in both dispatchers (V2)
-- [ ] The three provider errors are `model_unavailable`, and the failed test is `task_failure` (V2)
-- [ ] Without a sandbox the stub does not start, and no option turns the sandbox off (V2)
-- [ ] A read-only run reads the code, changes nothing and does not see `.env` (V2)
-- [ ] A missing `kiro-cli` is reported by its name in both dispatchers (V2)
-- [ ] The suites of the dispatcher, of the runner and of the briefs pass (V3, V4, V5)
-- [ ] The static checks pass on the files of this task (V8)
-- [ ] The six assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-08.xml` (V9)
+- [x] The printed read-only command for Kiro starts with the sandbox, in `resolve` and in the brief; the others do not change (V2) - exit 0, 6 passed (HP-10)
+- [x] Exactly the read-only runs of Kiro are sandboxed, in both dispatchers (V2) - exit 0, 6 passed (AR-09: 12 runs, file missing only after the 2 read-only Kiro runs)
+- [x] The three provider errors are `model_unavailable`, and the failed test is `task_failure` (V2) - exit 0, 6 passed (FR-09)
+- [x] Without a sandbox the stub does not start, and no option turns the sandbox off (V2) - exit 0, 6 passed (FR-10: sandbox-exec missing and nested sandbox, stub marker absent)
+- [x] A read-only run reads the code, changes nothing and does not see `.env` (V2) - exit 0, 6 passed (FR-11, with a write-mode control run)
+- [x] A missing `kiro-cli` is reported by its name in both dispatchers (V2) - exit 0, 6 passed (FR-15)
+- [x] The suites of the dispatcher, of the runner and of the briefs pass (V3, V4, V5) - exit 0, V3 124 passed, V4 94 passed, V5 218 passed (V6 and V7 also exit 0)
+- [x] The static checks pass on the files of this task (V8) - exit 0, ruff check, ruff format --check and mypy clean
+- [x] The six assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-08.xml` (V9) - exit 0, 6 passed, 0 skipped, report written 2026-12-26 03:46
 
 ## Dependencies & Blockers
 

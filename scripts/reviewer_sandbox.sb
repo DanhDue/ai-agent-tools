@@ -1,0 +1,114 @@
+(version 1)
+;; Rules for a reviewer CLI. Later rules win. Parameters: CLI, HOME, COPY (the folder that may be
+;; written, or an unused path), TMP (the private temporary folder), OWN_TMP (the temporary folder of
+;; the session that starts the review), PROJECT (where Claude keeps the sessions that work in COPY).
+(allow default)
+(define claude? (equal? (param "CLI") "claude"))
+(define (home path) (string-append (param "HOME") path))
+(define (home-regex rest) (string-append "^" (regex-quote (param "HOME")) rest))
+
+;; --- Reading -------------------------------------------------------------------------------
+;; temporary folders of agent sessions, except the one of the session that starts the review
+(deny file-read-data file-read-xattr (regex #"^/private/tmp/(claude-[0-9]+|ag_[^/]+)(/|$)"))
+(allow file-read-data file-read-xattr (subpath (param "OWN_TMP")))
+(deny file-read-data file-read-xattr
+  (subpath (home "/Library/Keychains"))
+  (subpath (home "/antigravity_homes"))
+  (subpath (home "/.d3nexus"))
+  (subpath (home "/.ssh")) (subpath (home "/.gnupg"))
+  (subpath (home "/.aws")) (subpath (home "/.azure")) (subpath (home "/.kube"))
+  (subpath (home "/.docker")) (subpath (home "/.wrangler"))
+  (subpath (home "/.config/gcloud")) (subpath (home "/.config/gh")) (subpath (home "/.config/op"))
+  (subpath (home "/.kiro")) (subpath (home "/.codex")) (subpath (home "/.gemini")) (subpath (home "/.copilot"))
+  (subpath (home "/Library/Application Support/Google/Chrome"))
+  (subpath (home "/Library/Application Support/Firefox"))
+  (subpath (home "/Library/Application Support/BraveSoftware"))
+  (subpath (home "/Library/Application Support/Microsoft Edge"))
+  (subpath (home "/Library/Application Support/Arc"))
+  (subpath (home "/Library/Safari")) (subpath (home "/Library/Cookies"))
+  (subpath (home "/Library/Containers/com.apple.Safari"))
+  (regex (home-regex "/Library/Application Support/(Antigravity[^/]*|Claude|Code|Cursor|Windsurf)(/|$)"))
+  (subpath (home "/.config/configstore")) (literal (home "/.android/adbkey"))
+  (literal (home "/Library/Application Support/dart/pub-credentials.json"))
+  (literal (home "/.netrc")) (literal (home "/.git-credentials"))
+  (literal (home "/.npmrc")) (literal (home "/.pypirc")) (literal (home "/.gem/credentials"))
+  (literal (home "/.m2/settings.xml")) (literal (home "/.gradle/gradle.properties"))
+  (regex (home-regex "/\\.cargo/credentials"))
+  ;; shell start files and history, with every backup copy beside them
+  (regex (home-regex "/\\.(zsh|bash|profile|zprofile|zlogin|zlogout|zshenv|zshrc|fish)"))
+  (regex (home-regex "/\\.[a-z_]*history"))
+  ;; files that hold project secrets, by name
+  (regex #"/secureFiles(/|$)" #"/\.env$" #"/\.env\.[^/]+$" #"/\.envrc$"
+         #"/(key|keystore|local)\.properties$" #"\.xcconfig$" #"/google-services\.json$"
+         #"/GoogleService-Info\.plist$" #"\.(jks|keystore|p12|p8|mobileprovision)$"))
+(allow file-read-data file-read-xattr
+  (literal (home "/.d3nexus/personas.json"))
+  (regex #"/\.env\.(example|sample|template|dist)$"))
+(if claude?
+  (begin
+    (allow file-read-data file-read-xattr (literal (home "/Library/Keychains/login.keychain-db")))
+    (deny file-read-data file-read-xattr
+      (subpath (home "/Library/Application Support/kiro-cli"))
+      ;; the keys of the tool server of a running IDE, and what other sessions read and wrote
+      (regex (home-regex "/\\.claude/(ide|projects|history\\.jsonl)(/|$)")))
+    (allow file-read-data file-read-xattr (subpath (param "PROJECT"))))
+  (begin
+    (deny file-read-data file-read-xattr
+      (subpath (home "/.claude")) (regex (home-regex "/\\.claude\\.json")))))
+(allow file-read-data file-read-xattr (subpath (param "COPY")) (subpath (param "TMP")))
+
+;; --- Writing -------------------------------------------------------------------------------
+(deny file-write*)
+(allow file-write*
+  (subpath (param "COPY")) (subpath (param "TMP"))
+  ;; macOS mktemp ignores TMPDIR when it gets no template
+  (regex #"^/private/var/folders/[^/]+/[^/]+/T/tmp\.[A-Za-z0-9]+(/|$)")
+  (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/ptmx")
+  (literal "/dev/dtracehelper") (regex #"^/dev/ttys[0-9]+$") (regex #"^/dev/fd/"))
+;; The state folder of a CLI steers its later sessions: programs, start files, memory, settings. It is
+;; closed, and only what the CLI cannot do without is open. PROJECT is where Claude keeps long command
+;; output of this copy; without it Claude cuts such output and does not say so.
+(if claude?
+  (allow file-write*
+    (subpath (home "/Library/Caches/claude-cli-nodejs")) (subpath (param "PROJECT")))
+  (allow file-write*
+    (subpath (home "/Library/Caches/kiro-cli"))
+    (regex (home-regex "/Library/Application Support/kiro-cli/(data\\.sqlite3[^/]*|[^/]*\\.lock)$"))
+    (regex (home-regex "/Library/Application Support/kiro-cli/run-receipts(/|$)"))
+    (regex (home-regex "/Library/Application Support/kiro-cli/run/(turn-markers(/|$)|\\.[^/]*\\.heartbeat$)"))))
+(deny file-write* (subpath (string-append (param "PROJECT") "/memory")))
+;; the marker says who owns the copy; .git says which repository later git commands use
+(deny file-write*
+  (literal (string-append (param "COPY") "/.d3nexus_review_worktree"))
+  (literal (string-append (param "COPY") "/.git")))
+
+;; --- Programs, services and signals --------------------------------------------------------
+;; `open` and Apple events make another process, outside this sandbox, do the work
+(deny lsopen) (deny appleevent-send) (deny job-creation)
+;; TIOCSTI types into the terminal from which the review was started
+(deny file-ioctl (ioctl-command TIOCSTI))
+;; so do the sockets of Docker, tmux and the SSH agent
+(deny network-outbound
+  (regex #"/docker\.sock$" #"/tmux-[0-9]+/" #"/com\.apple\.launchd\.[^/]+/Listeners$" #"/ssh-[^/]+/agent\.[0-9]+$"
+         #"/docker\.raw\.sock$" #"/podman[^/]*\.sock$" #"/S\.gpg-agent[^/]*$" #"/agent\.sock$" #"/socket\.ssh$"))
+;; and so do the servers of this machine (127.0.0.1, ::1, its own address): a local server, such as a dashboard, a
+;; debugging port or a container service, starts programs outside the sandbox for whoever asks. The price: a test
+;; that a reviewer runs against its own local server fails with `Operation not permitted`. The internet stays open.
+(deny network-outbound (remote ip "localhost:*"))
+(deny process-exec
+  (literal "/usr/bin/ssh") (literal "/usr/bin/osascript") (literal "/bin/launchctl")
+  (regex #"/git-remote-(http|https|ftp|ftps)$") (regex #"/git-credential-[a-z]+$") (regex #"/bin/gh$"))
+(if claude?
+  #t
+  (begin
+    (deny process-exec (literal "/usr/bin/security"))
+    (deny mach-lookup
+      (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc")
+      (global-name "com.apple.securityd"))))
+(deny signal)
+(allow signal (target same-sandbox))
+;; the environment of the program that starts the review still holds the variables that were removed;
+;; one of these two rules alone does not hide it
+(deny process-info-pidinfo)
+(allow process-info-pidinfo (target same-sandbox))
+(deny sysctl-read (sysctl-name-prefix "kern.procargs"))

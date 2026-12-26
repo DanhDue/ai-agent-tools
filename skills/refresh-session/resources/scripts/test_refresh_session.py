@@ -15,7 +15,15 @@ from unittest.mock import MagicMock, patch
 # Add parent directory to path to import refresh_session
 sys.path.insert(0, str(Path(__file__).parent))
 
-import refresh_session
+# refresh_session reads the profiles of REAL_HOME when it is imported, so the module gets a home of its own
+# with the two profiles that the tests name, and gives the variable back in tearDownModule.
+_RVI_PREVIOUS_REAL_HOME: str | None = os.environ.get("REAL_HOME")
+_RVI_HOME = tempfile.mkdtemp()
+for _rvi_profile in ("danhdue", "hau"):
+    os.makedirs(os.path.join(_RVI_HOME, "antigravity_homes", _rvi_profile))
+os.environ["REAL_HOME"] = _RVI_HOME
+
+import refresh_session  # noqa: E402
 
 _AEH_FIXTURE_SECRET = "fixture-keychain-secret"
 _AEH_PREVIOUS: str | None = None
@@ -45,6 +53,11 @@ def tearDownModule() -> None:
         os.environ["D3NEXUS_QUOTA_STATE_DIR"] = _AEH_PREVIOUS_STATE_DIR
     if _AEH_STATE_DIR is not None:
         shutil.rmtree(_AEH_STATE_DIR, ignore_errors=True)
+    if _RVI_PREVIOUS_REAL_HOME is None:
+        os.environ.pop("REAL_HOME", None)
+    else:
+        os.environ["REAL_HOME"] = _RVI_PREVIOUS_REAL_HOME
+    shutil.rmtree(_RVI_HOME, ignore_errors=True)
 
 
 class TestRefreshSession(unittest.TestCase):
@@ -454,6 +467,7 @@ class TestRefreshSession(unittest.TestCase):
         args = refresh_session.parse_args(["danhdue"])
         self.assertEqual(args.target, "danhdue")
 
+    @patch("refresh_session.check_profile_auth_token", new=lambda profile: True)
     @patch("time.sleep")
     @patch("subprocess.run")
     @patch("os.path.isdir", return_value=True)
@@ -476,6 +490,7 @@ class TestRefreshSession(unittest.TestCase):
         self.assertTrue(len(gemini_cmds) >= 1)
         self.assertTrue(len(claude_cmds) >= 1)
 
+    @patch("refresh_session.check_profile_auth_token", new=lambda profile: True)
     @patch("time.sleep")
     @patch("refresh_session.check_profile_has_argon", return_value=True)
     @patch("subprocess.run")

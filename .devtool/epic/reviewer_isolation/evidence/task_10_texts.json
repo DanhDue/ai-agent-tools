@@ -1,0 +1,263 @@
+{
+  "schema": 1,
+  "task": "task_10_texts",
+  "runs": {
+    "red": {
+      "head": "68ca35f4290368f24917e4dafd433bdd85e02ccc",
+      "tree": "fa259f96dd3bd07ea894e249b1138a2a0604d090",
+      "patch_id": "3d6f2d1d7e83d082b308950a601c1fc2b0be52ad",
+      "started": "2026-12-25T21:16:02Z",
+      "finished": "2026-12-25T21:16:04Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_texts_integration.py::test_rvi_hp_11_the_texts_name_the_new_commands_and_reasons_where_an_agent_needs_them",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T21:16:02Z",
+          "finished": "2026-12-25T21:16:03Z",
+          "output_tail": [
+            "tests/test_rvi_texts_integration.py:157: in test_rvi_hp_11_the_texts_name_the_new_commands_and_reasons_where_an_agent_needs_them",
+            "    assert not missing, \"\\n\".join(missing)",
+            "E   AssertionError: skills/finishing-a-development-branch/SKILL.md: delegate `archive-done --epic-dir <epic_dir>`",
+            "E     skills/finishing-a-development-branch/SKILL.md: python3 \"$SYNC_SCRIPT\" archive-done --epic-dir <epic_dir>",
+            "E     skills/finishing-a-development-branch/SKILL.md: `land` sets added rows of `.devtool/*LEDGER.md` aside and puts them back itself",
+            "E     skills/finishing-a-development-branch/SKILL.md: `the ledger rows cannot be set aside`, follow its message and never discard a row",
+            "E     skills/finishing-a-development-branch/SKILL.md: | `3`, ledger rows of an earlier landing wait |",
+            "E     skills/finishing-a-development-branch/SKILL.md: | A landing was killed before it put the rows back |",
+            "E     skills/finishing-a-development-branch/SKILL.md: Run `python3 \"$INTEGRATE\" restore-ledgers --base <base-branch>`, then land again.",
+            "E     skills/finishing-a-development-branch/SKILL.md: Do the same after a landing that warns `run restore-ledgers`",
+            "E     skills/dev-implementation/SKILL.md: sync_task_status.py archive-done --epic-dir <epic_dir>",
+            "E     skills/dev-lifecycle/references/orchestration-roles.md: Executes Stage 4 `archive-done --epic-dir <epic_dir>`",
+            "E     skills/check-quota/SKILL.md: | `check-quota --stop` | Stop the Quota Dashboard web server that listens on the port; browsers and other programs keep running |",
+            "E     skills/dev-config/SKILL.md: Kiro alias `kiro-sol` (`gpt-5.6-sol`, efforts `low`/`medium`/`high`/`xhigh`): in the catalogue, in no preset.",
+            "E     skills/dev-config/SKILL.md: `quota-check` and the reviewer preflight ask Kiro for its models and refuse a bound model that the plan lacks with `model not offered: <id>`.",
+            "E     skills/dev-config/SKILL.md: `resolve --mode read-only --format argv` prints a Kiro command that starts through `scripts/reviewer_sandbox.py`, because Kiro has no read-only mode. Run it as printed.",
+            "E     docs/dev-config-quick-guide.en.md: `kiro-sol`: `low|medium|high|xhigh`",
+            "E     skills/cross-model-review/SKILL.md: Reviewers of `claude` and `kiro` run in the macOS sandbox, so a caller that is in a sandbox itself skips them with `sandbox unavailable: <cause>`; runtime quota, auth, disabled-account, or unentitled-model failures advance",
+            "E     skills/principal-review/SKILL.md: Reviewers of `claude` and `kiro` run in the macOS sandbox, so a caller that is in a sandbox itself skips them with `sandbox unavailable: <cause>`; runtime quota, auth, disabled-account, or unentitled-model failures advance",
+            "E     skills/quality_check/references/gate4-speed-guide.md: cleanup guidance. `worktree-gc` keeps a worktree in the bucket `IN_USE_PROTECTED` while a process uses it and for 6 hours after its last commit; `--quiet-hours <n>` changes the second limit, and `0` turns it off.",
+            "E     scripts/resume_context.py (stage4-integrator brief): archive-done --epic-dir <epic_dir>",
+            "E   assert not ['skills/finishing-a-development-branch/SKILL.md: delegate `archive-done --epic-dir <epic_dir>`', 'skills/finishing-a-...g wait |', 'skills/finishing-a-development-branch/SKILL.md: | A landing was killed before it put the rows back |', ...]",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_rvi_texts_integration.py::test_rvi_hp_11_the_texts_name_the_new_commands_and_reasons_where_an_agent_needs_them",
+            "1 failed in 1.03s"
+          ],
+          "output_sha256": "35d75d2ec47ab233d2fcf335729deb068069a966ba758577d65b22d3eb84da54",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "68ca35f4290368f24917e4dafd433bdd85e02ccc",
+      "tree": "95334fe9a92129b5d29641c4585985376387ca64",
+      "patch_id": "fc1b7869e40f2ad799e27b38b2b5c42d3e5e1bcc",
+      "started": "2026-12-25T21:20:30Z",
+      "finished": "2026-12-25T21:24:25Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_texts_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T21:20:30Z",
+          "finished": "2026-12-25T21:20:31Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 0.59s"
+          ],
+          "output_sha256": "b28386de76820bc3adbc05cbe1c63115db17058221c579dc9a073a650c284411",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tto_docs_and_slimming.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_ohk_cmr_and_contracts.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_dtrp_docs_contract_integration.py tests/test_fpg_english_only_text.py tests/test_fpg_governance_text.py tests/test_lte_skill_mass.py tests/test_ghc_docs_and_rules.py tests/test_gpr_docs_contract_integration.py tests/test_mrtr_docs_and_stage1_pointer_integration.py tests/test_rpe_lifecycle_and_docs.py tests/test_trc_reviewer_briefs_and_governance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T21:20:31Z",
+          "finished": "2026-12-25T21:20:54Z",
+          "output_tail": [
+            "........................................................................ [ 40%]",
+            "........................................................................ [ 80%]",
+            "...................................                                      [100%]",
+            "179 passed in 22.66s"
+          ],
+          "output_sha256": "572786fc3ca7244b00b2fb3efba11b24295fbdfeff6074c2120eccfcce4726a8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 scripts/test_resume_context.py scripts/test_lifecycle_document_contract.py tests/test_phase2b_cli_and_stage4.py tests/test_phase2a_validator_parity.py tests/test_phase1a_review_and_streaming.py tests/test_tto_external_review.py tests/test_cqra_external_review_proposed.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T21:20:54Z",
+          "finished": "2026-12-25T21:22:09Z",
+          "output_tail": [
+            "........................................................................ [ 63%]",
+            "..........................................                               [100%]",
+            "114 passed in 75.17s (0:01:15)"
+          ],
+          "output_sha256": "128b11dd7c19bc7bde12797d1d7f1e059a89cbba38cc330d793ebf4beda4d45c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T21:22:09Z",
+          "finished": "2026-12-25T21:23:50Z",
+          "output_tail": [
+            ".......................................                                  [100%]",
+            "39 passed in 100.99s (0:01:40)"
+          ],
+          "output_sha256": "8ff3a3ff7e2523946ad7faee38df592a83b507b4ca33d05b20e78160eec4842e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_e2e_acceptance_integration.py tests/test_assistant_orchestrator_handoff.py tests/test_lfwh_task_review_policy_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T21:23:50Z",
+          "finished": "2026-12-25T21:24:23Z",
+          "output_tail": [
+            ".........................................                                [100%]",
+            "41 passed in 32.34s"
+          ],
+          "output_sha256": "4181c323e4a0790108b915ac2e2bab532e290c21d88ddabdfa4793f68eebb21e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/resume_context.py tests/test_rvi_texts_integration.py && ruff format --check scripts/resume_context.py tests/test_rvi_texts_integration.py && mypy --ignore-missing-imports --follow-imports=silent scripts/resume_context.py tests/test_rvi_texts_integration.py && python3 skills/doc_quality_check/resources/scripts/check_document.py skills/finishing-a-development-branch/SKILL.md skills/dev-implementation/SKILL.md skills/dev-lifecycle/references/orchestration-roles.md skills/check-quota/SKILL.md skills/dev-config/SKILL.md docs/dev-config-quick-guide.en.md skills/cross-model-review/SKILL.md skills/principal-review/SKILL.md skills/quality_check/references/gate4-speed-guide.md skills/dev-implementation/references/external-review-prompt.md skills/principal-review/references/principal-review-prompt.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T21:24:23Z",
+          "finished": "2026-12-25T21:24:23Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files",
+            "  checked 11 documents, 0 findings"
+          ],
+          "output_sha256": "817df5311e7b1a7f317f0776975f7ff982deae9180b426d3d8ffa0da5d7423c5",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/rvi-task-10.xml tests/test_rvi_texts_integration.py",
+          "expect": "exit 0; results build/test-results/rvi-task-10.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T21:24:23Z",
+          "finished": "2026-12-25T21:24:24Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 0.43s"
+          ],
+          "output_sha256": "75f5f59b79835a6236802e60fa6d1e6bc93dbe292a4bae059c6ac072e8194b87",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/rvi-task-10.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 3,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_rvi_hp_11_the_texts_name_the_new_commands_and_reasons_where_an_agent_needs_them",
+                  "classname": "tests.test_rvi_texts_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ar_11_the_reviewer_instructions_explain_the_sandbox_and_the_texts_keep_their_limits",
+                  "classname": "tests.test_rvi_texts_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_fr_14_no_text_keeps_an_instruction_that_the_epic_made_wrong",
+                  "classname": "tests.test_rvi_texts_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "docs/dev-config-quick-guide.en.md",
+            "scripts/resume_context.py",
+            "skills/check-quota/SKILL.md",
+            "skills/cross-model-review/SKILL.md",
+            "skills/dev-config/SKILL.md",
+            "skills/dev-implementation/SKILL.md",
+            "skills/dev-implementation/references/external-review-prompt.md",
+            "skills/dev-lifecycle/references/orchestration-roles.md",
+            "skills/finishing-a-development-branch/SKILL.md",
+            "skills/principal-review/SKILL.md",
+            "skills/principal-review/references/principal-review-prompt.md",
+            "skills/quality_check/references/gate4-speed-guide.md",
+            "tests/test_rvi_texts_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T21:16:04Z",
+      "red_seq": 1,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V7"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=1: rerun passed after prior failure (V7); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}

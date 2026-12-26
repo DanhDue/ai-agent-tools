@@ -321,7 +321,7 @@ Only after user picks their Finish option in Phase 4.1:
 1. Invoke `d3nexus:finishing-a-development-branch` on epic branch (base = `develop`), proceeding directly to Step 5 for the user's chosen option (skipping duplicate Step 4 menu).
    Pre-Finish Archival Hook executes automatically:
    ```bash
-   python3 skills/dev-implementation/resources/scripts/sync_task_status.py archive-done
+   python3 skills/dev-implementation/resources/scripts/sync_task_status.py archive-done --epic-dir <epic_dir>
    ```
    This sets Epic Status to `Done`, moves completed `task_*.md` files into `.devtool/epic/<epic_dir>/`, updates links, and commits archival before merge or PR.
 

@@ -1,13 +1,13 @@
 ---
 id: "task_01_host_isolation"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "reviewer_isolation"
 dueDate: null
 created: "2026-12-25T00:00:00Z"
-modified: "2026-12-25T00:00:00Z"
-completedAt: null
+modified: "2026-12-25T16:06:23Z"
+completedAt: "2026-12-25T16:06:23Z"
 labels: ["feature", "security"]
 order: "a01"
 review_tier: "full"
@@ -56,7 +56,7 @@ Read-only context:
 - The guard fixture opens its log before the test and reads it through that descriptor, because some tests replace the file functions of Python.
 - `_build_agy_pool_view` is the only place of the dashboard that asks for the pool without a home. The variable is read there and nowhere else.
 - `refresh_session.py` reads the profiles when it is imported. Its test file therefore sets `REAL_HOME` before the import and gives it back in `tearDownModule`.
-- The change of `run_suite` in `scripts/verify.sh` touches every suite. The Orchestrator has the whole file run once after this task (step 3 of the rollout).
+- The change of `run_suite` in `scripts/verify.sh` touches every suite. The Orchestrator has the whole file run once after this task (step 3 of the rollout). `tests/test_g4t_verify_flags.py` fails for a tracked suite that is not registered, so this task registers its own one.
 - The worker never prints, logs or returns the keychain password, an account address or the name of a host profile. It runs no `ag_run`, no `<profile>-cli` alias and no real agent CLI.
 
 ## Impact Analysis & Blast Radius
@@ -115,7 +115,7 @@ Then the suite counts as failed, and its output contains "the suite called the k
 |----|-------|---------|--------|-------|
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_host_guard_integration.py::test_rvi_fr_02_a_unittest_suite_that_calls_the_keychain_tool_fails_in_verify_sh` | exit 1; contains "FAILED" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_host_guard_integration.py` | exit 0; contains "passed" | — |
-| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_dashboard_sync.py tests/test_tdp_pool_quota_sync.py tests/test_tasks_dashboard_pool_persona_e2e.py tests/test_ghc_docs_and_rules.py tests/test_check_tasks_cli.py` | exit 0; contains "passed" | — |
+| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_dashboard_sync.py tests/test_tdp_pool_quota_sync.py tests/test_tasks_dashboard_pool_persona_e2e.py tests/test_ghc_docs_and_rules.py tests/test_check_tasks_cli.py tests/test_g4t_verify_flags.py` | exit 0; contains "passed" | — |
 | V4 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 skills/audit-account-block/resources/scripts/test_audit_account_block.py skills/refresh-session/resources/scripts/test_refresh_session.py` | exit 0; contains "passed" | — |
 | V5 | TIER-B | `ruff check skills/check-tasks/resources/scripts/check_tasks.py tests/conftest.py tests/rvi_support.py tests/test_rvi_host_guard_integration.py tests/test_fpg_dashboard_sync.py tests/test_tdp_pool_quota_sync.py tests/test_tasks_dashboard_pool_persona_e2e.py skills/audit-account-block/resources/scripts/test_audit_account_block.py skills/refresh-session/resources/scripts/test_refresh_session.py && ruff format --check skills/check-tasks/resources/scripts/check_tasks.py tests/conftest.py tests/rvi_support.py tests/test_rvi_host_guard_integration.py tests/test_fpg_dashboard_sync.py tests/test_tdp_pool_quota_sync.py tests/test_tasks_dashboard_pool_persona_e2e.py && mypy --ignore-missing-imports --follow-imports=silent skills/check-tasks/resources/scripts/check_tasks.py tests/conftest.py tests/rvi_support.py tests/test_rvi_host_guard_integration.py tests/test_fpg_dashboard_sync.py tests/test_tdp_pool_quota_sync.py tests/test_tasks_dashboard_pool_persona_e2e.py skills/audit-account-block/resources/scripts/test_audit_account_block.py skills/refresh-session/resources/scripts/test_refresh_session.py && bash -n scripts/verify.sh && sh -n tests/host_guard/security` | exit 0 | — |
 | V6 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/rvi-task-01.xml tests/test_rvi_host_guard_integration.py` | exit 0; results build/test-results/rvi-task-01.xml | — |
@@ -133,6 +133,7 @@ Then the suite counts as failed, and its output contains "the suite called the k
 - **New contract (`tests/host_guard/security`)**: an executable `sh` script. When `D3NEXUS_HOST_GUARD_LOG` is set, it appends the line `security <first argument>` to that file. It prints `host guard: a test called 'security <first argument>'; give the test its own stand-in` to stderr and exits `97`. It uses no argument behind the first one.
 - **New contract (`tests/conftest.py`)**: `_aeh_host_state_isolation` also sets `D3NEXUS_AGY_POOL_HOME` to the folder `pool_home` below `host_state`, which does not exist. A new autouse fixture `_host_keychain_guard(monkeypatch, tmp_path_factory)` creates a log file with a unique name below `tmp_path_factory.getbasetemp()` with `os.open(log, os.O_CREAT | os.O_RDONLY, 0o600)`, sets `D3NEXUS_HOST_GUARD_LOG`, puts `tests/host_guard` first on `PATH`, and after the test reads at most 200 bytes through the descriptor. When a line is there, it calls `pytest.fail(f"the test called the keychain tool of the host: {first line}")`. The descriptor is closed in a `finally` block.
 - **New contract (`run_suite` in `scripts/verify.sh`)**: a temporary folder `d3nexus-host-guard-*` for the logs is created before the first suite and removed with `atexit`. `run_suite` starts each suite with the absolute path of `tests/host_guard` first on `PATH` and `D3NEXUS_HOST_GUARD_LOG` set to `<folder>/<orig_idx>.log`. When that file exists afterwards, a return code `0` becomes `1`, and the captured stderr gets the line `host guard: <content of the log>: the suite called the keychain tool of the host`. The return value keeps its seven fields.
+- **New contract (`SUITES` in `scripts/verify.sh`)**: behind the last entry of section `66` come the comment `# 67. Reviewer Isolation suites` and the tuple `("67", "pytest", "tests/test_rvi_host_guard_integration.py", 20, False)`. Task 11 adds the other ten.
 - **New contract (`skills/check-tasks/resources/scripts/check_tasks.py`)**: `status = pool_mod.pool_status(os.environ.get("D3NEXUS_AGY_POOL_HOME") or None)`.
 - **Source (`scripts/agy_profile_pool.py:2569`)**: `pool_status` takes the home as its first parameter and falls back to the real home of the user for `None`.
 - **New contract (changed fixtures)**: the tests of the dashboard set `D3NEXUS_AGY_POOL_HOME` to the home that they already set as `HOME`. The two tests that called the keychain tool put a script `security` that exits `44` first on `PATH`. The refresh-session tests set `REAL_HOME` to a temporary home with the folders `antigravity_homes/danhdue` and `antigravity_homes/hau` before `import refresh_session  # noqa: E402`, and the two tests that relied on a login of the host replace `refresh_session.check_profile_auth_token` with a function that returns `True`. No assertion of these files changes.
@@ -144,14 +145,14 @@ Then the suite counts as failed, and its output contains "the suite called the k
 
 ## Definition of Done
 
-- [ ] The two suites that called the keychain tool pass with their own stand-in and leave no log of the guard (V2)
-- [ ] The refresh-session suite runs its 48 tests in an empty home and leaves it empty (V2, V4)
-- [ ] The dashboard suites report the same number of passed tests with an empty and with an exhausted pool (V2)
-- [ ] No tracked Python or shell file of the kit names `/usr/bin/security` (V2)
-- [ ] A pytest test and a `unittest` suite that call the keychain tool fail, and the output holds the subcommand only (V2)
-- [ ] The suites of the dashboard, of the profile audit and of the refresh pass (V3, V4)
-- [ ] The static checks pass on the files of this task (V5)
-- [ ] The six assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-01.xml` (V6)
+- [x] The two suites that called the keychain tool pass with their own stand-in and leave no log of the guard (V2) — exit 0; V2 6 passed (RVI-HP-01: pool suite 13 passed, audit suite 14 tests OK, no guard log); the unamended audit test called the guard twice
+- [x] The refresh-session suite runs its 48 tests in an empty home and leaves it empty (V2, V4) — exit 0; "Ran 48 tests" and OK in an empty home that stayed empty (RVI-EC-01, V2 6 passed); V4 62 passed
+- [x] The dashboard suites report the same number of passed tests with an empty and with an exhausted pool (V2) — exit 0; four runs exit 0 with equal counts per file (RVI-ST-01, V2 6 passed)
+- [x] No tracked Python or shell file of the kit names `/usr/bin/security` (V2) — exit 0; no match in the tracked non-test Python and shell files below scripts/, skills/ and bin/ (RVI-AR-01, V2 6 passed)
+- [x] A pytest test and a `unittest` suite that call the keychain tool fail, and the output holds the subcommand only (V2) — exit 0; the test errors with "security find-generic-password", the suite counts as failed with rc 1, "secret-value" is in no output (RVI-FR-01, RVI-FR-02; V1 on unpatched code: rc 0 instead of 1)
+- [x] The suites of the dashboard, of the profile audit and of the refresh pass (V3, V4) — V3 exit 0, 78 passed in 6 files; V4 exit 0, 62 passed
+- [x] The static checks pass on the files of this task (V5) — exit 0; ruff check, ruff format --check, mypy, bash -n and sh -n clean
+- [x] The six assigned scenarios pass with a fresh JUnit report at `build/test-results/rvi-task-01.xml` (V6) — exit 0, 6 passed; build/test-results/rvi-task-01.xml written
 
 ## Dependencies & Blockers
 

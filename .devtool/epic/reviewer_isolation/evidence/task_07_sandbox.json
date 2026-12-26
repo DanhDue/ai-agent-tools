@@ -1,0 +1,227 @@
+{
+  "schema": 1,
+  "task": "task_07_sandbox",
+  "runs": {
+    "red": {
+      "head": "89d8190f3235520dedac2d5cbdde761facd11c16",
+      "tree": "5f3572d6a4a7d073ab09c76c125aef1db43b80f5",
+      "patch_id": "9b4de6c2edf3487ba84c986a3ac583a03f196c6f",
+      "started": "2026-12-25T19:05:02Z",
+      "finished": "2026-12-25T19:05:07Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_sandbox_integration.py::test_rvi_hp_08_a_sandboxed_cli_reads_the_code_and_none_of_the_listed_secrets",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T19:05:02Z",
+          "finished": "2026-12-25T19:05:04Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_rvi_hp_08_a_sandboxed_cli_reads_the_code_and_none_of_the_listed_secrets _",
+            "tests/test_rvi_sandbox_integration.py:460: in test_rvi_hp_08_a_sandboxed_cli_reads_the_code_and_none_of_the_listed_secrets",
+            "    sandbox = _sandbox()",
+            "              ^^^^^^^^^^",
+            "tests/test_rvi_sandbox_integration.py:314: in _sandbox",
+            "    return importlib.import_module(\"reviewer_sandbox\")",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/importlib/__init__.py:88: in import_module",
+            "    return _bootstrap._gcd_import(name[level:], package, level)",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "<frozen importlib._bootstrap>:1389: in _gcd_import",
+            "    ???",
+            "<frozen importlib._bootstrap>:1353: in _find_and_load",
+            "    ???",
+            "<frozen importlib._bootstrap>:1242: in _find_and_load_unlocked",
+            "    ???",
+            "E   ModuleNotFoundError: No module named 'reviewer_sandbox'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_rvi_sandbox_integration.py::test_rvi_hp_08_a_sandboxed_cli_reads_the_code_and_none_of_the_listed_secrets",
+            "1 failed in 0.39s"
+          ],
+          "output_sha256": "9ab6d133582471fd025c3fa9294c0f06232e61aa5bd6d869e7eebfc7fef0c761",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 2
+    },
+    "verify": {
+      "head": "920792d95ef1ddd1d79c9bfb067b5aad056ce725",
+      "tree": "fb35c3aeaf59d85a5b0b4f10d653a65ff355855f",
+      "patch_id": "dece5f9b620eb62e852fba671b574956cc148a77",
+      "started": "2026-12-25T20:14:40Z",
+      "finished": "2026-12-25T20:16:41Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_sandbox_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:14:40Z",
+          "finished": "2026-12-25T20:15:03Z",
+          "output_tail": [
+            "...........                                                              [100%]",
+            "11 passed in 22.54s"
+          ],
+          "output_sha256": "7c47ddb47464df21dd74d429ffe4fadf179290e9575f66b4aed88c6208a5a6fc",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_host_guard_integration.py tests/test_rvi_worktree_in_use_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:15:03Z",
+          "finished": "2026-12-25T20:16:17Z",
+          "output_tail": [
+            "..............                                                           [100%]",
+            "14 passed in 73.31s (0:01:13)"
+          ],
+          "output_sha256": "163b24e5ca85513695916e3d84ae62524b6fc6e91b4d1cb7284a0908f39942a6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/reviewer_sandbox.py tests/rvi_support.py tests/test_rvi_sandbox_integration.py && ruff format --check scripts/reviewer_sandbox.py tests/rvi_support.py tests/test_rvi_sandbox_integration.py && mypy --ignore-missing-imports --follow-imports=silent scripts/reviewer_sandbox.py tests/rvi_support.py tests/test_rvi_sandbox_integration.py && python3 scripts/check_exposure.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:16:17Z",
+          "finished": "2026-12-25T20:16:19Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files",
+            "WARN E3 622 tracked files name a host profile directory",
+            "check-exposure: ok (2320 files)"
+          ],
+          "output_sha256": "2cf5d7faf724ed55398538b14ffecbe9d24a66f600a58d104a6bd1f599473fc0",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/rvi-task-07.xml tests/test_rvi_sandbox_integration.py",
+          "expect": "exit 0; results build/test-results/rvi-task-07.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:16:19Z",
+          "finished": "2026-12-25T20:16:40Z",
+          "output_tail": [
+            "...........                                                              [100%]",
+            "11 passed in 20.52s"
+          ],
+          "output_sha256": "5649153e3466a370d97f3b9d44cf44f5d819a571d8d7edd60e0e40855ab47975",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/rvi-task-07.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 11,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_rvi_hp_08_a_sandboxed_cli_reads_the_code_and_none_of_the_listed_secrets",
+                  "classname": "tests.test_rvi_sandbox_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ec_10_variables_with_a_secret_do_not_reach_the_cli",
+                  "classname": "tests.test_rvi_sandbox_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ec_11_the_strip_removes_untracked_secrets_and_nothing_else",
+                  "classname": "tests.test_rvi_sandbox_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ec_13_a_here_document_never_leaves_the_places_of_the_reviewer",
+                  "classname": "tests.test_rvi_sandbox_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_st_10_the_private_folder_of_a_sandboxed_run_does_not_outlive_it",
+                  "classname": "tests.test_rvi_sandbox_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ar_05_a_sandboxed_cli_writes_only_where_the_rules_allow_it",
+                  "classname": "tests.test_rvi_sandbox_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ar_06_a_sandboxed_cli_cannot_hand_work_to_a_program_outside",
+                  "classname": "tests.test_rvi_sandbox_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ar_07_claude_sees_one_keychain_file_and_cannot_change_it",
+                  "classname": "tests.test_rvi_sandbox_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ar_08_the_limits_hold_for_the_children_of_a_cli_and_end_at_the_sandbox",
+                  "classname": "tests.test_rvi_sandbox_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ar_12_the_rules_protect_the_real_home_also_for_a_caller_in_the_home_of_an_agent_profile",
+                  "classname": "tests.test_rvi_sandbox_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ar_13_a_sandboxed_cli_cannot_read_the_environment_of_a_program_outside",
+                  "classname": "tests.test_rvi_sandbox_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/reviewer_sandbox.py",
+            "scripts/reviewer_sandbox.sb",
+            "tests/rvi_support.py",
+            "tests/test_rvi_sandbox_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T19:05:07Z",
+      "red_seq": 2
+    }
+  }
+}

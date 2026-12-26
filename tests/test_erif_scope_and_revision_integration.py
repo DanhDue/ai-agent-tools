@@ -377,6 +377,13 @@ def _install_capturing_reviewer(
     return _install_bin(bin_dir, name, script)
 
 
+def _claude_cache(home_dir: Path) -> Path:
+    """The cache folder of the Claude CLI under `home_dir`, the one place outside its copy where the sandbox lets a stand-in `claude` write."""
+    folder = home_dir / "Library" / "Caches" / "claude-cli-nodejs"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
 _CLEAN_PASS_REPLY = (
     "Position: approve\n"
     "Strongest-Objection: none\n"
@@ -399,7 +406,7 @@ def test_erif_hp_05_principal_auto_derives_pre_epic_parent_base_when_base_equals
     assert c0 != c1
 
     bin_dir = tmp_path / "bin"
-    prompt_file = tmp_path / "captured_claude_prompt.txt"
+    prompt_file = _claude_cache(home_dir) / "captured_claude_prompt.txt"
     _install_capturing_reviewer(bin_dir, "claude", prompt_file, _CLEAN_PASS_REPLY)
     rer._quota_fetcher_override = _active_quota_stub
 
@@ -460,7 +467,7 @@ def test_erif_hp_05_root_commit_fallback_and_code_mode_isolation(
     assert missing_derived is False
 
     bin_dir = tmp_path / "bin_root"
-    prompt_file = tmp_path / "captured_root_prompt.txt"
+    prompt_file = _claude_cache(home_dir) / "captured_root_prompt.txt"
     _install_capturing_reviewer(bin_dir, "claude", prompt_file, _CLEAN_PASS_REPLY)
     rer._quota_fetcher_override = _active_quota_stub
 
@@ -540,7 +547,7 @@ def test_erif_ec_04_scope_disclaimer_empty_diff_pass_rejected_and_concise_pass_a
             tmp_path, repo_name="disclaimer_repo"
         )
         bin_dir = tmp_path / "bin_disc"
-        prompt_file = tmp_path / "disc_prompt.txt"
+        prompt_file = _claude_cache(home_dir) / "disc_prompt.txt"
         _install_capturing_reviewer(bin_dir, "claude", prompt_file, disclaimer_output)
         rer._quota_fetcher_override = _active_quota_stub
 

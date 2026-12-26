@@ -1,0 +1,273 @@
+{
+  "schema": 1,
+  "task": "task_08_dispatchers",
+  "runs": {
+    "red": {
+      "head": "449cbb050092ec73bb801c06c61868223855a64b",
+      "tree": "c48c8f7c9ca48dda699c70b391ca172d60ebe7d8",
+      "patch_id": "eb4084c6ec9fd360f9409149caff03abcb4ea5b6",
+      "started": "2026-12-25T20:29:35Z",
+      "finished": "2026-12-25T20:29:36Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_dispatch_integration.py::test_rvi_hp_10_a_printed_read_only_command_for_kiro_starts_the_sandbox",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:29:35Z",
+          "finished": "2026-12-25T20:29:36Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____ test_rvi_hp_10_a_printed_read_only_command_for_kiro_starts_the_sandbox ____",
+            "tests/test_rvi_dispatch_integration.py:240: in test_rvi_hp_10_a_printed_read_only_command_for_kiro_starts_the_sandbox",
+            "    assert kiro[\"read-only\"].startswith(sandboxed)",
+            "E   AssertionError: assert False",
+            "E    +  where False = <built-in method startswith of str object at 0x107b1da10>('python3 /Users/danhdueexoictif/AllProjects/ai-agent-tools/.worktrees/reviewer_isolation-slot-1/scripts/reviewer_sandbox.py -- kiro-cli chat')",
+            "E    +    where <built-in method startswith of str object at 0x107b1da10> = 'kiro-cli chat --no-interactive --trust-all-tools --wrap never --model gpt-5.6-sol --effort high'.startswith",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_rvi_dispatch_integration.py::test_rvi_hp_10_a_printed_read_only_command_for_kiro_starts_the_sandbox",
+            "1 failed in 0.92s"
+          ],
+          "output_sha256": "1c7d44f98e416426533858c32ebd3f938f5a89405f87a9b2efa453ab1a2f87e2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "449cbb050092ec73bb801c06c61868223855a64b",
+      "tree": "5187238d5f9a303193b5f4220bd189361f0cdf42",
+      "patch_id": "7ebfc303231bf9ccc1577f0e5514883f988f7562",
+      "started": "2026-12-25T20:38:44Z",
+      "finished": "2026-12-25T20:46:16Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rvi_dispatch_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:38:44Z",
+          "finished": "2026-12-25T20:38:47Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 2.64s"
+          ],
+          "output_sha256": "907ad90cac81d2c4462fa23d25c2fab6c77d5c373fff9295dde45d0062a0f6b4",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_agy_dispatch.py tests/test_dtf_worker_records_integration.py tests/test_dtf_answers_integration.py tests/test_dtf_scope_integration.py tests/test_dtf_end_to_end_integration.py tests/test_lte_headless_flags.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:38:47Z",
+          "finished": "2026-12-25T20:40:26Z",
+          "output_tail": [
+            "........................................................................ [ 58%]",
+            "....................................................                     [100%]",
+            "124 passed in 98.22s (0:01:38)"
+          ],
+          "output_sha256": "0db15871c123f3d99838351964514117bf01d7924225b8fd48e518b3b2e184e6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lifecycle_runner.py tests/test_obs2491_2492_reviewer_plan_mode_and_fallback.py tests/test_fpg_runner_personas.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:40:26Z",
+          "finished": "2026-12-25T20:42:41Z",
+          "output_tail": [
+            "........................................................................ [ 76%]",
+            "......................                                                   [100%]",
+            "94 passed in 135.04s (0:02:15)"
+          ],
+          "output_sha256": "13f27a8cefa2e3b98548e2ece65187ae5a559787d278cd550868301d747bbc8e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 scripts/test_resume_context.py tests/test_fpg_checkpoint_and_briefs.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_fpg_dispatch_and_quota.py tests/test_fpg_persona_config.py tests/test_agy_effortless_models.py tests/test_tto_bilingual_and_surgical.py tests/test_fpg_governance_text.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:42:41Z",
+          "finished": "2026-12-25T20:43:30Z",
+          "output_tail": [
+            "........................................................................ [ 33%]",
+            "........................................................................ [ 66%]",
+            "........................................................................ [ 99%]",
+            "..                                                                       [100%]",
+            "218 passed in 49.15s"
+          ],
+          "output_sha256": "57b28914c2bf558840b999897795f74e7bc19dca0d14d50932cb0f84db13531f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dwpc_clean_tree_and_headless_env.py tests/test_lfwh_runner_worktree_and_release_integration.py tests/test_v142_task_contract_and_dispatch.py tests/test_dtf_review_fixes_integration.py tests/test_erif_oauth_and_quota_preflight_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:43:30Z",
+          "finished": "2026-12-25T20:44:22Z",
+          "output_tail": [
+            "........................................................................ [ 83%]",
+            "..............                                                           [100%]",
+            "86 passed in 51.95s"
+          ],
+          "output_sha256": "845405f051777f9434571b15ae3ee373421f00678673e6537f044cc45caa5584",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:44:22Z",
+          "finished": "2026-12-25T20:46:10Z",
+          "output_tail": [
+            ".......................................                                  [100%]",
+            "39 passed in 107.52s (0:01:47)"
+          ],
+          "output_sha256": "9d3dd8bc521ae6889a4c7f4c9794af1c7a931387c9fe0f7c228d4c8cfdb559bc",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/agy_dispatch.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/persona_config.py scripts/dev_config.py scripts/resume_context.py tests/test_rvi_dispatch_integration.py && ruff format --check scripts/persona_config.py scripts/dev_config.py scripts/resume_context.py tests/test_rvi_dispatch_integration.py && mypy --ignore-missing-imports --follow-imports=silent scripts/agy_dispatch.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py scripts/persona_config.py scripts/dev_config.py scripts/resume_context.py tests/test_rvi_dispatch_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:46:10Z",
+          "finished": "2026-12-25T20:46:10Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 6 source files"
+          ],
+          "output_sha256": "8ad2c4d3ea52926a70a3d54932e28cf08202d32c125d81cc19535c7412c99034",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V9",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/rvi-task-08.xml tests/test_rvi_dispatch_integration.py",
+          "expect": "exit 0; results build/test-results/rvi-task-08.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-25T20:46:10Z",
+          "finished": "2026-12-25T20:46:14Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 3.48s"
+          ],
+          "output_sha256": "91bb4717353d05120f524efc895f3143cd1bb38b117da04f0c0fa7117388179b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/rvi-task-08.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 6,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_rvi_hp_10_a_printed_read_only_command_for_kiro_starts_the_sandbox",
+                  "classname": "tests.test_rvi_dispatch_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_ar_09_the_dispatchers_put_exactly_the_read_only_runs_of_kiro_into_the_sandbox",
+                  "classname": "tests.test_rvi_dispatch_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_fr_09_a_model_that_kiro_does_not_know_is_a_provider_problem",
+                  "classname": "tests.test_rvi_dispatch_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_fr_10_a_read_only_run_of_kiro_does_not_start_without_the_sandbox",
+                  "classname": "tests.test_rvi_dispatch_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_fr_11_a_read_only_run_of_kiro_cannot_write_to_the_project",
+                  "classname": "tests.test_rvi_dispatch_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_rvi_fr_15_a_missing_kiro_program_is_reported_by_its_name",
+                  "classname": "tests.test_rvi_dispatch_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/agy_dispatch.py",
+            "scripts/dev_config.py",
+            "scripts/persona_config.py",
+            "scripts/resume_context.py",
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/test_rvi_dispatch_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-25T20:29:36Z",
+      "red_seq": 1
+    }
+  }
+}

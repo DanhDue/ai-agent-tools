@@ -72,3 +72,4 @@
 - **[2026-12-24] `account_exposure_hardening`**: Keychain password read from the environment or a private file with a rotate command, dashboard state outside the repository, example addresses in tracked files, and an exposure check in verify.sh
 - **[2026-12-25] `dispatch_truthfulness`**: Every dispatch now says what really happened: blank answers and refused runs fail, workers leave a record and orphans are ended, unfinished work is saved before a reset, and files outside the allowed list are reported
 - **[2026-12-25] `gate_parity_round2`**: Base gate before Wave 1, full gate before the review, finalize after it, earlier task list checks; 13 observations resolved
+- **[2026-12-26] `reviewer_isolation`**: Kiro and Claude reviews run in a sandbox on a copy without secret files; a worktree in use is never removed; the quota page stop spares other programs; Stage 4 closes one epic and keeps foreign ledger rows

@@ -554,7 +554,7 @@ def test_dspf_ar_01_review_worktree_and_worktree_gc_prune_dead_pid_orphans_safel
     pw = _load_module("proof_workspace", PROOF_WORKSPACE_SCRIPT)
     gc = _load_module("worktree_gc", WORKTREE_GC_SCRIPT)
 
-    assert len(gc.BUCKETS) == 5
+    assert len(gc.BUCKETS) == 6
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -613,7 +613,15 @@ def test_dspf_ar_01_review_worktree_and_worktree_gc_prune_dead_pid_orphans_safel
 
     # Part A: worktree_gc.py --json classifies accurately.
     proc_json = subprocess.run(
-        [sys.executable, str(WORKTREE_GC_SCRIPT), "--repo-root", str(repo), "--json"],
+        [
+            sys.executable,
+            str(WORKTREE_GC_SCRIPT),
+            "--repo-root",
+            str(repo),
+            "--quiet-hours",
+            "0",
+            "--json",
+        ],
         env=_clean_git_env(),
         capture_output=True,
         text=True,
@@ -641,6 +649,8 @@ def test_dspf_ar_01_review_worktree_and_worktree_gc_prune_dead_pid_orphans_safel
             str(WORKTREE_GC_SCRIPT),
             "--repo-root",
             str(repo),
+            "--quiet-hours",
+            "0",
             "--apply",
             "--json",
         ],
@@ -662,6 +672,10 @@ def test_dspf_ar_01_review_worktree_and_worktree_gc_prune_dead_pid_orphans_safel
 
     # Part C: Re-seed dead-PID orphans and verify proof_workspace.review_worktree() auto-prunes BEFORE check_disk_budget().
     _git(repo, "worktree", "add", "-q", "--detach", str(stale_wt), head_sha)
+    (stale_wt / pw.REVIEW_WORKTREE_MARKER).write_text(
+        json.dumps({"owner_pid": dead_detached, "kind": "review_worktree"}) + "\n",
+        encoding="utf-8",
+    )
     (stale_wt / "dirty_again.txt").write_text("residue\n", encoding="utf-8")
     unreg_owned.mkdir(parents=True)
     (unreg_owned / pw.REVIEW_WORKTREE_MARKER).write_text(
@@ -697,6 +711,7 @@ def test_dspf_ar_01_review_worktree_and_worktree_gc_prune_dead_pid_orphans_safel
         marker_path = ws.path / pw.REVIEW_WORKTREE_MARKER
         assert marker_path.is_file()
         marker_data = json.loads(marker_path.read_text(encoding="utf-8"))
+        marker_data.pop("owner_started", None)  # the start time is not compared
         assert marker_data == {"owner_pid": os.getpid(), "kind": "review_worktree"}
         assert _git(ws.path, "status", "--porcelain", "-uall") == ""
         ws_path = ws.path
