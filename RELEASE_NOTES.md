@@ -1,23 +1,24 @@
-# Release Notes: d3nexus v1.47.0
+# Release Notes: d3nexus v1.48.0
 
-- **Release Date:** December 23, 2026
-- **Version:** `1.47.0`
-- **Git Tag:** `v1.47.0`, `d3nexus--v1.47.0`
+- **Release Date:** December 26, 2026
+- **Version:** `1.48.0`
+- **Git Tag:** `v1.48.0`, `d3nexus--v1.48.0`
 
 ---
 
 ## Executive Summary
 
-`v1.47.0` publishes nine epics that were merged between 2026-12-17 and 2026-12-23, and the fixes made between them. It is also the first release to reach the remote since `v1.46.0`: versions `1.46.1` and `1.46.2` were committed and tagged on the maintainer's machine only, so their changes arrive with this one. Their notes are in `CHANGELOG.md`; their tags are not published.
+`v1.48.0` publishes five epics that were merged between 2026-12-24 and 2026-12-26, and the fixes made since `1.47.0`. The release closes gaps in security, in what the kit reports, and in when a problem is found.
 
-Four changes need attention before a project updates:
+Five changes need attention when you update:
 
-1. **Headless `agy` write-mode workers run without agy permission checks.** Every such dispatch now carries `--dangerously-skip-permissions`. The worker is not confined to its slot or to the task's `Allowed files`. The flag is set in `scripts/persona_config.py` and has no off switch.
-2. **Many checks now block where they used to pass.** Design-time checks, readiness, packaging, the worker pool, the quality gate and `sync_contracts.py ack` each gained refusals. They are listed per epic in [What to Do After Updating](#2-what-to-do-after-updating).
-3. **A load-bearing epic no longer stops when every cross-family reviewer is spent.** `run_external_review.py run --auto-quota` now warns and falls back to a same-family reviewer. Pass `--strict-cross-family` to keep the old exit `3`.
-4. **Test commands run by an agent are now guarded (from `1.46.1`, first published here).** A `PreToolUse` hook on the Claude Code `Bash` tool and the Antigravity `run_command` tool refuses a test command with a disabled timeout, or with an unbounded or oversized worker count (for example `pytest -n auto`). It reroutes other raw test runs through `d3nexus safe-run`. `safe-run` stops a run at its wall-clock limit, `180` to `900` seconds depending on the stack, with exit `124`. Bound the flags, split a long run, call `d3nexus safe-run` yourself with `--wall-timeout-secs <n>`, or prefix one command with `D3NEXUS_BYPASS_SAFE_RUNNER=1`. Details are in the `1.46.1` entry of `CHANGELOG.md`.
+1. **The old keychain password is public. Change it on each machine.** Earlier releases held the password of the Antigravity profile keychains in tracked files, and it stays in the git history. This release removes it from the files, but only `d3nexus keychain-rotate --apply` makes it worthless. Run it once on each machine that has isolated Antigravity profiles; see [2.3](#23-change-the-keychain-password-once-per-machine).
+2. **Stop both dashboards before you update.** Up to `1.47.0`, the tasks dashboard and the quota dashboard answered every web page that was open in the browser, and such a page could make the tasks dashboard open Terminal with a command of its own. A server that was started before the update keeps running the old code; see [2.1](#21-close-the-dashboards-first).
+3. **Reviews by Kiro and Claude run in a macOS sandbox.** The reviewer can write only into its own copy of the repository, and the known secret files are removed from the copy first. When the sandbox cannot start, the provider is skipped, and no option turns this off.
+4. **A run that did nothing no longer counts as done.** A dispatch without an answer exits `1` as `no_output`; it exited `0` before. A script that took exit `0` for finished work will see failures that were hidden.
+5. **The full gate runs before the first reviewer.** A receipt of the `pr` profile no longer admits a review, and the base branch is tested before the first task of an epic.
 
-The full list of changes, with file names, flags and exit codes, is the `1.47.0` entry of `CHANGELOG.md`.
+The full list of changes, with file names, flags and exit codes, is the `1.48.0` entry of `CHANGELOG.md`.
 
 ---
 
@@ -25,28 +26,36 @@ The full list of changes, with file names, flags and exit codes, is the `1.47.0`
 
 | Epic | What it changes for someone who uses the kit |
 | :--- | :--- |
-| `kit_foundation_hygiene_and_memory` | Charter scaffolding now covers native Android and iOS, observation-log commands follow `D3NEXUS_OBS_DIR` and fail on a missing path, and `resume_context.py` keeps the next step, pending decisions and the main checkout intact. |
-| `external_review_isolation_and_failover` | External reviews now run in a detached worktree pinned to the reviewed commit, skip expired logins instead of stopping, check reviewer availability before the test suites run, and can restart rounds with `--new-revision`. |
-| `account_safety_doc_linter_and_shared_contracts` | Fixes the account audit, document linter, shared-contract sync, impact analysis, quota daemon and Visual Companion server; `sync_contracts.py ack` now refuses uncommitted Hub contracts, and `check` reports pending RFCs separately from drift. |
-| `quality_gate_cache_coverage_and_host_load` | The quality gate checks build outputs before reusing a cached `PASS`, resolves the base branch instead of assuming `main`, reports host problems as `BLOCKED`, and stops passing diff coverage that measured no lines. |
-| `dispatch_supervision_pool_and_full_auto_safety` | Dispatches end the whole worker tree when stopped, the worker pool refuses to reset a slot that holds work, and Full Auto `log-decision` requires a valid `stage`. |
-| `tasks_dashboard_parallel_telemetry_and_timing` | The `check-tasks` dashboard shows parallel quality checks, finds reviews written in side worktrees, marks completed standalone plans `done` and starts an epic's clock at its Stage 1 spec; `estimate_heartbeat.py` accepts `scheduled`. |
-| `quality_providers_bootstrap_and_stage4_integration` | Stage 4 can merge the base into a branch without rewriting commit SHAs, validators reject symlinked build-directory mounts and gain a mobile `--preflight`, and the Rust warm base evicts old Cargo profiles. |
-| `readiness_packaging_and_contract_parser_hardening` | Design-time validators reject fewer valid task files and catch more design mistakes before a worker starts; packaging a queued epic now passes readiness, and Gate 1 refuses filler replies. |
-| `tierc_provenance_done_gate_and_shift_left_replay` | Design-time checks now catch task contracts that used to fail only at a Stage 3 done gate, a Stage 3 revision keeps the epic's state, and the Pre-Review Gate and `finalize-slot` run more checks. |
+| `observation_closure_loop` | When an epic lands, `d3nexus obs-close-epic` closes the observations it resolved and adds a note to those it resolved in part. `d3nexus obs-check` reports a close that was missed and the age of a staged batch. |
+| `account_exposure_hardening` | The kit no longer carries the keychain password, a snapshot of the accounts or real account addresses. `d3nexus keychain-rotate` changes the password of every profile keychain. `d3nexus check-exposure` exits `1` for a tracked file with an address or a password; the verification of the kit runs it, and other projects can start it by hand. The quota dashboard keeps its data in the home folder. |
+| `dispatch_truthfulness` | A dispatch says what its worker did: an empty answer fails, and a changed file outside `Allowed files` is named. A slot is reported when it ends, a wave does not start on a disk that is too full, work is saved before a slot is wiped, and a worker that lost its supervisor is ended. |
+| `gate_parity_round2` | `d3nexus base-gate` finds a broken base branch before an epic starts. The full profile runs before the first reviewer, a review without code changes needs no second full run, and new browser tests must pass three times. |
+| `reviewer_isolation` | Kiro and Claude reviews run in a sandbox on a copy without the known secret files. A worktree that somebody uses is never removed, stopping the quota page ends the quota server only, and Stage 4 closes one epic and leaves the ledger rows of the others. |
 
 Changes outside the epics:
 
-- The macOS OOM guard no longer kills build and test workers when the disk is low but RAM is plentiful, and the quality gate and `d3nexus safe-run` use the same limits.
-- `d3nexus obs-new` creates an observation file under the id lock, `d3nexus obs-check` is the strict schema check, and a malformed file in the shared observation log is a warning in `scripts/verify.sh`, not a failure.
-- The lifecycle runner accepts `PASS` and `READY_FOR_REVIEW` from a task-implementer, and a `required_outputs` path that cannot be read in full is never cached.
-- Slot commands of the worker pool refuse a directory that is not the slot's own worktree (`SLOT_NOT_A_WORKTREE`). This is a follow-up fix of `dispatch_supervision_pool_and_full_auto_safety`, merged after the epic, and its notes are listed under that epic.
+- **Local dashboards**: both servers refuse requests of other web pages, and no other page can show a dashboard in a frame, except the running tasks dashboard, which shows the quota dashboard.
+- **Merging an epic**: `integrate_branch.py land` and the command guard refuse a merge into `develop`, `main` or `master` that would leave an epic with every task done but not closed.
+- **Rust**: sccache is used when `.cargo/config.toml` turns incremental compilation off, and `skills/rust-quality-check/references/rust-build-cache.md` holds the rules and two templates. The default sccache limit is 20G instead of 40G.
+- **Keychain dialogs**: a Claude quota check no longer probes the keychains of other profiles, which opened one password dialog per locked keychain after a reboot.
+- **Small fixes**: `manage_worker_pool.py` finds an epic whose folder holds hyphens, `check_task_contract.py --tasks` runs without `--hld`, five skills name their bundled files relative to the skill folder, readiness shows every design warning, and `scripts/verify.sh` picks its worker count from the host load.
 
 ---
 
 ## 2. What to Do After Updating
 
-### 2.1 Refresh the installed plugin on each machine
+### 2.1 Close the dashboards first
+
+Close the dashboard pages in the browser, then stop both servers:
+
+```bash
+check-tasks --stop
+check-quota --stop
+```
+
+Close the pages first, because the old `check-quota --stop` can end the browser that shows the quota page. Stop the servers before the next two steps, because an old quota server writes its page into the plugin folder again and keeps using the old keychain password.
+
+### 2.2 Refresh the installed plugin on each machine
 
 - **Claude Code**:
 
@@ -55,13 +64,14 @@ Changes outside the epics:
   claude plugin update d3nexus@danhdue-agent-tools
   ```
 
-- **Antigravity**:
+- **Antigravity**: the first command removes a change that the old quota dashboard made to its page, so that the update applies without a conflict.
 
   ```bash
+  git -C ~/.gemini/config/plugins/d3nexus restore -- skills/check-quota/resources/dashboard/quota_dashboard.html
   git -C ~/.gemini/config/plugins/d3nexus pull --ff-only
   ```
 
-  A machine with several isolated Antigravity profiles may hold one clone per profile home (`~/antigravity_homes/<profile>/.gemini/config/plugins/d3nexus`). Run the command with `-C` set to each clone.
+  A machine with several isolated Antigravity profiles may hold one clone per profile home (`~/antigravity_homes/<profile>/.gemini/config/plugins/d3nexus`). Run both commands with `-C` set to each clone.
 
 - **Codex**:
 
@@ -76,176 +86,93 @@ Changes outside the epics:
   kiro-cli powers install https://github.com/DanhDue/ai-agent-tools.git
   ```
 
-Reload the IDE window or start a new CLI session afterwards, so the `1.47.0` skills and rules load.
+Reload the IDE window or start a new CLI session afterwards, so the `1.48.0` skills and rules load. The macOS OOM guard has not changed since `1.47.0`, so it needs no new installation.
 
-### 2.2 Reinstall the macOS OOM guard, if it is installed
+Then open the dashboards again with `check-tasks --ui` and `check-quota --ui`. Use their addresses, `http://localhost:8766/` for the tasks and `http://localhost:8765/` for the quota. The buttons of a page that is opened as a file no longer work; this includes the quota page that `/check-quota` shows in the chat. A browser panel of an IDE that uses a frame can no longer show the dashboards.
 
-```bash
-d3nexus oom-guard status
-```
+### 2.3 Change the keychain password, once per machine
 
-If the output contains `plist_installed=True`, install the guard again:
+This applies to a machine with isolated Antigravity profiles. Update every plugin clone first.
 
-```bash
-d3nexus oom-guard install
-```
+1. Create `~/.d3nexus/keychain_pass` with the current keychain password and mode `600`.
+2. Change every launcher of your own that holds the password, for example an `ag_run` function in `~/.zshrc`, so that it reads this file. Install a scheduled `refresh-session` job again from the new version.
+3. Run `d3nexus keychain-rotate`. Without `--apply` it counts the profile keychains and changes nothing. When `d3nexus` is not on your `PATH`, use `~/.gemini/config/plugins/d3nexus/bin/d3nexus`.
+4. Run `d3nexus keychain-rotate --apply` in a terminal yourself; do not leave this to an agent. It asks twice for the new password, changes every profile keychain and then replaces the file.
+5. When a keychain fails, the command exits `1` and the file stays as it was. Run it again at once and enter **the same new password**: keychains that are already changed count as `already`. Until that run succeeds, the changed profiles show `AUTH NEEDED`. With a different new password the run cannot complete.
+6. When `AGY_KEYCHAIN_PASS` is set in your shell, update or unset it. It takes precedence over the file.
+7. Create `~/.d3nexus/host_email` with the address of the host account and mode `600`. The account audit reads it, and without it that check is off.
 
-The LaunchAgent runs a staged copy of the guard, so it keeps the old limits until it is installed again. The guard first shipped in `1.46.1`, so a machine that updates from `1.46.0` has never had it. Installing it there is optional: it starts a LaunchAgent that can stop build and test processes under memory pressure.
+### 2.4 Check each project against the new behaviour
 
-### 2.3 Check each project against the new refusals
+**`dispatch_truthfulness`**
 
-**`kit_foundation_hygiene_and_memory`**
+- **Results of `dispatch`**: read the result of a write worker before you run it again, because `no_output`, `no_summary` and `scope_violation` can leave changed files. A read-only role that gave `no_output` is dispatched once more. `slot_busy` means that no worker started: wait for the other writer, and never remove the lock file.
+- **`scope_violation`**: the report names each path and nothing is reverted. When the task was right to change the file, amend its `Allowed files`.
+- **`low_disk`**: a wave stops when one slot does not fit above the free-disk floor. Free space, or set `D3NEXUS_DISK_SLOT_GB` to the real need of one slot; `0` turns the estimate off.
+- **Saved work**: a forced slot reset stores the work under `refs/d3nexus/saved/`. These refs can hold untracked secrets, so never push them and never use `git push --mirror` in such a repository.
 
-- **Existing native Android or iOS charter**: it does not gain the new globs. Run `d3nexus charter init --dry-run` and copy the missing ones; `--force` overwrites the file.
-- **`D3NEXUS_OBS_DIR` is set**: `$D3NEXUS_OBS_DIR/observation-log/` must exist, or the `obs-*` commands exit `2`. It now wins over a repository's own log.
-- **`observation_log_tools.py check` (section 10b of `scripts/verify.sh`) with `--log-dir` or `D3NEXUS_OBS_LOG`**: a missing path exits `2`; it was `0`.
-- **Tracked `skill-observations/`**: add `skill-observations/observation-log/.obs.lock` to `.gitignore`.
-- **Scripts around `--state`**: match the prefix `Recorded state for epic`. A status with `stop`, `stopped` or `quota` now keeps the pending decision.
-- **Readers of Gate 1 or 2**: use `resume_context.py --check-gate <n> --epic <epic>`; the Markdown entry may be in the worktree ledger.
+**`gate_parity_round2`**
 
-**`external_review_isolation_and_failover`**
+- **Projects that ran `--profile pr` before a review**: on a clean tree, run `d3nexus quality-check --profile epic --execute --base-ref <base>`, then `d3nexus prove-tests --epic-dir <name> --base <base>`, then `d3nexus quality-check --mark-pre-review-complete --base-ref <base>`.
+- **A base that is red today**: the next epic stops at Gate 2 or before Wave 1 with `BASE_GATE: RED`. Repair the base, or name an owner in the HLD with `Base gate owner: <provider>:<capability> -> task_NN`. After a flaky check, run `d3nexus base-gate run --force`.
+- **After a review without code changes**: complete the receipt with `d3nexus quality-check --finalize-pre-review --epic-dir <name> --base-ref <base>`; a rebind does not.
+- **One scenario ID on two tests**: the done gate of a task now refuses it (`duplicate scenario ID`), also in an epic that is already running. Keep the ID on one test; repeats and parametrised cases of one test count once.
+- **New or changed Playwright specs**: the task needs a `GREEN` or `TIER-C` row with `--repeat-each=3` or more. Epics past Gate 2 are not asked for it.
 
-- **Logins**: run `claude auth login` (or log in to `codex`) for accounts that `check-quota` now shows as `NEED_LOGIN`.
-- **Task `Needs:` variables**: export them before a review. An unset one now exits `2` (`missing required task Needs env variable(s)`); before, the suite ran and failed later.
-- **Concurrent reviews**: a second `run` for the same epic and kind exits `2`.
-- **Disk**: a review needs room for one more checkout under `.worktrees/`; a blocked disk budget exits `2`.
-- **Slow reviewers**: pass `--startup-idle-timeout <seconds>`, or `0`, if a reviewer is cut off at `180` seconds.
-- **Review file readers**: your own scripts must skip `## Superseded Rounds`. Automation should pass `--expected-round-sha` to `record-decision`.
+**`reviewer_isolation`**
 
-**`account_safety_doc_linter_and_shared_contracts`**
+- **`sandbox unavailable: <cause>`**: the review was started inside another sandbox, the host is not macOS, or `sandbox-exec` does not work. The next provider is asked. Codex and Antigravity are not affected.
+- **Builds in a review**: untracked files such as `local.properties`, `google-services.json`, `*.xcconfig` and `.env` are removed from the review copy for every provider, so a reviewer cannot run a build or a test that needs them. Such a failed build is not a finding.
+- **`archive-done`**: exits `1` when several epics are finished and the branch does not name one. Run `d3nexus sync-status archive-done --epic-dir <name>`, or pass `--all`.
+- **`d3nexus worktree-gc`**: keeps a worktree for 6 hours after its last commit. Pass `--quiet-hours 0` to turn that off for one run.
+- **A landing that could not put ledger rows back**: run `d3nexus integrate restore-ledgers --base <base>`.
+- **Kiro on `gpt-5.6-sol`**: bind the persona to `kiro-sol` with `/d3nexus:dev-config`. The shipped presets are unchanged.
 
-- **`sync_contracts.py ack`**: exits `1` with `UNCOMMITTED_HUB_CONTRACTS` when a Hub contract file is modified, untracked or differs from `HEAD`. Commit in the Hub and run `ack` again, or pass `--allow-uncommitted-hub`.
-- **`UNREPRODUCIBLE_HUB_PROOF` warning**: commit the Hub and run `ack` again to clear it. The exit code is unchanged.
-- **`sync_contracts.py check` status**: pending RFCs alone now give `PENDING_RFCS` and `has_drift: false`. `check --strict` still exits `1`; a script that tests `DRIFT_DETECTED` or `has_drift` must also read `pending_rfc_count`.
-- **`stateDiagram-v2` labels**: a transition label with `;`, `--` or `->` after the colon now fails `check_document.py` with exit `1`.
-- **`server_code_mtime`**: the `/api/status` value is a fingerprint, no longer a Unix timestamp.
+**`observation_closure_loop`**
 
-**`quality_gate_cache_coverage_and_host_load`**
-
-- **Base branch**: a git repository with no `origin/HEAD` is now `BLOCKED` (`unresolved_base_ref`) when it has neither a local `main` nor a local `develop`. It is also `BLOCKED` when it has both and `HEAD` is already contained in one of them, or history cannot tell which one it forked from. Set `"base_ref"` in `.agents/quality/check_quality.json` or pass `--base-ref`.
-- **Runner exit code**: `verify_polyglot_registry.py` exits `2`, not `1`, when blocked by `unresolved_base_ref`, `host_busy`, `host_low_swap_disk` or `host_oom_guard_kill`.
-- **Floor files**: a `--package-floors` entry whose `floor` is above its truncated `baseline` now ends `BLOCKED` with exit `2`. Write the file again with `--write-package-floors`.
-- **Diff coverage output**: `check_diff_coverage.py` can print `NOT_APPLICABLE:` where it printed `PASS: diff=100.0%`. A required provider with only `NOT_APPLICABLE` checks is `BLOCKED`.
-- **`required_outputs`** is opt-in: add it where a later capability needs a build output.
-
-**`dispatch_supervision_pool_and_full_auto_safety`**
-
-- **`log-decision` without `stage`**: exits `2`. Add `"stage"` to the JSON or pass `--stage <stage>`.
-- **`PIVOT_EXHAUSTED_FIX_LOOP`**: a second `FIX_LOOP` decision for the same `pivot_key` exits `2`. Escalate it.
-- **`SLOT_PRESERVED_FAILED`**: `sync`, `init` and runner `--resume` stop. For a committed `done` task run `manage_worker_pool.py finalize-slot --slot <n> --task <task_id> --resume-merge`. Otherwise save the work, then run `manage_worker_pool.py sync --slot <n> --status idle --force-reset`.
-- **`SLOT_NOT_A_WORKTREE`**: move the files you need out, delete the slot directory, run `git worktree prune`, then `manage_worker_pool.py init`.
-- **`EPIC_SLUG_MISMATCH`**: exit `1`. Pass the `--epic-slug` that matches the task metadata and the `epic/<slug>` branch.
-- **`sweep-observations` before Gate 5**: run `manage_worker_pool.py sweep-observations --epic-dir <epic_dir> --list` and record each one, or `audit_epic.py` prints `HUMAN_READ_REQUIRED: yes reasons=unswept-task-observations`.
-- **`agy` without a profile pool**: dispatches on one host profile now run one after another.
-
-**`tasks_dashboard_parallel_telemetry_and_timing`**
-
-- **Dashboard daemon**: restarting it is recommended so it loads the new scripts: `check-tasks --stop`, then `check-tasks --ui`.
-- **Default review round**: `/api/review` (`round`) and `/api/epic/history` (`round_principal`, `round_cross`) no longer return Round 1 by default. Pass the round number to get a fixed round.
-- **Epic list**: every design spec without an epic folder, plan or ledger milestone now appears as `unstarted`, and a fully ticked plan with no active worktree appears as `done`.
-- **Kit developers**: section 59 of `scripts/verify.sh` drives headless Chrome and fails, not skips, when no Chrome is found in `CHROME_BIN`, the macOS application path or `PATH`.
-
-**`quality_providers_bootstrap_and_stage4_integration`**
-
-- **`pool_mounts`**: change `"mode": "symlink"` to `"cow_copy"` on `.gradle`, `.build`, `build`, `.dart_tool` and `target` paths, or the registry is `BLOCKED` (`forbidden_symlink_pool_mount`).
-- **Mobile manifests**: remove `docs` and `.devtool` from `capability_cache.test.closure`, or validation is `BLOCKED` (`non_hermetic_test_closure`).
-- **Playwright harness**: put `--cwd`, `--web-server-cmd` and `--healthcheck-*` before `--test-cmd`. Everything after it goes to the child.
-- **Web UI audit**: new `orphaned_class` failures can appear for classes set in `*.js` or `*.ts`, and for pages using a class from an unlinked stylesheet.
-- **Rust**: a warm now deletes non-`debug` profiles idle for `14` days, `target/release` included. Set `D3NEXUS_WARM_SWEEP=0` to keep them.
-- **Flutter**: `scripts/ensure_bindings_flutter.sh` now runs at every worktree bootstrap; a failure stops it.
-- **SDD plans in a linked worktree**: move `<worktree>/.superpowers/sdd/<plan-slug>/` to the primary checkout, or export `SDD_WORKSPACE=<worktree>/.superpowers/sdd`. Otherwise the workspace starts empty.
-
-**`readiness_packaging_and_contract_parser_hardening`**
-
-- **Design and readiness checks that now fail**: fix the epic documents, then rerun `check_task_contract.py --design` and `check_epic_readiness.py`. Causes: a link to an untracked, unstaged file (R1); a Cargo `RED` row expecting `exit 1`; an unknown kit-script option; `check_bdd_traceability.py tests` without `--scenarios` and `--roots`; an unparseable `Allowed files:` bullet; an empty `## Spec Requirements` cell; a `wave-order inversion`; a `TIER-C` file in no `Integration results` command where the roots were in backticks.
-- **HLD Status still `Queued` on an epic packaged earlier**: change it by hand to `Packaged (<date>) — queued`. `package_epic.py --revise` and `--reground` do not rewrite it, and the post-write R7 check rolls the revision back.
-- **Queued epics**: run `sync_task_status.py check-prereqs`, `check-conflicts` and `promote <epic_dir>` before Gate 3.
-- **Gate 1**: reply with an explicit approval such as `spec approved`; `ok, continue` is refused.
-
-**`tierc_provenance_done_gate_and_shift_left_replay`**
-
-- **`## Spec Errata`**: `package_epic.py` exits `1` unless every bullet is a single-line `- **[SE-NN] <title>**: <text>`. Check with `package_epic.py <epic_dir> --check-only`.
-- **Readiness R1**: fails when `Allowed files` touch a `.agents/contract_map.json` domain, no task lists `.agents/contract_sync.json` or `.agents/contract_map.json` and the HLD declares no exemption; also when a `pr_impact` lockstep counterpart is not planned.
-- **`check_task_contract.py --design`**: new problems: Tier C test path without an integration token, device-bound `RED` row without a recognised `Needs:` token, single-test `TIER-C` filter without a `Covers:` id, `MEASURE` row reading an unwritten evidence file.
-- **`--profile pr`**: runs more capabilities. Opt out with `--no-fast-epic-static` or `heavy_capabilities`.
-- **`finalize-slot`**: fails when the manifest `security` capability exits non-zero.
-- **Scenario ids**: `check_bdd_traceability.py tests --results` fails on an id tagged on two tests.
-- **`replay_task_text.py --run-rows`**: exits `3` when a task has nothing to replay; before, `0`.
-- **`replay_proof.json`**: commit it by hand after `check_epic_readiness.py --replay`.
+- **New specs and HLDs** need the section `## Observations Addressed`, whose body is `None.` or a table. Readiness warns when a current HLD has none, and fails for a malformed row or an unknown id.
 
 **Changes outside the epics**
 
-- **agy write-mode workers run without permission checks**: every agy write-mode dispatch now carries `--dangerously-skip-permissions`. The worker is not confined to the slot or to `Allowed files`. The flag is set in `scripts/persona_config.py` and has no off switch.
-- **A load-bearing epic falls back to a same-family reviewer instead of exiting `3`**: exit `3` now means every eligible reviewer, same-family included, is spent. Pass `--strict-cross-family` yourself to keep the old rule, or check each round's `- **Family**:` line before Gate 5. The line holds `(same-family fallback)` after an `--auto-quota` fallback and `(same-family)` when `--cli` named a same-family provider.
-- **Remove dependency folders such as `node_modules` from `required_outputs`**: a listed directory that holds a linked folder is never cached.
+- **A refused merge**: close the epic with the printed commands. To keep it open on purpose, pass `--allow-open-epic <slug>` to `d3nexus integrate land`, or put `D3NEXUS_ALLOW_OPEN_EPIC=1` in front of a plain `git merge`. Neither works for the other command.
+- **Rust workspaces**: `validate_rust_quality.py` warns unless `.cargo/config.toml` sets `[build] incremental = false`; the verdict does not change. The new sccache limit applies after `sccache --stop-server`.
 
 ---
 
 ## 3. Known Limitations
 
-- **`kit_foundation_hygiene_and_memory`**
-  - `--no-sync-title`, `D3NEXUS_NO_SYNC_TITLE` and `--keep-pending` appear only in `resume_context.py --help`; no skill or rule mentions them.
-  - A progress status such as `Implemented quota fix` counts as paused and keeps the pending decision without a message.
-  - The `--compact` snapshot drops section headings, so next-step and status lines are not labelled.
-  - `--complete` untracks force-added ignored files only in the active repository or worktree.
-- **`external_review_isolation_and_failover`**
-  - The review round limit is unchanged; `--new-revision` is the new way past it.
-  - The startup check for `claude` and `agy` infers activity from CPU time and session files. A live reviewer that shows neither for `180` seconds is stopped.
-  - An unbracketed finding needs a path with a file extension (or one under `bin/`, `scripts/`, `skills/`, `tests/`, `rules/`, `hooks/`) and an em or en dash.
-  - The host `HOME` rule covers only CLIs the kit launches. A `claude` started by hand inside a profile still uses that profile's login.
-- **`account_safety_doc_linter_and_shared_contracts`**
-  - `audit_account_block.py` keeps a hard-coded keychain password fallback and hard-coded host account details.
-  - `ack --fail-on-pinned-tests` exits `1` after the watermark is written; it reads test files and does not run them.
-  - A Hub outside git is recorded as `uncommitted`, so `check` and `diff-check` always warn `UNREPRODUCIBLE_HUB_PROOF` for it.
-  - No `SKILL.md` mentions the new flags, `PENDING_RFCS` or the new report fields.
-- **`quality_gate_cache_coverage_and_host_load`**
-  - `validate_web_quality.py --no-cache` does nothing when the script is run directly; use `verify_polyglot_registry.py --no-cache`.
-  - There is no low-disk check before a heavy capability starts: `preflight_low_swap_disk` is never called, so `D3NEXUS_LOW_SWAP_DISK_PREFLIGHT_GB` has no effect.
-  - The base ref is resolved, and can block, even when no capability uses `{base_ref}`.
-  - A gate timed by `host_tuning.py bench` skips its own heavy-slot queue and host load gate.
-- **`dispatch_supervision_pool_and_full_auto_safety`**
-  - A dispatch never switches to another model on its own.
-  - Workers survive a `SIGKILL` of their supervisor, and nothing detects the orphan (open card `task_04_orphan_workers_after_supervisor_sigkill`).
-  - Uncommitted work in a preserved slot cannot be continued: `--force-reset` wipes it, and `--resume-merge` needs a clean slot with a `done` task (open card `task_03_recover_unfinished_work_in_preserved_slot`).
-  - `SLOT_NOT_A_WORKTREE` gaps: tree snapshots are not guarded, a symlinked slot path passes, and `init` fails with git exit `128` on a deleted slot that is still registered (open card `task_05_slot_worktree_guard_residuals`).
-  - The stop handler of `run_external_review.py` is unchanged and can hang on Python 3.15 (open card `task_02_review_signal_handler_unbounded_wait`).
-  - Observations without a decision do not fail `audit_epic.py`.
-- **`tasks_dashboard_parallel_telemetry_and_timing`**
-  - A review committed in a clean side worktree that is not named after the epic is not found.
-  - `.devtool/archive/` is not read for `done` epics. The git date is used only for `*-design.md` files tracked at `HEAD`, at most `2` per epic.
-  - An `/api/review` request not limited to the epic can show the legacy `.devtool/review_results.md` in place of the epic's file when it has a higher verdicted round.
-  - Plan checkboxes are counted for `-` and `*` bullets, not `+`.
-- **`quality_providers_bootstrap_and_stage4_integration`**
-  - The quality gate does not run the disk, `*.profraw` or Flutter bindings checks. Call a validator with `--preflight` to run them.
-  - The `12` GiB preflight limit and the `14` day profile limit cannot be configured.
-  - The Rust size rule uses the size recorded at the last warm. Later growth at the same `HEAD` is caught only by the `7` day rule.
-  - The new `check-conflicts` lines are text heuristics and can name files that do not conflict. When an active conflict exists, only `--json` shows them.
-- **`readiness_packaging_and_contract_parser_hardening`**
-  - The lockfile, manifest and return-shape warnings show only when `check_task_contract.py --design` is run directly; readiness R1 forwards only warnings that mention `scripts/verify.sh`.
-  - The kit-script option check skips parsers built dynamically and reports an abbreviated long option (`--scen`) as unknown.
-  - `cargo --locked test` (a flag before the subcommand) is not recognised by the Cargo checks.
-  - Spec traceability matches the literal `REQ-<n>` or `AC-<n>` id in task files only.
-- **`tierc_provenance_done_gate_and_shift_left_replay`**
-  - `check_epic_readiness.py` relays only the `--design` warnings that mention `scripts/verify.sh`; run `check_task_contract.py --design` directly to see the others.
-  - `check_task_contract.py` requires `--hld`, so a card without an epic HLD cannot be checked.
-  - `downstream_tests` is Python-only, and design-time Tier C provenance covers only pytest, `dart`/`flutter test` and `cargo` commands.
-  - The readiness lockstep failure has no exemption.
-  - The resolver can accept a waiver that `sync_contracts.py` rejects, so readiness can pass a case that Gate 4 fails.
-  - An epic whose tasks hold no directives gets no `replay_proof.json`, so `--strict-replay-proof` fails for it.
-- **Changes outside the epics**
-  - The plan-mode note that `run_external_review.py` gives agy reviewers (`_AGY_PLAN_MODE_STATIC_NOTE`) is advisory only.
-  - The read-only allowlist names `command(*)`, while the briefs say shell is denied in plan mode. The tests check the argv only.
-  - `permission_denied_plan_mode` is text only; no code reads the key.
-  - The `scripts/dev_config.py` warning and several skill passages still describe exit `3` as the default on load-bearing epics. None names `--strict-cross-family`.
-  - `d3nexus obs-close` archives in the same call and empties `parked_until`. The task-observer references say a file resolved today stays until the next day.
-- **Review coverage**
-  - The recorded cross-model code review of `quality_gate_cache_coverage_and_host_load` and of `quality_providers_bootstrap_and_stage4_integration` is one round by a reviewer of the same model family as the author (`review_results.md` in each epic folder marks it `same-family`). No other family reviewed their code.
+- **`observation_closure_loop`**
+  - Work without an HLD, such as a fix branch or a standalone plan, has no close step. Close its observations with `d3nexus obs-close`.
+- **`account_exposure_hardening`**
+  - The git history was not rewritten, so the old password and addresses stay readable in it.
+  - Names of host profile folders are still in tracked files. `check-exposure` counts them as a warning and does not fail.
+  - The exposure check knows four spellings of a password in a file. It does not find other forms.
+  - The new password is visible in the process list while the `security` tool runs.
+- **`dispatch_truthfulness`**
+  - An `agy` worker with write access still runs without the permission checks of `agy`. A changed file outside the list is reported after the run and not prevented, and a write outside the checkout is not seen.
+  - The rule that a blank answer is a failure was not yet tried with a live read-only dispatch of Codex and Antigravity.
+  - Nothing deletes the saved refs under `refs/d3nexus/saved/`.
+- **`gate_parity_round2`**
+  - An epic whose review changes code pays for two full gates.
+  - The result for the base is kept for seven days, so a check that depends on the date or the host can still fail at the final gate.
+  - The rule on repeated browser tests reads the command as text. It does not prove that Playwright ran.
+- **`reviewer_isolation`**
+  - The sandbox covers reviews by Kiro and Claude and read-only dispatches of Kiro. A read-only dispatch of Claude has only the plan mode of Claude itself. Codex, Antigravity and every agent that writes code run without it.
+  - The sandbox needs macOS. On another system, reviews by Kiro and Claude are skipped; use Codex or Antigravity there.
+  - A sandboxed reviewer can still read ordinary folders outside the copy, use the internet and read the clipboard, and the provider receives the source code. Claude can still reach the login keychain, because it logs in through it.
+  - Secret files are found by name. A secret that a build copied into its output is not found.
+  - A reviewer in the sandbox cannot run tests that need a server on the same machine.
+  - The usage check does not see open files of other users, or a program that starts between the last question and the removal.
+- **Local dashboards**
+  - A local program that sends no browser headers is still answered. It runs with the rights of the user already.
+- **From `1.47.0`**
+  - The limitations listed there stay, except those that this release solved: the hard-coded keychain password and host account details, orphan workers, lost work after a forced reset, the unused `permission_denied_plan_mode`, the lost `parked_until`, the missing design warnings, and the need for `--hld`.
 
 ---
 
 ## 4. How This Release Was Verified
 
-- **Full kit verification**: `scripts/release.sh` runs `scripts/verify.sh` on the release tree twice, before and after the version bump. When the checkout holds a change outside the release files, both runs use a clean detached worktree of `HEAD` plus the release files; otherwise they run in the checkout. It does not commit, tag or push unless both runs pass.
-- **Epic gates**: each of the nine epics was merged to `main` after its own Gate 4 run. The Gate 4 rows of the first five epics in the table of section 1 are in `.devtool/GATE_LEDGER.md`. The rows of the last four are recorded in the maintainer's working copy and are not part of this release. For four of the first five, the commit named in the ledger row predates a rebase and is not in the history of `main`.
-- **Review coverage**: two epics were code-reviewed by the author's model family only; see [Known Limitations](#3-known-limitations).
-- **These notes**: each epic's entries were written from the code on `main` at `404db785`, statement by statement, by reading the code. The cited tests were located, not run again for the notes.
+- **Full kit verification**: `scripts/release.sh` runs `scripts/verify.sh` on the release tree twice, before and after the version bump, and does not commit, tag or push unless both runs pass.
+- **Epic gates**: each of the five epics passed its own Gate 4 before it was merged. The rows are in `.devtool/GATE_LEDGER.md`, and the commits they name are in the history of `main`.
+- **Code reviews**: the last review round of each epic was made by a model of another family than the author's and passed: Google models for `observation_closure_loop` and `account_exposure_hardening`, an OpenAI model through Kiro for the other three. The design of `dispatch_truthfulness` was reviewed by the author's own model family only.
+- **Local dashboards**: an OpenAI model reviewed the fix in four rounds, and the last one had no findings; the repository holds no record of these rounds. The attack was tried in a real Chrome against the old and the new code: the old tasks dashboard issued the Terminal command of a foreign page, and the new one refuses it.
