@@ -187,6 +187,21 @@ should fail for each realistic mutation:
 A mutation nothing catches marks the behavior as unprotected — or the
 test as tautological.
 
+Run real mutants only in two cases:
+
+- **You amend an existing test.** Inject two faults that the old version
+  catches; the new version must catch both. A purely mechanical edit
+  (renamed fixture, formatting; no assertion or logic changed) needs none.
+- **The RED run was weak (no assertion failed) and the risk is high.** The
+  row has a `Needs` value, so Gate 4 reports it as `UNPROVABLE`; or the code
+  is load-bearing (`review_tier: "full"`); or it wires a check to an exit
+  code, and then the mutant goes on that line.
+
+Put at most three mutants in one command, run it once, and restore the files
+so that `git diff` is unchanged. The implementer runs them, never the
+reviewer. Never run a mutated migration or write path against a shared
+database or a live service.
+
 ## Quick Reference
 
 | When you... | Do |
