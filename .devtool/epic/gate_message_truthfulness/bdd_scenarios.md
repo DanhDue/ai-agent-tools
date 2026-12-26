@@ -130,7 +130,7 @@ When the design check looks at each of them
 Then it asks for a repeated run in the first, fourth and sixth case only
 
 Scenario: [GMT-EC-11] [Tier C - Integration] each known runner is recognised by its own output
-Given the recorded output of Cargo, pytest, Node, Flutter and Swift for a test that does not load and for one that fails an assertion, a hand-written pair for Gradle that the test marks as hand-written, for each of the six runners an output in which a test ran, failed and also printed the line of a load failure of this runner, and three more of this kind: a pytest fixture that prints "Interrupted: 1 error during collection" and raises, and two Node tests that fail with assert.fail("test failed") and with throw "test failed"
+Given the recorded output of Cargo, pytest, Node, Flutter and Swift for a test that does not load and for one that fails an assertion, a hand-written pair for Gradle that the test marks as hand-written, for each of the six runners an output in which a test ran, failed and also printed the line of a load failure of this runner, and five more of this kind: a pytest fixture that prints "Interrupted: 1 error during collection" and raises, two Node tests that fail with assert.fail("test failed") and with throw "test failed", and two that throw "test failed" and have the name "case.js" and the name of their own file
 When "load_failure" judges each with the command of its runner
 Then it is True for the six that did not load and False for all the others
 
