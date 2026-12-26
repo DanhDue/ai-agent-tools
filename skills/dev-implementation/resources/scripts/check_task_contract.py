@@ -3306,14 +3306,21 @@ def _has_valid_anchor(
     return False
 
 
-def check_surgical_anchors(check: Checker, stem: str, text: str) -> None:
-    """Require symbol or (L<start>-L<end>) anchors for >200-line tracked Allowed files."""
+def check_surgical_anchors(
+    check: Checker, stem: str, text: str, created_by_others: set[str]
+) -> None:
+    """Require symbol or (L<start>-L<end>) anchors for >200-line tracked Allowed files.
+
+    A file that another task of the epic marks `(new)` needs none: its lines were unknown when
+    the plan was written (#2579).
+    """
     section_bodies = _collect_anchor_section_bodies(text)
     for entry in tc.parse_allowed_files(text):
         pattern = entry.pattern
         if (
             entry.new
             or entry.delete
+            or _normalize_rel_claim(pattern) in created_by_others
             or (not check.is_tracked(pattern) and GLOB_CHARS.search(pattern))
             or pattern.endswith("/")
         ):
@@ -4859,6 +4866,23 @@ _RELATIVE_IMPORT_RE = re.compile(
     r"""\b(?:from|import|require)\s*\(?\s*['"](\.{1,2}/[^'"]+)['"]"""
 )
 _IMPORT_SUFFIXES = ("", ".ts", ".tsx", ".js", ".mjs")
+# Blanks and comments, which may stand between the words of an import.
+_JS_GAP = r"(?:\s|//[^\n]*\n|/\*(?:[^*]|\*(?!/))*\*/)*"
+# One token of a script: an import with its module name, an escape, a comment or a string.
+_JS_TOKEN_RE = re.compile(
+    rf"""\b(?P<import>from|import|require){_JS_GAP}(?:\({_JS_GAP})?"""
+    r"""(?P<module>'[^'\\\n]*'|"[^"\\\n]*")"""
+    r"""|(?P<escape>\\.)|//[^\n]*|/\*.*?\*/"""
+    r"""|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`""",
+    re.DOTALL,
+)
+_OTHER_TEST_RUNNERS = frozenset({"vitest", "jest", "mocha", "ava", "tap", "uvu"})
+# A planned test file with another suffix, such as `.json` or `.xml`, holds no test.
+_TEST_SOURCE_SUFFIXES = frozenset(
+    {".py", ".dart", ".rs", ".kt", ".kts", ".java", ".swift"}
+    | {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts"}
+    | {".go", ".rb", ".sh", ".astro"}
+)
 _PlaywrightRun = tuple[str, list[str], int]
 
 
@@ -4934,20 +4958,30 @@ def _filter_selects(file_filter: str, spec: str) -> bool:
         return pattern in spec
 
 
+def _js_code(path: Path) -> str:
+    """The script with comments, strings and template literals blanked; the module names of imports stay."""
+    return _JS_TOKEN_RE.sub(
+        lambda token: (
+            f"{token['import']} {token['module']}"
+            if token["import"]
+            else token["escape"] or " "
+        ),
+        _read_text_if_not_binary(path) or "",
+    )
+
+
 def _imports_playwright_directly(path: Path) -> bool:
-    text = _read_text_if_not_binary(path)
-    return text is not None and _PLAYWRIGHT_IMPORT_RE.search(text) is not None
+    return _PLAYWRIGHT_IMPORT_RE.search(_js_code(path)) is not None
 
 
 def _imports_playwright(check: Checker, path: Path) -> bool:
     """Whether the file imports `@playwright/test`, directly or through one relative import of a file of the project."""
     if _imports_playwright_directly(path):
         return True
-    text = _read_text_if_not_binary(path) or ""
     root = check.root.resolve()
     imported = (
         (path.parent / f"{target}{suffix}").resolve()
-        for target in _RELATIVE_IMPORT_RE.findall(text)
+        for target in _RELATIVE_IMPORT_RE.findall(_js_code(path))
         for suffix in _IMPORT_SUFFIXES
     )
     return any(
@@ -4958,24 +4992,149 @@ def _imports_playwright(check: Checker, path: Path) -> bool:
     )
 
 
+_LEAVE_OUT_FLAGS = frozenset(
+    {"--exclude", "--ignore", "--ignore-glob", "--deselect", "--testPathIgnorePatterns"}
+)
+
+
+def _split_path_options(
+    tokens: Sequence[str],
+) -> tuple[list[str], list[str], list[str]]:
+    """The words without folder and leave-out options, those folders, and the values that leave out files."""
+    kept: list[str] = []
+    folders: list[str] = []
+    left_out: list[str] = []
+    words = iter(tokens)
+    for word in words:
+        name, equals, value = word.partition("=")
+        if name in ("--cwd", "--root", "--rootDir", "--roots", "--projects"):
+            folders.append(posixpath.normpath(value if equals else next(words, ".")))
+        elif name in _LEAVE_OUT_FLAGS:
+            value = value if equals else next(words, "")
+            if "::" not in value:  # `file::name` leaves out one test and not the file.
+                left_out.append(value)
+        else:
+            kept.append(word)
+    return kept, folders, left_out
+
+
+def _views(path: str, folders: Sequence[str]) -> tuple[str, ...]:
+    """The path, and the path as seen from each working folder that holds it."""
+    below = (path.removeprefix(f"{f}/") for f in folders if path.startswith(f"{f}/"))
+    return (path, *below)
+
+
+def _command_runs_file(command: str, path: str) -> bool:
+    """Whether a target operand of the command covers the file, or its stem stands as a word in the command.
+
+    A folder option, such as `--cwd`, names a working folder and no target; targets are also read below it.
+    A value that leaves files out is no target and no stem, and the command does not run those files.
+    A stem with folders in front of it counts only when the file lies in such a folder.
+    """
+    parts = _split_sequential_subcommands(command)
+    if len(parts) > 1:  # What one command leaves out, the next may run.
+        return any(_command_runs_file(shlex.join(part), path) for part in parts)
+    # `--test` of Node takes no value, so the word behind it is a target like any other.
+    tokens, folders, left_out = _split_path_options(
+        [token for token in _command_tokens(command) if token != "--test"]
+    )
+    views = _views(path, folders)
+    if any(_target_covers_path(v, view) for v in left_out for view in views):
+        return False
+    # The top folder of the file is a root, so that a folder without a slash counts.
+    if any(
+        _target_covers_path(operand, view)
+        for view in views
+        for operand in _command_target_operands(tokens, Path(view).parts[:1])
+    ):
+        return True
+    folder = f"/{posixpath.dirname(path)}"
+    stem = re.escape(Path(path).stem)
+    words = " ".join(tokens)
+    for found in re.finditer(rf"(?<![\w-]){stem}(?![\w-])", words):
+        written = re.search(r"[^\s=:'\"]*/$", words[: found.start()])
+        named = posixpath.normpath(written[0]) if written else "."
+        if named == "." or folder.endswith(f"/{named}"):
+            return True
+    return False
+
+
+def _runner_words(tokens: Sequence[str]) -> list[str]:
+    """The words from the program on, launchers removed; the first is its bare name."""
+    words = registry._strip_command_wrappers(tokens)
+    if words[:1] in (["pnpm"], ["yarn"]):
+        words = words[1:]
+    return [Path(words[0]).name.split("@")[0], *words[1:]] if words else []
+
+
+def _starts_other_test_runner(check: Checker, tokens: list[str]) -> bool:
+    """Whether the command starts a test runner that the module knows and that is not Playwright."""
+    if _playwright_args(check, tokens) is not None:
+        return False
+    words = _runner_words(tokens)
+    if not words:
+        return False
+    runner = words[0]
+    if runner in ("bun", "deno"):
+        return words[1:2] == ["test"]
+    if runner == "node":
+        # The word behind an option such as `--test-reporter` may be its value and is no script.
+        words = [runner] + [
+            word
+            for before, word in zip(words, words[1:])
+            if word.startswith("-") or not before.startswith("--test-")
+        ]
+    script = _scan_interpreter_prefix(words).script_idx
+    if runner == "node":
+        return "--test" in words[:script]
+    started = runner if script is None else Path(words[script]).name
+    return started in _OTHER_TEST_RUNNERS or started == "run_safe_node_test.py"
+
+
 def _is_playwright_spec(
-    check: Checker, entry: Any, spec: str, runs: Sequence[_PlaywrightRun]
+    check: Checker,
+    entry: Any,
+    spec: str,
+    runs: Sequence[_PlaywrightRun],
+    rows: Sequence[Any],
 ) -> bool:
-    """Whether an Allowed files entry is a Playwright spec: a command, the file or a sibling of a new file says so."""
+    """Whether an Allowed files entry is a Playwright spec (#2576).
+
+    The command that runs the file decides first, then the imports of the file, and only for a file
+    that no command runs the files beside it.
+    """
     if entry.delete or GLOB_CHARS.search(spec) or not _PLAYWRIGHT_SPEC_RE.search(spec):
         return False
     if any(_filter_selects(f, spec) for _, filters, _ in runs for f in filters):
         return True
+    commands = [
+        sub
+        for row in rows
+        if row.phase in ("RED", "GREEN", "REGRESSION", "TIER-C")
+        for sub in _split_sequential_subcommands(row.command)
+    ]
+    # These programs only read or print a name. `pnpm` and `yarn` stay in front of `test`.
+    quiet = _READ_ONLY_CMDS | {"cd", "echo", "printf"}
+    running = [
+        sub
+        for sub in commands
+        if Path(next(iter(registry._strip_command_wrappers(sub)), "")).name not in quiet
+        and _command_runs_file(shlex.join(sub), spec)
+    ]
+    if any(_starts_other_test_runner(check, sub) for sub in running):
+        return False
     path = check.root / spec
     if path.is_file():
         return _imports_playwright(check, path)
+    if running or not path.parent.is_dir():
+        return False
     suffixes = Path(spec).suffixes[-2:]
-    siblings = path.parent.iterdir() if path.parent.is_dir() else ()
-    return any(
-        sibling.suffixes[-2:] == suffixes and _imports_playwright(check, sibling)
-        for sibling in siblings
-        if sibling.is_file()
-    )
+    beside = [
+        sibling
+        for sibling in path.parent.iterdir()
+        if sibling.suffixes[-2:] == suffixes and sibling.is_file()
+    ]
+    return 2 * sum(_imports_playwright(check, file) for file in beside) > len(beside)
 
 
 def check_playwright_repeats(
@@ -4990,7 +5149,7 @@ def check_playwright_repeats(
     ]
     for entry in entries:
         spec = _normalize_rel_claim(entry.pattern)
-        if not _is_playwright_spec(check, entry, spec, runs):
+        if not _is_playwright_spec(check, entry, spec, runs, rows):
             continue
         if not any(
             phase in ("GREEN", "TIER-C")
@@ -6036,6 +6195,103 @@ def check_tier_c_provenance(
                     )
 
 
+def _starts_test_runner(check: Checker, tokens: list[str]) -> bool:
+    """Whether the command starts a known test runner, of browser tests or of others."""
+    words = _runner_words(tokens)
+    return (
+        _playwright_args(check, tokens) is not None
+        or _starts_other_test_runner(check, tokens)
+        or registry._no_tests_runner(shlex.join(tokens)) is not None
+        or words[:1] in (["gradle"], ["gradlew"])
+        or words[:2] in (["dart", "test"], ["playwright", "test"])
+        or (words[:1] == ["xcodebuild"] and "test" in words)
+    )
+
+
+def _runs_every_test(check: Checker, command: str, path: str) -> bool:
+    """Whether a test runner of the command names no path, or only `.`, and does not leave the file out."""
+    cargo_parts = {"--lib", "--bins", "--examples", "--benches", "--doc"}
+    cargo_parts |= _CARGO_RESTRICTIVE_VALUE_FLAGS
+    for sub in _split_sequential_subcommands(command):
+        if not _starts_test_runner(check, sub):
+            continue
+        words, folders, left_out = _split_path_options(sub)
+        cargo = _cargo_test_invocation(sub)
+        options = {word.split("=")[0] for word in cargo[1]} if cargo else set()
+        part_only = options & cargo_parts and not options & {"--tests", "--all-targets"}
+        views = _views(path, folders)
+        if part_only or any(_target_covers_path(v, p) for v in left_out for p in views):
+            continue
+        # `deno test` reads as a script named `test`; the safe Node runner is a test path itself.
+        if all(
+            operand in (".", "./", "test")
+            or Path(operand).name == "run_safe_node_test.py"
+            for operand in _command_target_operands(words)
+        ):
+            return True
+    return False
+
+
+def warn_ids_outside_tier_c(
+    check: Checker,
+    stem: str,
+    text: str,
+    rows: Sequence[Any],
+    allowed_entries: Sequence[Any],
+    scenario_tiers: Mapping[str, str] | None,
+) -> None:
+    """Warn about a planned test file that no TIER-C row runs, though a Covers id is Tier A (#2235).
+
+    The done gate reads scenario ids from TIER-C reports only.
+    """
+    tiers = dict(scenario_tiers or {})
+    tiers.update(
+        (sid, tier) for sid, tier in cb.parse_scenario_tiers(text).items() if tier
+    )
+    tier_a_ids = [
+        cid
+        for cid in extract_covers_ids(text)
+        if re.search(r"\bTier\s*A\b", tiers.get(cid, ""), re.IGNORECASE)
+    ]
+    reported = [row for row in rows if row.phase == "TIER-C" and row.expect.results]
+    if not tier_a_ids or not reported:
+        return
+    routing_globs = registry.test_path_globs(check.root)
+    planned = dict.fromkeys(
+        _normalize_rel_claim(entry.pattern)
+        for entry in allowed_entries
+        if entry.new or entry.amend
+    )
+    for path in planned:
+        if (
+            GLOB_CHARS.search(path)
+            or not registry.is_test_path(path, routing_globs)
+            or Path(path).name == "conftest.py"
+            or Path(path).suffix not in _TEST_SOURCE_SUFFIXES
+        ):
+            continue
+        run = next(
+            (
+                row
+                for row in rows
+                if row.phase in ("RED", "GREEN")
+                and _command_runs_file(row.command, path)
+            ),
+            None,
+        )
+        if run is None or any(
+            _runs_every_test(check, r.command, path)
+            or _command_runs_file(r.command, path)
+            for r in reported
+        ):
+            continue
+        check.warnings.append(
+            f"{stem}:{run.id}: {path} is run here but by no TIER-C row, and scenario ids "
+            "count only from TIER-C reports; run it in a TIER-C row or give "
+            f"{', '.join(tier_a_ids)} a test there"
+        )
+
+
 _OUT_REDIR_OPS = frozenset({">", ">>", ">|", "1>", "1>>", "2>", "2>>", "&>", "&>>"})
 _OUT_REDIR_PREFIX_RE = re.compile(r"^(?:[12&]?>>?|1>\|)(.+)$")
 _IN_REDIR_PREFIX_RE = re.compile(r"^<(.+)$")
@@ -6503,6 +6759,7 @@ def check_task(
     allow_existing_done_new: bool = False,
     is_intermediate_task: bool = False,
     scenario_tiers: Mapping[str, str] | None = None,
+    sibling_new_files: set[str] | None = None,
 ) -> None:
     stem = path.stem
     check_frontmatter_review_tier(check, stem, text)
@@ -6579,6 +6836,9 @@ def check_task(
                 hld_text=hld_text,
                 scenario_tiers=scenario_tiers,
             )
+            warn_ids_outside_tier_c(
+                check, stem, text, rows, allowed_entries, scenario_tiers
+            )
         if is_python_task(text, rows):
             check_python_tier_b(
                 check, stem, rows, text=text, allow_historical_prefix=allow_hist
@@ -6631,7 +6891,7 @@ def check_task(
             created=created,
         )
         if design and task_status != "done":
-            check_surgical_anchors(check, stem, text)
+            check_surgical_anchors(check, stem, text, sibling_new_files or set())
         check_evidence(
             check,
             stem,
@@ -6903,6 +7163,12 @@ def main(argv: list[str] | None = None) -> int:
                         final_task_path is not None and path != final_task_path
                     ),
                     scenario_tiers=bdd_tiers,
+                    sibling_new_files={
+                        pat
+                        for other, pats in new_by_stem.items()
+                        if other != path.stem
+                        for pat in pats
+                    },
                 )
             if hld_path is not None:
                 check_hld(check, hld_path, hld_text, tasks, created, design=args.design)

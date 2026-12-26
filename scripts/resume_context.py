@@ -3673,6 +3673,32 @@ _COLD_DIFF_RULE = (
     "Treat deviations_from_task as a claim to verify, not as a fact."
 )
 
+_RED_KIND_RULE = (
+    'For each RED row whose evidence has red_kind "load-failure", say for each scenario of the '
+    "row why its test would fail without the change; a run whose test file did not load does "
+    "not show it."
+)
+
+
+def _red_kind_line(project_root: Path, evidence_rel: str) -> str:
+    """Name the RED rows that the task evidence marks; empty when it cannot be read, never an error.
+
+    The first checkout that holds the file is read: the one the brief is built for, then the one
+    the command runs in (the command line builds its briefs for the primary checkout).
+    """
+    try:
+        evidence = next(
+            path
+            for root in (project_root, resolve_current_worktree_root())
+            if (path := root / evidence_rel).is_file()
+        )
+        rows = json.loads(evidence.read_text(encoding="utf-8"))["runs"]["red"]["rows"]
+        ids = [str(r["id"]) for r in rows if r.get("red_kind") == "load-failure"]
+    except Exception:  # missing or of another shape: the rule of the brief stands alone
+        return ""
+    return f"\n\nRED rows with red_kind load-failure: {', '.join(ids)}" if ids else ""
+
+
 _REVIEW_DELTA_TOKEN_RE = re.compile(r"[0-9a-f]{4,64}|fork:epic/[A-Za-z0-9._/-]+")
 
 
@@ -3734,6 +3760,8 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
         "`CONTRACT_SCHEMA_VIOLATION`, `RUNTIME_SAFETY`, `OWNERSHIP_ARCHITECTURE_VIOLATION`) to return "
         "`CHANGES_REQUESTED`; log minor refinements/style nits as `NON_BLOCKING_OBSERVATION` under "
         '`Observations (Non-Blocking)` / `"observations"` with `"verdict": "APPROVED"`. '
+        + _RED_KIND_RULE
+        + " "
         + _COLD_DIFF_RULE,
         '{"task_id": "...", "pass": 1, "verdict": "APPROVED|CHANGES_REQUESTED", "head_sha": "...", '
         '"done_gate": "PASS|FAIL", "blockers": [...], "observations": [...]}',
@@ -4172,7 +4200,10 @@ MANDATORY TASKS & RULES:
                 "`CONTRACT_SCHEMA_VIOLATION`, `RUNTIME_SAFETY`, `OWNERSHIP_ARCHITECTURE_VIOLATION`) "
                 "to return `CHANGES_REQUESTED`; log minor refinements/style nits as "
                 '`NON_BLOCKING_OBSERVATION` under `Observations (Non-Blocking)` / `"observations"` '
-                'with `"verdict": "APPROVED"`. ' + _COLD_DIFF_RULE
+                'with `"verdict": "APPROVED"`. '
+                + _RED_KIND_RULE
+                + " "
+                + _COLD_DIFF_RULE
             )
             extra_block = "\n\n" + _review_delta_line(
                 target_dir,
@@ -4278,6 +4309,9 @@ MANDATORY TASKS & RULES:
 
         if role_key == "task-implementer":
             extra_block += _saved_work_block(project_root, target_dir, resolved_task_id)
+        elif role_key == "task-reviewer" and review_pass == 1:
+            # In front: the review delta is attached right below the last line of the block.
+            extra_block = _red_kind_line(project_root, evidence_rel) + extra_block
 
         if dispatch_mode == "write":
             extra_block += (

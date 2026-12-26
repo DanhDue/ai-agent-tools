@@ -526,7 +526,10 @@ def test_vint_ec_14_unsplittable_file_makes_a_failing_rust_row_unprovable() -> N
     assert mod.classify(
         rust, control, revert, timeout=600, unsplittable=["src/pricing.rs"]
     ) == ("UNPROVABLE", "unsplittable inline tests reverted: src/pricing.rs")
-    assert mod.classify(rust, control, revert, timeout=600) == ("PROVEN", "")
+    assert mod.classify(rust, control, revert, timeout=600) == (
+        "PROVEN",
+        "load failure",
+    )
     python = unit(PYTEST_ADD)
     assert mod.classify(
         python,

@@ -14,7 +14,7 @@
 ## Status
 
 - **Packaged**: 2026-12-26
-- **Design commit**: `3af3a9b0` — `HEAD` before the packaging commit, or `uncommitted` when `auto_commit` is false
+- **Design commit**: `c047b357`
 - **Base branch**: `main`
 - **PIC / Assigned Profile**: `danhdue` (e.g. `danhdue`, `buivantrong8901`, `huynhminhtien0510`)
 - **Gates passed**: 1 (spec), 2 (HLD and task breakdown)
@@ -70,12 +70,25 @@ None
 ## Revisions
 
 - **2026-12-26 (`3af3a9b0`)**: Initial Stage 2 packaging
+- **2026-12-26 (`3af3a9b0` -> `01402d3d`)**: Task 06 drops one command of an existing test that contradicts the approved order (SE-16)
+- **2026-12-26 (`01402d3d` -> `0714dd55`)**: Task 10 registers in section 70, section 69 is taken (SE-17)
+- **2026-12-26 (`0714dd55` -> `0714dd55`)**: Task 10 registers in section 70, section 69 is taken (SE-17)
+- **2026-12-26 (`0714dd55` -> `9515b446`)**: Record how left-out files are judged (SE-18)
+- **2026-12-26 (`9515b446` -> `95cabcbb`)**: Task 09: the audit reference joins the texts, V5 sets VERIFY_SH_ACTIVE; errata SE-19 and SE-20
+- **2026-12-26 (`95cabcbb` -> `a8392379`)**: Task 05: main brought tests/test_check_tasks_epic_source.py, which joins its regression row
+- **2026-12-26 (`a8392379` -> `f57dd7fe`)**: Errata SE-21 after the second review of Task 04
+- **2026-12-26 (`f57dd7fe` -> `59410f62`)**: Task 05 and GMT-HP-06: no case for Ollama, because the priority refuses it (SE-22)
+- **2026-12-26 (`59410f62` -> `aa063edb`)**: Errata SE-23: Task 05 also changes the page of a round
+- **2026-12-26 (`aa063edb` -> `11e37769`)**: Errata SE-24 and SE-25 after the first review of Task 08
+- **2026-12-26 (`11e37769` -> `e3e532c6`)**: SE-24 names links, folders and bare repositories after the second review of Task 08
+- **2026-12-26 (`e3e532c6` -> `557dcb98`)**: SE-26 covers every provider in the text of a failed quota check
+- **2026-12-26 (`557dcb98` -> `c047b357`)**: SE-27 removes the clause about the last section of the full check
 
 ## Rules for the Receiving Agent
 
 - Do not re-run `dev-brainstorming` or `dev-designer`. Raise a wrong or missing document at Gate 3.
 - Gate 3 computes wave-parallel execution automatically via `compute_execution_order.py gate_message_truthfulness --parallel`, estimates wave heartbeat via `estimate_heartbeat.py`, dispatches independent wave tasks across isolated slots (`manage_worker_pool.py init|sync|triage-fix|finalize-slot|merge|cleanup` / `workspace:"share"` subagents — pass `--task <task_id> [--wave <k>] --status working|review` on `sync` or use `sync_task_status.py task <task_id> in-progress|review` in single-worktree mode before dispatch/review, enforce the 2-pass task review cap and 1 fix pass, then finalize via `finalize-slot` or `done` + commit in slot before `merge`), and pauses via `resume_context.py --pending-decision` only on Choice A gates or `CRITICAL_CONFLICT`.
-- Unless the design commit is `uncommitted`: if `git log 3af3a9b0..main -- .devtool/epic/gate_message_truthfulness` lists any commit besides the `Package epic for handoff` commit, the documents changed after packaging. The documents win, and this file may be stale. Comparing against the base branch keeps the epic branch's own task commits out of the check.
+- Unless the design commit is `uncommitted`: if `git log c047b357..main -- .devtool/epic/gate_message_truthfulness` lists any commit besides the `Package epic for handoff` commit, the documents changed after packaging. The documents win, and this file may be stale. Comparing against the base branch keeps the epic branch's own task commits out of the check.
 - This file is updated only by `package_epic.py --revise`, which records each re-anchoring under `## Revisions` and clears any pending revision decision for this epic.
 - Never edit a task's Verification table, Definition of Done, Allowed files or a protected path; stop and report.
 - On a missing CLI, failed authentication or exhausted quota there is no automatic fallback and no retry: write `--checkpoint model_unavailable`, record a blocker with the fallback command, and stop. In low-quota mode finish the wave in flight, write `--checkpoint low_quota_stop`, print `--emit-prompt implement`, and stop.

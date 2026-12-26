@@ -1,13 +1,13 @@
 ---
 id: "task_01_readiness_messages"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate_message_truthfulness"
 dueDate: null
 created: "2026-12-26T00:00:00Z"
-modified: "2026-12-26T00:00:00Z"
-completedAt: null
+modified: "2026-12-26T07:41:35Z"
+completedAt: "2026-12-26T07:41:35Z"
 labels: ["feature", "bugfix"]
 order: "a01"
 review_tier: "standard"
@@ -111,13 +111,13 @@ Then the first prints an R1 line of "compute_execution_order.py" with its error 
 
 ## Definition of Done
 
-- [ ] An R1 line of the design check names the number of problems, the first one and a command that prints them all (V2)
-- [ ] A crash of a sub-check still shows its last line, and no line claims a number that nobody counted (V2)
-- [ ] The order check and the scenario coverage use the same function (V2)
-- [ ] The suites that read readiness lines pass without a change (V3, V4)
-- [ ] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1)
-- [ ] The static checks pass on the files of this task (V5)
-- [ ] The 4 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-01.xml` (V6)
+- [x] An R1 line of the design check names the number of problems, the first one and a command that prints them all (V2) — exit 0, 4 passed
+- [x] A crash of a sub-check still shows its last line, and no line claims a number that nobody counted (V2) — exit 0, 4 passed
+- [x] The order check and the scenario coverage use the same function (V2) — exit 0, 4 passed
+- [x] The suites that read readiness lines pass without a change (V3, V4) — exit 0, 54 passed and 62 passed, no existing test changed
+- [x] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1) — exit 1 before the change: the line quoted the gen.py warning
+- [x] The static checks pass on the files of this task (V5) — exit 0
+- [x] The 4 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-01.xml` (V6) — exit 0, 4 passed
 
 ## Dependencies & Blockers
 

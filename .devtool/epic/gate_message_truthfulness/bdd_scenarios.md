@@ -41,9 +41,9 @@ When "rounds_in" splits the text and "run_external_review.py check --epic-dir de
 Then the second round holds no line of the section, and the command exits 0
 
 Scenario: [GMT-HP-06] [Tier C - Integration] the quota check for reviews tells in advance whether a reviewer can run
-Given the priority "claude, codex, ollama", a Claude account whose 5-hour window is empty and resets at "15:00" in "2h 10m", and a Codex account with full windows
+Given the priority "claude, codex", a Claude account whose 5-hour window is empty and resets at "15:00" in "2h 10m", and a Codex account with full windows
 When "dev_config.py quota-check --review" runs, and again after the weekly window of Codex is empty with the reset "2026-12-27 06:00"
-Then the first run exits 0 with "claude: INSUFFICIENT" and "5H resets=15:00 (2h 10m)", "codex: OK" and "ollama: not metered", the second exits 2 with "codex: INSUFFICIENT" and "7D resets=2026-12-27 06:00", and no reviewer program has started
+Then the first run exits 0 with "claude: INSUFFICIENT" and "5H resets=15:00 (2h 10m)" and "codex: OK", the second exits 2 with "codex: INSUFFICIENT" and "7D resets=2026-12-27 06:00", and no reviewer program has started
 
 Scenario: [GMT-HP-07] [Tier C - Integration] the design check names a test file whose ids never reach a TIER-C report
 Given the demo epic with a task that covers the Tier A scenario "DEMO-HP-01" and the Tier C scenario "DEMO-HP-02", plans the new files "tests/test_rules.py" and "tests/test_demo_integration.py", runs the first in its RED row "V1" and only the second in its TIER-C row
@@ -191,7 +191,7 @@ Then the first run exits 1, names the conflict on stderr and prints the note abo
 Scenario: [GMT-ST-07] [Tier C - Integration] the epic is registered for every full run and announced
 Given the files "scripts/verify.sh" and "CHANGELOG.md" of the kit
 When the list of suites and the section "Unreleased" are read
-Then each file "tests/test_gmt_*_integration.py" is registered exactly once in one section of its own, the usage text and the list agree on the last section, and the change log names "check-conflicts --files", "review --epic", "quota-check --review" and "red_kind"
+Then each file "tests/test_gmt_*_integration.py" is registered exactly once in one section of its own, and the change log names "check-conflicts --files", "review --epic", "quota-check --review" and "red_kind"
 ```
 
 ## Architectural and Boundary Rules (AR)

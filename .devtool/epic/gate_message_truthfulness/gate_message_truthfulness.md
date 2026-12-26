@@ -23,7 +23,7 @@
 ## Meta Data
 
 - **Epic name**: `gate_message_truthfulness`
-- **Status**: Packaged (2026-12-26)
+- **Status**: Done
 - **PIC**: `danhdue`
 - **Target release**: `d3nexus`, the next version after `v1.49.0`
 - **Platform**: Python 3.9+ stdlib CLI and Markdown (`ai-agent-tools`)
@@ -107,7 +107,7 @@ flowchart TD
     end
 
     subgraph W6["Wave 6 (task_10)"]
-        ACC["verify.sh section 69, CHANGELOG, end-to-end acceptance"]
+        ACC["verify.sh section 70, CHANGELOG, end-to-end acceptance"]
     end
 
     GATE --> QUOTA
@@ -228,6 +228,7 @@ Each contract is written in full in the task that builds it.
   - `D/test_concurrent_epic_backlog.py` and `tests/test_multi_epic_governance_acceptance.py` hold the first line of `check-conflicts`.
   - `tests/test_dtrp_docs_contract_integration.py` and `tests/test_mrtr_docs_and_stage1_pointer_integration.py` read the skill texts that Task 09 corrects.
   - `tests/test_erif_scope_and_revision_integration.py` holds in two tests that findings below `## Summary` and `## Findings` belong to the round. Task 05 changes three lines of its fixtures to headings of level three (`[SE-13]`).
+  - `tests/test_gpr_task_checks_integration.py` holds a Vitest command among those that ask for a repeated run. Task 06 removes it (`[SE-16]`).
   - `tests/test_vint_prove_classification_integration.py` holds an empty detail for a compile error of Cargo. Task 07 changes this one line.
   - `tests/test_g4t_verify_flags.py` fails while a tracked suite is not registered in `scripts/verify.sh`, so only Task 10 runs it.
 - **Static baseline on `main`** (the `TIER-B` rows are scoped to it): `ruff check` and `mypy --ignore-missing-imports --follow-imports=silent` pass on every file that a task names. `ruff format --check` already fails on `run_external_review.py`, `critic_review.py` and `lifecycle_runner.py`. They are left out of the format check only, and a task must not reformat them.
@@ -321,7 +322,7 @@ The 48 adversarial scenarios live in [bdd_scenarios.md](bdd_scenarios.md) with t
 | [Task 07](task_07_red_kind.md) | 3 | `load_failure` (LCD-2); `red_kind` in the evidence, brief, audit and proof | GMT-HP-08, GMT-EC-11, GMT-EC-12, GMT-ST-05, GMT-AR-05, GMT-AR-06 | full |
 | [Task 08](task_08_concurrent_work.md) | 4 | Branches, worktrees and recent plans in `check-conflicts` (LCD-3); `--files`; the notes always printed | GMT-HP-09, GMT-HP-10, GMT-EC-13, GMT-EC-14, GMT-EC-15, GMT-ST-06, GMT-FR-06 | full |
 | [Task 09](task_09_texts.md) | 5 | Exit code 3 as it is since 1.47.0; the new commands and rules in the skills | GMT-HP-11, GMT-AR-07 | full |
-| [Task 10](task_10_registration_and_acceptance.md) | 6 | `verify.sh` section 69; `CHANGELOG.md`; one epic from the design to the audit | GMT-HP-12, GMT-ST-07 | full |
+| [Task 10](task_10_registration_and_acceptance.md) | 6 | `verify.sh` section 70; `CHANGELOG.md`; one epic from the design to the audit | GMT-HP-12, GMT-ST-07 | full |
 
 ## Spec Errata
 
@@ -333,10 +334,22 @@ The 48 adversarial scenarios live in [bdd_scenarios.md](bdd_scenarios.md) with t
 - **[SE-06] The brief has a fixed sentence and a list**: Spec section "Unit 7". The evidence of a task lies in the worker slot and is often not readable where the brief is written. The brief therefore always holds the rule for rows with `red_kind`, and names the rows when it can read the evidence.
 - **[SE-07] `check-conflicts --files` has no epic**: Spec section "Unit 8". It checks active tasks, branches, worktrees and plans. The order of the queue and the shared surfaces compare two epics, so they need an epic folder.
 - **[SE-08] What counts as own work**: Spec section "Unit 8". The branch of the current checkout counts as own work when it is not the base. Detached worktrees whose name ends in `-proof` belong to the negative proof and are left out like review copies.
-- **[SE-09] Details of `quota-check --review`**: Spec section "Unit 5". It exits 0 when at least one provider can run and 2 when none can. `ollama` has no quota and is printed as `not metered`. It cannot be combined with `--personas`. Like the check of the runner, it may renew a stored Claude login that is about to end.
+- **[SE-09] Details of `quota-check --review`**: Spec section "Unit 5". It exits 0 when at least one provider can run and 2 when none can. It cannot be combined with `--personas`. Like the check of the runner, it may renew a stored Claude login that is about to end.
 - **[SE-10] One more existing test changes**: Spec section "Existing Tests That Change". `tests/test_mrtr_cross_family_routing_integration.py` calls the function of the runner that the common function replaces.
 - **[SE-11] The rule of D2 leaves out finished tasks**: Spec section "Unit 6". A task that is done has passed the done gate. A TIER-C row that runs the folder of a test file counts as running the file.
 - **[SE-12] The parallel session has landed**: Spec section "Dependencies and Risks". `feature/land-drops-rust-target` is part of the base (`78880c6f`).
 - **[SE-13] An earlier decision is changed**: Spec section "Unit 5". `ERIF-EC-05` of the epic `external_review_isolation_and_failover` decided that a level-two heading inside a round never ends it. The approved rule of this epic is the opposite. The documents of the finished epic stay as they are; two of its tests get headings of level three in Task 05. The section "Existing Tests That Change" does not name their file.
 - **[SE-14] The report of the runner decides**: Spec section "Unit 7". The spec names one line for each runner. A test can print this line itself, so the rule asks for the form in which the runner reports a file that did not load, or for the absence of every line that a started test leaves. Role 1.0 chose this on 2026-12-26 after round 2 of the Principal Review. After round 3 the rule for Node compares the name with the place that Node reports, and Role 1.0 decided to go on without a fourth round, because the tests of Task 07 and the review of the code check the rule again. A test that prints the whole report is not told apart. `tests/test_vint_prove_classification_integration.py` holds the empty detail of the negative proof and changes in Task 07; the section "Existing Tests That Change" does not name it.
 - **[SE-15] Worker slots of other epics**: Spec section "Unit 8". `checkout_roots` leaves out all worker slots, so the new function reads the list of worktrees itself. Other callers of `checkout_roots` do not change.
+- **[SE-16] The command goes before the imports**: Spec section "Unit 6". The approved order says that a file which another test runner runs is no browser test. `GPR-FR-13` of an earlier epic holds the opposite for one of its thirteen commands, a Vitest run of a file that imports Playwright. Task 06 removes this one command from the test. The section "Existing Tests That Change" does not name its file.
+- **[SE-17] Section 70 of the full check**: Spec section "Dependencies and Risks". Another session took section 69 of `scripts/verify.sh` while this epic was running, so Task 10 registers its suites in section 70.
+- **[SE-18] Files that a command leaves out**: Task 06 says that a command with an option such as `--ignore` does not run every file. After the second review this is judged for each file: the command runs every planned file but those that the value covers. `--rootDir`, `--roots` and `--projects` of Jest name a working folder like `--root`.
+- **[SE-19] A second limit of the Node rule**: Spec section "Unit 7". A started Node test that prints a stack beginning with `SyntaxError:` and then ends the process itself with exit code 1 leaves the same report as a file that did not load, so it is marked too. The mark only informs, and the row passes as before.
+- **[SE-20] The new audit section stands in the reference**: Spec section "Unit 7". `gate4-semantic-integrity.md` lists the sections of the audit in order, so Task 09 names `RED by load failure` there. The first item of the section speaks about several rows, so it says `a test file did not load` and not `the test file did not load`; a fix commit after the merge of Task 07 changes these words.
+- **[SE-21] A provider of an unknown family**: Task 04 gives two sentences that are false when the priority also holds a provider whose model has no known family. After the second review the warning says that no provider `is known to be outside` the family of the design model, and the note speaks about providers `with a known family`.
+- **[SE-22] No case for Ollama**: Spec section "Unit 5". The design gave `quota-check --review` a line `ollama: not metered`. `review.provider_priority` refuses `ollama`, so the line could never appear; the scenario `GMT-HP-06` and the contract of Task 05 no longer name it. The command prints the skip reasons without the names of pool profiles.
+- **[SE-23] The page of a round in the dashboard**: Spec section "Unit 5". The dashboard lost the raw output of a round, because its reader left out the lines of a code fence. With the common rule the page shows it. The fields of the header are now read from the round without its fences, or a quoted record would change them; `tasks_server.py` joins Task 05 for this.
+- **[SE-24] Paths of `check-conflicts --files`**: Spec section "Unit 8". Paths such as `./src/app.py`, `src/` or an absolute path gave `0 conflicts`, although a branch changes the file. After the first review of Task 08 each path is made relative to the root of the repository, a folder counts with its own name and everything below it, a link also counts with the place it points to, and a path outside of the repository is a usage error. A folder without a `.git` entry is left out, because git would answer there for another checkout, and so is a bare repository, which has no files.
+- **[SE-25] Scripts without their neighbours**: Spec section "Unit 8". The runner also starts copies of `skills/dev-implementation` that have no `scripts/` folder beside them. `sync_task_status.py` keeps working there; the checks that need a missing module say so in a note.
+- **[SE-26] The text of a failed quota check**: Spec section "Unit 5". `quota-check --review` prints only `quota check error` for every provider, not only for `agy`, because the text of an error can hold a path or an address.
+- **[SE-27] No list of sections in the full check**: Spec section "Testing Strategy". `GMT-ST-07` asked that the usage text and the list of suites in `scripts/verify.sh` agree on the last section. The usage text never named sections, and such a check would fail for every later section, so the clause is removed.

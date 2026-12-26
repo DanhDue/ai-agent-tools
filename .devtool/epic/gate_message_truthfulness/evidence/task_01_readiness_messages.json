@@ -1,0 +1,197 @@
+{
+  "schema": 1,
+  "task": "task_01_readiness_messages",
+  "runs": {
+    "red": {
+      "head": "611dbff53b3dfb7cd673e6c27c5c39adfaffe9e4",
+      "tree": "d6bea891d3fc8addf36a8bd21b5b106fdd8f0802",
+      "patch_id": "305cb45fd4d2e7ba83af1324f76fcf68f6d7c430",
+      "started": "2026-12-26T07:28:13Z",
+      "finished": "2026-12-26T07:28:44Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_readiness_integration.py::test_gmt_hp_01_readiness_quotes_the_first_contract_problem_their_number_and_the_command",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:28:13Z",
+          "finished": "2026-12-26T07:28:43Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_gmt_hp_01_readiness_quotes_the_first_contract_problem_their_number_and_the_command _",
+            "tests/test_gmt_readiness_integration.py:129: in test_gmt_hp_01_readiness_quotes_the_first_contract_problem_their_number_and_the_command",
+            "    assert failure.startswith(\"3 problems; first: \"), failure",
+            "E   AssertionError: warning: task_01_alpha:V3: TIER-B `ruff check` targets directory 'tests' covering a subset of Allowed files while holding gitignored generated file(s) (tests/gen.py); recommend file-scoped `ruff check` arguments (`ruff check tests/test_task_01_alpha.py`)",
+            "E   assert False",
+            "E    +  where False = <built-in method startswith of str object at 0x107168fa0>('3 problems; first: ')",
+            "E    +    where <built-in method startswith of str object at 0x107168fa0> = \"warning: task_01_alpha:V3: TIER-B `ruff check` targets directory 'tests' covering a subset of Allowed files while hol...erated file(s) (tests/gen.py); recommend file-scoped `ruff check` arguments (`ruff check tests/test_task_01_alpha.py`)\".startswith",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_readiness_integration.py::test_gmt_hp_01_readiness_quotes_the_first_contract_problem_their_number_and_the_command",
+            "1 failed in 1.71s"
+          ],
+          "output_sha256": "03efe60b18b976390ae7f0adb0097a1d90d819c562598f23febd854cc612c04e",
+          "test_state_wait_seconds": 27.894,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "611dbff53b3dfb7cd673e6c27c5c39adfaffe9e4",
+      "tree": "b5aa0556f42dd88467b564feb2f22b3ab56961a1",
+      "patch_id": "9213b4688ded5ce381f909152d9c4897859c34c3",
+      "started": "2026-12-26T07:29:38Z",
+      "finished": "2026-12-26T07:41:00Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_readiness_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:29:38Z",
+          "finished": "2026-12-26T07:33:45Z",
+          "output_tail": [
+            "....                                                                     [100%]",
+            "4 passed in 15.16s"
+          ],
+          "output_sha256": "7ce90a43313179f6da35f18d08673a2e65ff29e68e96b074303910b89da4a194",
+          "test_state_wait_seconds": 231.742,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_check_epic_readiness.py tests/test_vlh_host_gate_and_contract_warn_integration.py tests/test_rpcph_readiness_traceability_and_baseline_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:33:45Z",
+          "finished": "2026-12-26T07:34:43Z",
+          "output_tail": [
+            "......................................................               [100%]",
+            "54 passed, 4 subtests passed in 57.59s"
+          ],
+          "output_sha256": "45b9202663be2e5420c6c255fd2ee9a5ae324a29c9b8476990427193569162e6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_revise_links_and_readiness_integration.py tests/test_dtrp_readiness_r9_integration.py tests/test_pcb_readiness_r10_integration.py tests/test_ocl_readiness_and_audit_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:34:43Z",
+          "finished": "2026-12-26T07:36:40Z",
+          "output_tail": [
+            "..............................................................           [100%]",
+            "62 passed in 116.67s (0:01:56)"
+          ],
+          "output_sha256": "9e0ca3d9991ba91c5ecc25f1014488c10eb3a3d2a2e1390639972cf4df61cfcc",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/check_epic_readiness.py tests/test_gmt_readiness_integration.py && ruff format --check skills/dev-implementation/resources/scripts/check_epic_readiness.py tests/test_gmt_readiness_integration.py && mypy --ignore-missing-imports --follow-imports=silent skills/dev-implementation/resources/scripts/check_epic_readiness.py tests/test_gmt_readiness_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:36:40Z",
+          "finished": "2026-12-26T07:36:41Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gmt-task-01.xml tests/test_gmt_readiness_integration.py",
+          "expect": "exit 0; results build/test-results/gmt-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:36:41Z",
+          "finished": "2026-12-26T07:40:59Z",
+          "output_tail": [
+            "....                                                                     [100%]",
+            "4 passed in 11.20s"
+          ],
+          "output_sha256": "6e0568fb4aa73960c9bc52312c3a2e3002a6dd74eefe87fc2d7d87766e2ae81e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 245.763,
+          "results": {
+            "path": "build/test-results/gmt-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 4,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gmt_hp_01_readiness_quotes_the_first_contract_problem_their_number_and_the_command",
+                  "classname": "tests.test_gmt_readiness_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ec_01_a_sub_check_without_a_problem_line_keeps_its_last_line",
+                  "classname": "tests.test_gmt_readiness_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_st_01_the_number_falls_as_the_problems_are_repaired",
+                  "classname": "tests.test_gmt_readiness_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ar_01_the_order_check_and_the_scenario_coverage_follow_the_same_rule",
+                  "classname": "tests.test_gmt_readiness_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/check_epic_readiness.py",
+            "tests/test_gmt_readiness_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-26T07:28:44Z",
+      "red_seq": 1
+    }
+  }
+}

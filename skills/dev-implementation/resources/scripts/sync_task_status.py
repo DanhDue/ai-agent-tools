@@ -26,9 +26,11 @@ compute_execution_order.py -- deliberately no PyYAML, so this stays stdlib-only.
 """
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
 from typing import Any
@@ -71,6 +73,11 @@ except ImportError:
     _resume_context = None
 else:
     _resume_context = _imported_resume_context
+
+try:
+    from _worktree_usage import REVIEW_WORKTREE_MARKER
+except ImportError:
+    REVIEW_WORKTREE_MARKER = ".d3nexus_review_worktree"
 
 from _epic_docs import resolve_epic_doc
 from slug_utils import parse_frontmatter, sanitize_slug
@@ -1969,7 +1976,14 @@ def check_epic_file_conflicts(root: Path, epic_dir: str) -> dict[str, list[str]]
             if entry.pattern not in target_patterns:
                 target_patterns.append(entry.pattern)
 
-    target_slug = find_epic_slug(root, epic_dir)
+    own_epics = {find_epic_slug(root, epic_dir)}
+    return _active_task_conflicts(root, target_patterns, own_epics)
+
+
+def _active_task_conflicts(
+    root: Path, target_patterns: list[str], own_epics: set[str | None]
+) -> dict[str, list[str]]:
+    """Overlaps of the patterns with active tasks of the epics outside `own_epics`."""
     features_dir = root / ".devtool" / "features"
     conflicts: dict[str, set[str]] = {}
     wt_root_dir = root / ".worktrees"
@@ -2011,7 +2025,7 @@ def check_epic_file_conflicts(root: Path, epic_dir: str) -> dict[str, list[str]]
             )
             if (
                 status in ("todo", "in-progress", "in_progress", "review")
-                and other_epic != target_slug
+                and other_epic not in own_epics
             ):
                 for o_entry in tc.parse_allowed_files(other_text):
                     o_pat = o_entry.pattern
@@ -2178,11 +2192,13 @@ def _collect_off_board_overlaps(
     scan_files: list[Path] = []
     plans_dir = root / "docs" / "superpowers" / "plans"
     if plans_dir.is_dir():
+        stale = _stale_plans(root)
         for plan in sorted(plans_dir.glob("*.md")):
             if (
                 plan.is_file()
                 and not plan.is_symlink()
                 and not plan.name.endswith(".vi.md")
+                and plan.relative_to(root).as_posix() not in stale
             ):
                 scan_files.append(plan)
     state_dir = root / ".devtool" / "state"
@@ -2211,6 +2227,283 @@ def _collect_off_board_overlaps(
         if matched:
             overlaps[path.relative_to(root).as_posix()] = sorted(matched)
     return {rel: overlaps[rel] for rel in sorted(overlaps)}
+
+
+_GIT_LIMIT_SECONDS = 30
+_RECENT_DAYS = 14
+_QUALITY_SCRIPTS_DIR = (
+    Path(__file__).resolve().parents[3] / "quality_check" / "resources" / "scripts"
+)
+_SLOT_BRANCH_RE = re.compile(r"refs/heads/(?:epic/(.+)-slot-\d+|worker/(.+)/slot-\d+)")
+
+
+def _git_text(root: Path, *args: str) -> str:
+    """Stdout of `git ...` in `root`; a `RuntimeError` holds the first line of the error.
+
+    No optional lock is taken, so no index of another session's checkout is rewritten.
+    """
+    try:
+        done = subprocess.run(
+            ["git", "--no-optional-locks", "-C", str(root), *args],
+            capture_output=True,
+            timeout=_GIT_LIMIT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(
+            f"git {args[0]} did not end within {_GIT_LIMIT_SECONDS} seconds"
+        ) from None
+    except OSError as error:
+        raise RuntimeError(str(error)) from error
+    if done.returncode != 0:
+        lines = done.stderr.decode(errors="replace").strip().splitlines()
+        raise RuntimeError(
+            lines[0] if lines else f"git {args[0]} ended with exit {done.returncode}"
+        )
+    return done.stdout.decode(errors="replace")
+
+
+def _status_paths(output: str) -> list[str]:
+    """Paths of `git status --porcelain -z`; a rename gives the new and the old path."""
+    paths: list[str] = []
+    fields = iter(output.split("\0"))
+    for entry in fields:
+        if len(entry) > 3:
+            paths.append(entry[3:])
+            if "R" in entry[:2] or "C" in entry[:2]:
+                paths.append(next(fields, ""))
+    return paths
+
+
+def _files_matching(paths: Sequence[str], patterns: Sequence[str]) -> list[str]:
+    return sorted(
+        {
+            path
+            for path in paths
+            for pattern in patterns
+            if path
+            and (tc.path_matches(pattern, path) or tc.path_matches(path, pattern))
+        }
+    )
+
+
+def _stale_plans(root: Path) -> set[str]:
+    """Tracked plans without a change in the last 14 days; none when git cannot answer."""
+    folder = "docs/superpowers/plans"
+    try:
+        tracked = _git_text(root, "ls-files", "-z", "--", folder)
+        committed = _git_text(
+            root,
+            "log",
+            "--no-show-signature",
+            f"--since={_RECENT_DAYS}.days",
+            "--name-only",
+            "--format=",
+            "-z",
+            "--",
+            folder,
+        )
+        changed = _git_text(root, "status", "--porcelain", "-z", "-uall", "--", folder)
+    except RuntimeError:
+        return set()
+    recent = {name.lstrip("\n") for name in committed.split("\0")}
+    return set(tracked.split("\0")) - recent - set(_status_paths(changed))
+
+
+def _default_base_ref(root: Path) -> tuple[str | None, str | None]:
+    """The base branch as the quality gate resolves it, with the registry of `root` if any."""
+    if str(_QUALITY_SCRIPTS_DIR) not in sys.path:
+        sys.path.append(str(_QUALITY_SCRIPTS_DIR))
+    try:
+        gate: Any = importlib.import_module("verify_polyglot_registry")
+    except ImportError as error:
+        return None, str(error)
+    try:
+        registry = json.loads(
+            (root / ".agents" / "quality" / "check_quality.json").read_text(
+                encoding="utf-8"
+            )
+        )
+    except (OSError, ValueError):
+        registry = None
+    base, reason = gate.resolve_default_base_ref(root, registry, None)
+    return base, reason
+
+
+def _is_own_branch(ref: str, own_refs: set[str]) -> bool:
+    """True for a branch of the epic itself or of one of its worker slots."""
+    slot = _SLOT_BRANCH_RE.fullmatch(ref)
+    return ref in own_refs or bool(
+        slot and f"refs/heads/epic/{slot[1] or slot[2]}" in own_refs
+    )
+
+
+def _branch_overlaps(
+    root: Path,
+    patterns: Sequence[str],
+    own_refs: set[str],
+    current_refs: set[str],
+    worktree_refs: set[str],
+) -> tuple[dict[str, list[str]], list[str]]:
+    """Files of `patterns` that unmerged local branches changed, and what was not checked."""
+    base, reason = _default_base_ref(root)
+    if base is None:
+        return {}, [f"branches were not checked: {reason}"]
+    try:
+        refs = _git_text(
+            root,
+            "for-each-ref",
+            "refs/heads",
+            f"--no-merged={base}",
+            "--format=%(refname)%09%(committerdate:unix)",
+        )
+    except RuntimeError as error:
+        return {}, [f"branches were not checked: {error}"]
+
+    overlaps: dict[str, list[str]] = {}
+    unchecked: list[str] = []
+    oldest = time.time() - _RECENT_DAYS * 86400
+    for line in refs.splitlines():
+        ref, _, committed = line.partition("\t")
+        name = ref[len("refs/heads/") :]
+        if name.startswith("backup/") or ref in current_refs:
+            continue
+        if _is_own_branch(ref, own_refs):
+            continue
+        if int(committed) < oldest and ref not in worktree_refs:
+            continue
+        try:
+            picks = _git_text(root, "cherry", base, ref).splitlines()
+            if not any(pick.startswith("+") for pick in picks):
+                continue
+            fork = _git_text(root, "merge-base", base, ref).strip()
+            changed = _git_text(
+                root, "diff", "--name-only", "--no-renames", "-z", fork, ref
+            )
+        except RuntimeError as error:
+            unchecked.append(f"{name} was not checked: {error}")
+            continue
+        files = _files_matching(changed.split("\0"), patterns)
+        if files:
+            overlaps[name] = files
+    return overlaps, unchecked
+
+
+def _is_left_out_checkout(
+    path: Path, ref: str | None, epic_dir: str | None, own_refs: set[str]
+) -> bool:
+    """True for own work, a throwaway copy, or a folder that is no checkout.
+
+    Without a `.git` entry (a missing folder, a bare repository, a worktree that lost its
+    link) git would answer for the checkout around the folder, or not at all.
+    """
+    if not (path / ".git").exists() or (path / REVIEW_WORKTREE_MARKER).exists():
+        return True
+    if ref is None:
+        if path.name.endswith("-proof"):
+            return True
+    elif _is_own_branch(ref, own_refs):
+        return True
+    return bool(
+        epic_dir is not None
+        and path.parent.name == ".worktrees"
+        and re.fullmatch(re.escape(epic_dir) + r"(-slot-\d+)?", path.name)
+    )
+
+
+def git_overlaps(
+    root: Path, patterns: Sequence[str], epic_dir: str | None
+) -> tuple[dict[str, list[str]], dict[str, list[str]], list[str]]:
+    """Who works on files of `patterns` today, as git shows it (`LCD-3`).
+
+    Returns the files of unmerged local branches by branch name, the files with uncommitted
+    changes by worktree path, and what was not checked. The current checkout `root` and the
+    own work of `epic_dir` are left out.
+    """
+    if not patterns:
+        return {}, {}, []
+    patterns = [p + "**" if p.endswith("/") else p for p in patterns]
+    own_refs: set[str] = set()
+    if epic_dir is not None:
+        slug = find_epic_slug(root, epic_dir) or epic_dir
+        own_refs = _epic_branch_refs(epic_dir) | _epic_branch_refs(slug)
+
+    unchecked: list[str] = []
+    try:
+        listing = _git_text(root, "worktree", "list", "--porcelain")
+    except RuntimeError as error:
+        listing = ""
+        unchecked.append(f"worktrees were not checked: {error}")
+    checkouts = parse_worktree_branches(listing)
+    # A bare repository has no files; one in `<project>/.git` is listed as `<project>`.
+    bare = {
+        Path(p) for p in re.findall(r"^worktree (.+)\nbare$", listing, re.MULTILINE)
+    }
+    current = root.resolve()
+    current_refs = {ref for path, ref in checkouts if ref and path.resolve() == current}
+    worktree_refs = {ref for path, ref in checkouts if ref and path.is_dir()}
+    branches, branches_unchecked = _branch_overlaps(
+        root, patterns, own_refs, current_refs, worktree_refs
+    )
+    unchecked += branches_unchecked
+
+    worktrees: dict[str, list[str]] = {}
+    for path, ref in checkouts:
+        if (
+            path in bare
+            or path.resolve() == current
+            or _is_left_out_checkout(path, ref, epic_dir, own_refs)
+        ):
+            continue
+        main_root = checkouts[0][0]
+        name = (
+            path.relative_to(main_root).as_posix()
+            if main_root in path.parents
+            else str(path)
+        )
+        try:
+            status = _git_text(path, "status", "--porcelain", "-z", "-uall")
+        except RuntimeError as error:
+            unchecked.append(f"{name} was not checked: {error}")
+            continue
+        files = _files_matching(_status_paths(status), patterns)
+        if files:
+            worktrees[name] = files
+    return dict(sorted(branches.items())), dict(sorted(worktrees.items())), unchecked
+
+
+def _short_list(files: Sequence[str]) -> str:
+    """The first five names, then how many more there are."""
+    more = f" and {len(files) - 5} more" if len(files) > 5 else ""
+    return ", ".join(files[:5]) + more
+
+
+def _conflict_notes(analysis: dict[str, Any]) -> list[str]:
+    """The lines of `check-conflicts` that never change its exit code."""
+    lines = [
+        f"note: branch {name} changes {_short_list(files)}"
+        for name, files in analysis["branch_overlaps"].items()
+    ]
+    lines += [
+        f"note: worktree {name} has uncommitted changes in {_short_list(files)}"
+        for name, files in analysis["worktree_overlaps"].items()
+    ]
+    lines += [
+        f"note: off-board overlap in {rel_path}: {', '.join(pats)}"
+        for rel_path, pats in analysis["off_board_overlaps"].items()
+    ]
+    if analysis["skipped_backlog_epics"]:
+        lines.append(
+            "note: skipped backlog epics: "
+            + ", ".join(analysis["skipped_backlog_epics"])
+        )
+    lines += [
+        f"note: sibling ordering ({item['epic']} [{item['status']}]): {item['note']}"
+        for item in analysis["sibling_ordering_notes"]
+    ]
+    lines += [f"warning: {w['detail']}" for w in analysis["runtime_surface_warnings"]]
+    lines += [f"note: {item}" for item in analysis["notes"]]
+    return lines
 
 
 def _read_hld_status_and_text(
@@ -2276,23 +2569,55 @@ def _collect_epic_surface_profile(
     return feature_dirs, surfaces, ownership
 
 
-def analyze_epic_conflicts(root: Path, epic_dir: str) -> dict[str, Any]:
-    """Run multi-surface conflict analysis across active tasks, off-board plans/state, sibling ordering, and runtime surfaces."""
-    active_conflicts = check_epic_file_conflicts(root, epic_dir)
-    target_patterns = _collect_epic_allowed_patterns(root, epic_dir)
-    target_slug = find_epic_slug(root, epic_dir) or sanitize_slug(epic_dir) or epic_dir
-    target_refs = {
-        ref
-        for ref in (
-            epic_dir,
-            target_slug,
-            epic_dir.replace("_", "-"),
-            epic_dir.replace("-", "_"),
-            target_slug.replace("_", "-"),
-            target_slug.replace("-", "_"),
+def _path_patterns(path: str, root: Path) -> list[str]:
+    """The patterns of one `--files` path, relative to `root`; empty for a path outside of it.
+
+    A folder counts with its own name and everything below it. A link counts as a path of the
+    repository and with the place it points to, as far as these lie in the repository.
+    """
+    full = Path(os.path.normpath(Path.cwd() / path))
+    folder = path.endswith("/") or full.is_dir()
+    patterns: list[str] = []
+    for form in (full, full.parent.resolve() / full.name, full.resolve()):
+        if form == root:
+            patterns.append("**")
+        elif root in form.parents:
+            name = form.relative_to(root).as_posix()
+            patterns += [name, f"{name}/**"] if folder else [name]
+    return list(dict.fromkeys(patterns))
+
+
+def analyze_epic_conflicts(
+    root: Path, epic_dir: str | None, files: Sequence[str] = ()
+) -> dict[str, Any]:
+    """Run multi-surface conflict analysis across active tasks, branches and worktrees, off-board plans/state, sibling ordering, and runtime surfaces.
+
+    Without an `epic_dir`, `files` are the patterns, active tasks of every epic count, and the
+    order of the queue and the shared surfaces, which compare two epics, are left out (`SE-07`).
+    """
+    target_slug: str | None = None
+    target_refs: set[str] = set()
+    if epic_dir is None:
+        target_patterns = list(files)
+        active_conflicts = _active_task_conflicts(root, target_patterns, set())
+    else:
+        active_conflicts = check_epic_file_conflicts(root, epic_dir)
+        target_patterns = _collect_epic_allowed_patterns(root, epic_dir)
+        target_slug = (
+            find_epic_slug(root, epic_dir) or sanitize_slug(epic_dir) or epic_dir
         )
-        if ref
-    }
+        target_refs = {
+            ref
+            for ref in (
+                epic_dir,
+                target_slug,
+                epic_dir.replace("_", "-"),
+                epic_dir.replace("-", "_"),
+                target_slug.replace("_", "-"),
+                target_slug.replace("-", "_"),
+            )
+            if ref
+        }
 
     onboard_stems: set[str] = set(target_refs)
     epics_root = root / ".devtool" / "epic"
@@ -2322,12 +2647,16 @@ def analyze_epic_conflicts(root: Path, epic_dir: str) -> dict[str, Any]:
         re.IGNORECASE,
     )
 
-    _t_status, _t_hld, target_hld_text = _read_hld_status_and_text(
-        epics_root / epic_dir, epic_dir
-    )
-    target_dirs, target_surfaces, target_ownership = _collect_epic_surface_profile(
-        root, epic_dir, target_hld_text
-    )
+    target_dirs: set[str] = set()
+    target_surfaces: set[str] = set()
+    target_ownership: set[str] = set()
+    if epic_dir is not None:
+        _t_status, _t_hld, target_hld_text = _read_hld_status_and_text(
+            epics_root / epic_dir, epic_dir
+        )
+        target_dirs, target_surfaces, target_ownership = _collect_epic_surface_profile(
+            root, epic_dir, target_hld_text
+        )
 
     skipped_backlog: set[str] = set()
     sibling_ordering_notes: list[dict[str, str]] = []
@@ -2364,6 +2693,9 @@ def analyze_epic_conflicts(root: Path, epic_dir: str) -> dict[str, Any]:
             and ("backlog" in sib_status.lower() or "queued" in sib_status.lower())
         ):
             skipped_backlog.add(sib_dir.name)
+
+        if epic_dir is None:
+            continue
 
         if sib_hld_path is not None and sib_hld_text:
             rel_hld = sib_hld_path.relative_to(root).as_posix()
@@ -2412,9 +2744,15 @@ def analyze_epic_conflicts(root: Path, epic_dir: str) -> dict[str, Any]:
                 }
             )
 
+    branch_overlaps, worktree_overlaps, notes = git_overlaps(
+        root, target_patterns, epic_dir
+    )
     return {
         "epic_dir": epic_dir,
         "active_conflicts": active_conflicts,
+        "branch_overlaps": branch_overlaps,
+        "worktree_overlaps": worktree_overlaps,
+        "notes": notes,
         "off_board_overlaps": off_board_overlaps,
         "skipped_backlog_epics": sorted(skipped_backlog),
         "sibling_ordering_notes": sibling_ordering_notes,
@@ -2617,7 +2955,16 @@ def main() -> None:
     conflicts_parser = subparsers.add_parser(
         "check-conflicts", help="Check file pattern conflicts with active epics"
     )
-    conflicts_parser.add_argument("epic_dir", help="Epic directory name")
+    conflicts_parser.add_argument(
+        "epic_dir", nargs="?", help="Epic directory name; give this or --files"
+    )
+    conflicts_parser.add_argument(
+        "--files",
+        nargs="+",
+        action="extend",
+        metavar="PATH",
+        help="Paths to check before an epic exists",
+    )
     conflicts_parser.add_argument(
         "--json",
         action="store_true",
@@ -2771,6 +3118,8 @@ def main() -> None:
             print("0 unfinished prerequisites")
 
     elif args.command == "check-conflicts":
+        if (args.epic_dir is None) == (args.files is None):
+            conflicts_parser.error("give either an epic directory or --files PATH ...")
         top = subprocess.run(
             ["git", "rev-parse", "--show-toplevel"],
             check=False,
@@ -2778,31 +3127,27 @@ def main() -> None:
             text=True,
         )
         root = Path(top.stdout.strip()) if top.returncode == 0 else Path.cwd()
-        analysis = analyze_epic_conflicts(root, args.epic_dir)
+        patterns: list[str] = []
+        for given in args.files or ():
+            found = _path_patterns(given, root)
+            if not found:
+                conflicts_parser.error(
+                    f"--files {given} is outside the repository {root}"
+                )
+            patterns += found
+        analysis = analyze_epic_conflicts(root, args.epic_dir, patterns)
         conflicts = analysis["active_conflicts"]
         if args.json_output:
             print(json.dumps(analysis, indent=2, ensure_ascii=False))
-            if conflicts:
-                sys.exit(1)
-        elif conflicts:
+        else:
             for ep, pats in conflicts.items():
                 sys.stderr.write(f"conflict with {ep}: {', '.join(pats)}\n")
+            if not conflicts:
+                print("0 conflicts — safe for concurrent execution")
+            for line in _conflict_notes(analysis):
+                print(line)
+        if conflicts:
             sys.exit(1)
-        else:
-            print("0 conflicts — safe for concurrent execution")
-            for rel_path, pats in analysis["off_board_overlaps"].items():
-                print(f"note: off-board overlap in {rel_path}: {', '.join(pats)}")
-            if analysis["skipped_backlog_epics"]:
-                print(
-                    "note: skipped backlog epics: "
-                    + ", ".join(analysis["skipped_backlog_epics"])
-                )
-            for item in analysis["sibling_ordering_notes"]:
-                print(
-                    f"note: sibling ordering ({item['epic']} [{item['status']}]): {item['note']}"
-                )
-            for warn in analysis["runtime_surface_warnings"]:
-                print(f"warning: {warn['detail']}")
 
     elif args.command == "promote":
         roots = epic_checkout_roots(args.epic_dir)

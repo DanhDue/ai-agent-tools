@@ -30,7 +30,7 @@ If this exits `1`, halt immediately and report the blocking prerequisite epics. 
 | # | Signals | State | Entry point |
 |---|---------|-------|-------------|
 | 1 | Overview Status is `Done` | Finished, or Stage 4 interrupted | With no epic branch left, report finished and stop. With epic branch still present, Stage 4 was interrupted or its PR is still open: report and ask |
-| 2 | No epic branch, and any task is `backlog` | Queued behind another epic | Stop. Check conflicts via `python3 "$SKILL_DIR"/resources/scripts/sync_task_status.py check-conflicts <epic_dir>`, and promote tasks to `todo` via `sync_task_status.py promote <epic_dir> [--force]` when confirmed |
+| 2 | No epic branch, and any task is `backlog` | Queued behind another epic | Stop. Check conflicts via `python3 "$SKILL_DIR"/resources/scripts/sync_task_status.py check-conflicts <epic_dir>` (exit `1` is a conflict with an active task; its `note:` lines about branches and worktrees do not stop the work), and promote tasks to `todo` via `sync_task_status.py promote <epic_dir> [--force]` when confirmed |
 | 3 | No epic branch locally or on remote, no worktree, every task `todo` | Not started — packaged if `handoff.md` exists | Phase 1 as written: Gate 3, then new worktree |
 | 4 | Epic branch exists, no worktree, some task not `done` | Interrupted, worktree removed | Resume Procedure |
 | 5 | Worktree exists, some task not `done` | Interrupted midway through Stage 3 | Resume Procedure |
@@ -44,6 +44,8 @@ d3nexus back-pressure --epic <epic_slug>
 ```
 
 Quote a `warn` line verbatim to Role 1.0 and continue. On exit code `2`, record `python3 scripts/resume_context.py --pending-decision "<the line>" --decision-kind blocker --epic <epic_slug>` and stop. Role 1.0 releases a full queue with `d3nexus back-pressure --epic <epic_slug> --release --confirm-text "<words>"`; a release is accepted whenever the queue is full.
+
+Run `check-conflicts <epic_dir>` as in row 2 too, and quote its lines to Role 1.0; here they inform and stop nothing.
 
 ## Base Gate
 

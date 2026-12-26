@@ -1,0 +1,193 @@
+{
+  "schema": 1,
+  "task": "task_02_gate_logs",
+  "runs": {
+    "red": {
+      "head": "611dbff53b3dfb7cd673e6c27c5c39adfaffe9e4",
+      "tree": "322ea669593ca930da408b7741729bf46bbef6ed",
+      "patch_id": "c280caa8aa223cebd5426abfcf06cca143105022",
+      "started": "2026-12-26T07:27:21Z",
+      "finished": "2026-12-26T07:28:42Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_gate_logs_integration.py::test_gmt_hp_02_a_capability_that_did_not_run_shows_its_own_reason_and_no_old_log",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:27:21Z",
+          "finished": "2026-12-26T07:28:41Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_gmt_hp_02_a_capability_that_did_not_run_shows_its_own_reason_and_no_old_log _",
+            "tests/test_gmt_gate_logs_integration.py:141: in test_gmt_hp_02_a_capability_that_did_not_run_shows_its_own_reason_and_no_old_log",
+            "    assert _lines_under(lines, \"GATE_BLOCKED: rust-core:coverage\") == [",
+            "E   AssertionError: assert ['error[E0432...olved import'] == ['  skipped_a...lure: clippy']",
+            "E     ",
+            "E     At index 0 diff: 'error[E0432]: unresolved import' != '  skipped_after_failure: clippy'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_gate_logs_integration.py::test_gmt_hp_02_a_capability_that_did_not_run_shows_its_own_reason_and_no_old_log",
+            "1 failed in 1.07s"
+          ],
+          "output_sha256": "24d26787f96dc3eb40d52deeecdd104a424967bcf39b12d6d0dbb38a77ad0015",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 78.602
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "611dbff53b3dfb7cd673e6c27c5c39adfaffe9e4",
+      "tree": "f7a695d9a3f79910791622710f414c333d8e7dae",
+      "patch_id": "bd41e139db842535377da4ed75feaac4fd577c70",
+      "started": "2026-12-26T07:29:04Z",
+      "finished": "2026-12-26T07:33:32Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_gate_logs_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:29:04Z",
+          "finished": "2026-12-26T07:29:29Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 2.20s"
+          ],
+          "output_sha256": "5b7e7b522f3e984e762b5c591d7eb56c3d6589a45d23d3111bf880de8c05a50e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 21.649
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_polyglot_gate4.py tests/test_rsdh_heartbeat_quality.py tests/test_web_quality_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:29:29Z",
+          "finished": "2026-12-26T07:29:48Z",
+          "output_tail": [
+            "...................                                                      [100%]",
+            "19 passed in 18.95s"
+          ],
+          "output_sha256": "262f9fe4973e5e2545bd20cc985369b81bffc875354a0a62f01d9f2d522acef3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qgcch_polyglot_runner_integration.py tests/test_trc_worker_pool_triage.py tests/test_tpdr_provenance_and_c2_integration.py tests/test_gate_step_events.py tests/test_g4t_fail_fast_and_web_steps.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:29:48Z",
+          "finished": "2026-12-26T07:33:26Z",
+          "output_tail": [
+            "........................................................................ [ 69%]",
+            "...............................                                          [100%]",
+            "103 passed in 218.17s (0:03:38)"
+          ],
+          "output_sha256": "1c07f5183e2423d5186b17cd650681682a73e8385cf8aefd5a1506fb9b5a5ecf",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_gmt_gate_logs_integration.py && ruff format --check skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_gmt_gate_logs_integration.py && mypy --ignore-missing-imports --follow-imports=silent skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_gmt_gate_logs_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:33:26Z",
+          "finished": "2026-12-26T07:33:26Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gmt-task-02.xml tests/test_gmt_gate_logs_integration.py",
+          "expect": "exit 0; results build/test-results/gmt-task-02.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:33:26Z",
+          "finished": "2026-12-26T07:33:30Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 2.81s"
+          ],
+          "output_sha256": "9ca6e9aadecd2bd74b5dc40211b4e4236114d80deb1bc928c3998b744eeab43c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.767,
+          "results": {
+            "path": "build/test-results/gmt-task-02.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 3,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gmt_hp_02_a_capability_that_did_not_run_shows_its_own_reason_and_no_old_log",
+                  "classname": "tests.test_gmt_gate_logs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ec_02_a_check_with_a_log_shows_the_end_of_this_log_and_nothing_else",
+                  "classname": "tests.test_gmt_gate_logs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_fr_01_a_failed_web_capability_shows_the_log_of_this_run",
+                  "classname": "tests.test_gmt_gate_logs_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+            "tests/test_gmt_gate_logs_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-26T07:28:42Z",
+      "red_seq": 1
+    }
+  }
+}

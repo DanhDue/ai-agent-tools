@@ -286,6 +286,39 @@ def audit_evidence(
     return problems or [f"{stem}: PASS"], bool(problems)
 
 
+def audit_load_failures(
+    root: Path, epic_path: str, stems: Sequence[str]
+) -> list[tuple[str, list[str]]]:
+    """The section `RED by load failure` over the evidence at HEAD; none without a marked row.
+
+    It only informs: it changes no result and gives no reason for a human read.
+    """
+    tasks: list[str] = []
+    marked = total = 0
+    for stem in stems:
+        try:
+            data = json.loads(
+                show(root, "HEAD", f"{epic_path}/evidence/{stem}.json") or ""
+            )
+        except ValueError:  # `audit_evidence` reports missing and malformed evidence
+            continue
+        if not well_formed(data) or "red" not in data["runs"]:
+            continue
+        rows = data["runs"]["red"]["rows"]
+        ids = rtc.load_failure_rows(rows)
+        total += len(rows)
+        marked += len(ids)
+        if ids:
+            tasks.append(f"{stem}: {', '.join(ids)}")
+    if not marked:
+        return []
+    first = (
+        f"{marked} of {total} rows: weak evidence, not equal to a failed assertion; a test "
+        "file did not load, so the run does not show that each scenario fails"
+    )
+    return [("RED by load failure", [first, *tasks])]
+
+
 def audit_protected(
     root: Path, epic_path: str, commits: list[Commit], texts: dict[str, str]
 ) -> tuple[list[str], bool]:
@@ -657,6 +690,7 @@ def build_audit(
     merge_base = git_run(root, "merge-base", base, "HEAD").decode().strip()
     evidence: list[str] = []
     legacy: list[str] = []
+    checked: list[str] = []  # the done tasks whose evidence was audited
     failed = False
     integrity_failed = False  # a check added by the verification-integrity contract; enforce mode fails on it
     for path, text in sorted(texts.items()):
@@ -665,6 +699,7 @@ def build_audit(
         if section(text, "Verification") is None:
             legacy.append(f"{Path(path).stem}: legacy — no evidence")
         else:
+            checked.append(Path(path).stem)
             items, bad = audit_evidence(root, epic_path, base, Path(path).stem, text)
             evidence += items
             unrunnable = [item for item in items if RED_UNRUNNABLE in item]
@@ -697,6 +732,7 @@ def build_audit(
         ("Anti-stub check", anti_stub),
         ("Existing tests", existing),
         ("Negative proof", proof),
+        *audit_load_failures(root, epic_path, checked),
         ("Grader amendments", audit_amendments(root, epic_path, base, texts)),
         ("Commits outside tasks", outside),
         ("Gate 5 items", gate5),

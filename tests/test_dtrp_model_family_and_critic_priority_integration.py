@@ -221,8 +221,10 @@ def test_dtrp_hp_05_no_eligible_provider_prints_the_none_line_and_warns(
     assert payload["cross_family_review"]["eligible"] == []
     assert payload["critic"]["eligible"] == []
     assert any(
-        "no provider in review.provider_priority is outside the 'anthropic' "
-        "design model family; load-bearing epics will fail closed with exit 3" in w
+        "no provider in review.provider_priority is known to be outside the 'anthropic' "
+        "design model family; a load-bearing epic falls back to a same-family reviewer "
+        "with a warning, and --strict-cross-family makes it stop with exit 3 instead."
+        in w
         for w in payload["warnings"]
     )
 

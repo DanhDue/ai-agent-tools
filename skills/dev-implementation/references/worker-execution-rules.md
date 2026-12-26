@@ -5,7 +5,7 @@ Read when: you are a Role 2.3 `task-implementer`, or you dispatch one, and need 
 ## Mechanical Verification vs. LLM Review & Tiered Execution
 
 - **Mandatory Per-Task Mechanical Verification (Role 2.3 Programmer)**: For **every task**, the Programmer must execute and pass the entire `Verification` table (`RED -> GREEN -> REGRESSION -> TIER-B -> TIER-C`):
-  1. `RED`: Exact node ID failing for the expected reason before production code changes. Exit 126 or 127 means the command could not run: the row is `FAIL` with reason `command could not run (exit <n>)`, never a valid RED.
+  1. `RED`: Exact node ID failing for the expected reason before production code changes. For a new symbol of a compiled language, first add a stub that compiles and returns a wrong value, so that the test fails by its own assertion. Exit 126 or 127 means the command could not run: the row is `FAIL` with reason `command could not run (exit <n>)`, never a valid RED.
   2. `GREEN`: New/updated unit tests for the task pass.
   3. `REGRESSION`: Full test suite of the touched module and all *Downstream Callers* from `## Impact Analysis & Blast Radius` pass (never run only the newly created unit test file).
   4. `TIER-B`: Lint/format (`ruff check`, `ruff format --check` or stack equivalent) and strict type-check (`mypy --strict` or stack equivalent) across **all** `Allowed files` (both production and new/modified test files), plus `lint-imports` / contract checks when touching cross-module imports or contracts.
@@ -93,6 +93,7 @@ When a `BLOCKED` task exposes a shared upstream assumption (contract, config, fi
 3. Validate without writes via `package_epic.py <epic_dir> --check-only`.
 4. Re-anchor via `package_epic.py <epic_dir> --revise --reason "<summary>"` (preserves active Stage 3 heartbeat stage/slots and exempts `done` tasks from `check_surgical_anchors`), then commit the `.devtool/`-only amendment (including `.devtool/epic/<epic_dir>/replay_proof.json` whenever `check_epic_readiness.py --replay` generated or refreshed it, since `package_epic.py` verifies its SHA digests without staging files).
 5. Tasks that already recorded `RED` before a `.devtool/`-only amendment commit pass Condition 5 without re-running `RED` when `<= 20` linear `.devtool/`-only commits separate `red.head` from `verify.head` and the `RED` row command/expectation is unchanged. A commit of `.agents/contract_sync.json` (an acknowledgement by `sync_contracts.py ack`) counts like a `.devtool/` commit: a commit counts when every file in it is under `.devtool/` or is that file, alone or together, and a commit that touches any other file does not.
+6. When `package_epic.py --revise` refuses because of a task that was not amended, for example while its worker still changes files, commit the amendment now and run `--revise` when that task is done.
 
 ## Headless PTY Pager Guard
 

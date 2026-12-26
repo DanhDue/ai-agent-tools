@@ -12,7 +12,7 @@ Usage:
 `run` exit codes: 0 a completed round without a Critical or Important finding; 1 a completed round with
 one; 2 every other outcome, including CHANGES REQUIRED with no finding line (the round is recorded whenever
 the reviewer ran); 3 (`EXIT_CANDIDATES_EXHAUSTED`) when `--auto-quota` exhausts all eligible `(provider, profile)`
-candidates (including fail-closed cross-family exhaustion on `load_bearing_paths` epics). `check` exit codes:
+candidates, or with `--strict-cross-family` all cross-family ones on a `load_bearing_paths` epic. `check` exit codes:
 0 nothing undecided; 1 a Critical or Important finding of the latest completed round has no decision, or a
 findings row cannot be read. `triage` prints the latest round as a skeleton to fill before acting on it, with
 a comparison of every round; exit 0, or 2 with no round. `record-decision` writes a finding decision and
@@ -540,11 +540,13 @@ _PLACEHOLDER_COUNTDOWN_LOWER: frozenset[str] = frozenset(
 
 
 def _format_quota_reset_hint(
-    q_data: Mapping[str, Any], bucket_keys: Sequence[str]
+    q_data: Mapping[str, Any], windows: Sequence[tuple[str, str]]
 ) -> str:
-    """Format `, resets=<resetTimeLocal> (<countdown>)` for quota-exhausted skip details."""
-    reset_local = ""
-    countdown = ""
+    """Format `, <label> resets=<resetTimeLocal> (<countdown>)` for each blocking `(label, bucket key)` window.
+
+    The time at the top level stands in only for `5H` and `monthly`. A window without a time, and an
+    empty list, say `reset unknown`.
+    """
 
     def _clean_countdown(raw_cd: str, local_str: str) -> str:
         cleaned = raw_cd.strip().lstrip("⏱").strip()
@@ -554,35 +556,30 @@ def _format_quota_reset_hint(
             cleaned = cleaned.replace(f"({local_str})", "").strip()
         return cleaned
 
-    for key in bucket_keys:
+    parts: list[str] = []
+    for label, key in windows:
         bucket = q_data.get(key)
         if not isinstance(bucket, Mapping):
-            continue
-        cand_local = str(
+            bucket = {}
+        reset_local = str(
             bucket.get("resetTimeLocal") or bucket.get("resetTime") or ""
         ).strip()
-        cand_cd = _clean_countdown(str(bucket.get("countdown") or ""), cand_local)
-        if cand_local or cand_cd:
-            reset_local, countdown = cand_local, cand_cd
-            break
-
-    if not reset_local and not countdown:
-        cand_local = str(
-            q_data.get("resetTimeLocal") or q_data.get("resetTime") or ""
-        ).strip()
-        cand_cd = _clean_countdown(
-            str(q_data.get("remainingCountdown") or q_data.get("countdown") or ""),
-            cand_local,
-        )
-        reset_local, countdown = cand_local, cand_cd
-
-    if reset_local and countdown:
-        return f", resets={reset_local} ({countdown})"
-    if reset_local:
-        return f", resets={reset_local}"
-    if countdown:
-        return f", resets={countdown}"
-    return ""
+        countdown = _clean_countdown(str(bucket.get("countdown") or ""), reset_local)
+        if not reset_local and not countdown and label in ("5H", "monthly"):
+            reset_local = str(
+                q_data.get("resetTimeLocal") or q_data.get("resetTime") or ""
+            ).strip()
+            countdown = _clean_countdown(
+                str(q_data.get("remainingCountdown") or q_data.get("countdown") or ""),
+                reset_local,
+            )
+        if reset_local and countdown:
+            parts.append(f", {label} resets={reset_local} ({countdown})")
+        elif reset_local or countdown:
+            parts.append(f", {label} resets={reset_local or countdown}")
+        else:
+            parts.append(f", {label} reset unknown")
+    return "".join(parts) or ", reset unknown"
 
 
 def evaluate_provider_quota(
@@ -617,30 +614,33 @@ def evaluate_provider_quota(
         pct_7d = f"{raw_7d * 100:.1f}%" if raw_7d is not None else "n/a"
         detail = f"5H={frac_5h * 100:.1f}%, 7D={pct_7d}, status={status}"
         if not ok:
+            windows = []
+            if not ok_5h:
+                windows.append(("5H", "gemini5h"))
+            if not ok_7d:
+                windows.append(("7D", "geminiWeekly"))
+            hint = _format_quota_reset_hint(quota_data, windows)
             if not status_ok:
                 if status.upper().startswith("EXHAUSTED"):
-                    hint = _format_quota_reset_hint(
-                        quota_data, ("gemini5h", "geminiWeekly")
-                    )
                     detail = f"quota: {detail}{hint}"
                 else:
                     detail = f"account status={status or 'UNKNOWN'}"
             elif not ok_5h:
-                hint = _format_quota_reset_hint(quota_data, ("gemini5h",))
                 detail = (
                     f"quota: {detail} — below 5h_min_fraction {thresh_5h * 100:.1f}%{hint}"
                 )
             else:
-                hint = _format_quota_reset_hint(quota_data, ("geminiWeekly",))
                 detail = (
                     f"quota: {detail} — below 7d_min_fraction {thresh_7d * 100:.1f}%{hint}"
                 )
         return ok, detail
 
     if cli == "kiro":
-        cp_raw = quota_data.get("creditsPool")
+        cp_key = "creditsPool"
+        cp_raw = quota_data.get(cp_key)
         if not isinstance(cp_raw, Mapping):
-            cp_raw = quota_data.get("gemini5h")
+            cp_key = "gemini5h"
+            cp_raw = quota_data.get(cp_key)
         cp = cp_raw if isinstance(cp_raw, Mapping) else {}
         frac = _safe_num(cp, "fraction", 0.0)
         limit = _safe_num(cp, "limit", 1000.0)
@@ -651,21 +651,20 @@ def evaluate_provider_quota(
         ok = status_ok and frac >= min_frac and remaining >= min_credits
         detail = f"monthly={frac * 100:.1f}% ({remaining:.1f} credits), status={status}"
         if not ok:
+            empty = frac < min_frac or remaining < min_credits
+            hint = _format_quota_reset_hint(
+                quota_data, [("monthly", cp_key)] if empty else []
+            )
             if not status_ok:
                 if status.upper().startswith("EXHAUSTED"):
-                    hint = _format_quota_reset_hint(
-                        quota_data, ("creditsPool", "gemini5h")
-                    )
                     detail = f"quota: {detail}{hint}"
                 else:
                     detail = f"account status={status or 'UNKNOWN'}"
             elif frac < min_frac:
-                hint = _format_quota_reset_hint(quota_data, ("creditsPool", "gemini5h"))
                 detail = (
                     f"quota: {detail} — below kiro_min_fraction {min_frac * 100:.1f}%{hint}"
                 )
             else:
-                hint = _format_quota_reset_hint(quota_data, ("creditsPool", "gemini5h"))
                 detail = (
                     f"quota: {detail} — below kiro_min_credits {min_credits:.1f}{hint}"
                 )
@@ -682,20 +681,33 @@ def evaluate_provider_quota(
 
     # cli == "agy"
     status_ok = status == "ACTIVE" or (not status and bool(quota_data.get("success")))
-    if not status_ok:
-        if status.upper().startswith("EXHAUSTED"):
-            hint = _format_quota_reset_hint(
-                quota_data, ("gemini5h", "argonWeekly", "claude5h")
-            )
-            return False, f"quota: status={status}{hint}"
+    if not status_ok and not status.upper().startswith("EXHAUSTED"):
         return False, f"account status={status or 'UNKNOWN'}"
     pool_mod = _pool_override if _pool_override is not None else _load_pool_module()
     eff_model = effective_model("agy", model_id)
-    offered, offer_reason = pool_mod.agy_profile_offers_model(quota_data, eff_model)
-    if not offered:
-        return False, offer_reason
+    if status_ok:
+        offered, offer_reason = pool_mod.agy_profile_offers_model(quota_data, eff_model)
+        if not offered:
+            return False, offer_reason
     q_pool = pool_mod.agy_quota_pool_for_model(eff_model)
     verdict = pool_mod.evaluate_agy_quota(quota_data, q_pool, eff_thresholds)
+    failing = {str(item.get("window")) for item in verdict.failing}
+    names = (
+        {"5h": ("claude5h", "claude5h"), "weekly": ("claudeWeekly", "claudeWeekly")}
+        if q_pool == "claude5h"
+        else {
+            "5h": ("5H", "gemini5h"),
+            "weekly": ("7D", "geminiWeekly"),
+            "argonWeekly": ("Argon", "argonWeekly"),
+        }
+    )
+    windows = [names[n] for n in ("5h", "weekly", "argonWeekly") if n in failing]
+    # The buckets alone: the time at the top level may belong to another model pool.
+    hint = _format_quota_reset_hint(
+        {key: quota_data.get(key) for _, key in windows}, windows
+    )
+    if not status_ok:
+        return False, f"quota: status={status}{hint}"
     _, raw_5h, _ = _safe_win(quota_data, "gemini5h")
     _, raw_argon, _ = _safe_win(quota_data, "argonWeekly")
     _, raw_cld5h, _ = _safe_win(quota_data, "claude5h")
@@ -707,12 +719,6 @@ def evaluate_provider_quota(
         ar_pct = (raw_argon if raw_argon is not None else 0.0) * 100
         detail = f"5H={f5_pct:.1f}%, Argon={ar_pct:.1f}%, pool={q_pool}, status={status or 'ACTIVE'}"
     if not verdict.sufficient:
-        bucket_keys = (
-            ("claude5h", "claudeWeekly")
-            if q_pool == "claude5h"
-            else (q_pool, "gemini5h", "argonWeekly")
-        )
-        hint = _format_quota_reset_hint(quota_data, bucket_keys)
         detail = f"quota: {detail}{hint}"
     return verdict.sufficient, detail
 
@@ -1015,6 +1021,7 @@ FIX_LOOP_TAG_RE = re.compile(r"\[(?:INCOMPLETE_FIX|NEW_REGRESSION)\]")
 FENCE = re.compile(r"^(`{3,})")
 _FENCE_OPEN_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
 _SYSTEM_LEVEL2_HEADING_RE = re.compile(r"^##\s+Superseded\s+Rounds(?:\b|$)")
+_LEVEL2_HEADING_RE = re.compile(r"^##\s+\S")
 _ACTIVE_ROUND_HEADING_RE = re.compile(r"^##\s*Round\s+(\d+)\b")
 _SUPERSEDED_REV_HEADING_RE = re.compile(
     r"^### Revision (\d+) — Round \d+$", re.MULTILINE
@@ -3714,7 +3721,7 @@ def rounds_in(text: str) -> list[tuple[int, list[str]]]:
                 rounds.append((int(heading.group(1)), []))
                 in_active_round = True
                 continue
-            if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+            if _LEVEL2_HEADING_RE.match(stripped):
                 in_active_round = False
                 continue
         if in_active_round and rounds:
@@ -3743,11 +3750,13 @@ def archive_superseded_rounds(review_file: Path) -> int:
 
     preamble_lines: list[str] = []
     superseded_body_lines: list[str] = []
+    other_lines: list[str] = []  # other sections, with their line ends
     extracted_rounds: list[tuple[int, list[str]]] = []
     section = "preamble"
     fence: tuple[str, int] | None = None
 
-    for line in text.splitlines():
+    for raw_line in text.splitlines(keepends=True):
+        line = raw_line.splitlines()[0]
         fence, inside_fence = _advance_fence(line, fence)
         if not inside_fence:
             stripped = line.strip()
@@ -3758,10 +3767,14 @@ def archive_superseded_rounds(review_file: Path) -> int:
             if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
                 section = "superseded"
                 continue
+            if section != "preamble" and _LEVEL2_HEADING_RE.match(stripped):
+                section = "other"
         if section == "preamble":
             preamble_lines.append(line)
         elif section == "superseded":
             superseded_body_lines.append(line)
+        elif section == "other":
+            other_lines.append(raw_line)
         else:
             extracted_rounds[-1][1].append(line)
 
@@ -3798,6 +3811,8 @@ def archive_superseded_rounds(review_file: Path) -> int:
         superseded_parts.append("\n".join(superseded_body_lines))
     superseded_parts.extend(archived_blocks)
     sections.append("\n\n".join(superseded_parts))
+    if other_lines:
+        sections.append("".join(other_lines).rstrip("\r\n"))
     new_text = "\n\n".join(sections) + "\n"
 
     fd, tmp_name = tempfile.mkstemp(
@@ -5079,56 +5094,59 @@ def _excluded_author_families(
     order: Sequence[str],
     config: Mapping[str, Any],
     real_home: Path,
-) -> tuple[list[str], list[str]]:
-    """Return `(design_fams, effective_excluded_fams)` for cross-family candidate routing."""
+) -> critic_review.AuthorFamilies:
+    """The families that may not review `kind` of the epic, judged with the providers of `order`."""
     pc = _load_persona_config_module()
     try:
         models = pc.load_persona_config(root, real_home=real_home)["models"]
     except Exception:
         models = {}
 
-    design_fams: list[str] = []
     hld_doc = (
         resolve_epic_doc(root / ".devtool" / "epic" / epic_dir, epic_dir)
         if epic_dir
         else None
     )
-    if hld_doc is not None:
-        hld_text = hld_doc.read_text(encoding="utf-8", errors="replace")
-        design_fams = list(critic_review.design_families(root, hld_text)[1])
-    else:
-        with contextlib.suppress(Exception):
-            arch_binding = pc.resolve_persona(
-                "ai_architect_reviewer", root, real_home=real_home
-            )
-            arch_fam = pc.model_family_for(arch_binding.model_id, models)
-            if arch_fam is not None:
-                design_fams = [str(arch_fam)]
+    hld_text = (
+        hld_doc.read_text(encoding="utf-8", errors="replace")
+        if hld_doc is not None
+        else ""
+    )
 
-    if kind not in ("code", "epic"):
-        return design_fams, list(design_fams)
-
-    prog_fam: str | None = None
-    with contextlib.suppress(Exception):
-        prog_binding = pc.resolve_persona("programmer", root, real_home=real_home)
-        raw_prog_fam = pc.model_family_for(prog_binding.model_id, models)
-        prog_fam = str(raw_prog_fam) if raw_prog_fam is not None else None
-
-    union_fams = sorted(set(design_fams) | ({prog_fam} if prog_fam else set()))
-    has_outside_union = False
-    for prov in order:
+    code_review = kind in ("code", "epic")
+    reviewer_families: list[str | None] = []
+    for prov in order if code_review else ():
         if prov == "ollama":
             continue
         raw_model, resolved_model, _ = _resolve_provider_model_and_thinking(
             root, real_home, prov, config
         )
-        cand_fam = _family_for_model(resolved_model, raw_model, models, pc)
-        if cand_fam is not None and cand_fam not in union_fams:
-            has_outside_union = True
-            break
+        reviewer_families.append(
+            _family_for_model(resolved_model, raw_model, models, pc)
+        )
+    return critic_review.author_families(
+        root,
+        hld_text,
+        code_review=code_review,
+        reviewer_families=reviewer_families,
+        real_home=real_home,
+    )
 
-    excluded = union_fams if has_outside_union else list(design_fams)
-    return design_fams, excluded
+
+def _author_families_of(
+    args: argparse.Namespace,
+) -> critic_review.AuthorFamilies | None:
+    """The author families that the candidate resolution of this run stored, or None."""
+    partition = getattr(args, "_candidate_partition", None)
+    return partition.get("author_families") if isinstance(partition, Mapping) else None
+
+
+def _exhaustion_list(args: argparse.Namespace, ledger: Sequence[str]) -> list[str]:
+    """The printed list of exit code 3: the excluded families first, then the candidates with their reasons."""
+    authors = _author_families_of(args)
+    if authors is None or not authors.excluded:
+        return list(ledger)
+    return [f"excluded families: {authors.describe()}", *ledger]
 
 
 def is_load_bearing_epic(
@@ -5303,9 +5321,10 @@ def _resolve_candidate_providers(
             or config.get("provider_priority")
             or list(PROVIDER_PRIORITY)
         )
-        design_fams, excluded_fams = _excluded_author_families(
+        authors = _excluded_author_families(
             root, epic_dir, kind, order, config, real_home
         )
+        excluded_fams = authors.excluded
         cross_entries: list[tuple[str, str, str, str]] = []
         same_entries: list[tuple[str, str, str, str]] = []
         unknown_skips: list[str] = []
@@ -5338,8 +5357,9 @@ def _resolve_candidate_providers(
             "same_entries": same_entries,
             "unknown_skips": unknown_skips,
             "deferred_notes": deferred_notes,
-            "design_fams": design_fams,
+            "design_fams": authors.design,
             "excluded_fams": excluded_fams,
+            "author_families": authors,
             "order": list(order),
             "explicit_cli": False,
         }
@@ -5381,7 +5401,7 @@ def _resolve_candidate_providers(
         root, real_home, single_cli, base_model, t_lvl
     )
     cfg_order = list(config.get("provider_priority") or PROVIDER_PRIORITY)
-    design_fams, excluded_fams = _excluded_author_families(
+    authors = _excluded_author_families(
         root, epic_dir, kind, cfg_order, config, real_home
     )
     single_fam = _family_for_model(resolved_model, base_model, models, pc) or "unknown"
@@ -5390,8 +5410,9 @@ def _resolve_candidate_providers(
         "same_entries": [],
         "unknown_skips": [],
         "deferred_notes": [],
-        "design_fams": design_fams,
-        "excluded_fams": excluded_fams,
+        "design_fams": authors.design,
+        "excluded_fams": authors.excluded,
+        "author_families": authors,
         "order": [single_cli],
         "explicit_cli": True,
     }
@@ -6058,6 +6079,7 @@ def _run_with_candidate_exhaustion(
         explicit_cli = not auto_quota
 
     ledger: list[str] = list(unknown_skips)
+    authors = _author_families_of(args)
     verdict_routing_meta: dict[str, str] = {}
     skipped_full: list[str] = []
     attempt_num = 0
@@ -6309,6 +6331,26 @@ def _run_with_candidate_exhaustion(
             timeout=args.timeout,
         )
 
+    warned_chosen: list[str] = []
+
+    def _warn_chosen_reviewer(provider: str, family: str) -> None:
+        """Before the first start of a reviewer of `--cli` or of the last round: say that its family may not review."""
+        if warned_chosen:
+            return
+        if explicit_cli and authors is not None and family in excluded_fams:
+            warned_chosen.append(provider)
+            # Only a review of an epic writes a record that could name the family.
+            recorded = (
+                "; the review is recorded as (same-family)"
+                if adhoc_title_prefix is None
+                else ""
+            )
+            print(
+                f"warning: {provider} is of the excluded family {family} "
+                f"({'; '.join(authors.sources[family])}){recorded}",
+                file=sys.stderr,
+            )
+
     def _try_candidate_entry(
         provider: str,
         model_id: str,
@@ -6345,6 +6387,7 @@ def _run_with_candidate_exhaustion(
                     f"falling back to same-family {provider}/default ({family})",
                     file=sys.stderr,
                 )
+            _warn_chosen_reviewer(provider, family)
 
             attempt_num += 1
             args.cli = provider
@@ -6567,6 +6610,7 @@ def _run_with_candidate_exhaustion(
                             f"falling back to same-family agy/{prof} ({family})",
                             file=sys.stderr,
                         )
+                    _warn_chosen_reviewer("agy", family)
                     args.cli = "agy"
                     args.model = model_id
                     args.thinking_level = thinking_level
@@ -6745,6 +6789,7 @@ def _run_with_candidate_exhaustion(
                 f"falling back to same-family agy/{prof} ({family})",
                 file=sys.stderr,
             )
+        _warn_chosen_reviewer("agy", family)
 
         attempt_num += 1
         args.cli = "agy"
@@ -6891,7 +6936,7 @@ def _run_with_candidate_exhaustion(
                     "error: all cross-family review provider/profile candidates exhausted on load-bearing epic (same-family fallback forbidden):",
                     file=sys.stderr,
                 )
-                for item in ledger:
+                for item in _exhaustion_list(args, ledger):
                     print(f"  - {item}", file=sys.stderr)
                 return EXIT_CANDIDATES_EXHAUSTED
             if same_entries and is_load_bearing_epic(
@@ -6922,7 +6967,7 @@ def _run_with_candidate_exhaustion(
         else "error: all review provider/profile candidates exhausted (0 verdicts produced):",
         file=sys.stderr,
     )
-    for item in ledger:
+    for item in ledger if continue_on_defect else _exhaustion_list(args, ledger):
         print(f"  - {item}", file=sys.stderr)
     return EXIT_CANDIDATES_EXHAUSTED
 
@@ -7986,6 +8031,14 @@ def run(args: argparse.Namespace) -> int:
             )
             preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] = {}
             if not is_ollama_only:
+                authors = _author_families_of(args)
+                if authors is not None and authors.dropped:
+                    print(
+                        f"note: the programmer family {authors.dropped} is not excluded, "
+                        "because no provider of the priority with a known family "
+                        "would be left to review",
+                        file=sys.stderr,
+                    )
                 has_eligible, preflight_ledger, lb_blocked = (
                     _preflight_has_eligible_candidate(
                         root=root,
@@ -8005,7 +8058,7 @@ def run(args: argparse.Namespace) -> int:
                         ),
                         file=sys.stderr,
                     )
-                    for item in preflight_ledger:
+                    for item in _exhaustion_list(args, preflight_ledger):
                         print(f"  - {item}", file=sys.stderr)
                     return EXIT_CANDIDATES_EXHAUSTED
 
@@ -9543,7 +9596,7 @@ def _upsert_round_meta_line(
             if in_header:
                 round_heading_idx = idx
             continue
-        if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+        if _LEVEL2_HEADING_RE.match(stripped):
             current_round = None
             in_header = False
             continue
@@ -9772,7 +9825,7 @@ def _record_decision_locked(
                 round_found = True
             updated_lines.append(line)
             continue
-        if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+        if _LEVEL2_HEADING_RE.match(stripped):
             current_round = None
             in_raw_output = False
             updated_lines.append(line)

@@ -97,10 +97,11 @@ A change is a modification when a line of that content is deleted or changed (wh
 
 ## Audit and the Human-Read Flag
 
-`audit_epic.py --epic-dir <epic_dir> --base <base_ref> [--require-proof] [--review-not-due|--critic-not-due]`. Gate 4 passes `--require-proof`. Sections, in order: `Evidence`, `Legacy tasks`, `Protected paths`, `Anti-stub check`, `Existing tests`, `Negative proof`, `Grader amendments`, `Commits outside tasks`, `Gate 5 items`, `Load-bearing paths`, `Red-Team Review`.
+`audit_epic.py --epic-dir <epic_dir> --base <base_ref> [--require-proof] [--review-not-due|--critic-not-due]`. Gate 4 passes `--require-proof`. Sections, in order: `Evidence`, `Legacy tasks`, `Protected paths`, `Anti-stub check`, `Existing tests`, `Negative proof`, `RED by load failure` (only when the evidence of a done task marks a row), `Grader amendments`, `Commits outside tasks`, `Gate 5 items`, `Load-bearing paths`, `Red-Team Review`.
 
 - `Existing tests`: `<path> — amended, authorised by <task_stem>: <reason> (base lines <ranges>)`, with `(<kind>)` in place of the ranges when the change has none, or `<path> — unauthorised (<kind>)`; an unauthorised item fails the audit in `enforce` mode.
 - `Negative proof`: every row that is not `PROVEN`, in the proof's line format; with `--require-proof`, `missing receipt` or `stale receipt (<key>)` fails the audit in `enforce` mode; without the flag the section reads `not run`.
+- `RED by load failure`: for each task the rows with `red_kind: "load-failure"`. A test file did not load, so they are weak evidence and not equal to a failed assertion. The section changes no result and gives no reason code.
 - `Evidence`: recorded RED evidence with exit 126 or 127 fails it.
 - `Grader amendments`: renders `(amend)` and its reason, so a late opt-in is disclosed.
 - `Load-bearing paths`: each commit path the charter calls load-bearing at the merge base or at `HEAD` (including `.agents/config/charter.json`), listed as `<short sha> <path>`, or `(merge) <path>` when changed only in a merge resolution; `charter absent` when neither side has a charter ([project-charter.md](../../dev-lifecycle/references/project-charter.md#load-bearing-paths)).

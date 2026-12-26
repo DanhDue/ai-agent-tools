@@ -1,0 +1,294 @@
+{
+  "schema": 1,
+  "task": "task_04_excluded_families",
+  "runs": {
+    "red": {
+      "head": "0714dd55804a11a6624ce695698596e637d93bb9",
+      "tree": "87b10c2b159453683a0d8f53e088fcc253bbbdd5",
+      "patch_id": "fdc201127a0104a055010978cb9f0753ea828846",
+      "started": "2026-12-26T11:00:52Z",
+      "finished": "2026-12-26T11:00:54Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_excluded_families_integration.py::test_gmt_hp_04_the_gate_2_line_of_an_epic_names_the_reviewers_and_the_source_of_each_excluded_family",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T11:00:52Z",
+          "finished": "2026-12-26T11:00:52Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_gmt_hp_04_the_gate_2_line_of_an_epic_names_the_reviewers_and_the_source_of_each_excluded_family _",
+            "tests/test_gmt_excluded_families_integration.py:220: in test_gmt_hp_04_the_gate_2_line_of_an_epic_names_the_reviewers_and_the_source_of_each_excluded_family",
+            "    lines = _text(tmp_path, repo, *command, \"--epic\", EPIC)",
+            "            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/test_gmt_excluded_families_integration.py:187: in _text",
+            "    assert done.returncode == 0, done.stderr",
+            "E   AssertionError: Error: argument review_action: invalid choice: 'demo' (choose from 'status', 'priority', 'critic-priority', 'set', 'thresholds', 'reset')",
+            "E     ",
+            "E   assert 1 == 0",
+            "E    +  where 1 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to..._action: invalid choice: 'demo' (choose from 'status', 'priority', 'critic-priority', 'set', 'thresholds', 'reset')\\n\").returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_excluded_families_integration.py::test_gmt_hp_04_the_gate_2_line_of_an_epic_names_the_reviewers_and_the_source_of_each_excluded_family",
+            "1 failed in 0.50s"
+          ],
+          "output_sha256": "bfb2a517470ebe5a40aa67834d85a278f0e2ea46bd9bbc21f24cb0a170f5297f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V2",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_excluded_families_integration.py::test_gmt_fr_02_exit_code_3_starts_with_the_excluded_families",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T11:00:52Z",
+          "finished": "2026-12-26T11:00:53Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_________ test_gmt_fr_02_exit_code_3_starts_with_the_excluded_families _________",
+            "tests/test_gmt_excluded_families_integration.py:490: in test_gmt_fr_02_exit_code_3_starts_with_the_excluded_families",
+            "    assert _items(done.stderr) == [",
+            "E   AssertionError: principal",
+            "E   assert ['codex/defau...und on PATH)'] == ['excluded fa...und on PATH)']",
+            "E     ",
+            "E     At index 0 diff: 'codex/default: SKIPPED (binary not found on PATH)' != 'excluded families: anthropic (HLD Design model claude-opus-5-6)'",
+            "E     Right contains one more item: 'claude/default: SKIPPED (binary not found on PATH)'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_excluded_families_integration.py::test_gmt_fr_02_exit_code_3_starts_with_the_excluded_families",
+            "1 failed in 0.76s"
+          ],
+          "output_sha256": "4a4629263d264ecd409e58ad651cadf8a705fbe4242cdae3fe61026fc32facdb",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 5
+    },
+    "verify": {
+      "head": "0714dd55804a11a6624ce695698596e637d93bb9",
+      "tree": "f71d4e9c29c234e385fb67feff9fcfbb20b3c863",
+      "patch_id": "a8caf72fc07c8f6ce9693b4dd261efa074a7699a",
+      "started": "2026-12-26T11:07:32Z",
+      "finished": "2026-12-26T11:12:50Z",
+      "rows": [
+        {
+          "id": "V3",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_excluded_families_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T11:07:32Z",
+          "finished": "2026-12-26T11:08:11Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 38.70s"
+          ],
+          "output_sha256": "00635b99d689bf74777bb90b65fbbb7529a87925253aea61d12d17d7a05b515b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_config_and_limits_integration.py tests/test_dtrp_model_family_and_critic_priority_integration.py tests/test_mrtr_cross_family_routing_integration.py tests/test_mrtr_audit_and_fallback_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T11:08:11Z",
+          "finished": "2026-12-26T11:09:02Z",
+          "output_tail": [
+            "........................................................................ [ 84%]",
+            ".............                                                            [100%]",
+            "85 passed in 50.88s"
+          ],
+          "output_sha256": "d33b6358c6dad1d3dfbacfeaa6b71b1dca6de3dae4f1d7760b17cfdede259967",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dtrp_critic_core_unit.py tests/test_mrtr_e2e_acceptance.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_rpe_review_exhaustion.py tests/test_rpe_lifecycle_and_docs.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T11:09:02Z",
+          "finished": "2026-12-26T11:09:37Z",
+          "output_tail": [
+            "........................................................................ [ 47%]",
+            "........................................................................ [ 95%]",
+            ".......                                                                  [100%]",
+            "151 passed in 34.85s"
+          ],
+          "output_sha256": "b12e050b70d4862cf4bb2cee0862b3c654c6b323edce9ed1915505a536f4b908",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_runner_arbiter.py tests/test_fpg_persona_config.py tests/test_urc_dev_config_cli.py tests/test_urc_end_to_end_acceptance.py tests/test_rvi_provider_ready_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T11:09:37Z",
+          "finished": "2026-12-26T11:10:40Z",
+          "output_tail": [
+            "........................................................................ [ 71%]",
+            ".............................                                            [100%]",
+            "101 passed in 63.36s (0:01:03)"
+          ],
+          "output_sha256": "cffa3ee3d9b2dfc25d0eb066d86e822aa88cb7c0c4206a4704d0e676116d93e0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_external_review.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T11:10:40Z",
+          "finished": "2026-12-26T11:12:09Z",
+          "output_tail": [
+            "..................................................................... [ 93%]",
+            ".....                                                                    [100%]",
+            "74 passed, 3 subtests passed in 88.07s (0:01:28)"
+          ],
+          "output_sha256": "63a42670f8408d2fff4a848ec823a9eeb852a8b46d43d1e85929a18ab939d068",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/critic_review.py skills/dev-implementation/resources/scripts/run_external_review.py scripts/dev_config.py tests/test_gmt_excluded_families_integration.py tests/test_mrtr_config_and_limits_integration.py tests/test_dtrp_model_family_and_critic_priority_integration.py tests/test_mrtr_cross_family_routing_integration.py && ruff format --check scripts/dev_config.py tests/test_gmt_excluded_families_integration.py tests/test_mrtr_config_and_limits_integration.py tests/test_dtrp_model_family_and_critic_priority_integration.py tests/test_mrtr_cross_family_routing_integration.py && mypy --ignore-missing-imports --follow-imports=silent skills/dev-implementation/resources/scripts/critic_review.py skills/dev-implementation/resources/scripts/run_external_review.py scripts/dev_config.py tests/test_gmt_excluded_families_integration.py tests/test_mrtr_config_and_limits_integration.py tests/test_dtrp_model_family_and_critic_priority_integration.py tests/test_mrtr_cross_family_routing_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T11:12:09Z",
+          "finished": "2026-12-26T11:12:09Z",
+          "output_tail": [
+            "All checks passed!",
+            "5 files already formatted",
+            "Success: no issues found in 7 source files"
+          ],
+          "output_sha256": "db8591957d7b8b110fba892e3263c57b0a8aa08283b2b08b750798da3af9adda",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V9",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gmt-task-04.xml tests/test_gmt_excluded_families_integration.py",
+          "expect": "exit 0; results build/test-results/gmt-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T11:12:09Z",
+          "finished": "2026-12-26T11:12:48Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 38.56s"
+          ],
+          "output_sha256": "fe1f3e040ba1d1784a8da7e2cd3c133f3f5259ec8720eb307e0448a125c948ee",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/gmt-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 7,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gmt_hp_04_the_gate_2_line_of_an_epic_names_the_reviewers_and_the_source_of_each_excluded_family",
+                  "classname": "tests.test_gmt_excluded_families_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ec_05_the_source_of_the_design_family_is_always_named",
+                  "classname": "tests.test_gmt_excluded_families_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ec_06_a_programmer_family_that_would_leave_no_reviewer_is_not_excluded_and_the_text_says_so",
+                  "classname": "tests.test_gmt_excluded_families_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_st_02_the_text_about_a_load_bearing_epic_says_what_the_runner_does",
+                  "classname": "tests.test_gmt_excluded_families_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ar_03_the_runner_the_critic_module_and_the_configuration_tool_exclude_the_same_families",
+                  "classname": "tests.test_gmt_excluded_families_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_fr_02_exit_code_3_starts_with_the_excluded_families",
+                  "classname": "tests.test_gmt_excluded_families_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_fr_03_a_chosen_reviewer_of_an_excluded_family_starts_with_a_warning",
+                  "classname": "tests.test_gmt_excluded_families_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/dev_config.py",
+            "skills/dev-implementation/resources/scripts/critic_review.py",
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "tests/test_dtrp_model_family_and_critic_priority_integration.py",
+            "tests/test_gmt_excluded_families_integration.py",
+            "tests/test_mrtr_config_and_limits_integration.py",
+            "tests/test_mrtr_cross_family_routing_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-26T11:00:54Z",
+      "red_seq": 5
+    }
+  }
+}

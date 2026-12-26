@@ -1,0 +1,246 @@
+{
+  "schema": 1,
+  "task": "task_03_quota_reset",
+  "runs": {
+    "red": {
+      "head": "01402d3d8bf67eee1efeb53bb74fe476005be6ed",
+      "tree": "978bffe943666b965b432bc87cc23fe0bed8cd54",
+      "patch_id": "34225010fb2d323b40de04f5d9e429ebaf487b9c",
+      "started": "2026-12-26T07:46:49Z",
+      "finished": "2026-12-26T07:46:51Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_quota_reset_integration.py::test_gmt_hp_03_an_exhausted_codex_account_names_the_reset_of_the_weekly_window",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:46:49Z",
+          "finished": "2026-12-26T07:46:50Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_gmt_hp_03_an_exhausted_codex_account_names_the_reset_of_the_weekly_window _",
+            "tests/test_gmt_quota_reset_integration.py:196: in test_gmt_hp_03_an_exhausted_codex_account_names_the_reset_of_the_weekly_window",
+            "    assert rer.evaluate_provider_quota(\"codex\", quota) == (",
+            "E   AssertionError: assert (False, 'quot...resets=15:00') == (False, 'quot...6:00 (1d 6h)')",
+            "E     ",
+            "E     At index 1 diff: 'quota: 5H=100.0%, 7D=0.0%, status=EXHAUSTED, resets=15:00' != 'quota: 5H=100.0%, 7D=0.0%, status=EXHAUSTED, 7D resets=2026-12-27 06:00 (1d 6h)'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_quota_reset_integration.py::test_gmt_hp_03_an_exhausted_codex_account_names_the_reset_of_the_weekly_window",
+            "1 failed in 0.18s"
+          ],
+          "output_sha256": "b9ed98fd7d25f114a713ab352185a65ded7ec7b476ab6780536bd1bb542c7084",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V2",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_quota_reset_integration.py::test_gmt_ec_04_an_exhausted_account_without_an_empty_window_says_that_the_reset_is_unknown",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:46:50Z",
+          "finished": "2026-12-26T07:46:50Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_gmt_ec_04_an_exhausted_account_without_an_empty_window_says_that_the_reset_is_unknown _",
+            "tests/test_gmt_quota_reset_integration.py:252: in test_gmt_ec_04_an_exhausted_account_without_an_empty_window_says_that_the_reset_is_unknown",
+            "    assert detail.endswith(\", reset unknown\"), f\"{cli} {model_id}: {detail}\"",
+            "E   AssertionError: claude None: quota: 5H=80.0%, 7D=80.0%, status=EXHAUSTED, resets=15:00 (2h 10m)",
+            "E   assert False",
+            "E    +  where False = <built-in method endswith of str object at 0x1097eee20>(', reset unknown')",
+            "E    +    where <built-in method endswith of str object at 0x1097eee20> = 'quota: 5H=80.0%, 7D=80.0%, status=EXHAUSTED, resets=15:00 (2h 10m)'.endswith",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_quota_reset_integration.py::test_gmt_ec_04_an_exhausted_account_without_an_empty_window_says_that_the_reset_is_unknown",
+            "1 failed in 0.11s"
+          ],
+          "output_sha256": "36d785eb902c61b59498e8a9d4ece14a473f4e6caa23b3e1b552e39cda8d00c7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 2
+    },
+    "verify": {
+      "head": "01402d3d8bf67eee1efeb53bb74fe476005be6ed",
+      "tree": "614734a16c785cc5b05a70f085486a1a7f38a4a3",
+      "patch_id": "9895a95416b6c54b43b77f507a20b8e7976a8536",
+      "started": "2026-12-26T07:46:56Z",
+      "finished": "2026-12-26T07:55:01Z",
+      "rows": [
+        {
+          "id": "V3",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_quota_reset_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:46:56Z",
+          "finished": "2026-12-26T07:46:57Z",
+          "output_tail": [
+            "....                                                                     [100%]",
+            "4 passed in 0.51s"
+          ],
+          "output_sha256": "d23041cfe2de1c1c0d15e48de6668f78ba2054f91eeccb7b8463506371c5771b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_external_review.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:46:57Z",
+          "finished": "2026-12-26T07:48:47Z",
+          "output_tail": [
+            "..................................................................... [ 93%]",
+            ".....                                                                    [100%]",
+            "74 passed, 3 subtests passed in 110.47s (0:01:50)"
+          ],
+          "output_sha256": "0ecbada4992853f736a7c1decf7222bd1049249bc3804102fe1ec57aa85b66c5",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpe_review_exhaustion.py tests/test_rvi_provider_ready_integration.py tests/test_urc_external_review_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:48:47Z",
+          "finished": "2026-12-26T07:52:02Z",
+          "output_tail": [
+            "..........................................                               [100%]",
+            "42 passed in 53.41s"
+          ],
+          "output_sha256": "07e9eaf56e55895830cf13d975cf61adabe457e071181ce87796a167abcddb2d",
+          "test_state_wait_seconds": 4.066,
+          "slot_wait_seconds": 136.31
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_runner_isolation_and_preflight_integration.py tests/test_erif_e2e_acceptance_integration.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_rpe_pool_headroom_and_buckets.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:52:02Z",
+          "finished": "2026-12-26T07:52:59Z",
+          "output_tail": [
+            "......................................................................   [100%]",
+            "70 passed in 56.98s"
+          ],
+          "output_sha256": "e03646bae4e5496c19927b35d5be65cf32275215cb5087146714c3409e284550",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/run_external_review.py tests/test_gmt_quota_reset_integration.py && ruff format --check tests/test_gmt_quota_reset_integration.py && mypy --ignore-missing-imports --follow-imports=silent skills/dev-implementation/resources/scripts/run_external_review.py tests/test_gmt_quota_reset_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:52:59Z",
+          "finished": "2026-12-26T07:52:59Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "ac6d536e1dab7c2a33fc9a0a1c69c3192d2f37ddb459b78e53334861c3dccf91",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gmt-task-03.xml tests/test_gmt_quota_reset_integration.py",
+          "expect": "exit 0; results build/test-results/gmt-task-03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T07:52:59Z",
+          "finished": "2026-12-26T07:54:59Z",
+          "output_tail": [
+            "....                                                                     [100%]",
+            "4 passed in 0.50s"
+          ],
+          "output_sha256": "f51eaaec144912f13bf37d58abf5385ddf03e10e4d7a215bf8baa5d4c3b540e9",
+          "test_state_wait_seconds": 118.83,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/gmt-task-03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 4,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gmt_hp_03_an_exhausted_codex_account_names_the_reset_of_the_weekly_window",
+                  "classname": "tests.test_gmt_quota_reset_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ec_03_each_provider_names_every_window_that_blocks_with_its_own_reset",
+                  "classname": "tests.test_gmt_quota_reset_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ec_04_an_exhausted_account_without_an_empty_window_says_that_the_reset_is_unknown",
+                  "classname": "tests.test_gmt_quota_reset_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ar_02_exit_code_3_carries_the_reset_hints_to_the_reader",
+                  "classname": "tests.test_gmt_quota_reset_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "tests/test_gmt_quota_reset_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-26T07:46:51Z",
+      "red_seq": 2
+    }
+  }
+}

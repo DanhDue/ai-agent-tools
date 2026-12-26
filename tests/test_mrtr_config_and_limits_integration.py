@@ -289,8 +289,9 @@ def test_mrtr_ar_01_isolated_tmp_path_sentinel_and_single_family_warning(
         "source": "global",
     }
     expected_fragment = (
-        "no provider in review.provider_priority is outside the 'anthropic' "
-        "design model family; load-bearing epics will fail closed with exit 3"
+        "no provider in review.provider_priority is known to be outside the 'anthropic' "
+        "design model family; a load-bearing epic falls back to a same-family reviewer "
+        "with a warning, and --strict-cross-family makes it stop with exit 3 instead."
     )
     assert any(expected_fragment in w for w in payload["warnings"])
 
@@ -509,7 +510,7 @@ class TestMrtrConfigAndLimitsIntegration:
         assert state["eligible"] == []
         warnings = dev_config._cross_family_review_warnings(state)
         assert len(warnings) == 1
-        assert "outside the 'unknown' design model family" in warnings[0]
+        assert "the design model has no known family" in warnings[0]
 
     def test_mrtr_fr_01_refusals_preserve_existing_files_byte_identical(
         self,

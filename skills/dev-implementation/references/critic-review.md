@@ -26,8 +26,8 @@ Their adversarial capabilities now run directly inside **Principal Review** (`pr
 Under `--auto-quota`, `run_external_review.py` partitions `review.provider_priority` in forward priority order by model family ([critic-settings.md](../../dev-config/references/critic-settings.md)):
 
 - **Cross-family first**: Stage 2 excludes `design_families` (from the HLD's `- **Design model**:` line, or `ai_architect_reviewer` binding); Stage 3/4 also excludes the `programmer` model family whenever at least one non-`ollama` provider in `review.provider_priority` maps to a distinct known family outside both. Models with unknown family are never classified as cross-family.
-- **Load-bearing fail-closed guard (`exit 3`)**: When an epic touches any `.agents/config/charter.json` `load_bearing_paths` (detected via Stage 2 `R10` task `Allowed files` or Stage 3/4 `git diff` / charter diff) and every cross-family `(provider, profile)` candidate is exhausted, `run_external_review.py` exits `3` (`EXIT_CANDIDATES_EXHAUSTED`) without invoking any same-family provider.
-- **Non-load-bearing fallback disclosure**: On non-load-bearing work, falling back to a same-family provider after cross-family exhaustion emits an explicit `stderr` warning, writes `- **Family**: <family> (same-family fallback)` and `- **Skipped**: <summary>` in round metadata (pool profiles are written as counts per reason, and the list per candidate is in the git-ignored `build/reviews/`), and raises `same-family-review` in `HUMAN_READ_REQUIRED`.
+- **Load-bearing guard (`--strict-cross-family`)**: When an epic touches any `.agents/config/charter.json` `load_bearing_paths` (detected via Stage 2 `R10` task `Allowed files` or Stage 3/4 `git diff` / charter diff) and every cross-family `(provider, profile)` candidate is exhausted, `run_external_review.py --auto-quota` still falls back to a same-family reviewer with a warning; only with `--strict-cross-family` does it exit `3` (`EXIT_CANDIDATES_EXHAUSTED`) instead, without invoking any same-family provider.
+- **Fallback disclosure**: Falling back to a same-family provider after cross-family exhaustion, on load-bearing work too, emits an explicit `stderr` warning, writes `- **Family**: <family> (same-family fallback)` and `- **Skipped**: <summary>` in round metadata (pool profiles are written as counts per reason, and the list per candidate is in the git-ignored `build/reviews/`), and raises `same-family-review` in `HUMAN_READ_REQUIRED`.
 
 ## Commands and Exit Codes
 
@@ -42,7 +42,7 @@ Exit codes of active review runs and reports:
 - `0`: review passed (`Verdict: PASS`), or `review-report` / `triage` succeeded.
 - `1`: review completed and recorded a verdict with blocking findings (`CHANGES REQUIRED`).
 - `2`: usage/contract error, unparseable verdict, dirty tree, max rounds reached without `--force`, or invocation of retired `--kind critic`, `critic-eligibility`, or `critic-decision` (`ADR 0002`).
-- `3`: `EXIT_CANDIDATES_EXHAUSTED` — all eligible `(provider, profile)` candidates spent, or all cross-family candidates spent on a load-bearing epic.
+- `3`: `EXIT_CANDIDATES_EXHAUSTED` — no reviewer that the run may use is left (all eligible `(provider, profile)` candidates spent); a load-bearing epic without a free cross-family reviewer falls back to a same-family one with a warning under `--auto-quota`, and only `--strict-cross-family` makes it end with this code instead.
 
 ## Single SHA-Bound Record and Historical Fallback
 

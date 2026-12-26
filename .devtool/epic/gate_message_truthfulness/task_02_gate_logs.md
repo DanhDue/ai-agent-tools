@@ -1,13 +1,13 @@
 ---
 id: "task_02_gate_logs"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate_message_truthfulness"
 dueDate: null
 created: "2026-12-26T00:00:00Z"
-modified: "2026-12-26T00:00:00Z"
-completedAt: null
+modified: "2026-12-26T07:33:59Z"
+completedAt: "2026-12-26T07:33:59Z"
 labels: ["feature", "bugfix"]
 order: "a02"
 review_tier: "standard"
@@ -102,13 +102,13 @@ Then the line "GATE_FAIL:" of "lint" is followed by "lint broke now", the line o
 
 ## Definition of Done
 
-- [ ] A skipped capability shows its own reason and no text of an earlier run (V2)
-- [ ] A failed check shows the last 25 lines of the log of this run (V2)
-- [ ] The web provider follows the same rule (V2)
-- [ ] The suites that read the compact output pass without a change (V3, V4)
-- [ ] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1)
-- [ ] The static checks pass on the files of this task (V5)
-- [ ] The 3 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-02.xml` (V6)
+- [x] A skipped capability shows its own reason and no text of an earlier run (V2) — exit 0, 3 passed
+- [x] A failed check shows the last 25 lines of the log of this run (V2) — exit 0, 3 passed
+- [x] The web provider follows the same rule (V2) — exit 0, 3 passed
+- [x] The suites that read the compact output pass without a change (V3, V4) — exit 0, 19 passed and 103 passed
+- [x] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1) — exit 1, the old log line was printed in place of the skip reason
+- [x] The static checks pass on the files of this task (V5) — exit 0, ruff and mypy clean
+- [x] The 3 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-02.xml` (V6) — exit 0, 3 tests, 0 failures, 0 errors, 0 skipped
 
 ## Dependencies & Blockers
 

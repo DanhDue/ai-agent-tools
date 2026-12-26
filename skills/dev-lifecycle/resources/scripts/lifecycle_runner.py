@@ -81,6 +81,7 @@ HARD_HALT_SAFETY_FLOOR_CODES: frozenset[str] = frozenset(
 )
 _HIGH_RISK_LABELS: frozenset[str] = HIGH_RISK_LABELS
 _SYSTEM_LEVEL2_HEADING_RE = re.compile(r"^##\s+Superseded\s+Rounds(?:\b|$)")
+_LEVEL2_HEADING_RE = re.compile(r"^##\s+\S")
 _ACTIVE_ROUND_HEADING_RE = re.compile(r"^##\s*Round\s+(\d+)\b")
 _SUPERSEDED_REV_HEADING_RE = re.compile(r"^### Revision (\d+) — Round \d+$")
 _ROUND_SHA_META_RE = re.compile(
@@ -1959,13 +1960,15 @@ class LifecycleRunner:
         if review_file.is_file():
             with contextlib.suppress(OSError):
                 review_text = review_file.read_text(encoding="utf-8")
-                section_re = re.compile(
-                    rf"^## Round {max_rounds}\b(.*?)(?=^## Round \d+\b|\Z)",
-                    re.MULTILINE | re.DOTALL,
-                )
-                match = section_re.search(review_text)
-                if match and "fixed in " in match.group(1).lower():
-                    return True
+                in_target_round = False
+                for line in _strip_markdown_fences(review_text).splitlines():
+                    stripped = line.strip()
+                    if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
+                        in_target_round = int(heading.group(1)) == max_rounds
+                    elif _LEVEL2_HEADING_RE.match(stripped):
+                        in_target_round = False
+                    elif in_target_round and "fixed in " in stripped.lower():
+                        return True
 
         plan_filename, _ = self._fix_plan_artifact_for_stage(
             "principal_review" if is_principal else "cross_model_review",
@@ -3975,7 +3978,7 @@ class LifecycleRunner:
                             if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
                                 in_target_round = int(heading.group(1)) == round_num
                                 in_raw_output = False
-                            elif _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+                            elif _LEVEL2_HEADING_RE.match(stripped):
                                 in_target_round = False
                                 in_raw_output = False
                         if in_target_round and not inside_fence:
@@ -4109,7 +4112,7 @@ class LifecycleRunner:
                             if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
                                 in_target_round = int(heading.group(1)) == round_num
                                 in_raw_output = False
-                            elif _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+                            elif _LEVEL2_HEADING_RE.match(stripped):
                                 in_target_round = False
                                 in_raw_output = False
                         if in_target_round and not inside_fence:
@@ -4345,17 +4348,17 @@ class LifecycleRunner:
             return {}
         meta: dict[str, str] = {}
         in_target_header = False
-        in_fence = False
+        fence: tuple[str, int] | None = None
         for raw_line in text.splitlines():
             stripped = raw_line.strip()
-            if stripped.startswith(("```", "~~~")):
-                in_fence = not in_fence
-                continue
+            fence, in_fence = _advance_markdown_fence(raw_line, fence)
             if in_fence:
                 continue
-            if stripped.startswith("## "):
-                heading = re.match(r"^##\s+Round\s+(\d+)\b", stripped)
-                in_target_header = bool(heading and int(heading.group(1)) == round_num)
+            if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
+                in_target_header = int(heading.group(1)) == round_num
+                continue
+            if _LEVEL2_HEADING_RE.match(stripped):
+                in_target_header = False
                 continue
             if not in_target_header:
                 continue
@@ -6956,7 +6959,7 @@ class LifecycleRunner:
                 if in_header:
                     heading_idx = idx
                 continue
-            if _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+            if _LEVEL2_HEADING_RE.match(stripped):
                 in_header = False
                 continue
             if not in_header:
@@ -7038,7 +7041,7 @@ class LifecycleRunner:
                             if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
                                 in_target_round = int(heading.group(1)) == round_num
                                 in_raw_output = False
-                            elif _SYSTEM_LEVEL2_HEADING_RE.match(stripped):
+                            elif _LEVEL2_HEADING_RE.match(stripped):
                                 in_target_round = False
                                 in_raw_output = False
                         if in_target_round and not inside_fence:
@@ -7157,11 +7160,11 @@ class LifecycleRunner:
         current_round_num: int | None = None
         current_round_label = "Round 1"
         current_sha = ""
-        in_fence = False
+        fence: tuple[str, int] | None = None
         in_raw_output = False
         skip_non_finding_section = False
+        outside_round = False  # in a section behind a round
 
-        round_re = re.compile(r"^##\s+Round\s+(\d+)\b")
         non_finding_heading_re = re.compile(
             r"^##\s+(?:Round\s+Comparison|Passes|Top\s+\d+\s+Highest-Risk\s+Findings)\b",
             re.IGNORECASE,
@@ -7177,18 +7180,20 @@ class LifecycleRunner:
 
         for raw_line in markdown_text.splitlines():
             stripped = raw_line.strip()
-            if stripped.startswith("```"):
-                in_fence = not in_fence
-                continue
+            fence, in_fence = _advance_markdown_fence(raw_line, fence)
 
             if not in_fence:
-                r_match = round_re.match(stripped)
+                r_match = _ACTIVE_ROUND_HEADING_RE.match(stripped)
                 if r_match:
                     current_round_num = int(r_match.group(1))
                     current_round_label = f"Round {current_round_num}"
                     current_sha = ""
                     in_raw_output = False
                     skip_non_finding_section = False
+                    outside_round = False
+                    continue
+                if current_round_num is not None and _LEVEL2_HEADING_RE.match(stripped):
+                    outside_round = True
                     continue
 
                 if armed_triage and not in_raw_output and re.match(r"^##\s+", stripped):
@@ -7201,7 +7206,7 @@ class LifecycleRunner:
                 in_raw_output = True
                 continue
 
-            if in_fence or in_raw_output or skip_non_finding_section:
+            if in_fence or in_raw_output or skip_non_finding_section or outside_round:
                 continue
 
             if target_round is not None and current_round_num != target_round:

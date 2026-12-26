@@ -57,6 +57,7 @@ try:
         _review_own_round_sections,
         _scan_cache_scope,
         _scan_round_headings,
+        _strip_fenced_code_blocks,
         add_tracked_project,
         build_initial_tracked_projects,
         design_spec_paths,
@@ -1413,48 +1414,47 @@ def parse_review_results(
             with contextlib.suppress(ValueError):
                 result["round"] = int(m_r.group(1) or m_r.group(2))
 
-    # Parse metadata from round_content
-    m_verdict = _REVIEW_VERDICT_RE.search(round_content)
+    # A raw output may quote a record: header fields and table are read outside code fences
+    visible = _strip_fenced_code_blocks(round_content)
+
+    # Parse metadata from the round
+    m_verdict = _REVIEW_VERDICT_RE.search(visible)
     if m_verdict and m_verdict.group(1).strip():
         result["verdict"] = m_verdict.group(1).strip()
 
     m_sha = re.search(
         r"(?:Candidate Commit SHA|\*\*Candidate Commit SHA\*\*|- \*\*Candidate Commit SHA\*\*|\*\*SHA\*\*|- \*\*SHA\*\*):\s*`?([0-9a-fA-F]+)`?",
-        round_content,
+        visible,
     )
     if m_sha:
         result["sha"] = m_sha.group(1)
 
     m_reviewer = re.search(
         r"(?:Reviewer / Provider|\*\*Reviewer / Provider\*\*|- \*\*Reviewer / Provider\*\*|\*\*Reviewer\*\*|\*\*CLI\*\*|- \*\*Reviewer\*\*|- \*\*CLI\*\*):\s*([^\n]+)",
-        round_content,
+        visible,
     )
     if m_reviewer:
         result["reviewer"] = m_reviewer.group(1).strip()
 
     m_model = re.search(
-        r"(?:\*\*Model\*\*|- \*\*Model\*\*|Model\*\*):\s*([^\n]+)", round_content
+        r"(?:\*\*Model\*\*|- \*\*Model\*\*|Model\*\*):\s*([^\n]+)", visible
     )
     if m_model:
         result["model"] = m_model.group(1).strip()
 
     m_thinking = re.search(
-        r"(?:\*\*Thinking\*\*|- \*\*Thinking\*\*):\s*([^\n]+)", round_content
+        r"(?:\*\*Thinking\*\*|- \*\*Thinking\*\*):\s*([^\n]+)", visible
     )
     if m_thinking:
         result["thinking"] = m_thinking.group(1).strip()
 
-    m_kind = re.search(r"(?:\*\*Kind\*\*|- \*\*Kind\*\*):\s*([^\n]+)", round_content)
+    m_kind = re.search(r"(?:\*\*Kind\*\*|- \*\*Kind\*\*):\s*([^\n]+)", visible)
     if m_kind:
         result["kind"] = m_kind.group(1).strip()
 
     # Clean active round section to isolate only its immediate table before Raw Output or prompt logs
-    m_raw_split = re.search(
-        r"(?m)^(?:Raw output:|### Earlier Rounds|```)", round_content
-    )
-    table_section = (
-        round_content[: m_raw_split.start()] if m_raw_split else round_content
-    )
+    m_raw_split = re.search(r"(?m)^(?:Raw output:|### Earlier Rounds|```)", visible)
+    table_section = visible[: m_raw_split.start()] if m_raw_split else visible
 
     # Parse 5/6-column triage tables with header-aware column detection
     lines = table_section.splitlines()
@@ -1540,15 +1540,13 @@ def parse_review_results(
     result["findings"] = findings
 
     # Parse raw output
-    m_raw = re.search(
-        r"Raw output:\s*\n+```(?:text)?\s*\n(.*?)\n```",
-        round_content,
-        re.DOTALL,
-    )
+    # The runner takes a fence longer than each one in the output, so it ends at its own mark.
+    block = r"(`{3,}|~{3,})(?:text)?\s*\n(.*?)\n\1"
+    m_raw = re.search(rf"Raw output:\s*\n+{block}", round_content, re.DOTALL)
     if not m_raw:
-        m_raw = re.search(r"```(?:text)?\s*\n(.*?)\n```", round_content, re.DOTALL)
+        m_raw = re.search(block, round_content, re.DOTALL)
     if m_raw:
-        raw_text = m_raw.group(1).strip()
+        raw_text = m_raw.group(2).strip()
         result["has_raw_output"] = bool(raw_text)
         result["raw_output_bytes"] = len(raw_text.encode("utf-8"))
         result["raw_output"] = raw_text if include_raw else ""

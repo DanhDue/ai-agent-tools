@@ -1235,25 +1235,27 @@ def _is_completed_verdict_value(value: str) -> bool:
 
 def _has_completed_verdict(text: str) -> bool:
     """Return True when `text` has a verdict line whose value is not empty or a placeholder."""
-    match = _REVIEW_VERDICT_RE.search(text)
+    match = _REVIEW_VERDICT_RE.search(_strip_fenced_code_blocks(text))
     return match is not None and _is_completed_verdict_value(match.group(1))
 
 
 def _scan_round_headings(content: str) -> list[tuple[int, list[str]]]:
     """Scan `## Round N` sections using a fence-aware parser."""
-    fence_pattern = re.compile(r"^(`{3,}|~{3,})")
     parsed_rounds: list[tuple[int, list[str]]] = []
-    current_fence = ""
+    in_round = False
+    fence: tuple[str, int] | None = None
     for line in content.splitlines():
-        fence_match = fence_pattern.match(line)
-        if current_fence:
-            if line.rstrip() == current_fence:
-                current_fence = ""
-        elif fence_match:
-            current_fence = fence_match.group(1)
-        elif heading_match := re.fullmatch(r"##\s+Round\s+(\d+)", line.strip()):
-            parsed_rounds.append((int(heading_match.group(1)), []))
-        elif parsed_rounds:
+        fence, inside_fence = _advance_fence(line, fence)
+        if not inside_fence:
+            stripped = line.strip()
+            if heading := _ACTIVE_ROUND_HEADING_RE.match(stripped):
+                parsed_rounds.append((int(heading.group(1)), []))
+                in_round = True
+                continue
+            if _LEVEL2_HEADING_RE.match(stripped):
+                in_round = False
+                continue
+        if in_round:
             parsed_rounds[-1][1].append(line)
     return parsed_rounds
 
@@ -4248,9 +4250,26 @@ def _shas_match(sha_a: str, sha_b: str) -> bool:
     return a.startswith(b) or b.startswith(a)
 
 
-_SYSTEM_LEVEL2_HEADING_RE = re.compile(r"^##\s+Superseded\s+Rounds(?:\b|$)")
+_LEVEL2_HEADING_RE = re.compile(r"^##\s+\S")
 _ACTIVE_ROUND_HEADING_RE = re.compile(r"^##\s*Round\s+(\d+)\b")
 _FENCE_OPEN_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
+
+
+def _advance_fence(
+    raw_line: str, fence: tuple[str, int] | None
+) -> tuple[tuple[str, int] | None, bool]:
+    """Track CommonMark backtick/tilde code fences; return `(next_fence, is_fence_or_inside)`."""
+    if fence is not None:
+        ch, length = fence
+        if re.match(rf"^[ ]{{0,3}}{re.escape(ch)}{{{length},}}[ \t]*$", raw_line):
+            return None, True
+        return fence, True
+    match = _FENCE_OPEN_RE.match(raw_line)
+    if match:
+        marker, rest = match.group(1), match.group(2)
+        if marker[0] != "`" or "`" not in rest:
+            return (marker[0], len(marker)), True
+    return None, False
 
 
 def _strip_fenced_code_blocks(text: str) -> str:
@@ -4258,18 +4277,9 @@ def _strip_fenced_code_blocks(text: str) -> str:
     out: list[str] = []
     fence: tuple[str, int] | None = None
     for raw_line in text.splitlines():
-        if fence is not None:
-            ch, length = fence
-            if re.match(rf"^[ ]{{0,3}}{re.escape(ch)}{{{length},}}[ \t]*$", raw_line):
-                fence = None
-            continue
-        match = _FENCE_OPEN_RE.match(raw_line)
-        if match:
-            marker, rest = match.group(1), match.group(2)
-            if marker[0] != "`" or "`" not in rest:
-                fence = (marker[0], len(marker))
-                continue
-        out.append(raw_line)
+        fence, inside_fence = _advance_fence(raw_line, fence)
+        if not inside_fence:
+            out.append(raw_line)
     return "\n".join(out)
 
 
@@ -4307,7 +4317,7 @@ def _parse_review_rounds_summary(
                     parsed_rounds.append((_safe_int_val(heading.group(1), 1), []))
                     in_active_round = True
                     continue
-                if _SYSTEM_LEVEL2_HEADING_RE.match(stripped_heading):
+                if _LEVEL2_HEADING_RE.match(stripped_heading):
                     in_active_round = False
                     continue
                 if in_active_round and parsed_rounds:
@@ -7094,8 +7104,8 @@ def _scan_repo_impl(
                 continue
             if exec_entry is None and norm_ep_slug not in resumed:
                 decision_row = _match_pending_decision_for_epic(pd_snapshot, slug)
-                waiting = (
-                    bool(decision_row) and decision_row.get("active", True) is True
+                waiting = bool(
+                    decision_row and decision_row.get("active", True) is True
                 )
                 quiet_since = None if waiting else _quiet_since(repo_path, ep, now_utc)
                 if quiet_since:

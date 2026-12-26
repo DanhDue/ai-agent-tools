@@ -1,0 +1,160 @@
+{
+  "schema": 1,
+  "task": "task_10_registration_and_acceptance",
+  "runs": {
+    "red": {
+      "head": "a6ae1005986bf1d4dc38c1fcea4b716dac06ced5",
+      "tree": "8cb4118ee7aeefbaf50678684dffa2147487d14d",
+      "patch_id": "6190f41c97856daa023a2585ef41c39711c31cbc",
+      "started": "2026-12-26T14:56:40Z",
+      "finished": "2026-12-26T14:56:41Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_end_to_end_integration.py::test_gmt_st_07_the_epic_is_registered_for_every_full_run_and_announced",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T14:56:40Z",
+          "finished": "2026-12-26T14:56:40Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____ test_gmt_st_07_the_epic_is_registered_for_every_full_run_and_announced ____",
+            "tests/test_gmt_end_to_end_integration.py:407: in test_gmt_st_07_the_epic_is_registered_for_every_full_run_and_announced",
+            "    assert sorted(entry for entry in entries if entry[0] == SECTION) == [",
+            "E   AssertionError: assert [] == [('70', 'pyte...'False'), ...]",
+            "E     ",
+            "E     Right contains 10 more items, first extra item: ('70', 'pytest', 'tests/test_gmt_concurrent_work_integration.py', '20', 'False')",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_end_to_end_integration.py::test_gmt_st_07_the_epic_is_registered_for_every_full_run_and_announced",
+            "1 failed in 0.04s"
+          ],
+          "output_sha256": "8eaa977200133a1816835ee046e132e0af83999c2d2516a23adc90269cd4e77d"
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "a6ae1005986bf1d4dc38c1fcea4b716dac06ced5",
+      "tree": "1bc02a222df010410a66f8b872d2eb978f81ae3a",
+      "patch_id": "c79c579a79229f7dcf154f9eaae2fa026b8d7ed4",
+      "started": "2026-12-26T14:59:46Z",
+      "finished": "2026-12-26T15:00:35Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_end_to_end_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T14:59:46Z",
+          "finished": "2026-12-26T15:00:08Z",
+          "output_tail": [
+            "..                                                                       [100%]",
+            "2 passed in 21.20s"
+          ],
+          "output_sha256": "f986e7776e5175f7ccb7f9b015a19379ac27ef547bb3d9b4187b3a34469db121"
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_verify_flags.py tests/test_ghc_docs_and_rules.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T15:00:08Z",
+          "finished": "2026-12-26T15:00:20Z",
+          "output_tail": [
+            ".............................                                            [100%]",
+            "29 passed in 12.06s"
+          ],
+          "output_sha256": "baf118079c2070dd041a20804625398db1820fb5d038eb8ae110fd04ac7b7ca7"
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_gmt_end_to_end_integration.py && ruff format --check tests/test_gmt_end_to_end_integration.py && mypy --ignore-missing-imports --follow-imports=silent tests/test_gmt_end_to_end_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T15:00:20Z",
+          "finished": "2026-12-26T15:00:21Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 1 source file"
+          ],
+          "output_sha256": "6986e87807b98a92f10599a78677f28af439969adb8cbf1d3c27a17d849c274c"
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gmt-task-10.xml tests/test_gmt_end_to_end_integration.py",
+          "expect": "exit 0; results build/test-results/gmt-task-10.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T15:00:21Z",
+          "finished": "2026-12-26T15:00:32Z",
+          "output_tail": [
+            "..                                                                       [100%]",
+            "2 passed in 11.30s"
+          ],
+          "output_sha256": "c760e01e46e726fc9aa24f3e6cc2d2f371a499e8e94004187bc1efcc796354f8",
+          "results": {
+            "path": "build/test-results/gmt-task-10.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 2,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gmt_hp_12_one_epic_from_the_design_to_the_audit_shows_each_new_message",
+                  "classname": "tests.test_gmt_end_to_end_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_st_07_the_epic_is_registered_for_every_full_run_and_announced",
+                  "classname": "tests.test_gmt_end_to_end_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "CHANGELOG.md",
+            "scripts/verify.sh",
+            "tests/test_gmt_end_to_end_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-26T14:56:41Z",
+      "red_seq": 1
+    }
+  }
+}
