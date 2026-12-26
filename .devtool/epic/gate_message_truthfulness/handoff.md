@@ -14,7 +14,7 @@
 ## Status
 
 - **Packaged**: 2026-12-26
-- **Design commit**: `aa063edb`
+- **Design commit**: `11e37769`
 - **Base branch**: `main`
 - **PIC / Assigned Profile**: `danhdue` (e.g. `danhdue`, `buivantrong8901`, `huynhminhtien0510`)
 - **Gates passed**: 1 (spec), 2 (HLD and task breakdown)
@@ -79,12 +79,13 @@ None
 - **2026-12-26 (`a8392379` -> `f57dd7fe`)**: Errata SE-21 after the second review of Task 04
 - **2026-12-26 (`f57dd7fe` -> `59410f62`)**: Task 05 and GMT-HP-06: no case for Ollama, because the priority refuses it (SE-22)
 - **2026-12-26 (`59410f62` -> `aa063edb`)**: Errata SE-23: Task 05 also changes the page of a round
+- **2026-12-26 (`aa063edb` -> `11e37769`)**: Errata SE-24 and SE-25 after the first review of Task 08
 
 ## Rules for the Receiving Agent
 
 - Do not re-run `dev-brainstorming` or `dev-designer`. Raise a wrong or missing document at Gate 3.
 - Gate 3 computes wave-parallel execution automatically via `compute_execution_order.py gate_message_truthfulness --parallel`, estimates wave heartbeat via `estimate_heartbeat.py`, dispatches independent wave tasks across isolated slots (`manage_worker_pool.py init|sync|triage-fix|finalize-slot|merge|cleanup` / `workspace:"share"` subagents — pass `--task <task_id> [--wave <k>] --status working|review` on `sync` or use `sync_task_status.py task <task_id> in-progress|review` in single-worktree mode before dispatch/review, enforce the 2-pass task review cap and 1 fix pass, then finalize via `finalize-slot` or `done` + commit in slot before `merge`), and pauses via `resume_context.py --pending-decision` only on Choice A gates or `CRITICAL_CONFLICT`.
-- Unless the design commit is `uncommitted`: if `git log aa063edb..main -- .devtool/epic/gate_message_truthfulness` lists any commit besides the `Package epic for handoff` commit, the documents changed after packaging. The documents win, and this file may be stale. Comparing against the base branch keeps the epic branch's own task commits out of the check.
+- Unless the design commit is `uncommitted`: if `git log 11e37769..main -- .devtool/epic/gate_message_truthfulness` lists any commit besides the `Package epic for handoff` commit, the documents changed after packaging. The documents win, and this file may be stale. Comparing against the base branch keeps the epic branch's own task commits out of the check.
 - This file is updated only by `package_epic.py --revise`, which records each re-anchoring under `## Revisions` and clears any pending revision decision for this epic.
 - Never edit a task's Verification table, Definition of Done, Allowed files or a protected path; stop and report.
 - On a missing CLI, failed authentication or exhausted quota there is no automatic fallback and no retry: write `--checkpoint model_unavailable`, record a blocker with the fallback command, and stop. In low-quota mode finish the wave in flight, write `--checkpoint low_quota_stop`, print `--emit-prompt implement`, and stop.
