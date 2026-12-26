@@ -1,13 +1,13 @@
 ---
 id: "task_06_task_checks"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate_message_truthfulness"
 dueDate: null
 created: "2026-12-26T00:00:00Z"
-modified: "2026-12-26T00:00:00Z"
-completedAt: null
+modified: "2026-12-26T09:52:58Z"
+completedAt: "2026-12-26T09:52:58Z"
 labels: ["feature", "bugfix"]
 order: "a06"
 review_tier: "full"
@@ -125,7 +125,9 @@ Then it exits 1 and asks for "--repeat-each=3"
 ## Decisions Already Made
 
 - **New contract (`warn_ids_outside_tier_c(check, stem, text, rows, allowed_entries, scenario_tiers)`)**: it runs only with `--design`, and not for a task whose status is `done` or that is read for its history. It needs at least one id in `Covers:` whose tier is A, and at least one TIER-C row with `results`. For each entry of `Allowed files` that is `(new)` or `(amend)`, is a test path and holds no wildcard, it looks for a RED or GREEN row that runs the file. When there is one, and no TIER-C row with `results` runs the file, it adds one warning for the file. At most one warning for a file.
-- **New contract (a row runs a file)**: one of the target operands of the row covers the path (`_target_covers_path`, so a folder or a wildcard counts), or the stem of the file stands as a whole word in the command (`cargo test --test demo`).
+- **New contract (a row runs a file)**: one of the target operands of the row covers the path (`_target_covers_path`, so a folder or a wildcard counts), or the stem of the file stands as a whole word in the command (`cargo test --test demo`). Three limits hold. The value of `--cwd` and `--root` (also `--cwd=<folder>`) is a working folder and no target; a target behind it is also read below that folder. The value of an option that leaves files out (`--exclude`, `--ignore`, `--ignore-glob`, `--deselect`, `--testPathIgnorePatterns`, also with `=`) is no target and no stem. A command does not run a file that such a value covers, also when it names the folder of the file; a value with `::` leaves out one test only. Each command of a `&&` or `;` chain is judged alone. A stem with folders in front of it (`src/login.spec.ts`) counts only when the folder of the file is or ends with these folders.
+- **New contract (a row runs every file)**: a TIER-C row with `results` whose command starts a known test runner and names no path or only `.` runs every planned file, so the warning is not printed. Known are the runners of `_no_tests_runner`, Playwright, the other runners of `_is_playwright_spec`, and `dart test`, `gradle`, `gradlew` and `xcodebuild test`. A Cargo target (`--test`, `--lib` and the like) names a part of the tests, unless `--tests` or `--all-targets` stands beside it. A filter by name without a path counts as no path. A command with an option that leaves files out does not run every file. A wrapper script or another program is no known runner.
+- **New contract (files without tests)**: a planned file named `conftest.py`, or one whose suffix is no source code (`.json`, `.txt`, `.xml` and the like), holds no test and gets no warning.
 - **New contract (text of the warning)**: `<task>:<row>: <file> is run here but by no TIER-C row, and scenario ids count only from TIER-C reports; run it in a TIER-C row or give <Tier A ids> a test there`. It is a warning like the others: `check.warnings`, the prefix `warning: ` on stderr, exit code 0, and an `R1 WARN` line in readiness.
 - **New contract (`normalize_case_name`)**: a name that matches `^(test\w*)\[.*\]$` (`re.DOTALL`) becomes its first group. This rule stands before the search for the last bracket pair. All other names go through the rules of today. Examples: `test_demo_hp_01[a[b]`, `test_demo_hp_01[a]b]` and `test_demo_hp_01[plain]` become `test_demo_hp_01`; `handles x [DEMO-HP-01]` and `test handles x [DEMO-HP-01]` stay; `test_y::case_1_a` becomes `test_y`.
 - **New contract (order in `_is_playwright_spec`)**: first the conditions of today for the entry and the name. Then: (1) a filter of a `playwright test` command selects the file: yes. (2) A RED, GREEN, REGRESSION or TIER-C command of another test runner that the module knows (Vitest, Jest, Mocha, AVA, tap, uvu, `node --test`, `run_safe_node_test.py`, `bun test`, `deno test`) runs the file: no. (3) The file exists: its imports decide. (4) No row runs the file: yes when more than half of the files beside it with the same last two suffixes import Playwright.
@@ -139,14 +141,14 @@ Then it exits 1 and asks for "--repeat-each=3"
 
 ## Definition of Done
 
-- [ ] The design check names the file, the row and the ids that no TIER-C report will hold, and stays silent in six harmless cases (V5)
-- [ ] Brackets in a parameter make no duplicate, and an id in brackets at the end of a name survives (V5)
-- [ ] A mention of Playwright in a string or a comment asks for no repeated run, and a real browser test still does (V5)
-- [ ] A file that the epic created does not make the epic unready, and an old file without an anchor still does (V5)
-- [ ] No text that passed before fails now (V6, V7, V8, V9)
-- [ ] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1, V2, V3, V4)
-- [ ] The static checks pass on the files of this task (V10)
-- [ ] The 6 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-06.xml` (V11)
+- [x] The design check names the file, the row and the ids that no TIER-C report will hold, and stays silent in six harmless cases (V5) — exit 0, 6 passed; six harmless cases silent, also for a TIER-C folder given as `.` or not named
+- [x] Brackets in a parameter make no duplicate, and an id in brackets at the end of a name survives (V5) — exit 0, 6 passed
+- [x] A mention of Playwright in a string or a comment asks for no repeated run, and a real browser test still does (V5) — exit 0, 6 passed
+- [x] A file that the epic created does not make the epic unready, and an old file without an anchor still does (V5) — exit 0, 6 passed
+- [x] No text that passed before fails now (V6, V7, V8, V9) — exit 0, 65, 51, 47 and 98 passed
+- [x] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1, V2, V3, V4) — 4 of 4 RED rows exit 1 with the expected failure
+- [x] The static checks pass on the files of this task (V10) — exit 0, ruff and mypy clean on 4 files
+- [x] The 6 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-06.xml` (V11) — exit 0, 6 tests, 0 failures, 0 skipped
 
 ## Dependencies & Blockers
 

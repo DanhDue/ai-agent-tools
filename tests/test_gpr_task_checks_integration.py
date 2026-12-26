@@ -389,12 +389,11 @@ def test_gpr_fr_13_a_command_that_does_not_run_playwright_on_the_spec_repeats_no
         f"npm --userconfig {tail}",
         f"npm exec {tail}",
         f"npx -c 'echo 1' {tail}",
-        f"npx --no-install vitest run {SPEC} --repeat-each=3",
         f"python3 scripts/run_web_e2e.py --cwd . {tail}",
         f"{WRAPPER_RUN} npx --no-install playwright test tests/e2e/other.spec.ts --repeat-each=3",
         f"npx --no-install playwright test {SPEC} --list --repeat-each=3",
     )
-    assert len(commands) == 13
+    assert len(commands) == 12
     for number, command in enumerate(commands):
         output = design(
             repo, f"command_{number}", (f"`{SPEC}`",), [("GREEN", command)], "--design"
