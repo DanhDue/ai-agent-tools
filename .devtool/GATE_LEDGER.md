@@ -256,3 +256,5 @@
 | 2026-12-26T01:08:52.334765+00:00 | reviewer_isolation | 5 | 52c8ed9d | Role 1.0 chose option 1: merge into main locally, no push |  | developer |
 | 2026-12-26T06:07:14.075528+00:00 | gate_message_truthfulness | 1 | a5966f63 | Spec approved with decisions D1-D4 unchanged |  | developer |
 | 2026-12-26T06:36:27.883153+00:00 | gate_message_truthfulness | 2 | 7c431cf8 | Role 1.0 fixed the task split (Units 1,2,3; 4-5; 6-7; 8; E2E) and ordered planning and execution at once; stop before merge into main, push or work outside the epic |  | developer |
+| 2026-12-26T07:23:23.927218+00:00 | gate_message_truthfulness | 2 | 88e9cdc2 | Three Principal Review rounds decided; Role 1.0 chose option A twice: fix Task 07, go on without a fourth round, package and implement |  | developer |
+| 2026-12-26T07:23:33.541271+00:00 | gate_message_truthfulness | 3 | 88e9cdc2 | Execution order auto-resolved: 01+02, 03+06, 04+07, 05+08, 09, 10 |  | developer |
