@@ -717,7 +717,7 @@ def test_gmt_ar_05_the_gate_4_audit_discloses_load_failures_as_weak_evidence(
 
     assert SECTION not in plain.stdout
     assert section_of(weak.stdout, SECTION) == [
-        "- 1 of 3 rows: weak evidence, not equal to a failed assertion; the test file did "
+        "- 1 of 3 rows: weak evidence, not equal to a failed assertion; a test file did "
         "not load, so the run does not show that each scenario fails",
         "- task_02_two: V1",
     ], weak.stdout + weak.stderr

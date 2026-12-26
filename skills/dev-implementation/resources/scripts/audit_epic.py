@@ -313,7 +313,7 @@ def audit_load_failures(
     if not marked:
         return []
     first = (
-        f"{marked} of {total} rows: weak evidence, not equal to a failed assertion; the test "
+        f"{marked} of {total} rows: weak evidence, not equal to a failed assertion; a test "
         "file did not load, so the run does not show that each scenario fails"
     )
     return [("RED by load failure", [first, *tasks])]
