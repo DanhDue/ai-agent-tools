@@ -683,6 +683,7 @@ SUITES = [
     ("33", "pytest", "tests/test_claude_quota.py", 3, False),
     ("33", "pytest", "tests/test_execution_infra_acceptance.py", 3, False),
     ("33", "pytest", "tests/test_gate_approval_ledger.py", 3, False),
+    ("33", "pytest", "tests/test_local_request_guard.py", 3, False),
     ("33", "pytest", "tests/test_multi_epic_governance_acceptance.py", 10, False),
     ("33", "pytest", "tests/test_obs2491_2492_reviewer_plan_mode_and_fallback.py", 15, False),
     ("33", "pytest", "tests/test_playwright_watchdog.py", 3, False),

@@ -53,6 +53,7 @@ try:
         _collect_review_worktrees,
         _discover_round_files,
         _has_completed_verdict,
+        _load_kit_module,
         _review_own_round_sections,
         _scan_cache_scope,
         _scan_round_headings,
@@ -73,6 +74,11 @@ try:
     )
 except ImportError:
     pass
+
+# Without this module the server must not start: some requests start programs.
+_LocalRequestGuard: Any = _load_kit_module(
+    "_local_request_guard", "scripts", "_local_request_guard.py"
+).LocalRequestGuard
 
 DEFAULT_PORT = 8766
 DEFAULT_QUOTA_PORT = 8765
@@ -470,6 +476,7 @@ def compute_server_code_fingerprint() -> str:
                 "agy_profile_pool.py",
                 "model_discovery.py",
                 "_state_envelope.py",
+                "_local_request_guard.py",
             ):
                 candidates.append((f"scripts/{rel_mod}", cand_scripts / rel_mod))
             break
@@ -567,12 +574,22 @@ def find_available_port(start_port: int, max_attempts: int = 10) -> int:
 def quote_path_for_zsh(path_str: str) -> str:
     """Format path for zsh command, allowing ~ tilde expansion while quoting special characters."""
     if path_str.startswith("~/"):
-        sub_path = path_str[2:]
-        quoted_sub = shlex.quote(sub_path)
-        if quoted_sub.startswith("'") and quoted_sub.endswith("'"):
-            return f"~/{quoted_sub[1:-1]}"
-        return f"~/{quoted_sub}"
+        return f"~/{shlex.quote(path_str[2:])}"
     return shlex.quote(path_str)
+
+
+def launch_problem(worktree: Any, profile: Any) -> str | None:
+    """Why this worktree and profile must not reach a shell or Terminal; None when both are fine.
+
+    Terminal takes control characters as key strokes, and a word that does not start like a path can be an option.
+    """
+    if not isinstance(profile, str) or not re.fullmatch(r"[a-zA-Z0-9_\-]+", profile):
+        return "Invalid profile name"
+    if not isinstance(worktree, str) or not re.fullmatch(
+        r"~?/[^\x00-\x1f\x7f]*", worktree
+    ):
+        return "Invalid worktree path"
+    return None
 
 
 def sanitize_paths_to_tilde(data: Any) -> Any:
@@ -601,7 +618,7 @@ def build_cli_launch_command(worktree: str, profile: str) -> list[str]:
         if profile != "default"
         else f"cd {quoted_worktree} && agy"
     )
-    escaped_inner = inner_cmd.replace('"', '\\"')
+    escaped_inner = inner_cmd.replace("\\", "\\\\").replace('"', '\\"')
     script = f'tell application "Terminal" to do script "{escaped_inner}"'
     return ["osascript", "-e", script]
 
@@ -2463,7 +2480,7 @@ def assign_epic_pic(
     }
 
 
-class TasksHandler(http.server.BaseHTTPRequestHandler):
+class TasksHandler(_LocalRequestGuard):
     """HTTP request handler providing REST API and dashboard serving."""
 
     server: TasksServer
@@ -2475,7 +2492,7 @@ class TasksHandler(http.server.BaseHTTPRequestHandler):
         self.send_response(status_code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_cors_header()
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header(
@@ -2488,7 +2505,7 @@ class TasksHandler(http.server.BaseHTTPRequestHandler):
 
     def do_OPTIONS(self) -> None:
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_cors_header()
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Focus-Repo")
         self.end_headers()
@@ -3177,8 +3194,9 @@ class TasksHandler(http.server.BaseHTTPRequestHandler):
         if path == "/api/launch/cli":
             worktree = payload.get("worktree", "")
             profile = payload.get("profile") or "danhdue"
-            if not re.match(r"^[a-zA-Z0-9_\-]+$", profile):
-                self._send_json(400, {"error": "Invalid profile name"})
+            problem = launch_problem(worktree, profile)
+            if problem is not None:
+                self._send_json(400, {"error": problem})
                 return
             cmd = build_cli_launch_command(worktree, profile)
             try:
@@ -3200,8 +3218,9 @@ class TasksHandler(http.server.BaseHTTPRequestHandler):
         if path == "/api/launch/ide":
             worktree = payload.get("worktree", "")
             profile = payload.get("profile") or "danhdue"
-            if not re.match(r"^[a-zA-Z0-9_\-]+$", profile):
-                self._send_json(400, {"error": "Invalid profile name"})
+            problem = launch_problem(worktree, profile)
+            if problem is not None:
+                self._send_json(400, {"error": problem})
                 return
 
             cmd = build_ide_launch_command(worktree, profile)

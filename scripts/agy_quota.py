@@ -48,6 +48,7 @@ _SCRIPT_PATH = Path(__file__).resolve()
 _SCRIPTS_DIR = _SCRIPT_PATH.parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
+import _local_request_guard  # noqa: E402
 import keychain_secret  # noqa: E402
 _WATCHED_SIBLING_PATHS: tuple[Path, ...] = (
     _SCRIPT_PATH,
@@ -56,6 +57,7 @@ _WATCHED_SIBLING_PATHS: tuple[Path, ...] = (
     _SCRIPTS_DIR / "persona_config.py",
     _SCRIPTS_DIR / "personas.default.json",
     _SCRIPTS_DIR / "keychain_secret.py",
+    _SCRIPTS_DIR / "_local_request_guard.py",
     _SCRIPTS_DIR.parent
     / "skills"
     / "refresh-session"
@@ -5742,7 +5744,7 @@ def parse_refresh_profiles_query(query: dict[str, list[str]]) -> list[str] | Non
     return targets
 
 
-class QuotaDashboardHandler(http.server.BaseHTTPRequestHandler):
+class QuotaDashboardHandler(_local_request_guard.LocalRequestGuard):
     def log_message(self, format, *args):
         if "/favicon.ico" in self.path:
             return
@@ -5763,7 +5765,7 @@ class QuotaDashboardHandler(http.server.BaseHTTPRequestHandler):
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_cors_header()
             self.end_headers()
             self.wfile.write(body)
             self.wfile.flush()
@@ -5774,7 +5776,7 @@ class QuotaDashboardHandler(http.server.BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_cors_header()
         self.end_headers()
 
     def _read_json_body(self) -> dict:
@@ -5931,7 +5933,7 @@ class QuotaDashboardHandler(http.server.BaseHTTPRequestHandler):
 
     def do_OPTIONS(self):
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_cors_header()
         self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()

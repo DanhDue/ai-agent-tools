@@ -1,0 +1,296 @@
+"""The two local dashboards answer their own pages and programs of the user, and no other web page.
+
+Both servers listen on 127.0.0.1 without a login, and some of their requests start programs. A page of
+any web site can send requests to 127.0.0.1, so the server has to tell its own pages from the others.
+"""
+
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import shutil
+import socketserver
+import subprocess
+import sys
+import threading
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+for folder in (ROOT / "scripts", ROOT / "skills/check-tasks/resources/scripts"):
+    if str(folder) not in sys.path:
+        sys.path.insert(0, str(folder))
+
+import agy_quota  # noqa: E402
+import tasks_server  # noqa: E402
+
+# Each request reaches the handler, which refuses the profile name with 400 and starts nothing.
+PROBES = {
+    "tasks": ("POST", "/api/launch/cli", {"worktree": "/x", "profile": "bad;name"}),
+    "quota": ("GET", "/api/open-cli?profile=bad%3Bname", None),
+}
+HANDLERS = {
+    "tasks": tasks_server.TasksHandler,
+    "quota": agy_quota.QuotaDashboardHandler,
+}
+
+
+class _Server(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    daemon_threads = True
+    workspace_root = Path("/nonexistent")
+
+
+@pytest.fixture(params=sorted(HANDLERS))
+def server(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[tuple[str, int, list[Any]]]:
+    """One of the servers on a free port, and the list of programs that it tried to start."""
+    started: list[Any] = []
+
+    def refuse(cmd: Any, *_args: Any, **_kwargs: Any) -> None:
+        started.append(cmd)
+        raise OSError("no program starts in this test")
+
+    monkeypatch.setattr(subprocess, "Popen", refuse)
+    monkeypatch.setattr(subprocess, "run", refuse)
+    monkeypatch.setattr(agy_quota, "_check_and_schedule_hot_reload", lambda _s: None)
+    with _Server(("127.0.0.1", 0), HANDLERS[request.param]) as running:
+        thread = threading.Thread(target=running.serve_forever, daemon=True)
+        thread.start()
+        yield request.param, running.server_address[1], started
+        running.shutdown()
+        thread.join(5)
+
+
+def _ask(
+    port: int,
+    method: str,
+    path: str,
+    body: object = None,
+    host: str | None = None,
+    **headers: str,
+) -> tuple[int, dict[str, str]]:
+    """Send one request with exactly these headers; `Sec_Fetch_Site` stands for `Sec-Fetch-Site`."""
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    connection.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
+    connection.putheader("Host", host or f"127.0.0.1:{port}")
+    for name, value in headers.items():
+        connection.putheader(name.replace("_", "-"), value)
+    data = json.dumps(body).encode() if body is not None else b""
+    if data:
+        connection.putheader("Content-Type", "text/plain")
+        connection.putheader("Content-Length", str(len(data)))
+    connection.endheaders(data)
+    answer = connection.getresponse()
+    answer.read()
+    connection.close()
+    return answer.status, {k.lower(): v for k, v in answer.getheaders()}
+
+
+FOREIGN = {
+    "web-site": {"Origin": "https://site.example"},
+    "web-site-over-http": {"Origin": "http://site.example"},
+    "page-without-origin": {"Origin": "null"},
+    "look-alike-name": {"Origin": "http://127.0.0.1.site.example:8766"},
+    "other-local-page": {"Origin": "http://127.0.0.1:3000"},
+    "other-scheme": {"Origin": "https://127.0.0.1:8766"},
+    "broken-origin": {"Origin": "http://127.0.0.1:port"},
+    "image-of-a-web-site": {"Sec_Fetch_Site": "cross-site"},
+    "image-of-an-other-local-page": {"Sec_Fetch_Site": "same-site"},
+}
+
+
+@pytest.mark.parametrize("headers", FOREIGN.values(), ids=FOREIGN)
+def test_a_request_of_a_foreign_page_is_refused(
+    headers: dict[str, str], server: tuple[str, int, list[Any]]
+) -> None:
+    """403 before the handler runs, and no header that lets the page read the answer."""
+    name, port, started = server
+    method, path, body = PROBES[name]
+
+    status, answer = _ask(port, method, path, body, **headers)
+
+    assert status == 403
+    assert "access-control-allow-origin" not in answer
+    assert started == []
+
+
+@pytest.mark.parametrize("path", ["/", "/api/status"])
+@pytest.mark.parametrize(
+    "host", ["site.example", "site.example:8766", "127.0.0.1.site.example"]
+)
+def test_a_name_that_only_points_to_this_machine_is_refused(
+    host: str, path: str, server: tuple[str, int, list[Any]]
+) -> None:
+    """A web site can let its own name point to 127.0.0.1; the browser then counts it as the same page."""
+    _, port, _ = server
+    assert _ask(port, "GET", path, host=host)[0] == 403
+
+
+def _own(port: int) -> dict[str, dict[str, str]]:
+    return {
+        "program": {},
+        "own page": {
+            "Origin": f"http://127.0.0.1:{port}",
+            "Sec_Fetch_Site": "same-origin",
+        },
+        "own page as localhost": {"Origin": f"http://localhost:{port}"},
+        "own page by GET": {"Sec_Fetch_Site": "same-origin"},
+        "address typed by the user": {"Sec_Fetch_Site": "none"},
+        "quota dashboard": {
+            "Origin": "http://127.0.0.1:8765",
+            "Sec_Fetch_Site": "same-site",
+        },
+        "tasks dashboard": {
+            "Origin": "http://localhost:8766",
+            "Sec_Fetch_Site": "cross-site",
+        },
+        "tasks dashboard on its last port": {"Origin": "http://127.0.0.1:8775"},
+    }
+
+
+def test_the_own_pages_and_programs_are_answered(
+    server: tuple[str, int, list[Any]],
+) -> None:
+    """The handler runs (it refuses the invented profile name with 400); only the asking page may read the answer."""
+    name, port, started = server
+    method, path, body = PROBES[name]
+    for caller, headers in _own(port).items():
+        status, answer = _ask(port, method, path, body, **headers)
+        assert status == 400, caller
+        assert answer.get("access-control-allow-origin") == headers.get("Origin"), (
+            caller
+        )
+    assert _ask(port, method, path, body, host=f"localhost:{port}")[0] == 400
+    assert _ask(port, method, path, body, host=f"[::1]:{port}")[0] == 400
+    assert started == []
+
+
+def test_a_question_before_a_request_follows_the_same_rule(
+    server: tuple[str, int, list[Any]],
+) -> None:
+    """`OPTIONS` allows a page of the kit and refuses any other."""
+    _, port, _ = server
+    own, foreign = "http://localhost:8766", "https://site.example"
+
+    status, answer = _ask(port, "OPTIONS", "/api/status", Origin=own)
+    assert status == 204
+    assert answer["access-control-allow-origin"] == own
+    assert answer["vary"] == "Origin"
+
+    status, answer = _ask(port, "OPTIONS", "/api/status", Origin=foreign)
+    assert status == 403
+    assert "access-control-allow-origin" not in answer
+
+
+def test_a_link_from_a_web_site_still_opens_the_page(
+    server: tuple[str, int, list[Any]],
+) -> None:
+    """The page itself starts nothing, so a link to it works; `HEAD` stands for it here."""
+    name, port, _ = server
+    if name == "tasks":
+        status, _ = _ask(port, "GET", "/nothing-here", Sec_Fetch_Site="cross-site")
+        assert status == 404
+    else:
+        assert _ask(port, "HEAD", "/", Sec_Fetch_Site="cross-site")[0] == 200
+
+
+HOSTILE_PATHS = [
+    "~/plain/repo",
+    "~/two words",
+    "~/x; touch RAN; true",
+    "~/x && touch RAN",
+    "~/$(touch RAN)",
+    "~/`touch RAN`",
+    "~/it's; touch RAN; '",
+    '~/a"; touch RAN; "',
+    '~/a\\"; touch RAN; \\"',
+    "/abs/x; touch RAN",
+    "/abs/$(touch RAN)",
+]
+
+
+@pytest.mark.parametrize("path", HOSTILE_PATHS)
+def test_a_path_stays_one_word_of_the_shell(path: str, tmp_path: Path) -> None:
+    """zsh reads the quoted path as one word, with `~/` as the home folder, and runs nothing inside it."""
+    zsh = shutil.which("zsh")
+    if zsh is None:
+        pytest.skip("zsh is not installed")
+    assert zsh is not None
+    home = tmp_path / "home"
+    home.mkdir()
+
+    done = subprocess.run(
+        [zsh, "-f", "-c", f"printf '%s\\n' {tasks_server.quote_path_for_zsh(path)}"],
+        cwd=tmp_path,
+        env={**os.environ, "HOME": str(home)},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    expected = f"{home}/{path[2:]}" if path.startswith("~/") else path
+    assert done.stdout == expected + "\n"
+    assert list(tmp_path.iterdir()) == [home]
+
+
+@pytest.mark.parametrize("path", HOSTILE_PATHS)
+def test_terminal_gets_the_command_unchanged(path: str) -> None:
+    """AppleScript reads the text for Terminal as one string: no character of the path ends it."""
+    if shutil.which("osascript") is None:
+        pytest.skip("osascript is not installed")
+    program, flag, script = tasks_server.build_cli_launch_command(path, "invented")
+    order = 'tell application "Terminal" to do script '
+    assert script.startswith(order)
+
+    done = subprocess.run(
+        [program, flag, "return " + script.removeprefix(order)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    quoted = tasks_server.quote_path_for_zsh(path)
+    assert done.stdout == f"cd {quoted} && invented-cli\n"
+
+
+@pytest.mark.parametrize("action", ["cli", "ide"])
+@pytest.mark.parametrize(
+    "worktree",
+    [
+        "",
+        "--option=/x",
+        "relative/x",
+        "~",
+        "~other/x",
+        "/x\ntouch RAN",
+        "/x\x03touch RAN\r",
+        "/x\x7f",
+        5,
+        None,
+    ],
+)
+@pytest.mark.parametrize("server", ["tasks"], indirect=True)
+def test_a_worktree_that_is_no_plain_path_starts_nothing(
+    worktree: object, action: str, server: tuple[str, int, list[Any]]
+) -> None:
+    """Terminal takes control characters as key strokes, and a word without `/` in front can be an option."""
+    _, port, started = server
+    body = {"worktree": worktree, "profile": "invented"}
+    assert _ask(port, "POST", f"/api/launch/{action}", body)[0] == 400
+    assert started == []
+
+
+@pytest.mark.parametrize("action", ["cli", "ide"])
+@pytest.mark.parametrize("server", ["tasks"], indirect=True)
+def test_a_profile_name_with_a_line_break_starts_nothing(
+    action: str, server: tuple[str, int, list[Any]]
+) -> None:
+    _, port, started = server
+    body = {"worktree": "/x", "profile": "invented\n"}
+    assert _ask(port, "POST", f"/api/launch/{action}", body)[0] == 400
+    assert started == []
