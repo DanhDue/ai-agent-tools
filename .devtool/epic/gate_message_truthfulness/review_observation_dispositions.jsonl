@@ -8,3 +8,6 @@
 {"note_id": "task_07_red_kind:p1:4", "disposition": "DISMISS", "rationale": "Role 2.1 made and confirmed these four contract edits; code and text agree.", "ref": null, "ts": "2026-12-26T11:19:06+00:00"}
 {"note_id": "task_07_red_kind:p1:5", "disposition": "FIX_NOW", "rationale": "The audit item now says that a test file did not load.", "ref": "bf2b0659", "ts": "2026-12-26T11:19:11+00:00"}
 {"note_id": "task_07_red_kind:p1:6", "disposition": "FIX_NOW", "rationale": "Task 09 names the section in gate4-semantic-integrity.md; see SE-20.", "ref": "5420ef5e", "ts": "2026-12-26T11:19:12+00:00"}
+{"note_id": "task_04_excluded_families:p1:0", "disposition": "DISMISS", "rationale": "The function gives the same set; only the order differs in one case, and no caller depends on it.", "ref": null, "ts": "2026-12-26T11:24:44+00:00"}
+{"note_id": "task_04_excluded_families:p2:0", "disposition": "DISMISS", "rationale": "The contract keeps the form of this line; the warning of the same output names the exact reason since f57dd7fe.", "ref": null, "ts": "2026-12-26T11:24:44+00:00"}
+{"note_id": "task_04_excluded_families:p2:1", "disposition": "DISMISS", "rationale": "Availability at run time, like a missing program or no quota; exit 3 names the cause.", "ref": null, "ts": "2026-12-26T11:24:44+00:00"}
