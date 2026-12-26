@@ -13,7 +13,7 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -121,11 +121,13 @@ def _hld_text(root: Path, epic_dir: str) -> str:
     return _read_text(_epic_docs.resolve_epic_doc(_epic_path(root, epic_dir), epic_dir))
 
 
-def design_families(root: Path, hld_text: str) -> tuple[list[str], list[str], str]:
+def design_families(
+    root: Path, hld_text: str, *, real_home: Path | None = None
+) -> tuple[list[str], list[str], str]:
     """The identifiers and families of the HLD's `Design model` line, else of the architect binding."""
     persona_config = design_risks.persona_config_module()
     try:
-        models = persona_config.load_persona_config(root)["models"]
+        models = persona_config.load_persona_config(root, real_home=real_home)["models"]
     except Exception:
         # an unreadable configuration leaves every identifier without a family
         models = {}
@@ -134,7 +136,9 @@ def design_families(root: Path, hld_text: str) -> tuple[list[str], list[str], st
     if not identifiers:
         source = "binding"
         try:
-            binding = persona_config.resolve_persona("ai_architect_reviewer", root)
+            binding = persona_config.resolve_persona(
+                "ai_architect_reviewer", root, real_home=real_home
+            )
             identifiers = [binding.model_id]
         except Exception:
             # no binding means no known design family, so no provider is eligible
@@ -147,35 +151,103 @@ def design_families(root: Path, hld_text: str) -> tuple[list[str], list[str], st
     return identifiers, families, source
 
 
+@dataclass(frozen=True)
+class AuthorFamilies:
+    """The design families of a change, the families that may not review it and where each one comes from."""
+
+    identifiers: list[str]
+    design_source: str
+    design: list[str]
+    excluded: list[str]
+    sources: dict[str, list[str]]
+    dropped: str | None
+
+    def describe(self) -> str:
+        """`<family> (<source>; <source>), <family> (<source>)`, in the order of `excluded`."""
+        return ", ".join(
+            f"{family} ({'; '.join(self.sources[family])})" for family in self.excluded
+        )
+
+
+def author_families(
+    root: Path,
+    hld_text: str,
+    *,
+    code_review: bool,
+    reviewer_families: Collection[str | None] | None = None,
+    real_home: Path | None = None,
+) -> AuthorFamilies:
+    """The families that may not review a design, or with `code_review` the code that is written for it.
+
+    For code the programmer family joins the design families when a family of `reviewer_families` is outside of
+    both; else it is `dropped`. Without `reviewer_families` the providers of `review.provider_priority` without
+    `ollama` give them. A configuration that cannot be read leaves the design families alone.
+    """
+    identifiers, design, design_source = design_families(
+        root, hld_text, real_home=real_home
+    )
+    persona_config = design_risks.persona_config_module()
+    try:
+        models = persona_config.load_persona_config(root, real_home=real_home)["models"]
+    except Exception:
+        models = {}
+    label = "HLD Design model" if design_source == "hld" else "architect binding"
+    sources: dict[str, list[str]] = {}
+    for identifier in identifiers:
+        family = persona_config.model_family_for(identifier, models)
+        if family is not None:
+            sources.setdefault(family, []).append(f"{label} {identifier}")
+    excluded = list(design)
+    dropped: str | None = None
+    if code_review:
+        try:
+            binding = persona_config.resolve_persona(
+                "programmer", root, real_home=real_home
+            )
+            programmer = persona_config.model_family_for(binding.model_id, models)
+            if reviewer_families is None:
+                review_cfg = persona_config.resolve_review_config(
+                    root, real_home=real_home
+                )
+                reviewer_families = [
+                    persona_config.model_family_for(
+                        review_cfg.providers[name].model_id, models
+                    )
+                    for name in review_cfg.provider_priority
+                    if name != "ollama" and name in review_cfg.providers
+                ]
+        except Exception:
+            # unreadable persona/review configuration falls back cleanly to design families
+            programmer = None
+        if programmer is not None:
+            source = f"programmer binding {binding.model_id}"
+            if programmer in design:
+                sources[programmer].append(source)
+            elif any(
+                other not in (None, programmer, *design)
+                for other in reviewer_families or ()
+            ):
+                excluded.append(programmer)
+                sources[programmer] = [source]
+            else:
+                dropped = programmer
+    return AuthorFamilies(
+        identifiers, design_source, design, excluded, sources, dropped
+    )
+
+
 def excluded_review_families(
     root: Path, hld_text: str, *, include_programmer: bool = True
 ) -> list[str]:
     """Design families plus programmer family when a distinct non-ollama review provider exists."""
-    design_fams = design_families(root, hld_text)[1]
-    if not include_programmer:
-        return list(design_fams)
-    persona_config = design_risks.persona_config_module()
-    try:
-        models = persona_config.load_persona_config(root)["models"]
-        prog_binding = persona_config.resolve_persona("programmer", root)
-        review_cfg = persona_config.resolve_review_config(root)
-        prog_fam = persona_config.model_family_for(prog_binding.model_id, models)
-        if prog_fam is None:
-            return list(design_fams)
-        combined = set(design_fams) | {prog_fam}
-        for prov in review_cfg.provider_priority:
-            if prov == "ollama":
-                continue
-            prov_cfg = review_cfg.providers.get(prov)
-            if prov_cfg is None:
-                continue
-            cand_fam = persona_config.model_family_for(prov_cfg.model_id, models)
-            if cand_fam is not None and cand_fam not in combined:
-                return sorted(combined)
-    except Exception:
-        # unreadable persona/review configuration falls back cleanly to design families
-        return list(design_fams)
-    return list(design_fams)
+    found = author_families(root, hld_text, code_review=include_programmer)
+    if any(
+        source.startswith("programmer binding ")
+        for sources in found.sources.values()
+        for source in sources
+    ):
+        return sorted(found.excluded)
+    return found.excluded
 
 
 def production_paths_changed(root: Path, merge_base: str) -> list[str]:

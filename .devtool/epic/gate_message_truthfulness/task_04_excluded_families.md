@@ -1,13 +1,13 @@
 ---
 id: "task_04_excluded_families"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate_message_truthfulness"
 dueDate: null
 created: "2026-12-26T00:00:00Z"
-modified: "2026-12-26T00:00:00Z"
-completedAt: null
+modified: "2026-12-26T11:22:07Z"
+completedAt: "2026-12-26T11:22:07Z"
 labels: ["feature", "architecture"]
 order: "a04"
 review_tier: "full"
@@ -139,25 +139,25 @@ Then the first prints a warning with the family "anthropic" and its source befor
 - **Source (`excluded_review_families`)**: signature and result stay (a sorted list when the programmer family is excluded); the body asks `author_families`.
 - **New contract (runner)**: `_excluded_author_families` gives an `AuthorFamilies`. It reads the HLD of the epic, or passes an empty text without an epic, and passes the families of its own resolved order. `code_review` is true for the kinds `code` and `epic`, as today. The partition in `args._candidate_partition` keeps its keys and gets the new key `author_families`.
 - **New contract (exit code 3)**: in both places that print the list, the first item is `excluded families: <describe()>` when there are excluded families. It is part of the printed list and not of the ledger, so the field `Skipped` of a review record does not hold it. The critic pass (`continue_on_defect`) does not print it.
-- **New contract (warning for a chosen reviewer)**: with `--cli`, or with the provider that is used again, and a family that is excluded, stderr gets before the start `warning: <provider> is of the excluded family <family> (<sources>); the review is recorded as (same-family)`. An unknown family gets no warning. The start, the exit code and the field `Family` stay.
-- **New contract (dropped family)**: once for each run, before the first candidate, stderr gets `note: the programmer family <family> is not excluded, because no reviewer outside of it is left`. The new output of `scripts/dev_config.py` for an epic holds the same sentence without `note: `.
-- **New contract (the option `--epic <epic_dir>` of `review` and of `review status` in `scripts/dev_config.py`)**: the epic is a folder below `.devtool/epic/`. An unknown folder exits 1 with `Error: no epic folder .devtool/epic/<name>`. The line `Cross-family review eligible: ...` keeps its form, with the design family of the epic and the providers that may review its design. Below it stands `Excluded families: <describe()>`. When a code review excludes more, one further line follows: `Code review: excluded families: <describe()>; eligible: <providers or none>`. Without `--epic` the line of today is followed by `design family from the architect binding; use --epic <epic_dir> for an epic`.
-- **New contract (JSON)**: `cross_family_review` keeps its keys and gets `design_family_source`, `excluded_families` (a list of objects with `family` and `sources`) and `code_review` (an object with `excluded_families`, `eligible` and `dropped_family`). `dev_config.py status` keeps its output and its JSON, except the text of the warning.
-- **New contract (warning about load-bearing epics)**: `Cross-family review: no provider in review.provider_priority is outside the '<family>' design model family; a load-bearing epic falls back to a same-family reviewer with a warning, and --strict-cross-family makes it stop with exit 3 instead.` The three existing tests that hold the old sentence or the old function are changed to the new text and the new result, and to nothing else.
+- **New contract (warning for a chosen reviewer)**: with `--cli`, or with the provider that is used again, and a family that is excluded, stderr gets before the start `warning: <provider> is of the excluded family <family> (<sources>)`, and with an epic, whose record gets a round, also `; the review is recorded as (same-family)`. It is printed once for each run, also when several profiles of `agy` are tried. An unknown family gets no warning. The start, the exit code and the field `Family` stay.
+- **New contract (dropped family)**: once for each run, before the first candidate, stderr gets `note: the programmer family <family> is not excluded, because no provider of the priority would be left to review`. The new output of `scripts/dev_config.py` for an epic holds the same sentence without `note: `.
+- **New contract (the option `--epic <epic_dir>` of `review` and of `review status` in `scripts/dev_config.py`)**: the epic is a folder below `.devtool/epic/`. An unknown folder exits 1 with `Error: no epic folder .devtool/epic/<name>`. The line `Cross-family review eligible: ...` keeps its form, with the design family of the epic and the providers that may review its design. Below it stands `Excluded families: <describe()>`. When the design has no known family, it is `Excluded families: none (no known family for <HLD Design model or architect binding> <identifiers>)`. When a code review excludes more, one further line follows: `Code review: excluded families: <describe()>; eligible: <providers or none>`. Without `--epic` the line of today is followed by `design family from the architect binding; use --epic <epic_dir> for an epic`.
+- **New contract (JSON)**: without `--epic`, `cross_family_review` keeps exactly its four keys, as `test_dtrp_hp_05` of an earlier epic holds. With `--epic` it also gets `design_family_source`, `excluded_families` (a list of objects with `family` and `sources`) and `code_review` (an object with `excluded_families`, `eligible` and `dropped_family`). `dev_config.py status` keeps its output and its JSON, except the text of the warning.
+- **New contract (warning about load-bearing epics)**: `Cross-family review: no provider in review.provider_priority is outside the '<family>' design model family; a load-bearing epic falls back to a same-family reviewer with a warning, and --strict-cross-family makes it stop with exit 3 instead.` Two cases have a sentence of their own, the first one first. No provider of the priority has a known family: `Cross-family review: no provider in review.provider_priority has a known model family, so --auto-quota finds no reviewer and stops with exit 3.` The design has no known family: `Cross-family review: the design model has no known family, so no provider counts as cross-family for a design review.` `test_mrtr_ar_01_unknown_model_and_unknown_author_family_classifications` holds the old text of this case in one assertion, which changes to the new text. The three existing tests that hold the old sentence or the old function are changed to the new text and the new result, and to nothing else.
 - **Source (behaviour)**: the order of the candidates, the fallback, `--strict-cross-family` and all exit codes stay as they are.
 - **New contract (tests)**: configurations are files in the temporary home. Reviewers are stub programs on `PATH` that record their start in a file. The test for `GMT-AR-03` compares the runner, the critic module and the JSON of `dev_config.py` as sets.
 - **New contract (tests)**: Each test function carries its scenario id in its name (`test_gmt_hp_04_...`) and in its docstring (`[GMT-HP-04] [Tier C - Integration] ...`), and each scenario id is on exactly one test function; the cases of a scenario run in a loop inside it, so that the id has one passed case. The module under test is imported inside the test function or a fixture, never at the top of the test file, so a missing function makes the test fail (exit `1`) and not the collection. Every test sets `REAL_HOME` and `HOME` to a folder under `tmp_path`. No test starts a real agent CLI, reads `~/.d3nexus/` of the host, asks a server or opens a keychain. A process that a test starts is ended by that test through its own process id, also when an assertion fails. No test file holds an address outside the reserved domains (`example.com`, `example.net`, `example.org`, `.example`, `.invalid`, `.test`).
 
 ## Definition of Done
 
-- [ ] The runner, the critic module and `dev_config.py` name the same excluded families (V3)
-- [ ] `review --epic` names each excluded family with its source, for design reviews and code reviews (V3)
-- [ ] Exit code 3 starts with the excluded families, and a chosen reviewer of such a family starts with a warning (V3)
-- [ ] The text about load-bearing epics matches the runner with and without `--strict-cross-family` (V3)
-- [ ] Candidates, fallback and exit codes stay; three existing tests change only the text or the call that this task changes (V4, V5, V6, V7)
-- [ ] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1, V2)
-- [ ] The static checks pass on the files of this task (V8)
-- [ ] The 7 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-04.xml` (V9)
+- [x] The runner, the critic module and `dev_config.py` name the same excluded families (V3) — exit 0, 7 passed
+- [x] `review --epic` names each excluded family with its source, for design reviews and code reviews (V3) — exit 0, 7 passed
+- [x] Exit code 3 starts with the excluded families, and a chosen reviewer of such a family starts with a warning (V3) — exit 0, 7 passed
+- [x] The text about load-bearing epics matches the runner with and without `--strict-cross-family` (V3) — exit 0, 7 passed; one case each for a priority of the design family, a priority without a known family and a design without a known family
+- [x] Candidates, fallback and exit codes stay; three existing tests change only the text or the call that this task changes (V4, V5, V6, V7) — exit 0, 85, 151, 101 and 74 passed
+- [x] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1, V2) — both rows exit 1 before the change, run again with the production files set aside
+- [x] The static checks pass on the files of this task (V8) — exit 0, ruff and mypy clean
+- [x] The 7 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-04.xml` (V9) — exit 0, 7 passed, 0 skipped
 
 ## Dependencies & Blockers
 

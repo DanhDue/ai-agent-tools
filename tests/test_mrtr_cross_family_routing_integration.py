@@ -700,20 +700,20 @@ class TestMrtrCrossFamilyRoutingIntegration:
             with_code_change=True,
         )
         cfg = rer.load_review_config(repo, real_home=home)
-        design_fams, excluded = rer._excluded_author_families(
+        code = rer._excluded_author_families(
             repo, EPIC, "code", ["claude", "codex"], cfg, home
         )
-        assert design_fams == ["anthropic"]
-        assert excluded == ["anthropic"]
+        assert code.design == ["anthropic"]
+        assert code.excluded == ["anthropic"]
 
         # Without an HLD, falls back to ai_architect_reviewer binding.
         _write_personas(home, priority=["claude", "codex"], architect="claude-opus")
         cfg_no_hld = rer.load_review_config(repo, real_home=home)
-        design_none, excluded_none = rer._excluded_author_families(
+        no_hld = rer._excluded_author_families(
             repo, None, "principal", ["claude", "codex"], cfg_no_hld, home
         )
-        assert design_none == ["anthropic"]
-        assert excluded_none == ["anthropic"]
+        assert no_hld.design == ["anthropic"]
+        assert no_hld.excluded == ["anthropic"]
 
     def test_is_load_bearing_epic_handles_absent_doc_invalid_base_and_corrupt_charter(
         self, tmp_path: Path
