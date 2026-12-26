@@ -12,7 +12,7 @@ Usage:
 `run` exit codes: 0 a completed round without a Critical or Important finding; 1 a completed round with
 one; 2 every other outcome, including CHANGES REQUIRED with no finding line (the round is recorded whenever
 the reviewer ran); 3 (`EXIT_CANDIDATES_EXHAUSTED`) when `--auto-quota` exhausts all eligible `(provider, profile)`
-candidates (including fail-closed cross-family exhaustion on `load_bearing_paths` epics). `check` exit codes:
+candidates, or with `--strict-cross-family` all cross-family ones on a `load_bearing_paths` epic. `check` exit codes:
 0 nothing undecided; 1 a Critical or Important finding of the latest completed round has no decision, or a
 findings row cannot be read. `triage` prints the latest round as a skeleton to fill before acting on it, with
 a comparison of every round; exit 0, or 2 with no round. `record-decision` writes a finding decision and
