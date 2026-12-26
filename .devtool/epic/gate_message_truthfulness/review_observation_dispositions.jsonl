@@ -21,3 +21,8 @@
 {"note_id": "task_08_concurrent_work:p2:1", "disposition": "FIX_NOW", "rationale": "A link counts with the place it points to; test in GMT-HP-10.", "ref": "e3e532c6", "ts": "2026-12-26T14:00:14+00:00"}
 {"note_id": "task_08_concurrent_work:p2:2", "disposition": "FIX_NOW", "rationale": "The resolved path is compared with the root too; test in GMT-HP-10.", "ref": "e3e532c6", "ts": "2026-12-26T14:00:14+00:00"}
 {"note_id": "task_08_concurrent_work:p2:3", "disposition": "DISMISS", "rationale": "An empty text is not a path that a person gives; the current folder is the usual reading.", "ref": null, "ts": "2026-12-26T14:00:15+00:00"}
+{"note_id": "task_05_review_record:p1:0", "disposition": "FIX_NOW", "rationale": "The page takes the block up to its own closing fence; test in GMT-AR-04, checked on 520 real rounds.", "ref": "557dcb98", "ts": "2026-12-26T14:13:01+00:00"}
+{"note_id": "task_05_review_record:p1:1", "disposition": "FIX_NOW", "rationale": "GMT-AR-04 has a round without a findings table; the mutation now fails.", "ref": "557dcb98", "ts": "2026-12-26T14:13:01+00:00"}
+{"note_id": "task_05_review_record:p1:2", "disposition": "FIX_NOW", "rationale": "The text is left out for every provider (SE-26); test in GMT-HP-06.", "ref": "557dcb98", "ts": "2026-12-26T14:13:01+00:00"}
+{"note_id": "task_05_review_record:p1:3", "disposition": "DISMISS", "rationale": "Existing behaviour of the pool reader, also without --review; the message goes to the person who edits the pool file.", "ref": null, "ts": "2026-12-26T14:13:01+00:00"}
+{"note_id": "task_05_review_record:p1:4", "disposition": "DISMISS", "rationale": "Existing behaviour of the writers; the records of the kit use LF.", "ref": null, "ts": "2026-12-26T14:13:02+00:00"}
