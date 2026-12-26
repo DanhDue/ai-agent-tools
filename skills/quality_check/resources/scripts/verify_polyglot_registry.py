@@ -4781,14 +4781,6 @@ def format_compact_output(
                             if cand.is_file():
                                 log_path = cand
                                 break
-                    if log_path is None:
-                        for folder in (p_id, "web"):
-                            cand = (
-                                repo_root / "build" / "quality" / folder / f"{cid}.log"
-                            )
-                            if cand.is_file():
-                                log_path = cand
-                                break
                     tail_lines: list[str] = []
                     if log_path is not None:
                         tail_lines = _compact_log_tail(log_path, 25)
