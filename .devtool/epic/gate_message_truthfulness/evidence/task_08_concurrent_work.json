@@ -1,0 +1,313 @@
+{
+  "schema": 1,
+  "task": "task_08_concurrent_work",
+  "runs": {
+    "red": {
+      "head": "ede98299e14c909cb85eb6fa2819df5bbfa9d1f2",
+      "tree": "c1b935d0aa0112198f6214cd4779f4d87bcd4a7b",
+      "patch_id": "8c93cb0d14457c55a52b6ef76de29edcbfd022ea",
+      "started": "2026-12-26T13:30:37Z",
+      "finished": "2026-12-26T13:30:48Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_concurrent_work_integration.py::test_gmt_hp_09_a_branch_and_a_worktree_that_change_the_same_files_are_named",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:30:37Z",
+          "finished": "2026-12-26T13:30:38Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_gmt_hp_09_a_branch_and_a_worktree_that_change_the_same_files_are_named __",
+            "tests/test_gmt_concurrent_work_integration.py:195: in test_gmt_hp_09_a_branch_and_a_worktree_that_change_the_same_files_are_named",
+            "    assert _clean_lines(repo, \"demo\") == [",
+            "E   AssertionError: assert [] == ['note: branc... src/util.py']",
+            "E     ",
+            "E     Right contains 3 more items, first extra item: 'note: branch feature/other changes src/app.py'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_concurrent_work_integration.py::test_gmt_hp_09_a_branch_and_a_worktree_that_change_the_same_files_are_named",
+            "1 failed in 1.08s"
+          ],
+          "output_sha256": "c56d179f605d9ceec4fd0dfe2eedbd95def98917594981a00fa9bd0e1587a62c"
+        },
+        {
+          "id": "V2",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_concurrent_work_integration.py::test_gmt_hp_10_the_conflict_check_works_before_an_epic_exists",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:30:38Z",
+          "finished": "2026-12-26T13:30:40Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "________ test_gmt_hp_10_the_conflict_check_works_before_an_epic_exists _________",
+            "tests/test_gmt_concurrent_work_integration.py:226: in test_gmt_hp_10_the_conflict_check_works_before_an_epic_exists",
+            "    assert _clean_lines(repo, *files) == [OTHER_BRANCH, DIRTY_UTIL]",
+            "           ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/test_gmt_concurrent_work_integration.py:154: in _clean_lines",
+            "    assert done.returncode == 0, done.stderr",
+            "E   AssertionError: usage: sync_task_status.py [-h]",
+            "E                                {task,epic,archive-epic,archive-done,render,check-prereqs,check-conflicts,promote} ...",
+            "E     sync_task_status.py: error: unrecognized arguments: --files src/util.py",
+            "E     ",
+            "E   assert 2 == 0",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...check-prereqs,check-conflicts,promote} ...\\nsync_task_status.py: error: unrecognized arguments: --files src/util.py\\n').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_concurrent_work_integration.py::test_gmt_hp_10_the_conflict_check_works_before_an_epic_exists",
+            "1 failed in 1.32s"
+          ],
+          "output_sha256": "4d6e9f8d6a78b1513b30e225d814e49575cfed0b574155f1f7edbe877313fe4c"
+        },
+        {
+          "id": "V3",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_concurrent_work_integration.py::test_gmt_st_06_the_order_of_the_queue_is_printed_also_when_files_conflict",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:30:40Z",
+          "finished": "2026-12-26T13:30:43Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "__ test_gmt_st_06_the_order_of_the_queue_is_printed_also_when_files_conflict ___",
+            "tests/test_gmt_concurrent_work_integration.py:476: in test_gmt_st_06_the_order_of_the_queue_is_printed_also_when_files_conflict",
+            "    assert done.stdout.splitlines() == [OTHER_BRANCH, order]",
+            "E   AssertionError: assert [] == ['note: branc...er epic_beta']",
+            "E     ",
+            "E     Right contains 2 more items, first extra item: 'note: branch feature/other changes src/app.py'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_concurrent_work_integration.py::test_gmt_st_06_the_order_of_the_queue_is_printed_also_when_files_conflict",
+            "1 failed in 1.78s"
+          ],
+          "output_sha256": "4ac26f5361e8f5253749159e66dde6c6564ad8792f258b9559a9db7ea29503ce"
+        }
+      ],
+      "passed": true,
+      "red_seq": 4
+    },
+    "verify": {
+      "head": "ede98299e14c909cb85eb6fa2819df5bbfa9d1f2",
+      "tree": "a0a45302e111c6663cfe7898efbcb385008f2aa5",
+      "patch_id": "d128138bde6c7ded080165031808e64147c96dc8",
+      "started": "2026-12-26T13:30:54Z",
+      "finished": "2026-12-26T13:39:29Z",
+      "rows": [
+        {
+          "id": "V4",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_concurrent_work_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:30:54Z",
+          "finished": "2026-12-26T13:31:20Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 25.94s"
+          ],
+          "output_sha256": "a609d1a4c447b8f63249062be37aed1db35da5d1ffa2a6fa7f4518c3063c4cbc"
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_concurrent_epic_backlog.py skills/dev-implementation/resources/scripts/test_sync_task_status.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:31:20Z",
+          "finished": "2026-12-26T13:31:52Z",
+          "output_tail": [
+            "................................................................... [ 87%]",
+            "..........                                                               [100%]",
+            "77 passed, 5 subtests passed in 31.49s"
+          ],
+          "output_sha256": "6225c872032831f7bb5e8b7e7ced26b4fe5070f8bc293077381d93c08f7f9b19"
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_multi_epic_governance_acceptance.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_rpcph_packaging_gate1_and_dispatch_env_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:31:52Z",
+          "finished": "2026-12-26T13:32:29Z",
+          "output_tail": [
+            "...............................................                          [100%]",
+            "47 passed in 37.07s"
+          ],
+          "output_sha256": "d051b9dbdc1080dee7ea6085156da8b00f66bed3ca87bf771f6bc65302179b39"
+        },
+        {
+          "id": "V7",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qpbs_e2e_acceptance_integration.py tests/test_qpbs_stage4_conflicts_and_sdd_integration.py skills/dev-implementation/resources/scripts/test_package_and_revise_epic.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:32:29Z",
+          "finished": "2026-12-26T13:33:10Z",
+          "output_tail": [
+            ".....................                                                    [100%]",
+            "21 passed in 40.01s"
+          ],
+          "output_sha256": "ba07c7e5fb9bf4499b571a6f154036b673badbf61288338fec0e1474ad1473c9"
+        },
+        {
+          "id": "V10",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py tests/test_fpg_acceptance.py tests/test_trc_runner_and_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:33:10Z",
+          "finished": "2026-12-26T13:36:10Z",
+          "output_tail": [
+            "....................................................                 [100%]",
+            "52 passed, 4 subtests passed in 180.38s (0:03:00)"
+          ],
+          "output_sha256": "4d1da914a15245ef47500a969cfdf5ac72726fb4fd64a1385714153a83f6b6bc"
+        },
+        {
+          "id": "V11",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_lifecycle_runner.py tests/test_awso_worktree_gc_and_disk_guard.py tests/test_fpg_runner_personas.py tests/test_dtf_reviewer_asked_again_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:36:10Z",
+          "finished": "2026-12-26T13:39:09Z",
+          "output_tail": [
+            "........................................................................ [ 61%]",
+            ".............................................                            [100%]",
+            "117 passed in 178.20s (0:02:58)"
+          ],
+          "output_sha256": "f10befb4e98f2b21e2497a8bd7382dc1c321610b25605b2f9a8428f4d10aff75"
+        },
+        {
+          "id": "V8",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_gmt_concurrent_work_integration.py && ruff format --check skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_gmt_concurrent_work_integration.py && mypy --ignore-missing-imports --follow-imports=silent skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_gmt_concurrent_work_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:39:09Z",
+          "finished": "2026-12-26T13:39:09Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc"
+        },
+        {
+          "id": "V9",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gmt-task-08.xml tests/test_gmt_concurrent_work_integration.py",
+          "expect": "exit 0; results build/test-results/gmt-task-08.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T13:39:09Z",
+          "finished": "2026-12-26T13:39:27Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 18.17s"
+          ],
+          "output_sha256": "b0f0af0d6e8d60a910df5fedb373d1c2bbf57b02980bb2d4ab2fcaa511a83ab7",
+          "results": {
+            "path": "build/test-results/gmt-task-08.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 7,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gmt_hp_09_a_branch_and_a_worktree_that_change_the_same_files_are_named",
+                  "classname": "tests.test_gmt_concurrent_work_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_hp_10_the_conflict_check_works_before_an_epic_exists",
+                  "classname": "tests.test_gmt_concurrent_work_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ec_13_finished_old_and_own_branches_are_left_out",
+                  "classname": "tests.test_gmt_concurrent_work_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ec_14_names_with_spaces_and_long_lists_stay_readable",
+                  "classname": "tests.test_gmt_concurrent_work_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ec_15_only_recent_plans_count",
+                  "classname": "tests.test_gmt_concurrent_work_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_st_06_the_order_of_the_queue_is_printed_also_when_files_conflict",
+                  "classname": "tests.test_gmt_concurrent_work_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_fr_06_a_question_that_git_cannot_answer_becomes_a_note",
+                  "classname": "tests.test_gmt_concurrent_work_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/sync_task_status.py",
+            "tests/test_gmt_concurrent_work_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-26T13:30:48Z",
+      "red_seq": 4
+    }
+  }
+}

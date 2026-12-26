@@ -1,13 +1,13 @@
 ---
 id: "task_08_concurrent_work"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate_message_truthfulness"
 dueDate: null
 created: "2026-12-26T00:00:00Z"
-modified: "2026-12-26T00:00:00Z"
-completedAt: null
+modified: "2026-12-26T13:55:50Z"
+completedAt: "2026-12-26T13:55:50Z"
 labels: ["feature", "concurrency"]
 order: "a08"
 review_tier: "full"
@@ -111,6 +111,8 @@ Then both exit 0, the first says that branches were not checked, and the second 
 | V5 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_concurrent_epic_backlog.py skills/dev-implementation/resources/scripts/test_sync_task_status.py` | exit 0; contains "passed" | — |
 | V6 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_multi_epic_governance_acceptance.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_rpcph_packaging_gate1_and_dispatch_env_integration.py` | exit 0; contains "passed" | — |
 | V7 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_qpbs_e2e_acceptance_integration.py tests/test_qpbs_stage4_conflicts_and_sdd_integration.py skills/dev-implementation/resources/scripts/test_package_and_revise_epic.py` | exit 0; contains "passed" | — |
+| V10 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py tests/test_fpg_acceptance.py tests/test_trc_runner_and_acceptance.py` | exit 0; contains "passed" | — |
+| V11 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_lifecycle_runner.py tests/test_awso_worktree_gc_and_disk_guard.py tests/test_fpg_runner_personas.py tests/test_dtf_reviewer_asked_again_integration.py` | exit 0; contains "passed" | — |
 | V8 | TIER-B | `ruff check skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_gmt_concurrent_work_integration.py && ruff format --check skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_gmt_concurrent_work_integration.py && mypy --ignore-missing-imports --follow-imports=silent skills/dev-implementation/resources/scripts/sync_task_status.py tests/test_gmt_concurrent_work_integration.py` | exit 0 | — |
 | V9 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gmt-task-08.xml tests/test_gmt_concurrent_work_integration.py` | exit 0; results build/test-results/gmt-task-08.xml | — |
 
@@ -127,26 +129,28 @@ Then both exit 0, the first says that branches were not checked, and the second 
 - **New contract (`git_overlaps(root: Path, patterns: Sequence[str], epic_dir: str | None) -> tuple[dict[str, list[str]], dict[str, list[str]], list[str]]`)**: the overlaps of branches by branch name, those of worktrees by path, and the notes about what was not checked. Paths are compared with the patterns by `tc.path_matches` in both directions, as for active tasks.
 - **New contract (base)**: `resolve_default_base_ref` of `verify_polyglot_registry.py`, loaded by its path like `prove_epic_tests.py` does, with the registry of the repository when there is one. Without a base: one note `branches were not checked: <reason>`. Worktrees and plans are still checked.
 - **New contract (branches, `LCD-3`)**: `git for-each-ref refs/heads --no-merged=<base>` with the date of the last commit. Left out are: branches below `backup/`; the branches of the epic itself (`_epic_branch_refs`) and of its worker slots (`epic/<slug>-slot-<n>`, `worker/<slug>/slot-<n>`); the branch of the current checkout when it is not the base (`[SE-08]`); branches whose last commit is more than 14 days old and that have no worktree; and branches for which `git cherry <base> <branch>` prints no line that starts with `+`. The files of a branch are `git diff --name-only --no-renames -z <merge base> <branch>`.
-- **New contract (worktrees)**: `git status --porcelain -z -uall` in each checkout that `git worktree list --porcelain` names, the main one included, without the filter of `checkout_roots`. Left out are the current checkout, the worktree of the epic and its own slots `.worktrees/<epic_dir>-slot-<n>`, copies for a review (they hold the file `.d3nexus_review_worktree`, `REVIEW_WORKTREE_MARKER` in `scripts/_worktree_usage.py`), detached worktrees whose name ends in `-proof`, and folders that do not exist. Worker slots of other epics count (`GMT-HP-09`): their changes are often not committed anywhere. The path is printed relative to the root of the main checkout when it lies below it.
+- **New contract (worktrees)**: `git status --porcelain -z -uall` in each checkout that `git worktree list --porcelain` names, the main one included, without the filter of `checkout_roots`. Left out are the current checkout, the worktree of the epic and its own slots `.worktrees/<epic_dir>-slot-<n>`, copies for a review (they hold the file `.d3nexus_review_worktree`, `REVIEW_WORKTREE_MARKER` in `scripts/_worktree_usage.py`), detached worktrees whose name ends in `-proof`, folders that do not exist, and folders without a `.git` entry (a bare repository, or a worktree that lost its link), because git would answer there for another checkout or not at all. Worker slots of other epics count (`GMT-HP-09`): their changes are often not committed anywhere. The path is printed relative to the root of the main checkout when it lies below it.
 - **New contract (a failing call)**: a git call that fails for one branch or worktree gives the note `<branch or path> was not checked: <first line of the error>`, and the others are checked. Each call has a limit of 30 seconds.
 - **New contract (plans)**: a file below `docs/superpowers/plans/` counts when `git log --since=14.days --name-only` for this folder names it, or when it is changed or not tracked. The state files below `.devtool/state/` count as today. When git cannot answer, all plans count as today.
 - **New contract (output)**: with a conflict, the lines `conflict with <epic>: <patterns>` go to stderr and the exit code is 1. Without one, the first line of stdout is `0 conflicts — safe for concurrent execution`. In both cases all notes follow on stdout: `note: branch <name> changes <files>`, `note: worktree <path> has uncommitted changes in <files>`, then the notes and warnings of today in their order, then `note: <what was not checked>`. A list names five files in alphabetical order and ends with `and <n> more` for longer lists. Names are printed as they are, also with spaces and with letters outside of ASCII.
-- **New contract (`--files`)**: `check-conflicts [epic_dir] [--files PATH ...]` needs exactly one of the two, else the usage error of the parser with exit code 2. With `--files` the paths are the patterns. The order of the queue and the shared surfaces are left out (`[SE-07]`), and active tasks of every epic count.
+- **New contract (`--files`)**: `check-conflicts [epic_dir] [--files PATH ...]` needs exactly one of the two, else the usage error of the parser with exit code 2. With `--files` each path becomes one pattern. It is taken relative to the current folder, or as it is when it is absolute, `.` and `..` are resolved in the text, and it is made relative to the root of the repository; only when it then lies outside of it, the links in its folder part are followed as well. A path that ends in `/` or names an existing folder gets `/**` behind it, and the root itself is `**`. A star stays a star. A path outside the repository is the usage error of the parser with exit code 2, which names the path. `--files a --files b` checks both. The order of the queue and the shared surfaces are left out (`[SE-07]`), and active tasks of every epic count.
+- **New contract (a pattern that ends in `/`)**: for branches and worktrees it counts like the same pattern with `**` behind it. Active tasks are compared as today.
+- **New contract (a script without its neighbours)**: the runner also starts copies of `skills/dev-implementation` that have no `scripts/` folder and no `skills/quality_check` beside them. A missing `_worktree_usage` gives the marker name `.d3nexus_review_worktree` instead of an error, and a missing `verify_polyglot_registry` gives the note `branches were not checked: <error>`; every command of the script works as before.
 - **New contract (JSON)**: all keys stay. `branch_overlaps`, `worktree_overlaps` and `notes` are new. With `--files`, `epic_dir` is `null`. The exit code follows the same rule.
 - **New contract (tests)**: each repository is new, with its own user name and with `GIT_CONFIG_GLOBAL=/dev/null`. The age of a commit comes from `GIT_AUTHOR_DATE` and `GIT_COMMITTER_DATE`, relative to now. `GMT-FR-06` breaks one branch through a wrapper for `git` on `PATH` that fails for the comparison of this branch only.
 - **New contract (tests)**: Each test function carries its scenario id in its name (`test_gmt_hp_09_...`) and in its docstring (`[GMT-HP-09] [Tier C - Integration] ...`), and each scenario id is on exactly one test function; the cases of a scenario run in a loop inside it, so that the id has one passed case. The module under test is imported inside the test function or a fixture, never at the top of the test file, so a missing function makes the test fail (exit `1`) and not the collection. Every test sets `REAL_HOME` and `HOME` to a folder under `tmp_path`. No test starts a real agent CLI, reads `~/.d3nexus/` of the host, asks a server or opens a keychain. A process that a test starts is ended by that test through its own process id, also when an assertion fails. No test file holds an address outside the reserved domains (`example.com`, `example.net`, `example.org`, `.example`, `.invalid`, `.test`).
 
 ## Definition of Done
 
-- [ ] A branch, a worktree and a worker slot of another epic with the same files are named, and the exit code stays 0 (V4)
-- [ ] Merged, cherry-picked, old, backup and own branches are left out; an old branch with a worktree is named (V4)
-- [ ] Names with spaces and long lists are readable (V4)
-- [ ] `--files` works in a repository without an epic (V4)
-- [ ] The order of the queue is printed also when an active task conflicts (V4)
-- [ ] What git cannot answer is a note, and the promotion of tasks does not change (V4, V5, V6, V7)
-- [ ] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1, V2, V3)
-- [ ] The static checks pass on the files of this task (V8)
-- [ ] The 7 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-08.xml` (V9)
+- [x] A branch, a worktree and a worker slot of another epic with the same files are named, and the exit code stays 0 (V4) — exit 0, 7 passed
+- [x] Merged, cherry-picked, old, backup and own branches are left out; an old branch with a worktree is named (V4) — exit 0, 7 passed
+- [x] Names with spaces and long lists are readable (V4) — exit 0, 7 passed
+- [x] `--files` works in a repository without an epic (V4) — exit 0, 7 passed
+- [x] The order of the queue is printed also when an active task conflicts (V4) — exit 0, 7 passed
+- [x] What git cannot answer is a note, and the promotion of tasks does not change (V4, V5, V6, V7) — exit 0; 7, 77 (and 5 subtests), 47 and 21 passed; the copies of the script also run (V10: 52 and 4 subtests, V11: 117 passed)
+- [x] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1, V2, V3) — exit 1, 1 failed in each row on the unchanged script
+- [x] The static checks pass on the files of this task (V8) — exit 0; ruff check, ruff format --check and mypy clean
+- [x] The 7 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-08.xml` (V9) — exit 0, 7 passed, report fresh
 
 ## Dependencies & Blockers
 
