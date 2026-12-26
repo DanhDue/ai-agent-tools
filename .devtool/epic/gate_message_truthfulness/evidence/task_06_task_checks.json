@@ -1,0 +1,341 @@
+{
+  "schema": 1,
+  "task": "task_06_task_checks",
+  "runs": {
+    "red": {
+      "head": "99b1afb2ddf816d890054c32b0d5938327cd280b",
+      "tree": "eedef2e4ba0ccf14a57400ef5d9a34c0ed095a29",
+      "patch_id": "1b528560102bbc35f35d4ea255baed7cde0d5221",
+      "started": "2026-12-26T09:10:50Z",
+      "finished": "2026-12-26T09:16:49Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_task_checks_integration.py::test_gmt_hp_07_the_design_check_names_a_test_file_whose_ids_never_reach_a_tier_c_report",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T09:10:50Z",
+          "finished": "2026-12-26T09:16:13Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_gmt_hp_07_the_design_check_names_a_test_file_whose_ids_never_reach_a_tier_c_report _",
+            "tests/test_gmt_task_checks_integration.py:150: in test_gmt_hp_07_the_design_check_names_a_test_file_whose_ids_never_reach_a_tier_c_report",
+            "    assert [line for line in checked.stderr.splitlines() if LOST in line] == [warning]",
+            "E   AssertionError: assert [] == ['warning: ta...a test there']",
+            "E     ",
+            "E     Right contains one more item: 'warning: task_01_alpha:V1: tests/test_rules.py is run here but by no TIER-C row, and scenario ids count only from TIER-C reports; run it in a TIER-C row or give DEMO-HP-01 a test there'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_task_checks_integration.py::test_gmt_hp_07_the_design_check_names_a_test_file_whose_ids_never_reach_a_tier_c_report",
+            "1 failed in 1.76s"
+          ],
+          "output_sha256": "7d29f0ee400dd54f90c7e2aa5818a86684b4fecf9e144f81c065ba9a5582b15f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 321.727
+        },
+        {
+          "id": "V2",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_task_checks_integration.py::test_gmt_ec_09_brackets_inside_a_parameter_do_not_make_a_duplicate",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T09:16:13Z",
+          "finished": "2026-12-26T09:16:45Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______ test_gmt_ec_09_brackets_inside_a_parameter_do_not_make_a_duplicate ______",
+            "tests/test_gmt_task_checks_integration.py:272: in test_gmt_ec_09_brackets_inside_a_parameter_do_not_make_a_duplicate",
+            "    assert {name: reports.normalize_case_name(name) for name in expected} == expected",
+            "E   AssertionError: assert {'test_demo_h...-HP-01]', ...} == {'test_demo_h...-HP-01]', ...}",
+            "E     ",
+            "E     Omitting 4 identical items, use -vv to show",
+            "E     Differing items:",
+            "E     {'test_demo_hp_01[a[b]': 'test_demo_hp_01[a'} != {'test_demo_hp_01[a[b]': 'test_demo_hp_01'}",
+            "E     {'test_demo_hp_01[a]b]': 'test_demo_hp_01[a]b]'} != {'test_demo_hp_01[a]b]': 'test_demo_hp_01'}",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_task_checks_integration.py::test_gmt_ec_09_brackets_inside_a_parameter_do_not_make_a_duplicate",
+            "1 failed in 0.13s"
+          ],
+          "output_sha256": "6e05f1cf21e84d6e15633aef885fd8f37979973873c964876aaadfe6ebd297c4",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 30.769
+        },
+        {
+          "id": "V3",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_task_checks_integration.py::test_gmt_ec_10_commands_decide_first_whether_a_planned_test_is_a_browser_test",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T09:16:45Z",
+          "finished": "2026-12-26T09:16:45Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_gmt_ec_10_commands_decide_first_whether_a_planned_test_is_a_browser_test _",
+            "tests/test_gmt_task_checks_integration.py:362: in test_gmt_ec_10_commands_decide_first_whether_a_planned_test_is_a_browser_test",
+            "    assert asked(six, rows) == [\"a/new.spec.ts\", \"d/real.spec.ts\", \"f/fresh.spec.ts\"]",
+            "E   AssertionError: assert ['a/new.spec....resh.spec.ts'] == ['a/new.spec....resh.spec.ts']",
+            "E     ",
+            "E     At index 1 diff: 'b/unit.test.mjs' != 'd/real.spec.ts'",
+            "E     Left contains 3 more items, first extra item: 'd/real.spec.ts'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_task_checks_integration.py::test_gmt_ec_10_commands_decide_first_whether_a_planned_test_is_a_browser_test",
+            "1 failed in 0.67s"
+          ],
+          "output_sha256": "ca2d58366cca11654a6d6a384c03c2c848c7cb422715335bda2714e454e92352",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_task_checks_integration.py::test_gmt_st_04_a_file_that_the_epic_itself_created_does_not_make_a_ready_epic_unready",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T09:16:45Z",
+          "finished": "2026-12-26T09:16:48Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_gmt_st_04_a_file_that_the_epic_itself_created_does_not_make_a_ready_epic_unready _",
+            "tests/test_gmt_task_checks_integration.py:434: in test_gmt_st_04_a_file_that_the_epic_itself_created_does_not_make_a_ready_epic_unready",
+            "    assert after.returncode == 0, after.stdout + after.stderr",
+            "E   AssertionError: task_02_beta:Files: src/big.py (300 lines > 200) lacks a target symbol or (L<start>-L<end>) line-range anchor",
+            "E     Implicit protected paths: tool.py (task_01_alpha:V1, task_01_alpha:V9, task_02_beta:V1, task_02_beta:V9, task_03_gamma:V1, task_03_gamma:V2, task_03_gamma:V5)",
+            "E     Result: 1 problems — FAIL",
+            "E     ",
+            "E   assert 1 == 0",
+            "E    +  where 1 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/AllProjects/ai-agent-to...ta:V1, task_02_beta:V9, task_03_gamma:V1, task_03_gamma:V2, task_03_gamma:V5)\\nResult: 1 problems — FAIL\\n', stderr='').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_gmt_task_checks_integration.py::test_gmt_st_04_a_file_that_the_epic_itself_created_does_not_make_a_ready_epic_unready",
+            "1 failed in 2.48s"
+          ],
+          "output_sha256": "e389aab4254cfcd097b04a8d7f2b90a8bd6b1d85e5976af8d8454c55178652e3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 3
+    },
+    "verify": {
+      "head": "99b1afb2ddf816d890054c32b0d5938327cd280b",
+      "tree": "9527d6bc186ea10e8697b7d9a160c9c4806e61ad",
+      "patch_id": "9c178ed611b31920cf65f3b1a0c6690a15adf609",
+      "started": "2026-12-26T09:31:55Z",
+      "finished": "2026-12-26T09:34:21Z",
+      "rows": [
+        {
+          "id": "V5",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gmt_task_checks_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T09:31:55Z",
+          "finished": "2026-12-26T09:32:08Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 12.88s"
+          ],
+          "output_sha256": "73d00025f3a1e477f6aa81d2a68ebad494ce7231d63b08c48114f66fce959481",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_check_task_contract.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T09:32:08Z",
+          "finished": "2026-12-26T09:32:23Z",
+          "output_tail": [
+            ".................................................................        [100%]",
+            "65 passed in 15.09s"
+          ],
+          "output_sha256": "0925d6ce1e6845b57852863f281f3e2fc92fad1b72c5615059ff38320550d8f6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_result_reports.py skills/dev-implementation/resources/scripts/test_check_bdd_traceability.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T09:32:23Z",
+          "finished": "2026-12-26T09:32:24Z",
+          "output_tail": [
+            "...................................................                      [100%]",
+            "51 passed in 0.40s"
+          ],
+          "output_sha256": "23cb8d3f4ec92b381e27c2cbf1be9c18ceccd035ec8e43512b6d75789d3630d8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tpdr_provenance_and_c2_integration.py tests/test_tpdr_revise_links_and_readiness_integration.py tests/test_gpr_evidence_rules_integration.py tests/test_gpr_task_checks_integration.py tests/test_gpr_end_to_end_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T09:32:24Z",
+          "finished": "2026-12-26T09:33:28Z",
+          "output_tail": [
+            "...............................................                          [100%]",
+            "47 passed in 64.09s (0:01:04)"
+          ],
+          "output_sha256": "c4dd4ca0e38cc375b36651c5636fc071be354d7a4fcae818bcf5171ef9d6908a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V9",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_plq_task_contract_polyglot.py tests/test_plq_end_to_end_acceptance.py tests/test_rpcph_parser_and_cli_flags_integration.py tests/test_slqr_task_and_plan_contracts.py tests/test_vlh_host_gate_and_contract_warn_integration.py tests/test_v142_task_contract_and_dispatch.py tests/test_stack_lifecycle_registry.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T09:33:28Z",
+          "finished": "2026-12-26T09:34:08Z",
+          "output_tail": [
+            "........................................................................ [ 73%]",
+            "..........................                                               [100%]",
+            "98 passed in 40.13s"
+          ],
+          "output_sha256": "761a712ebd99b40de1ff8db70bec3a3ce6c6435a28674102224bb5c466b61c50",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V10",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/check_task_contract.py skills/dev-implementation/resources/scripts/result_reports.py tests/test_gmt_task_checks_integration.py tests/test_gpr_task_checks_integration.py && ruff format --check skills/dev-implementation/resources/scripts/check_task_contract.py skills/dev-implementation/resources/scripts/result_reports.py tests/test_gmt_task_checks_integration.py tests/test_gpr_task_checks_integration.py && mypy --ignore-missing-imports --follow-imports=silent skills/dev-implementation/resources/scripts/check_task_contract.py skills/dev-implementation/resources/scripts/result_reports.py tests/test_gmt_task_checks_integration.py tests/test_gpr_task_checks_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T09:34:08Z",
+          "finished": "2026-12-26T09:34:09Z",
+          "output_tail": [
+            "All checks passed!",
+            "4 files already formatted",
+            "Success: no issues found in 4 source files"
+          ],
+          "output_sha256": "ca22f238bb26b683368f63c3d679af0d21dfb839ea49d44654d17f5c36e93e69",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V11",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/gmt-task-06.xml tests/test_gmt_task_checks_integration.py",
+          "expect": "exit 0; results build/test-results/gmt-task-06.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-26T09:34:09Z",
+          "finished": "2026-12-26T09:34:21Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 11.75s"
+          ],
+          "output_sha256": "0825e2c2168011b7f9966df1b0215fb8b3ffc70a234c49133724f73611ac845e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/gmt-task-06.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 6,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_gmt_hp_07_the_design_check_names_a_test_file_whose_ids_never_reach_a_tier_c_report",
+                  "classname": "tests.test_gmt_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ec_08_the_warning_about_lost_ids_stays_silent_when_nothing_is_lost",
+                  "classname": "tests.test_gmt_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ec_09_brackets_inside_a_parameter_do_not_make_a_duplicate",
+                  "classname": "tests.test_gmt_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_ec_10_commands_decide_first_whether_a_planned_test_is_a_browser_test",
+                  "classname": "tests.test_gmt_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_st_04_a_file_that_the_epic_itself_created_does_not_make_a_ready_epic_unready",
+                  "classname": "tests.test_gmt_task_checks_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_gmt_fr_05_a_real_browser_test_without_a_repeated_run_still_fails",
+                  "classname": "tests.test_gmt_task_checks_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/check_task_contract.py",
+            "skills/dev-implementation/resources/scripts/result_reports.py",
+            "tests/test_gmt_task_checks_integration.py",
+            "tests/test_gpr_task_checks_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-26T09:16:49Z",
+      "red_seq": 3
+    }
+  }
+}

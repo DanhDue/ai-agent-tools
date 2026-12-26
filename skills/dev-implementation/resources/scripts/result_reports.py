@@ -130,12 +130,18 @@ def belongs(case: Case, identifier: str) -> bool:
 ID_SHAPE = re.compile(r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-[0-9]+")
 _FLUTTER_VARIANT_SUFFIX = re.compile(r"\s*\(variant:\s*[^)]*\)\s*$")
 _RUST_PARAM_SUFFIX = re.compile(r"(?:::case_\d+(?:_[^:]*)?|::_\d+(?:_[^:]*)?)$")
+# A pytest name: its parameter starts at the first bracket and may hold any bracket (#2530).
+_PYTEST_PARAMETRIZED = re.compile(r"^(test\w*)\[.*\]$", re.DOTALL)
 
 
 def normalize_case_name(name: str) -> str:
     """Strip parametrization suffixes (pytest/JUnit/Dart `[...]`, Flutter `(variant: ...)`, Rust `::case_N`/`::_N`)."""
     normalized = name.strip()
     while normalized:
+        parametrized = _PYTEST_PARAMETRIZED.match(normalized)
+        if parametrized:
+            normalized = parametrized[1]
+            continue
         updated = _FLUTTER_VARIANT_SUFFIX.sub("", normalized).rstrip()
         if updated and updated != normalized:
             normalized = updated
