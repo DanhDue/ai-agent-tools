@@ -49,7 +49,7 @@ An epic shows `🏁 Merged, not closed`, and the repository card carries a notic
 
 ## Where the Numbers Come From
 
-Each epic is read from one checkout: the one on `epic/<slug>` or `feat/<slug>`, else the linked worktree named after the epic, else the primary checkout. Slot worktrees and detached drafts are never read. A quality run shows on the card of the epic it names; a run without an epic shows on the card of the checkout it ran in.
+Each epic is read from one checkout: the one on `epic/<slug>` or `feat/<slug>`, else the linked worktree named after the epic, else the primary checkout. Slot worktrees, checkouts on a slot branch and detached checkouts are never read; a checkout that is rebasing the epic branch still counts as on it. Task cards are never added up across checkouts, and an epic the primary checkout records as Done or Abandoned is read from there. A quality run shows on the card of the epic it names; a run without an epic shows on the card of the checkout it ran in.
 
 A spec or session note with no worktree moves to Pending after 48 quiet hours, and Resume keeps it in Doing. When its `fix/` or `feat/` branch is already merged into the base branch, it also shows `Merged, not closed`.
 

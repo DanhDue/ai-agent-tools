@@ -31,7 +31,7 @@ _SCAN_CTX = threading.local()
 _SLOT_SUFFIX_RE = re.compile(r"-slot-\d+$")
 _INTEGRATION_BRANCH_RE = re.compile(r"(?:epic|feat)/(.+)")
 _MERGED_BRANCH_RE = re.compile(
-    r"\bMerge (?:branch )?'?(?:fix|feat|feature)/([A-Za-z0-9_\-]+)"
+    r"\bMerge (?:branch )?'?(?:fix|feat|feature)/([A-Za-z0-9_\-]+)(?![\w\-/]|\.\w)"
 )
 # A spec or a session note with no worktree counts as parked once nothing touched it for this long.
 _SPEC_QUIET_AFTER = timedelta(hours=48)
@@ -39,6 +39,7 @@ _SPEC_QUIET_REASON = (
     "Only a spec or a session note, and quiet for more than 48 hours. "
     "Resume it to keep it in Doing."
 )
+_CLOSED_HLD_STATUSES = ("done", "abandon", "abandoned")
 _PIC_PLACEHOLDERS = frozenset(
     {
         "",
@@ -1111,24 +1112,89 @@ def _collect_matching_worktrees(
     ]
 
 
+def _rebasing_branch(checkout: Path) -> str | None:
+    """Return the branch a detached worktree is rebasing. Git still holds that branch there."""
+    with contextlib.suppress(OSError, IndexError):
+        pointer = (checkout / ".git").read_text(encoding="utf-8")
+        git_dir = checkout / pointer.split("gitdir:", 1)[1].strip()
+        for state in ("rebase-merge", "rebase-apply"):
+            head_name = git_dir / state / "head-name"
+            if head_name.is_file():
+                ref = head_name.read_text(encoding="utf-8").strip()
+                return ref.removeprefix("refs/heads/")
+    return None
+
+
 def authoritative_checkout(repo_path: Path, slug: str) -> Path:
     """Return the one checkout that supplies `slug`'s files and task status.
 
     The checkout on `epic/<slug>` or `feat/<slug>`, else a linked worktree directory named
-    after the epic, else the primary checkout. Slot worktrees and detached drafts match
-    neither rule, so their copies of the task cards are never read.
+    after the epic, else the primary checkout. A slot worktree, a checkout on a slot branch
+    and a detached checkout are never chosen, so their copies of the task cards are not read.
+    A checkout that is rebasing the epic branch still counts as on it.
     """
     target = _canonicalize_slug_for_match(slug)
     primary = repo_path.resolve()
+    detached: set[Path] = set()
     for wt in scan_worktrees(repo_path):
-        branch = _INTEGRATION_BRANCH_RE.fullmatch(wt.branch or "")
-        if branch and _canonicalize_slug_for_match(branch.group(1)) == target:
-            path = Path(wt.path)
+        path = Path(wt.path)
+        branch = wt.branch or _rebasing_branch(path)
+        if not branch:
+            detached.add(path.resolve())
+            continue
+        match = _INTEGRATION_BRANCH_RE.fullmatch(branch)
+        if (
+            match
+            and _canonicalize_slug_for_match(match.group(1)) == target
+            and not _SLOT_SUFFIX_RE.search(path.name)
+        ):
             return repo_path if path.resolve() == primary else path
-    for path, _ in _collect_matching_worktrees_with_branches(repo_path, None):
-        if _canonicalize_slug_for_match(path.name) == target:
+    for path, branch in _collect_matching_worktrees_with_branches(repo_path, None):
+        if (
+            _canonicalize_slug_for_match(path.name) == target
+            and path.resolve() not in detached
+            and not _SLOT_SUFFIX_RE.search(branch or "")
+        ):
             return path
     return repo_path
+
+
+def _closed_hld_status(repo_path: Path, slug: str) -> str | None:
+    """Return the Done or Abandoned status that the primary checkout records for `slug`.
+
+    Finishing an epic writes it there, so a left-over worktree must not reopen the epic.
+    """
+    for epic_dir in _find_epic_dirs_for_checkout(repo_path, slug):
+        status = extract_epic_hld_status(epic_dir, epic_dir.name)
+        if status in _CLOSED_HLD_STATUSES:
+            return status
+    return None
+
+
+def _card_checkout(repo_path: Path, slug: str) -> Path:
+    """Return the checkout whose task cards count for `slug`.
+
+    Its own checkout when that holds a card of the epic, else the primary one. Cards are
+    never added up or compared across checkouts, because an older copy keeps renamed ones.
+    """
+    if _closed_hld_status(repo_path, slug):
+        return repo_path
+    own = authoritative_checkout(repo_path, slug)
+    if own == repo_path:
+        return repo_path
+    variants = set(_collect_slug_variants(slug))
+    norm = _normalize_slug(slug)
+    folders = [
+        *_find_epic_dirs_for_checkout(own, slug),
+        own / ".devtool" / "features",
+        own / ".devtool" / "features" / "done",
+    ]
+    holds_a_card = any(
+        _parse_task_card(card, slug, variants, norm, "worktree") is not None
+        for folder in folders
+        for card in folder.glob("task_*.md")
+    )
+    return own if holds_a_card else repo_path
 
 
 def _linked_checkout_epic_dirs(repo_path: Path) -> list[Path]:
@@ -1474,6 +1540,17 @@ def _resolve_active_epic_from_pending_decision(
         if ep and _is_epic_eligible_for_active(ep, completed_slugs, abandoned):
             return _resolve_canonical_epic_slug(repo_path, ep)
     return None
+
+
+def _active_epic_of(repo_path: Path) -> str | None:
+    """`resolve_active_epic`, computed once in a scan."""
+    cache = getattr(_SCAN_CTX, "cache", None)
+    if not isinstance(cache, dict):
+        return resolve_active_epic(repo_path)
+    key = ("active_epic", str(repo_path))
+    if key not in cache:
+        cache[key] = resolve_active_epic(repo_path)
+    return cache[key]
 
 
 def resolve_active_epic(repo_path: Path) -> str | None:
@@ -2442,7 +2519,11 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
             continue
         seen_norm_slugs.add(norm_slug)
         seen_norm_slugs.add(canon_slug)
-        hld_status = extract_epic_hld_status(d, slug)
+        closed = _closed_hld_status(repo_path, slug)
+        own = repo_path if closed else authoritative_checkout(repo_path, slug)
+        own_dirs = _find_epic_dirs_for_checkout(own, slug) if own != repo_path else []
+        meta_dir = own_dirs[0] if own_dirs else d
+        hld_status = closed or extract_epic_hld_status(meta_dir, slug)
         has_wt = (
             (repo_path / ".worktrees" / slug).is_dir()
             or (repo_path / ".worktrees" / slug.replace("-", "_")).is_dir()
@@ -2504,7 +2585,7 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
 
         # Title
         title = slug
-        hld = epic_doc_path(d, slug)
+        hld = epic_doc_path(meta_dir, slug)
         if hld is not None:
             with contextlib.suppress(OSError, UnicodeDecodeError):
                 for line in hld.read_text(encoding="utf-8").splitlines():
@@ -2515,12 +2596,15 @@ def harvest_epics_overview(repo_path: Path) -> EpicsSummary:
                         title = raw
                         break
 
-        task_count = len(list(d.glob("task_*.md")))
-        checkout = authoritative_checkout(repo_path, slug)
-        if checkout != repo_path:
-            for ed in _find_epic_dirs_for_checkout(checkout, slug):
-                with contextlib.suppress(OSError):
-                    task_count = max(task_count, len(list(ed.glob("task_*.md"))))
+        cards_in = (
+            repo_path
+            if status in _CLOSED_HLD_STATUSES
+            else _card_checkout(repo_path, slug)
+        )
+        task_count = max(
+            len(list(ed.glob("task_*.md")))
+            for ed in _find_epic_dirs_for_checkout(cards_in, slug) or [d]
+        )
         pic = extract_epic_pic(repo_path, slug)
 
         # Last updated mtime calculation (strictly excluding *.vi.md mirrors per Rule 11)
@@ -2944,8 +3028,9 @@ def extract_task_progress(
     ]
 
     # Rule 3: For epics with a checkout of their own, fetch detailed tasks from that one only
+    carded_by_own: set[str] = set()
     for ep in [*candidate_epics, *checkout_only]:
-        ep_wt = authoritative_checkout(repo_path, ep)
+        ep_wt = _card_checkout(repo_path, ep)
         if ep_wt != repo_path and ep_wt.is_dir():
             for d in [
                 ep_wt / ".devtool" / "features",
@@ -2975,6 +3060,7 @@ def extract_task_progress(
                             continue
 
                         seen_tasks.add(seen_key)
+                        carded_by_own.add(_normalize_slug(ep))
                         status = normalize_task_status(fm.get("status"))
 
                         title = task_id
@@ -3024,7 +3110,7 @@ def extract_task_progress(
                 fm = parse_frontmatter(content)
                 task_epic = fm.get("epic") or "backlog"
                 seen_key = (_normalize_slug(str(task_epic)), task_id)
-                if seen_key in seen_tasks:
+                if seen_key in seen_tasks or seen_key[0] in carded_by_own:
                     continue
                 is_active_match = bool(
                     active_epic
@@ -3609,7 +3695,7 @@ def _read_epic_heartbeat(
 
 
 def _read_quality_state(
-    repo_path: Path, active_epic: str | None, *, owns_primary: bool = False
+    repo_path: Path, active_epic: str | None
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
     """Read `quality_active.json`, expire dead-PID / TTL runs, and isolate active epic vs live concurrent runs."""
     state_env = _load_state_envelope()
@@ -3684,8 +3770,11 @@ def _read_quality_state(
                 for e in sorted_entries
                 if not str(e.get("epic_slug", "")).strip()
                 and Path(str(e.get("worktree") or primary)).resolve() == own
-                and (own != primary or owns_primary)
             ]
+            if unscoped and own == primary:
+                current = _canonicalize_slug_for_match(_active_epic_of(repo_path) or "")
+                if current != _canonicalize_slug_for_match(active_epic):
+                    unscoped = []
             live_unscoped = [e for e in unscoped if e.get("status") == "running"]
             quality_active = (
                 live_unscoped[0]
@@ -3903,16 +3992,13 @@ def derive_lifecycle_state(
             if _normalize_slug(str(t.get("epic") or "")) == norm_active
         ]
         packaged_dir_task_count = 0
-        for checkout in [
-            find_epic_worktree_path(repo_path, active_epic),
-            *_collect_matching_worktrees(repo_path, active_epic),
-            repo_path,
-        ]:
-            for ed in _find_epic_dirs_for_checkout(checkout, active_epic):
-                with contextlib.suppress(OSError):
-                    packaged_dir_task_count = max(
-                        packaged_dir_task_count, len(list(ed.glob("task_*.md")))
-                    )
+        for ed in _find_epic_dirs_for_checkout(
+            _card_checkout(repo_path, active_epic), active_epic
+        ):
+            with contextlib.suppress(OSError):
+                packaged_dir_task_count = max(
+                    packaged_dir_task_count, len(list(ed.glob("task_*.md")))
+                )
         active_total = max(len(active_tasks), packaged_dir_task_count)
         active_done = sum(1 for t in active_tasks if t.get("status") == "done")
         if active_total > 0 and active_done >= active_total:
@@ -4611,7 +4697,11 @@ def build_epic_pipeline_telemetry(
             code_review_files.extend(
                 p for _, p in _discover_round_files(ed, "cross-model")
             )
-            dir_task_count = max(dir_task_count, len(list(ed.glob("task_*.md"))))
+
+    for ed in _find_epic_dirs_for_checkout(
+        _card_checkout(repo_path, epic_slug), epic_slug
+    ):
+        dir_task_count = max(dir_task_count, len(list(ed.glob("task_*.md"))))
 
     principal_file = _best_review_file(principal_files)
     code_review_file = _best_review_file(code_review_files)
@@ -6069,11 +6159,9 @@ def _collect_epic_tasks_with_evidence(
         (repo_path / ".devtool" / "features", "root"),
         (repo_path / ".devtool" / "features" / "done", "root"),
     ]
-    ordered_dirs = (
-        [*wt_sources, *root_sources]
-        if status == "in_progress" and wt_sources
-        else [*root_sources, *wt_sources]
-    )
+    groups = [wt_sources, root_sources]
+    if status in _CLOSED_HLD_STATUSES:
+        groups.reverse()
     evidence_checkouts = (
         [*matching_wts, repo_path]
         if status == "in_progress" and matching_wts
@@ -6082,20 +6170,25 @@ def _collect_epic_tasks_with_evidence(
 
     seen_ids: set[str] = set()
     tasks: list[dict[str, Any]] = []
-    for task_dir, source in ordered_dirs:
-        if not task_dir.is_dir():
-            continue
-        for tf in sorted(task_dir.glob("task_*.md"), key=natural_sort_key):
-            if tf.stem in seen_ids:
+    for group in groups:
+        for task_dir, source in group:
+            if not task_dir.is_dir():
                 continue
-            card = _parse_task_card(tf, epic_slug, variants_set, norm_target, source)
-            if card is None:
-                continue
-            seen_ids.add(tf.stem)
-            card["evidence"] = _find_task_evidence(
-                tf.stem, evidence_checkouts, variants
-            )
-            tasks.append(card)
+            for tf in sorted(task_dir.glob("task_*.md"), key=natural_sort_key):
+                if tf.stem in seen_ids:
+                    continue
+                card = _parse_task_card(
+                    tf, epic_slug, variants_set, norm_target, source
+                )
+                if card is None:
+                    continue
+                seen_ids.add(tf.stem)
+                card["evidence"] = _find_task_evidence(
+                    tf.stem, evidence_checkouts, variants
+                )
+                tasks.append(card)
+        if tasks:
+            break
 
     tasks.sort(key=lambda t: natural_sort_key(t.get("id", "")))
     return tasks
@@ -6287,13 +6380,14 @@ def _harvest_epic_history_impl(repo_path: Path, epic_slug: str) -> dict[str, Any
     merged_hb = _merge_epic_heartbeats(repo_path, epic_slug)
     activity_events, has_activity = _collect_epic_activity_events(repo_path, epic_slug)
 
-    hld_status: str | None = None
-    for ed in epic_dirs:
-        hld_status = extract_epic_hld_status(ed, ed.name) or extract_epic_hld_status(
-            ed, epic_slug
-        )
-        if hld_status is not None:
-            break
+    hld_status = _closed_hld_status(repo_path, epic_slug)
+    if hld_status is None:
+        for ed in epic_dirs:
+            hld_status = extract_epic_hld_status(
+                ed, ed.name
+            ) or extract_epic_hld_status(ed, epic_slug)
+            if hld_status is not None:
+                break
 
     has_gate5 = any(_safe_int_val(g.get("gate"), 0) == 5 for g in gate_entries)
     has_gate3_or_more = any(_safe_int_val(g.get("gate"), 0) >= 3 for g in gate_entries)
@@ -6799,7 +6893,7 @@ def _scan_repo_impl(
     epics_summary = harvest_epics_overview(repo_path)
 
     # 2. Epic-level: active epic, state envelopes, task progress, and PIC
-    active_epic = resolve_active_epic(repo_path)
+    active_epic = _active_epic_of(repo_path)
     task_progress = extract_task_progress(repo_path, active_epic)
 
     # First priority: PIC directly from active epic metadata (worktree + root)
@@ -6838,9 +6932,7 @@ def _scan_repo_impl(
         for slug in (exec_state_snapshot or {}).get("resumed") or {}
     }
     heartbeat = _read_epic_heartbeat(repo_path, active_epic)
-    quality_active, quality_runs = _read_quality_state(
-        repo_path, active_epic, owns_primary=True
-    )
+    quality_active, quality_runs = _read_quality_state(repo_path, active_epic)
 
     decision = derive_lifecycle_state(
         repo_path, active_epic, pending_decision=matched_pending
