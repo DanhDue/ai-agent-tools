@@ -704,6 +704,7 @@ SUITES = [
     ("33", "pytest", "tests/test_check_tasks_e2e.py", 3, False),
     ("33", "pytest", "tests/test_check_tasks_fsm.py", 3, False),
     ("33", "pytest", "tests/test_check_tasks_server.py", 3, False),
+    ("33", "pytest", "tests/test_check_tasks_epic_source.py", 5, False),
     ("33", "pytest", "tests/test_claude_quota.py", 3, False),
     ("33", "pytest", "tests/test_execution_infra_acceptance.py", 3, False),
     ("33", "pytest", "tests/test_gate_approval_ledger.py", 3, False),
