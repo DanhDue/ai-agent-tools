@@ -23,7 +23,7 @@
 ## Meta Data
 
 - **Epic name**: `reviewer_isolation`
-- **Status**: In Progress
+- **Status**: Done
 - **PIC**: `danhdue`
 - **Target release**: `d3nexus` `v1.48.0`
 - **Platform**: Python 3.9+ stdlib CLI and Bash (`ai-agent-tools`); the sandbox itself needs macOS
