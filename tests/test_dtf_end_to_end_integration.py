@@ -593,10 +593,11 @@ def _emit_brief(repo: Path, task: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _changelog_unreleased() -> str:
-    """The section `Unreleased` of the change log, up to the rule above the first release."""
+def _changelog_entry() -> str:
+    """The section `1.48.0` once released, before that `Unreleased`, up to the rule that ends it."""
     text = CHANGELOG.read_text(encoding="utf-8")
-    start = text.index("## Unreleased")
+    heading = "\n## 1.48.0" if "\n## 1.48.0" in text else "\n## Unreleased"
+    start = text.index(heading)
     end = text.index("\n---\n", start)
     return text[start:end]
 
@@ -623,9 +624,9 @@ def test_dtf_ar_09_the_new_suites_are_registered_and_the_change_log_names_every_
             registered.setdefault(path, []).append(section)
     assert registered == {suite: [REGISTRY_SECTION] for suite in suites}
 
-    unreleased = _changelog_unreleased()
+    entry = _changelog_entry()
     for token in CHANGELOG_TOKENS:
-        assert token in unreleased, f"the section Unreleased does not name {token!r}"
+        assert token in entry, f"the change log entry does not name {token!r}"
 
 
 class _TakeoverLauncher:

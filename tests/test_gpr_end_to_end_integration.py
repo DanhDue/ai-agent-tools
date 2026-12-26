@@ -133,12 +133,15 @@ def _fixing_task() -> support.FixtureTask:
     )
 
 
-def _unreleased(changelog: str) -> str:
-    """The text between `## Unreleased` and the next `## ` heading."""
+def _changelog_entry(changelog: str) -> str:
+    """The entry that names the changes: `## 1.48.0` once released, before that `## Unreleased`."""
+    heading = "## 1.48.0" if "\n## 1.48.0" in changelog else "## Unreleased"
     found = re.search(
-        r"^## Unreleased\n(.*?)(?=^## )", changelog, re.DOTALL | re.MULTILINE
+        rf"^{re.escape(heading)}\b[^\n]*\n(.*?)(?=^## )",
+        changelog,
+        re.DOTALL | re.MULTILINE,
     )
-    assert found is not None, "CHANGELOG.md has no section '## Unreleased'"
+    assert found is not None, f"CHANGELOG.md has no section {heading!r}"
     return found.group(1)
 
 
@@ -267,7 +270,7 @@ def test_gpr_ar_08_the_new_suites_are_registered_and_the_change_log_names_every_
     )
     verify = (root / "scripts" / "verify.sh").read_text(encoding="utf-8")
     entries = [found.groupdict() for found in SUITE_ENTRY.finditer(verify)]
-    changelog = _unreleased((root / "CHANGELOG.md").read_text(encoding="utf-8"))
+    changelog = _changelog_entry((root / "CHANGELOG.md").read_text(encoding="utf-8"))
     after_updating = changelog.split("### After updating", 1)[-1]
 
     assert on_disk, "no tests/test_gpr_*_integration.py file on disk"
@@ -278,7 +281,11 @@ def test_gpr_ar_08_the_new_suites_are_registered_and_the_change_log_names_every_
     assert {entry["path"] for entry in entries if entry["quick"] == "True"} == (
         QUICK_SUITES & set(on_disk)
     )
-    assert re.findall(r"^### .*$", changelog, re.MULTILINE) == CHANGELOG_HEADINGS
+    headings = re.findall(r"^### .*$", changelog, re.MULTILINE)
+    # A release adds its known limitations at the end of the entry.
+    assert [
+        heading for heading in headings if heading != "### Known limitations"
+    ] == CHANGELOG_HEADINGS
     assert [term for term in CHANGELOG_TERMS if term not in changelog] == []
     for phrase in ("--finalize-pre-review --epic-dir <name>", "--repeat-each"):
         assert phrase in after_updating, phrase

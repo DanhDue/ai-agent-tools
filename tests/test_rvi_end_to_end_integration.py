@@ -281,8 +281,9 @@ def test_rvi_st_12_every_new_suite_is_part_of_the_verification_of_the_kit() -> N
     verify = (KIT / "scripts" / "verify.sh").read_text(encoding="utf-8")
     entries = _suites(verify)
     text = (KIT / "CHANGELOG.md").read_text(encoding="utf-8")
-    unreleased = re.split(
-        r"^## ", text.split("\n## Unreleased\n", 1)[1], maxsplit=1, flags=re.MULTILINE
+    heading = "\n## 1.48.0" if "\n## 1.48.0" in text else "\n## Unreleased\n"
+    entry_text = re.split(
+        r"^## ", text.split(heading, 1)[1], maxsplit=1, flags=re.MULTILINE
     )[0]
 
     assert on_disk, "no tests/test_rvi_*.py file on disk"
@@ -292,7 +293,7 @@ def test_rvi_st_12_every_new_suite_is_part_of_the_verification_of_the_kit() -> N
     assert {entry["path"] for entry in entries if entry["quick"] == "True"} == (
         QUICK_SUITES & set(on_disk)
     )
-    assert [term for term in CHANGELOG_TERMS if term not in unreleased] == []
+    assert [term for term in CHANGELOG_TERMS if term not in entry_text] == []
 
 
 def test_the_suite_pattern_takes_real_entries_of_any_mode_and_no_comment() -> None:
