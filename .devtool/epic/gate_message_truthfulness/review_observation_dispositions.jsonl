@@ -1,0 +1,3 @@
+{"note_id": "task_06_task_checks:p2:0", "disposition": "DISMISS", "rationale": "The contract accepts it: a missing warning changes no result, and options with several folders cannot be read safely", "ref": null, "ts": "2026-12-26T09:53:22+00:00"}
+{"note_id": "task_06_task_checks:p2:1", "disposition": "DISMISS", "rationale": "The contract accepts it: a filter by name without a path counts as no path, so the check stays silent rather than warn wrongly", "ref": null, "ts": "2026-12-26T09:53:22+00:00"}
+{"note_id": "task_06_task_checks:p2:2", "disposition": "DISMISS", "rationale": "Files of these kinds carry no scenario id that the result reader knows", "ref": null, "ts": "2026-12-26T09:53:23+00:00"}
