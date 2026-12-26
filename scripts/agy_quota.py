@@ -48,6 +48,7 @@ _SCRIPT_PATH = Path(__file__).resolve()
 _SCRIPTS_DIR = _SCRIPT_PATH.parent
 if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
+import _local_request_guard  # noqa: E402
 import keychain_secret  # noqa: E402
 _WATCHED_SIBLING_PATHS: tuple[Path, ...] = (
     _SCRIPT_PATH,
@@ -56,6 +57,7 @@ _WATCHED_SIBLING_PATHS: tuple[Path, ...] = (
     _SCRIPTS_DIR / "persona_config.py",
     _SCRIPTS_DIR / "personas.default.json",
     _SCRIPTS_DIR / "keychain_secret.py",
+    _SCRIPTS_DIR / "_local_request_guard.py",
     _SCRIPTS_DIR.parent
     / "skills"
     / "refresh-session"
@@ -5873,7 +5875,23 @@ def parse_refresh_profiles_query(query: dict[str, list[str]]) -> list[str] | Non
     return targets
 
 
-class QuotaDashboardHandler(http.server.BaseHTTPRequestHandler):
+# `tasks_server.py` writes its port here while it runs, and uses this port when it is free.
+TASKS_SERVER_META = Path("/tmp/agy_tasks_server.pid.meta.json")
+TASKS_SERVER_PORT = 8766
+
+
+class QuotaDashboardHandler(_local_request_guard.LocalRequestGuard):
+    def _framed_by(self) -> str:
+        """The tasks dashboard, which shows this page in a frame, at the port that its server wrote down."""
+        port = TASKS_SERVER_PORT
+        try:
+            written = json.loads(TASKS_SERVER_META.read_text(encoding="utf-8"))
+            if isinstance(written, dict) and isinstance(written.get("port"), int):
+                port = written["port"]
+        except (OSError, ValueError):
+            pass
+        return f"http://localhost:{port} http://127.0.0.1:{port}"
+
     def log_message(self, format, *args):
         if "/favicon.ico" in self.path:
             return
@@ -5894,7 +5912,6 @@ class QuotaDashboardHandler(http.server.BaseHTTPRequestHandler):
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
             self.wfile.write(body)
             self.wfile.flush()
@@ -5905,7 +5922,6 @@ class QuotaDashboardHandler(http.server.BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
 
     def _read_json_body(self) -> dict:
@@ -6059,13 +6075,6 @@ class QuotaDashboardHandler(http.server.BaseHTTPRequestHandler):
             "label": inst.get("label"),
             **{k: v for k, v in status.items() if k != "success"},
         })
-
-    def do_OPTIONS(self):
-        self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.end_headers()
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
