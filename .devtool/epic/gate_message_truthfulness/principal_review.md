@@ -81,3 +81,40 @@ Position: concerns
 Strongest-Objection: Task 07’s pinned Gradle signature cannot satisfy its revised mandatory assertion-echo scenario.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 3
+
+- **Date**: 2026-12-26T07:21:15Z
+- **SHA**: f375897f7c5f52aea17cce2eb67f59be12af321a
+- **Base**: main
+- **CLI**: codex
+- **Profile**: default
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: openai
+- **Sandbox**: provider limits
+- **Secrets**: none copied
+- **Skipped**: claude: deferred (shares excluded family 'anthropic')
+- **Kind**: principal
+- **Scope**: convergence from round 2 (8b6e724)
+- **Position**: concerns
+- **Strongest-Objection**: The proposed Node signature still classifies a named test failure as a file load failure.
+- **Raw log**: `build/reviews/gate_message_truthfulness_principal_round3_f375897.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. File-shaped test names defeat GMT-EC-11’s required distinction.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | .devtool/epic/gate_message_truthfulness/task_07_red_kind.md:136 | [NEW_REGRESSION] Decisions Already Made identifies file-level failure from a name ending in .js. A live Node v25.6.0 spec-reporter probe using a test named "case.js" that prints the module diagnostic and throws "test failed" produces both prescribed signatures, despite executing the test. This contradicts GMT-EC-11 and falls outside the accepted whole-report-printing limitation: the test prints only the diagnostic. Proposed: require evidence distinguishing named-test failures from file-level failures, leave ambiguous spec output unmarked, and add this file-shaped-name counterexample to GMT-EC-11. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The proposed Node signature still classifies a named test failure as a file load failure.
+Verdict: CHANGES REQUIRED
+```
