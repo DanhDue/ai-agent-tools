@@ -327,14 +327,12 @@ else
     seen_kiro="|"
     for h in "$REAL_HOME_DIR" "$HOME" "$REAL_HOME_DIR"/antigravity_homes/*; do
       [ -d "$h/.kiro" ] || continue
+      # `ag_run` makes `.gemini` in each profile; `AllProjects` and `fvm` beside the profiles have none.
+      case "$h" in "$REAL_HOME_DIR" | "$HOME") ;; *) [ -d "$h/.gemini" ] || continue ;; esac
       # Most profiles share one Kiro folder through a link.
       kiro_dir="$(cd "$h/.kiro" && pwd -P)"
       case "$seen_kiro" in *"|$kiro_dir|"*) continue ;; esac
       seen_kiro="$seen_kiro$kiro_dir|"
-      # Another profile gets an update of the power it has, never a new one.
-      if [ "$h" != "$REAL_HOME_DIR" ] && [ "$h" != "$HOME" ] && [ ! -d "$h/.kiro/powers/installed/d3nexus" ]; then
-        continue
-      fi
       HOME="$h" bash scripts/install_kiro_power.sh "v$NEW" || echo "  warning: the Kiro power was not updated in $h"
     done
   fi
