@@ -2588,6 +2588,17 @@ Loading evidence data...
       const s = activeEpic.toLowerCase().replace(/_/g, '-');
       const sUnderscore = activeEpic.toLowerCase().replace(/-/g, '_');
 
+      // The harvester already chose the epic's checkout; an empty string means it has none.
+      const meta = (repo.epics_summary?.epics || []).find(e => slugsMatch(e.slug, activeEpic));
+      if (typeof meta?.worktree_path === 'string') {
+        if (!meta.worktree_path) return null;
+        return repo.worktrees.find(wt => wt.path === meta.worktree_path) || { path: meta.worktree_path };
+      }
+
+      // Slot and detached checkouts never stand for an epic.
+      const ownable = repo.worktrees.filter(wt =>
+        !/-slot-\d+$/.test(wt.path) && !/-slot-\d+$/.test(wt.branch || '') && !wt.is_detached);
+
       // 1. Exact match on worktree folder name or path suffix
       const matchPath = repo.worktrees.find(wt => {
         const parts = wt.path.split(/[\/]/);
@@ -2597,7 +2608,7 @@ Loading evidence data...
       if (matchPath) return matchPath;
 
       // 2. Branch name match
-      const matchBranch = repo.worktrees.find(wt => {
+      const matchBranch = ownable.find(wt => {
         const b = (wt.branch || '').toLowerCase();
         return b && (b.includes(s) || b.includes(sUnderscore) || s.includes(b));
       });
@@ -2605,7 +2616,7 @@ Loading evidence data...
 
       // 3. If this is the active_epic of the repo and there is a non-root worktree
       if (activeEpic === repo.active_epic) {
-        const nonRootWts = repo.worktrees.filter(wt => wt.path !== repo.path);
+        const nonRootWts = ownable.filter(wt => wt.path !== repo.path);
         if (nonRootWts.length === 1) return nonRootWts[0];
         const dirtyWt = nonRootWts.find(wt => wt.is_dirty);
         if (dirtyWt) return dirtyWt;
@@ -4512,7 +4523,7 @@ Loading evidence data...
           const runningQa = runs.find(r => r.status === 'running');
           const passedQa = runs.find(r => r.status === 'passed');
           const failedQa = !passedQa && runs.some(r => r.status === 'failed' || r.status === 'aborted');
-          const hbMatch = (repo.heartbeat && (!repo.heartbeat.epic_slug || slugsMatch(repo.heartbeat.epic_slug, slug) || isPrimaryActive)) ? repo.heartbeat : null;
+          const hbMatch = (repo.heartbeat && (repo.heartbeat.epic_slug ? slugsMatch(repo.heartbeat.epic_slug, slug) : isPrimaryActive)) ? repo.heartbeat : null;
           const rs = (hbMatch && hbMatch.review_state && typeof hbMatch.review_state === 'object') ? hbMatch.review_state : null;
           const isInReviewPhase = Boolean(
             (rs && rs.kind !== 'principal') ||
@@ -4628,9 +4639,15 @@ Loading evidence data...
     function collectEpicQualityRuns(repo, slug, isPrimaryActive) {
       const candidates = [];
       const seenIds = new Set();
+      const rootDir = normalizeQualityWorktreePath(repo.path);
+      const epicDir = normalizeQualityWorktreePath(findEpicWorktree(repo, slug)?.path || repo.path);
       const pushRun = (run) => {
         if (!run || typeof run !== 'object') return;
-        const matchesEpic = !run.epic_slug || slugsMatch(run.epic_slug, slug) || isPrimaryActive;
+        // Of the epics without a checkout of their own, only the active one may claim the primary one.
+        const matchesEpic = run.epic_slug
+          ? slugsMatch(run.epic_slug, slug)
+          : (normalizeQualityWorktreePath(run.worktree || repo.path) === epicDir
+            && (epicDir !== rootDir || isPrimaryActive));
         if (!matchesEpic) return;
         const key = run.run_id || `${run.provider || ''}:${run.capability || ''}:${run.status || ''}`;
         if (seenIds.has(key)) return;
@@ -4670,7 +4687,7 @@ Loading evidence data...
     function renderLiveTelemetryBanner(repo, slug, isPrimaryActive) {
       const blocks = [];
       const hb = repo.heartbeat;
-      const hbMatches = hb && typeof hb === 'object' && (!hb.epic_slug || slugsMatch(hb.epic_slug, slug) || isPrimaryActive);
+      const hbMatches = hb && typeof hb === 'object' && (hb.epic_slug ? slugsMatch(hb.epic_slug, slug) : isPrimaryActive);
       if (hbMatches) {
         const hasWave = hb.active_wave !== undefined && hb.active_wave !== null && hb.active_wave !== '';
         const lastEvent = hb.last_event ? String(hb.last_event) : '';
@@ -5738,8 +5755,8 @@ Loading evidence data...
 
         // Locate worktree
         const epicWt = findEpicWorktree(repo, slug);
-        const wtPath = epicWt ? epicWt.path : (isPrimaryActive ? repo.path : repo.path + '/.worktrees/' + slug);
-        const wtDirty = epicWt ? (epicWt.is_dirty ? `Dirty (${epicWt.dirty_file_count} files)` : 'Clean') : '';
+        const wtPath = epicWt ? epicWt.path : repo.path;
+        const wtDirty = epicWt && typeof epicWt.is_dirty === 'boolean' ? (epicWt.is_dirty ? `Dirty (${epicWt.dirty_file_count} files)` : 'Clean') : '';
 
         // Active task name
         const inProgTask = epicTasks.find(t => t.status === 'in-progress' || t.status === 'review');
@@ -5791,12 +5808,13 @@ Loading evidence data...
                   <span>⚡ Epic: <strong style="color: ${color};">${escapeHtml(slug)}</strong></span>
                   <span style="font-size: 11px; font-weight: 400; font-family: monospace; color: #94a3b8;">👤 PIC: <strong style="color: #c084fc; background: rgba(192, 132, 252, 0.12); border: 1px solid #c084fc; padding: 1px 6px; border-radius: 4px;">${pic ? '@' + escapeHtml(pic) : 'Unassigned'}</strong></span>
                   ${renderEpicTimingInlineHtml(slug, epicTiming)}
+                  ${epicMeta?.needs_closing ? '<span data-needs-closing style="font-size: 11px; font-weight: 700; color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.5); border-radius: 4px; padding: 1px 6px;">🏁 Merged, not closed</span>' : ''}
                 </div>
                 <div style="font-size: 11px; color: #94a3b8; font-family: monospace; margin-top: 4px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
-                  <span>🌲 Worktree: <strong style="color: #cbd5e1;">${escapeHtml(toTildePath(wtPath))}</strong>${epicWt ? ` (${escapeHtml(wtDirty)})` : ''}</span>
-                  <button onclick="copyFolderToClipboard('${escapeHtml(toTildePath(wtPath))}', this)" title="Copy worktree path" style="background: transparent; border: none; cursor: pointer; color: #94a3b8; padding: 0; display: inline-flex; align-items: center; line-height: 1;" onmouseover="this.style.color='#ffffff'" onmouseout="this.style.color='#94a3b8'">
+                  <span>🌲 Worktree: <strong style="color: #cbd5e1;">${epicWt ? escapeHtml(toTildePath(wtPath)) : 'No worktree'}</strong>${wtDirty ? ` (${escapeHtml(wtDirty)})` : ''}</span>
+                  ${epicWt ? `<button onclick="copyFolderToClipboard('${escapeHtml(toTildePath(wtPath))}', this)" title="Copy worktree path" style="background: transparent; border: none; cursor: pointer; color: #94a3b8; padding: 0; display: inline-flex; align-items: center; line-height: 1;" onmouseover="this.style.color='#ffffff'" onmouseout="this.style.color='#94a3b8'">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                  </button>
+                  </button>` : ''}
                 </div>
               </div>
 
