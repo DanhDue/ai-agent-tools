@@ -269,8 +269,28 @@ def test_gmt_hp_10_the_conflict_check_works_before_an_epic_exists(
         done = _check(repo, "--files", given)
         if (done.returncode, done.stdout.splitlines()) != (0, [CLEAN, linked]):
             unexpected[given] = done.stdout or done.stderr
-    assert unexpected == {}
     (repo / ".worktrees" / "dirty" / "src" / "linked.py").unlink()
+
+    # A folder counts with its own name too, and a link also with the place it points to.
+    (repo / "shortcut").symlink_to("src")
+    (src / "alias.py").symlink_to("app.py")
+    for given, expected in (
+        ("shortcut", both),
+        ("shortcut/app.py", [OTHER_BRANCH]),
+        ("src/alias.py", [OTHER_BRANCH]),
+        (str(link), both),
+    ):
+        done = _check(repo, "--files", given)
+        if (done.returncode, done.stdout.splitlines()) != (0, [CLEAN, *expected]):
+            unexpected[given] = done.stdout or done.stderr
+    card = ".devtool/features/task_01_whole.md"
+    for given in ("src", "src/", "shortcut"):
+        _write(repo, {card: _card("whole", [given.rstrip("/")], "todo")})
+        done = _check(repo, "--files", given)
+        if done.returncode != 1 or "conflict with whole: " not in done.stderr:
+            unexpected[f"whole {given}"] = done.stdout or done.stderr
+    (repo / card).unlink()
+    assert unexpected == {}
 
     for wrong in (("demo", "--files", "src/app.py"), ()):
         done = _check(repo, *wrong)
@@ -376,6 +396,9 @@ def test_gmt_ec_13_finished_old_and_own_branches_are_left_out(tmp_path: Path) ->
         str(bare),
     )
     _git(bare, "worktree", "add", "-q", str(tmp_path / "of-bare"), "main")
+    project = tmp_path / "project"
+    _git(tmp_path, "clone", "-q", "--bare", str(bare), str(project / ".git"))
+    _git(project, "worktree", "add", "-q", str(project / "main"), "main")
 
     # For branches and worktrees a pattern that ends in `/` names everything below it; an active
     # task with a file in that folder is compared as before and is no conflict.
@@ -387,8 +410,9 @@ def test_gmt_ec_13_finished_old_and_own_branches_are_left_out(tmp_path: Path) ->
     assert [
         _clean_lines(repo, "demo"),
         _clean_lines(tmp_path / "of-bare", "--files", "src/app.py"),
+        _clean_lines(project / "main", "--files", "src/app.py"),
         _clean_lines(slash, "demo"),
-    ] == [before, [], [OTHER_BRANCH, DIRTY_UTIL]]
+    ] == [before, [], [], [OTHER_BRANCH, DIRTY_UTIL]]
 
 
 def test_gmt_ec_14_names_with_spaces_and_long_lists_stay_readable(

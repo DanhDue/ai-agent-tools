@@ -2430,12 +2430,15 @@ def git_overlaps(
 
     unchecked: list[str] = []
     try:
-        checkouts = parse_worktree_branches(
-            _git_text(root, "worktree", "list", "--porcelain")
-        )
+        listing = _git_text(root, "worktree", "list", "--porcelain")
     except RuntimeError as error:
-        checkouts = []
+        listing = ""
         unchecked.append(f"worktrees were not checked: {error}")
+    checkouts = parse_worktree_branches(listing)
+    # A bare repository has no files; one in `<project>/.git` is listed as `<project>`.
+    bare = {
+        Path(p) for p in re.findall(r"^worktree (.+)\nbare$", listing, re.MULTILINE)
+    }
     current = root.resolve()
     current_refs = {ref for path, ref in checkouts if ref and path.resolve() == current}
     worktree_refs = {ref for path, ref in checkouts if ref and path.is_dir()}
@@ -2446,8 +2449,10 @@ def git_overlaps(
 
     worktrees: dict[str, list[str]] = {}
     for path, ref in checkouts:
-        if path.resolve() == current or _is_left_out_checkout(
-            path, ref, epic_dir, own_refs
+        if (
+            path in bare
+            or path.resolve() == current
+            or _is_left_out_checkout(path, ref, epic_dir, own_refs)
         ):
             continue
         main_root = checkouts[0][0]
@@ -2564,21 +2569,22 @@ def _collect_epic_surface_profile(
     return feature_dirs, surfaces, ownership
 
 
-def _path_pattern(path: str, root: Path) -> str | None:
-    """The pattern of one `--files` path, relative to `root`; `None` for a path outside of it.
+def _path_patterns(path: str, root: Path) -> list[str]:
+    """The patterns of one `--files` path, relative to `root`; empty for a path outside of it.
 
-    `.` and `..` are resolved in the text. Links are followed only in the folder part of a path
-    that would otherwise lie outside, so a link of the repository stays a path of it.
+    A folder counts with its own name and everything below it. A link counts as a path of the
+    repository and with the place it points to, as far as these lie in the repository.
     """
     full = Path(os.path.normpath(Path.cwd() / path))
-    if root not in (full, *full.parents):
-        full = full.parent.resolve() / full.name
-    if root not in (full, *full.parents):
-        return None
-    if full == root:
-        return "**"
-    pattern = full.relative_to(root).as_posix()
-    return f"{pattern}/**" if path.endswith("/") or full.is_dir() else pattern
+    folder = path.endswith("/") or full.is_dir()
+    patterns: list[str] = []
+    for form in (full, full.parent.resolve() / full.name, full.resolve()):
+        if form == root:
+            patterns.append("**")
+        elif root in form.parents:
+            name = form.relative_to(root).as_posix()
+            patterns += [name, f"{name}/**"] if folder else [name]
+    return list(dict.fromkeys(patterns))
 
 
 def analyze_epic_conflicts(
@@ -3123,12 +3129,12 @@ def main() -> None:
         root = Path(top.stdout.strip()) if top.returncode == 0 else Path.cwd()
         patterns: list[str] = []
         for given in args.files or ():
-            pattern = _path_pattern(given, root)
-            if pattern is None:
+            found = _path_patterns(given, root)
+            if not found:
                 conflicts_parser.error(
                     f"--files {given} is outside the repository {root}"
                 )
-            patterns.append(pattern)
+            patterns += found
         analysis = analyze_epic_conflicts(root, args.epic_dir, patterns)
         conflicts = analysis["active_conflicts"]
         if args.json_output:
