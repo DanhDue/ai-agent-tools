@@ -1,13 +1,13 @@
 ---
 id: "task_10_registration_and_acceptance"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "gate_message_truthfulness"
 dueDate: null
 created: "2026-12-26T00:00:00Z"
-modified: "2026-12-26T00:00:00Z"
-completedAt: null
+modified: "2026-12-26T15:20:12Z"
+completedAt: "2026-12-26T15:20:12Z"
 labels: ["feature"]
 order: "a10"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 10: Registration, Change Log and End-to-End Acceptance
 
-Epic: [gate_message_truthfulness](../epic/gate_message_truthfulness/gate_message_truthfulness.md)
+Epic: [gate_message_truthfulness](../../epic/gate_message_truthfulness/gate_message_truthfulness.md)
 
 ## Requirement Analysis
 
@@ -104,19 +104,19 @@ Then each file "tests/test_gmt_*_integration.py" is registered exactly once in o
 
 ## Definition of Done
 
-- [ ] All ten suites run in section 70 of the full check (V2, V3)
-- [ ] The change log names the three commands and the new field, and says that a load failure is weak evidence (V2)
-- [ ] One epic shows each new message, and every exit code is the one of before (V2)
-- [ ] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1)
-- [ ] The static checks pass on the files of this task (V4)
-- [ ] The 2 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-10.xml` (V5)
+- [x] All ten suites run in section 70 of the full check (V2, V3) — exit 0, V2 2 passed, V3 29 passed; the other nine suites run one by one: 46 passed; `scripts/verify.sh` itself not run
+- [x] The change log names the three commands and the new field, and says that a load failure is weak evidence (V2) — exit 0, 2 passed
+- [x] One epic shows each new message, and every exit code is the one of before (V2) — exit 0; readiness 1 then 0, check-conflicts 0, review 0, quota-check 2, red 0, gate 1, audit 0
+- [x] Each new test of a RED row failed on the code before the change, for the reason that its observation describes (V1) — exit 1, 1 failed: no entry of section 70
+- [x] The static checks pass on the files of this task (V4) — exit 0, ruff and mypy clean
+- [x] The 2 assigned scenarios pass with a fresh JUnit report at `build/test-results/gmt-task-10.xml` (V5) — exit 0, 2 passed
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 09](../epic/gate_message_truthfulness/task_09_texts.md)
+- Blocked by: [Task 09](../../epic/gate_message_truthfulness/task_09_texts.md)
 
 ## References & Rollback
 
-- Reference HLD: [gate_message_truthfulness.md](../epic/gate_message_truthfulness/gate_message_truthfulness.md)
-- Reference BDD: [bdd_scenarios.md](../epic/gate_message_truthfulness/bdd_scenarios.md)
+- Reference HLD: [gate_message_truthfulness.md](../../epic/gate_message_truthfulness/gate_message_truthfulness.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/gate_message_truthfulness/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its functions; no data migration is needed.

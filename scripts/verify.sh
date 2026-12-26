@@ -8,6 +8,8 @@
 #   bash scripts/verify.sh --static-only   # Run only the static sections 1-10, no test suite
 #   bash scripts/verify.sh --suites-only   # Run only the parallel suite scheduler, no static section
 #   bash scripts/verify.sh --host-load-gate # Wait or exit 75 if outer host load exceeds threshold
+# Latest suite sections of SUITES below (name each new last section here):
+#   70  Gate Message Truthfulness
 set -uo pipefail
 INHERITED_VERIFY_SH_ACTIVE="${VERIFY_SH_ACTIVE:-}"
 export VERIFY_SH_ACTIVE=1
@@ -989,6 +991,18 @@ SUITES = [
     # 69. Plugin installs of committed files only, and no fixed ports in tests
     ("69", "pytest", "tests/test_clean_plugin_installs.py", 5, False),
     ("69", "pytest", "tests/test_test_ports.py", 1, False),
+
+    # 70. Gate Message Truthfulness suites
+    ("70", "pytest", "tests/test_gmt_readiness_integration.py", 20, False),
+    ("70", "pytest", "tests/test_gmt_gate_logs_integration.py", 20, False),
+    ("70", "pytest", "tests/test_gmt_quota_reset_integration.py", 20, False),
+    ("70", "pytest", "tests/test_gmt_excluded_families_integration.py", 20, False),
+    ("70", "pytest", "tests/test_gmt_review_record_integration.py", 20, False),
+    ("70", "pytest", "tests/test_gmt_task_checks_integration.py", 20, False),
+    ("70", "pytest", "tests/test_gmt_red_kind_integration.py", 20, False),
+    ("70", "pytest", "tests/test_gmt_concurrent_work_integration.py", 20, False),
+    ("70", "pytest", "tests/test_gmt_texts_integration.py", 20, True),
+    ("70", "pytest", "tests/test_gmt_end_to_end_integration.py", 20, True),
 ]
 
 active_suites = [
