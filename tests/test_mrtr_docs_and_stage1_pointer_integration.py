@@ -229,7 +229,7 @@ def test_mrtr_hp_06_stage1_opt_in_pointer_and_updated_docs_pass_lint() -> None:
         ("skills/principal-review/SKILL.md", ("Phase A", "Phase B", "Shared-State")),
         (
             "skills/cross-model-review/SKILL.md",
-            ("Phase A", "Phase B", "Shared-State", "exit `3`"),
+            ("Phase A", "Phase B", "Shared-State", "exit `3`", "--strict-cross-family"),
         ),
         (
             "skills/dev-implementation/SKILL.md",

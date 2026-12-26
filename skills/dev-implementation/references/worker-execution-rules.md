@@ -93,6 +93,7 @@ When a `BLOCKED` task exposes a shared upstream assumption (contract, config, fi
 3. Validate without writes via `package_epic.py <epic_dir> --check-only`.
 4. Re-anchor via `package_epic.py <epic_dir> --revise --reason "<summary>"` (preserves active Stage 3 heartbeat stage/slots and exempts `done` tasks from `check_surgical_anchors`), then commit the `.devtool/`-only amendment (including `.devtool/epic/<epic_dir>/replay_proof.json` whenever `check_epic_readiness.py --replay` generated or refreshed it, since `package_epic.py` verifies its SHA digests without staging files).
 5. Tasks that already recorded `RED` before a `.devtool/`-only amendment commit pass Condition 5 without re-running `RED` when `<= 20` linear `.devtool/`-only commits separate `red.head` from `verify.head` and the `RED` row command/expectation is unchanged. A commit of `.agents/contract_sync.json` (an acknowledgement by `sync_contracts.py ack`) counts like a `.devtool/` commit: a commit counts when every file in it is under `.devtool/` or is that file, alone or together, and a commit that touches any other file does not.
+6. When `package_epic.py --revise` refuses because of a task that was not amended, for example while its worker still changes files, commit the amendment now and run `--revise` when that task is done.
 
 ## Headless PTY Pager Guard
 

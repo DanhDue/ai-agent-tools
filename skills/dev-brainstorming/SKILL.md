@@ -162,6 +162,7 @@ To ensure this is a true creative collaboration and not just a rigid interrogati
 
 **Exploring approaches:**
 
+- Before you propose, once you know the files, run `python3 "$SKILL_DIR"/../dev-implementation/resources/scripts/sync_task_status.py check-conflicts --files <paths>`: it shows the branches, worktrees and tasks that change the same files. Exit `1` is a conflict with an active task; notes alone keep exit `0`.
 - Propose 2-3 different approaches with trade-offs; when options differ in mechanism, open with one concrete defect scenario, explain each option by what happens in that scenario before naming the mechanism, and include a side-by-side consequence comparison table before asking for a choice.
 - Verify current user-visible baseline behaviour before framing an option's change as a cost or drawback (or mark it `[unverified]`), and run a minimal throwaway probe (or mark `[unrun]`) before presenting options resting on runtime behaviour.
 - Present options conversationally with your recommendation and reasoning, leading with your recommended option. Agreement on an approach locks it into the design spec only — never skip Gate 1 or begin editing code.

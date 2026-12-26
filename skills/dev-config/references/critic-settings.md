@@ -40,7 +40,7 @@ The design family is the family of the model bound to `ai_architect_reviewer` (o
 Under `--auto-quota`, `run_external_review.py` walks `review.provider_priority` in **forward priority order**, partitioning providers into two tiers:
 
 - **Cross-family tier (tried first)**: non-`ollama` providers whose resolved review model (`review.providers.<provider>.model`) maps to a known family outside `design_families` (and outside the `programmer` model family during Stage 3/4 code review whenever at least one provider maps to a known family outside both).
-- **Same-family tier (deferred)**: providers matching an excluded author family. On load-bearing epics (`.agents/config/charter.json` `load_bearing_paths`), exhausting the cross-family tier fails closed with `exit 3` (`EXIT_CANDIDATES_EXHAUSTED`) without invoking any same-family provider. On non-load-bearing epics, same-family fallback prints a `stderr` warning, records `- **Family**: <family> (same-family fallback)` and `- **Skipped**: <summary>` (pool profiles are written as counts per reason, and the list per candidate is in the git-ignored `build/reviews/`), and raises `same-family-review` in `HUMAN_READ_REQUIRED`.
+- **Same-family tier (deferred)**: providers matching an excluded author family. When the cross-family tier is exhausted, `--auto-quota` falls back to this tier with a `stderr` warning, also on a load-bearing epic (`.agents/config/charter.json` `load_bearing_paths`), which only `--strict-cross-family` stops with exit `3` (`EXIT_CANDIDATES_EXHAUSTED`) instead. The fallback records `- **Family**: <family> (same-family fallback)` and `- **Skipped**: <summary>` (pool profiles are written as counts per reason, and the list per candidate is in the git-ignored `build/reviews/`), and raises `same-family-review` in `HUMAN_READ_REQUIRED`.
 - **Unknown-family models**: excluded from the cross-family tier and logged in the skip ledger.
 
 Configure provider priority with:
@@ -51,10 +51,19 @@ python3 scripts/dev_config.py review priority claude,codex,kiro,agy --scope glob
 
 ## The Cross-Family Review Line
 
-`dev-config review` and `dev-config status` print one line after the review summary and expose a `cross_family_review` object in `--json` (`design_family`, `eligible`, `provider_priority`, `source`), retaining `critic` as a read-only compatibility alias (`order_source: "provider_priority"`):
+`dev-config review` and `dev-config status` print one line after the review summary and expose a `cross_family_review` object in `--json` (`design_family`, `eligible`, `provider_priority`, `source`), retaining `critic` as a read-only compatibility alias (`order_source: "provider_priority"`). Without `--epic`, `review` also says that the design family comes from the architect binding. With `--epic <epic_dir>` it reads the `Design model` of the epic's HLD (else the architect binding) and lists each excluded family with its source (`--json` adds `design_family_source`, `excluded_families` and `code_review`):
 
 ```text
+$ dev-config review
 Cross-family review eligible: claude, codex, kiro (design family: google; priority: claude, codex, kiro, agy)
+design family from the architect binding; use --epic <epic_dir> for an epic
+
+$ dev-config review --epic <epic_dir>
+Cross-family review eligible: codex, agy (design family: anthropic; priority: claude, codex, kiro, agy)
+Excluded families: anthropic (HLD Design model claude-opus-5-6)
+Code review: excluded families: anthropic (HLD Design model claude-opus-5-6), google (programmer binding gemini-4-hydrogen-xhigh); eligible: codex
+
+# with the priority claude,kiro
 Cross-family review eligible: none (design family: anthropic; priority: claude, kiro) — no provider outside the design family
 ```
 
@@ -75,5 +84,5 @@ Existing global (`$REAL_HOME/.d3nexus/personas.json`) or project (`.agents/confi
 
 ## Warnings
 
-- **No cross-family provider configured**: when no provider in `review.provider_priority` is outside the design model family, `dev-config review` and `dev-config status` warn that load-bearing epics will fail closed with exit `3` until a cross-family provider is configured.
+- **No cross-family provider configured**: when the design model family is known and no provider in `review.provider_priority` is known to be outside it, `dev-config review` and `dev-config status` warn that a load-bearing epic falls back to a same-family reviewer with a warning, and that `--strict-cross-family` makes it stop with exit `3` instead. When no provider of the priority has a known family, they warn instead that `--auto-quota` finds no reviewer and stops with exit `3`.
 - **Deprecated `review.critic_priority` present**: `dev-config` emits a single deduplicated warning advising `dev-config review critic-priority --reset` to remove the ignored key.
