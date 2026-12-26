@@ -61,7 +61,7 @@ Verdict: CHANGES REQUIRED
 
 | # | Severity | Location | Problem | Decision |
 |---|----------|----------|---------|----------|
-| 1 | Important | scripts/agy_quota.py:4280-4304 | The original defect remains when `get_claude_oauth_token` reads an expired stored login and renewal fails, but `_claude_login_stored` cannot repeat the keychain read: the exception is treated as absence, so `claude_login_outlasts` returns true. Proposed: preserve credential-presence from the same scan that attempts renewal, or use a tri-state presence result that treats unreadable credentials as a failed check; add a regression case where renewal and the subsequent keychain read both fail. |  |
+| 1 | Important | scripts/agy_quota.py:4280-4304 | The original defect remains when `get_claude_oauth_token` reads an expired stored login and renewal fails, but `_claude_login_stored` cannot repeat the keychain read: the exception is treated as absence, so `claude_login_outlasts` returns true. Proposed: preserve credential-presence from the same scan that attempts renewal, or use a tri-state presence result that treats unreadable credentials as a failed check; add a regression case where renewal and the subsequent keychain read both fail. | fixed in 99bbb866 |
 
 Raw output:
 
