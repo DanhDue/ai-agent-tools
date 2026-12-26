@@ -2485,27 +2485,21 @@ def _resolve_host_username() -> str:
     )
 
 
+def _claude_keychain_find_commands(
+    user: str, kc_path: Path | None
+) -> tuple[list[str], list[str]]:
+    """The two forms of the lookup of 'Claude Code-credentials': by service, then by service and account `user`."""
+    suffix = [str(kc_path)] if kc_path is not None else []
+    item = ["security", "find-generic-password", "-s", "Claude Code-credentials"]
+    return [*item, "-w", *suffix], [*item, "-a", user, "-w", *suffix]
+
+
 def _probe_claude_keychain_json(user: str, kc_path: Path | None = None) -> dict | None:
     """Read-only lookup of 'Claude Code-credentials' in a specific keychain (or default when None)."""
-    suffix = [str(kc_path)] if kc_path is not None else []
-    cmd = ["security", "find-generic-password", "-s", "Claude Code-credentials", "-w", *suffix]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=2.0)
+    by_service, by_account = _claude_keychain_find_commands(user, kc_path)
+    proc = subprocess.run(by_service, capture_output=True, text=True, timeout=2.0)
     if proc.returncode != 0:
-        proc = subprocess.run(
-            [
-                "security",
-                "find-generic-password",
-                "-s",
-                "Claude Code-credentials",
-                "-a",
-                user,
-                "-w",
-                *suffix,
-            ],
-            capture_output=True,
-            text=True,
-            timeout=2.0,
-        )
+        proc = subprocess.run(by_account, capture_output=True, text=True, timeout=2.0)
     if proc.returncode == 0 and proc.stdout:
         stdout_clean = proc.stdout.strip()
         if stdout_clean.startswith("{") and stdout_clean.endswith("}"):
@@ -4262,46 +4256,82 @@ def fetch_kiro_models() -> list[str] | None:
     return ids or None
 
 
-def _claude_login_stored(host_kc: Path) -> bool:
-    """True when the host keychain `host_kc`, the own profile keychain or ~/.claude/.credentials.json holds a Claude login.
+_KEYCHAIN_ITEM_NOT_FOUND = 44  # exit code of `security` for errSecItemNotFound
 
-    A login is a `claudeAiOauth` record with an access token or a refresh token; a record with neither, or
-    one that cannot be read, is absent. Reads only: nothing is renewed.
+
+def _oauth_holds_token(oauth: object) -> bool:
+    """True when the `claudeAiOauth` value `oauth` holds an access token or a refresh token."""
+    return isinstance(oauth, dict) and any(
+        str(oauth.get(key) or "").strip() for key in ("accessToken", "refreshToken")
+    )
+
+
+def _record_holds_no_login(text: str) -> bool:
+    """True only when `text` is a JSON object that holds no access token and no refresh token.
+
+    A record without `claudeAiOauth` counts: Claude keeps other data in the same item. Text that is not a JSON
+    object is not a record that was read.
     """
-
-    def holds_token(oauth: object) -> bool:
-        return isinstance(oauth, dict) and any(
-            str(oauth.get(key) or "").strip() for key in ("accessToken", "refreshToken")
-        )
-
-    user = _resolve_host_username()
-    for keychain in (host_kc, *_own_profile_claude_keychains()):
-        try:
-            record = _probe_claude_keychain_json(user, keychain)
-        except Exception:
-            continue
-        if record is not None and holds_token(record.get("claudeAiOauth")):
-            return True
     try:
-        with open(Path(REAL_HOME) / ".claude" / ".credentials.json", encoding="utf-8") as f:
-            return holds_token(json.load(f).get("claudeAiOauth"))
+        record = json.loads(text)
+    except ValueError:
+        return False
+    return isinstance(record, dict) and not _oauth_holds_token(record.get("claudeAiOauth"))
+
+
+def _keychain_holds_no_login(user: str, keychain: Path) -> bool:
+    """True only when it is certain that `keychain` holds no Claude login. Reads only.
+
+    That is so when `security` says for both forms of the lookup that the item does not exist, or when the record
+    that it gives holds no token. A time limit, another exit code and output that is not a record leave a login
+    that may be stored.
+    """
+    for command in _claude_keychain_find_commands(user, keychain):
+        try:
+            proc = subprocess.run(command, capture_output=True, text=True, timeout=2.0)
+        except Exception:
+            return False
+        if proc.returncode == 0:
+            return _record_holds_no_login(proc.stdout)
+        if proc.returncode != _KEYCHAIN_ITEM_NOT_FOUND:
+            return False
+    return True
+
+
+def _claude_login_certainly_absent(host_kc: Path) -> bool:
+    """True only when it is certain that no Claude login is stored: not in `host_kc`, the own profile keychain or ~/.claude/.credentials.json.
+
+    A place is certain to hold none when it does not exist (the item for `security`, the file) or when its
+    record was read and holds no token. Anything else counts as a login that may be stored: a time limit,
+    another exit code, output that is not JSON, a file that cannot be read. Reads only: nothing is renewed.
+    """
+    user = _resolve_host_username()
+    keychains = (host_kc, *_own_profile_claude_keychains())
+    if not all(_keychain_holds_no_login(user, keychain) for keychain in keychains):
+        return False
+    credentials = Path(REAL_HOME) / ".claude" / ".credentials.json"
+    try:
+        return not credentials.exists() or _record_holds_no_login(
+            credentials.read_text(encoding="utf-8")
+        )
     except Exception:
         return False
 
 
 def claude_login_outlasts(seconds: int) -> bool:
-    """False only when a stored Claude login ends within `seconds` and cannot be renewed.
+    """False unless a token is found or it is certain that no Claude login is stored.
 
     A home without a login keychain is never asked, and `CLAUDE_CODE_OAUTH_TOKEN` counts as a login that
     outlasts. The token is asked for once, so a login that is too short is renewed at most once per
-    refresh token. Without a token, only an absent login gives True (Claude then reports the missing login
-    itself); a stored login that has ended, or ends within `seconds`, and cannot be renewed gives False.
+    refresh token. Without a token, only a login that is certain to be absent gives True (Claude then reports
+    the missing login itself); a stored login that has ended, or ends within `seconds`, and cannot be renewed
+    gives False, and so does a place that cannot be read, because it may hold a login.
     """
     host_kc = Path(REAL_HOME) / "Library" / "Keychains" / "login.keychain-db"
     if not host_kc.is_file():
         return True
     token, _email, _logged_in = get_claude_oauth_token(min_valid_seconds=seconds)
-    return bool(token) or not _claude_login_stored(host_kc)
+    return bool(token) or _claude_login_certainly_absent(host_kc)
 
 
 def fetch_kiro_quota() -> dict:

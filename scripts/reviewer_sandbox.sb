@@ -91,6 +91,10 @@
 (deny network-outbound
   (regex #"/docker\.sock$" #"/tmux-[0-9]+/" #"/com\.apple\.launchd\.[^/]+/Listeners$" #"/ssh-[^/]+/agent\.[0-9]+$"
          #"/docker\.raw\.sock$" #"/podman[^/]*\.sock$" #"/S\.gpg-agent[^/]*$" #"/agent\.sock$" #"/socket\.ssh$"))
+;; and so do the servers of this machine (127.0.0.1, ::1, its own address): a local server, such as a dashboard, a
+;; debugging port or a container service, starts programs outside the sandbox for whoever asks. The price: a test
+;; that a reviewer runs against its own local server fails with `Operation not permitted`. The internet stays open.
+(deny network-outbound (remote ip "localhost:*"))
 (deny process-exec
   (literal "/usr/bin/ssh") (literal "/usr/bin/osascript") (literal "/bin/launchctl")
   (regex #"/git-remote-(http|https|ftp|ftps)$") (regex #"/git-credential-[a-z]+$") (regex #"/bin/gh$"))

@@ -654,3 +654,72 @@ def test_a_login_in_plain_text_is_judged_by_its_end_like_a_stored_one(
     assert (token, logged_in) == (
         ("invented-plain-access", True) if kept else (None, False)
     )
+
+
+def _login_keychain(home: Path) -> None:
+    """Make the host login keychain file of `home`; its content is not read, `security` is a stand-in."""
+    keychain = home / "Library" / "Keychains" / "login.keychain-db"
+    keychain.parent.mkdir(parents=True, exist_ok=True)
+    keychain.write_text("not a keychain", encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "after",
+    ["exec /bin/sleep 30", "exit 36", "echo 'this is not json'"],
+    ids=["time-limit", "exit-code-36", "not-json"],
+)
+def test_a_login_that_cannot_be_read_after_a_refused_renewal_is_not_answered_as_absent(
+    after: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first read finds the login that ended, the renewal is refused, and the read after it fails: the answer is False, not "no login"."""
+    tried, store = tmp_path / "renewal-tried", tmp_path / "host.json"
+    agy_quota, home = _claude_home(
+        tmp_path,
+        monkeypatch,
+        f'if [ -f "{tried}" ]; then {after}; fi\n'
+        'case "$1" in\n'
+        f'  find-generic-password) [ -f "{store}" ] || exit 44; cat "{store}" ;;\n'
+        "  *) exit 1 ;;\n"
+        "esac",
+    )
+    _login_keychain(home)
+    store.write_text(
+        _claude_login("invented-old-access", "invented-old-refresh", -10),
+        encoding="utf-8",
+    )
+    renewals: list[object] = []
+
+    def refuse(request: object, timeout: float | None = None) -> None:
+        renewals.append(request)
+        tried.write_text("tried", encoding="utf-8")
+        raise OSError("renewal refused")
+
+    monkeypatch.setattr(agy_quota.urllib.request, "urlopen", refuse)
+
+    assert agy_quota.claude_login_outlasts(TIME_LIMIT) is False
+    assert len(renewals) == 1
+
+
+def test_a_credentials_file_that_is_not_json_is_not_answered_as_absent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The keychains certainly hold no login, but the plain text file exists and cannot be read: the answer is False."""
+    agy_quota, home = _claude_home(tmp_path, monkeypatch, "exit 44")
+    _login_keychain(home)
+    plain = home / ".claude" / ".credentials.json"
+    plain.parent.mkdir(parents=True)
+    plain.write_text("this is not json", encoding="utf-8")
+
+    assert agy_quota.claude_login_outlasts(TIME_LIMIT) is False
+
+
+@pytest.mark.parametrize("where", ["host", "profile"])
+def test_a_record_that_holds_only_other_data_is_answered_as_absent(
+    where: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Claude keeps other data in the same item: a record without `claudeAiOauth` holds no login, and the answer is True."""
+    agy_quota, stores, renewals = _login_stores(tmp_path, monkeypatch, refuse=True)
+    stores[where].write_text(json.dumps({"mcpOAuth": {}}), encoding="utf-8")
+
+    assert agy_quota.claude_login_outlasts(TIME_LIMIT) is True
+    assert renewals == []

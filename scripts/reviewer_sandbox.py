@@ -2,7 +2,8 @@
 """Start a reviewer CLI under `sandbox-exec`: closed secret places, a private temporary folder, a clean environment.
 
 `reviewer_sandbox.sb` holds the rules; `sandboxed` gives a caller the command and the environment to start.
-The rules list closed places and never prove that a secret is unreachable. The network stays open.
+The rules list closed places and never prove that a secret is unreachable. The network stays open except for
+connections to this machine.
 
 Command line: `reviewer_sandbox.py [--copy <folder>] -- <command>` runs the command under the same rules and
 ends with its exit code, or with 126 and `reviewer_sandbox: <reason>` on stderr when it cannot start.

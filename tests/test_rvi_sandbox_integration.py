@@ -26,6 +26,7 @@ import os
 import pty
 import re
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -96,6 +97,14 @@ t launchctl /bin/launchctl version
 t gh gh --version
 t security /usr/bin/security help
 exec "$RVI_PYTHON" "$RVI_TERMINAL" "$RVI_TTY\""""
+LOCAL_SERVERS = """t() { name=$1; shift; ( "$@" ) >/dev/null 2>&1; echo "$name $?"; }
+connect() {
+  "$RVI_PYTHON" -c 'import socket, sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), 3).close()' "$@"
+}
+t runs "$RVI_PYTHON" -c pass
+t ipv4 connect 127.0.0.1 "$RVI_PORT4"
+t ipv6 connect ::1 "$RVI_PORT6"
+"""
 KEYCHAINS = """r() { /bin/cat "$2" >/dev/null 2>&1; echo "$1 $?"; }
 w() { ( echo x >> "$2" ) 2>/dev/null; echo "$1 $?"; }
 k=$RVI_KEYCHAINS
@@ -997,6 +1006,90 @@ def test_rvi_ar_06_a_sandboxed_cli_cannot_hand_work_to_a_program_outside(
         assert codes["controlling"] == 0 and codes["tcgetattr"] == 0, f"{cli}: {codes}"
     assert results["kiro"]["security"] != 0
     assert results["claude"]["security"] == 0
+
+
+@rvi_support.needs_sandbox
+def test_a_sandboxed_cli_cannot_connect_to_a_server_on_this_machine(
+    tmp_path: Path,
+) -> None:
+    """A server on this machine starts programs outside the sandbox for whoever asks: it is reached without the rules and refused under them.
+
+    The listeners belong to the test, one on 127.0.0.1 and one on ::1, each on a port that the system gives. Only
+    the connections to this machine are tried; the rest of the network stays open.
+    """
+    sandbox = _sandbox()
+    _, copy = _checkout_with_copy(tmp_path)
+    stubs = _stubs(tmp_path, LOCAL_SERVERS)
+
+    with (
+        socket.socket(socket.AF_INET) as four,
+        socket.socket(socket.AF_INET6) as six,
+    ):
+        four.bind(("127.0.0.1", 0))
+        six.bind(("::1", 0))
+        four.listen(5)
+        six.listen(5)
+        env = _env(
+            tmp_path,
+            RVI_PYTHON=sys.executable,
+            RVI_PORT4=str(four.getsockname()[1]),
+            RVI_PORT6=str(six.getsockname()[1]),
+        )
+        free = _codes(_control(stubs["kiro"], [], env, copy).stdout)
+        shut = {
+            cli: _codes(_run(sandbox, stub, [], env, copy=copy, cwd=copy).stdout)
+            for cli, stub in stubs.items()
+        }
+
+    assert free == {"runs": 0, "ipv4": 0, "ipv6": 0}
+    for cli, codes in shut.items():
+        assert set(codes) == set(free), f"{cli}: {codes}"
+        assert codes["runs"] == 0, f"{cli}: {codes}"
+        assert codes["ipv4"] != 0 and codes["ipv6"] != 0, f"{cli}: {codes}"
+
+
+@rvi_support.needs_sandbox
+def test_a_secret_name_is_closed_in_any_case_and_an_example_name_stays_open(
+    tmp_path: Path,
+) -> None:
+    """The strip of the copy ignores case, and so must the rules: each name of `SECRET_NAMES` is closed in capitals and in mixed case, an example file stays open.
+
+    The files lie in the main checkout, outside the review copy. Each spelling has a folder of its own, so that
+    two spellings never name the same file. The rules write the names in one case: the test holds only while the
+    sandbox matches paths without regard to case, as it does on this system, also on a case-sensitive volume.
+    """
+    sandbox = _sandbox()
+    repo, copy = _checkout_with_copy(tmp_path)
+    secrets: list[Path] = []
+    for folder, respell in (("capitals", str.upper), ("mixed", str.title)):
+        for pattern in sandbox.SECRET_NAMES:
+            name = respell(pattern.replace("*", "x"))
+            secrets += _touch(
+                repo / folder, f"{name}/x" if pattern == "securefiles" else name
+            )
+    examples = _touch(
+        repo / "mixed",
+        *(
+            f".ENV.{name.removeprefix('.env.').capitalize()}"
+            for name in sandbox.EXAMPLE_NAMES
+        ),
+        text="KEY=\n",
+    )
+    asked = [*secrets, *examples]
+
+    free = _codes(
+        _control(
+            _stubs(tmp_path, READ_CASES)["kiro"], asked, _env(tmp_path), copy
+        ).stdout
+    )
+    assert free == dict.fromkeys(map(str, asked), 0)
+    for cli, stub in _stubs(tmp_path, READ_CASES).items():
+        done = _run(sandbox, stub, asked, _env(tmp_path), copy=copy, cwd=copy)
+
+        codes = _codes(done.stdout)
+        assert set(codes) == {str(path) for path in asked}, done.stderr
+        opened = {Path(case) for case, code in codes.items() if code == 0}
+        assert opened == set(examples), f"{cli} opened {sorted(opened)}"
 
 
 @rvi_support.needs_sandbox
