@@ -400,6 +400,227 @@ def test_directive_file_aliases() -> None:
     assert directives[1].content == "b = 2\n"
 
 
+RED_BEFORE_STUB_TASK = """# Task 01: Calc
+
+## Changes
+
+Create tests/test_calc.py:
+```python
+{test_body}
+```
+
+Create calc.py:
+```python
+{product_body}
+```
+
+## Verification
+
+| ID | Phase | Command | Expect | Needs |
+|----|-------|---------|--------|-------|
+| V1 | RED | `python3 -m pytest -q --tb=short tests/test_calc.py` | exit 1; contains "AssertionError" | — |
+| V2 | GREEN | `python3 -m pytest -q --tb=short tests/test_calc.py` | exit 0; contains "passed" | — |
+"""
+IMPORT_IN_TEST = """def test_double():
+    from calc import double
+    assert double(2) == 4, "double"
+"""
+IMPORT_AT_TOP = """from calc import double
+
+def test_double():
+    assert double(2) == 4, "double"
+"""
+DOUBLE = "def double(n):\n    return n * 2\n"
+
+
+def _replay_calc(
+    tmp_path: Path,
+    test_body: str,
+    product_body: str = DOUBLE,
+    before: str | None = None,
+    target: str = "tests/test_calc.py",
+    extra_row: str = "",
+) -> tuple[int, list[str]]:
+    """Replay a task with a literal test patch; `before` is calc.py at the start of the task."""
+    repo = tmp_path / "repo"
+    (repo / ".devtool" / "epic" / "sample_epic").mkdir(parents=True)
+    _setup_git_repo(repo)
+    (repo / "conftest.py").write_text("", encoding="utf-8")
+    if before is not None:
+        (repo / "calc.py").write_text(before, encoding="utf-8")
+    text = RED_BEFORE_STUB_TASK.format(test_body=test_body, product_body=product_body)
+    text = text.replace("tests/test_calc.py` | exit 1", f"{target}` | exit 1") + extra_row
+    if before is not None:
+        text = text.replace(
+            f"Create calc.py:\n```python\n{product_body}\n```",
+            f"Replace in calc.py:\n```python\n{before}```\nWith:\n```python\n{product_body}```",
+        )
+    task = repo / ".devtool" / "epic" / "sample_epic" / "task_01_calc.md"
+    task.write_text(text, encoding="utf-8")
+    return replay_task_text.replay_task(repo, task, text, run_rows=True, timeout=60)
+
+
+@pytest.mark.parametrize("target", ["tests/test_calc.py", "tests/test_calc.py::test_double"])
+@pytest.mark.parametrize("test_body", [IMPORT_IN_TEST, IMPORT_AT_TOP])
+def test_replay_accepts_a_red_row_that_waits_for_its_stub(
+    tmp_path: Path, test_body: str, target: str
+) -> None:
+    code, msgs = _replay_calc(tmp_path, test_body, target=target)
+    assert code == 0, msgs
+    assert len(msgs) == 1 and msgs[0].startswith("NOTE: task_01_calc.md:V1 RED "), msgs
+
+
+@pytest.mark.parametrize(
+    ("test_body", "before", "reason"),
+    [
+        # The test reaches its assertion, but --tb=short prints no keyword without a message.
+        (
+            "from calc import double\n\ndef test_double():\n    assert double(2) == 4\n",
+            "def double(n):\n    return 0\n",
+            'output lacks "AssertionError"',
+        ),
+        # The test passes without the change.
+        (IMPORT_IN_TEST, "def double(n):\n    return n + n\n", "exit 0, expected 1"),
+        # The current code crashes: no symbol is missing, and a stub cannot help.
+        (
+            'from calc import double\n\ndef test_double():\n    assert double(None) == 0, "none"\n',
+            "def double(n):\n    return n.strip()\n",
+            'output lacks "AssertionError"',
+        ),
+        # The test fails by a fault of its own.
+        (
+            'def test_double():\n    assert {}["double"] == 4, "double"\n',
+            "def double(n):\n    return 0\n",
+            'output lacks "AssertionError"',
+        ),
+    ],
+)
+def test_replay_still_refuses_a_red_row_with_a_wrong_failure(
+    tmp_path: Path, test_body: str, before: str, reason: str
+) -> None:
+    code, msgs = _replay_calc(tmp_path, test_body, before=before)
+    assert (code, msgs) == (
+        1,
+        [f"task_01_calc.md:V1 RED did not fail as expected: {reason}"],
+    )
+
+
+def test_replay_keeps_its_note_when_a_later_row_lacks_its_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("CALC_DATABASE_URL", raising=False)
+    row = "| V3 | TIER-C | `python3 -m pytest -q tests` | exit 0 | CALC_DATABASE_URL |\n"
+    code, msgs = _replay_calc(tmp_path, IMPORT_IN_TEST, extra_row=row)
+    assert code == replay_task_text.EXIT_SKIPPED
+    assert [m.split(":")[0] for m in msgs] == ["SKIP_ENV", "NOTE"]
+
+
+def test_replay_fails_at_green_when_the_patch_does_not_add_the_symbol(
+    tmp_path: Path,
+) -> None:
+    code, msgs = _replay_calc(tmp_path, IMPORT_IN_TEST, product_body="OTHER = 1\n")
+    assert code == 1
+    assert msgs[0].startswith("task_01_calc.md:V2 GREEN FAIL"), msgs
+
+
+@pytest.mark.parametrize(
+    ("command", "code", "output", "expected"),
+    [
+        (
+            "cargo test -p calc double",
+            101,
+            "error[E0425]: cannot find function `double`\n"
+            "error: could not compile `calc` (lib test) due to 1 previous error\n",
+            True,
+        ),
+        (
+            "cargo test -p calc double",
+            101,
+            "running 1 test\ntest double ... FAILED\n\ntest result: FAILED. 0 passed; 1 failed\n",
+            False,
+        ),
+        ("pytest -q t.py", 4, "ERROR: file or directory not found: t.py\n", False),
+        ("pytest -q t.py::a", 4, "ERROR: not found: t.py::a\nno tests ran in 0.0s\n", False),
+        (
+            "pytest -q t.py",
+            2,
+            "E   SyntaxError: invalid syntax\n"
+            "!!!!! Interrupted: 1 error during collection !!!!!\n1 error in 0.01s\n",
+            False,
+        ),
+        ("pytest -q t.py", None, "E   NameError: name 'double' is not defined\n", False),
+    ],
+)
+def test_lacks_symbol_tells_a_missing_symbol_from_other_failures(
+    command: str, code: int | None, output: str, expected: bool
+) -> None:
+    assert replay_task_text.lacks_symbol(command, code, output) is expected
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        ("ModuleNotFoundError: No module named 'calc'", True),
+        ("ImportError: cannot import name 'double' from 'calc'", True),
+        ("NameError: name 'double' is not defined", True),
+        ("AttributeError: module 'calc' has no attribute 'double'", True),
+        ("AttributeError: 'Calc' object has no attribute 'double'", True),
+        ("AttributeError: 'NoneType' object has no attribute 'strip'", False),
+        ("AttributeError: 'str' object has no attribute 'real'", False),
+        ("TypeError: double() got an unexpected keyword argument 'by'", True),
+        ("TypeError: double() takes 1 positional argument but 2 were given", True),
+        ("TypeError: Calc() takes no arguments", True),
+        ("TypeError: cb() missing 1 required positional argument: 'n'", False),
+        ("TypeError: unsupported operand type(s) for +: 'int' and 'str'", False),
+        ("ValueError: double", False),
+        ("Failed: DID NOT RAISE <class 'ValueError'>", False),
+    ],
+)
+def test_lacks_symbol_reads_the_error_that_pytest_reports(
+    error: str, expected: bool
+) -> None:
+    output = f"E   {error}\n1 failed in 0.01s\n"
+    assert replay_task_text.lacks_symbol("pytest -q t.py", 1, output) is expected
+
+
+def test_readiness_keeps_the_skipped_tasks_beside_a_note(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    msgs = ["SKIP: task_02_b.md (no patch)", "NOTE: task_01_a.md:V1 RED failed"]
+    monkeypatch.setattr(
+        check_epic_readiness, "replay_epic_in_worktree", lambda *_a, **_k: (0, list(msgs))
+    )
+    ctx = check_epic_readiness.Context(
+        root=tmp_path,
+        epic_dir="demo",
+        epic_slug="demo",
+        hld_text="",
+        tasks={tmp_path / "task_01_a.md": "", tmp_path / "task_02_b.md": ""},
+        results=[],
+        roots=[],
+        replay=True,
+    )
+    found = [(f.severity, f.message) for f in check_epic_readiness.check_baseline(ctx)]
+    assert found == [("NOTE", "task_01_a.md:V1 RED failed"), ("NOTE", msgs[0])]
+
+
+@pytest.mark.parametrize(
+    ("stub", "outcome"),
+    [(None, "FAIL"), ("def double(n):\n    return 0\n", "PASS")],
+)
+def test_red_run_of_the_same_row_catches_a_forgotten_stub(
+    tmp_path: Path, stub: str | None, outcome: str
+) -> None:
+    (tmp_path / "conftest.py").write_text("", encoding="utf-8")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_calc.py").write_text(IMPORT_IN_TEST, encoding="utf-8")
+    if stub is not None:
+        (tmp_path / "calc.py").write_text(stub, encoding="utf-8")
+    text = RED_BEFORE_STUB_TASK.format(test_body="", product_body="")
+    red = task_contract.parse_verification(text)[0][0]
+    assert run_task_checks.run_row(red, tmp_path, 60, [])["outcome"] == outcome
+
+
 class Test_Replay_And_Measure_Integration:
     def test_EVI_HP_04_integration_runner(self, tmp_path: Path) -> None:
         """[EVI-HP-04] [Tier C - Integration] Task text replay engine integration runner."""

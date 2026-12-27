@@ -2,11 +2,11 @@
 
 - **Date**: 2026-12-26
 - **Artefact kind**: Spike report (`d3nexus:decision-records`)
-- **Status**: Applied on 2026-12-27 in commit `cbcf3338`, merged into `main` as `eee3ed95`. Only skill text changed; no script and no test.
+- **Status**: Applied on 2026-12-27 in commit `cbcf3338`, merged into `main` as `eee3ed95`. A follow-up of the same day closes the gaps that an independent review found. The follow-up also changes the replay of literal patches (`replay_task_text.py`); no other gate changes.
 - **Reader**: Role 1.0, who approved the four text changes in [section 4.3](#43-applied-text-changes), and maintainers who want to know why the text reads as it does
 - **Measured state**: `main` at `a613b721`, `epic/gate_message_truthfulness` at `79ca6e23` (merged later, as `9a4d7d25`). Sections 2 and 3 describe this state
 
-**Conclusion.** Keep the Gate 4 script as it is and change skill text only. Choose the tactic by one question: does every symbol that the RED test touches already exist when the task starts? If yes, the RED run itself fails at an assertion, and the existing revert usually does too. If no, the strong evidence must come from the task's own RED run, with a stub. Run real mutants only where the RED run is weak and the risk is high, or where an existing test is amended.
+**Conclusion.** Keep the Gate 4 script as it is and change the skill text. Choose the tactic by one question: does every symbol that the RED test touches already exist when the task starts? If yes, the RED run itself fails at an assertion, and the existing revert usually does too. If no, the strong evidence must come from the task's own RED run, with a stub. Run real mutants only where the RED run is weak and the risk is high, or where an existing test is amended.
 
 ## Table of Contents
 
@@ -105,14 +105,14 @@ Go through the groups in this order. The first group that fits the task gives th
 
 | Order | Group | Fits when | Tactic |
 |---|---|---|---|
-| 1 | **C. Migration, contract, gate** | The task changes a migration, a contract or gate wiring | Where possible, one RED row without `Needs` (parsing, mapping, SQL text). Then as group B or A. Never revert a migration on a shared database. |
-| 2 | **B. New symbol with new behaviour** | A test touches a symbol that does not exist when the task starts, and the behaviour is new | A stub before RED, in Python too. The designer plans no stub when the row covers one scenario, or when the stub needs code generation or FFI. |
+| 1 | **C. Migration, contract, gate** | The task changes a migration, a contract or gate wiring, and the behaviour changes | Where possible, one RED row without `Needs` (parsing, mapping, SQL text). Then as group B or A. Never revert a migration on a shared database. |
+| 2 | **B. New symbol with new behaviour** | A test touches a symbol that does not exist when the task starts, and the behaviour is new | A stub before RED, in Python too. The designer plans no stub only when it needs code generation or FFI. |
 | 3 | **A. Logic or bug fix on an existing API** | The behaviour changes, and every symbol exists | Full revert, as before. The Expect of the RED row names the assertion; the keyword of the test runner is enough. No stub. |
 | 4 | **D. Refactor or documentation** | No new behaviour | `RED: n/a` with a reason. For a refactor, the existing suite passes before and after. |
 
-Group B asks for new behaviour as well as a new symbol. Otherwise a refactor that extracts a function would land in group B, because group D comes last.
+Groups C and B ask for new behaviour. Otherwise a refactor of gate wiring would land in group C, and a refactor that extracts a function in group B, because group D comes last.
 
-**The one-scenario exception is large.** It saves the cost of a stub where the implementer's note has to explain only one scenario. But 160 of the 200 recent `pytest` rows with a missing symbol (80%) ran a single test. If one test stands for about one scenario, the exception covers most of the rows that a stub would make strong, and these rows stay weak by design.
+**A row with one scenario needs the stub too.** The proposal and `cbcf3338` allowed the designer to skip the stub for such a row. But 160 of the 200 recent `pytest` rows with a missing symbol (80%) ran a single test. If one test stands for about one scenario, the exception covered most of the rows that a stub can make strong. Role 1.0 therefore removed it; a Python stub costs only a few lines.
 
 "When the task starts" includes the code of earlier tasks of the same epic. The Gate 4 revert goes back further, to the merge base of the epic. A later task that changes the new code of an earlier task is therefore in group A, but its Gate 4 proof stays weak.
 
@@ -129,7 +129,7 @@ Group A needs no new check, because `run_task_checks.py red` already fails a row
 
 | Level | Sign | Consequence |
 |---|---|---|
-| **Strong** | The test ran and failed at its own assertion | Sufficient for the tests that failed, not for a test of the same row that passed |
+| **Strong** | The test ran and failed at its own assertion, or at the exception that the task repairs | Sufficient for the tests that failed, not for a test of the same row that passed |
 | **Weak, marked** | `red_kind: "load-failure"`, or `PROVEN` with the detail `load failure` | Passes. The implementer states per scenario why the test would fail; the reviewer brief and the audit name the row |
 | **Weak, not marked** | Missing symbol in the test body; a stub that raises | Passes. The implementer states the same reason; no tool names the row |
 | **Not valid** | Hard-coded failure; no test ran; no database connection; exit 126 or 127 | Repeat the RED run |
@@ -143,21 +143,25 @@ These rules agree with the [design of `gate_message_truthfulness`](../../.devtoo
 
 ### 4.3 Applied Text Changes
 
-The changes were made after `gate_message_truthfulness` was merged, because that epic edited three of the four files. The wording keeps the phrases that its `tests/test_gmt_texts_integration.py` requires. The text below is the text of commit `cbcf3338`; the skill files are authoritative if they change later.
+The changes were made after `gate_message_truthfulness` was merged, because that epic edited three of the four files. The wording keeps the phrases that its `tests/test_gmt_texts_integration.py` requires. The text below includes the follow-up fixes of 2026-12-27; the skill files are authoritative if they change later.
 
 The applied text differs from the first proposal of this report in these points:
 
 | Point | First proposal | Applied | Reason |
 |---|---|---|---|
-| Order of the groups | D, C, B, A | C, B, A, D | Decision of Role 1.0. Group B now also asks for new behaviour |
+| Order of the groups | D, C, B, A | C, B, A, D | Decision of Role 1.0. Groups C and B now also ask for new behaviour |
+| Stub for a row with one scenario | Not needed | Needed | Decision of Role 1.0 after the review: the exception covered most weak rows |
+| Expect of a row with a planned stub | Not stated | The assertion keyword | A forgotten stub fails the row |
 | Expect in group A | A fragment of the assertion text | The keyword of the test runner | Decision of Role 1.0: a guessed message that does not match costs a task amendment |
+| Bug that raises an exception | Not stated | The Expect names the exception | The test never reaches its assertion before the fix |
 | Keyword for Rust | None | `test result: FAILED` | Role 1.0 suggested `assertion failed`, but a failed `assert_eq!` does not print it |
 | Mechanical edit of an existing test | Two faults, as for every amended test | No mutant | Decision of Role 1.0 |
 | When to run mutants | In the `RED` step and in the test guide | Only in the test guide; the `RED` step links to it | One place to maintain |
 | Attempts at a stub | No limit | One | Decision of Role 1.0 |
 | Value of a stub | One that no scenario expects | Neutral, and one that no scenario expects | Decision of Role 1.0 |
 | Test of a failure rewritten to expect a pass (observation 2488) | A rule of its own: keep one test that reaches the failure exit | No rule of its own; the rule for amended tests applies | Shorter text |
-| Mutants for a row with a `Needs` value | Only on code that a test reaches without the live environment, or on a disposable database | Only the ban on shared databases and live services | Shorter text |
+| Mutants for a row with a `Needs` value | Only on code that a test reaches without the live environment, or on a disposable database | None when only a shared database or a live service reaches a migration or a write path; the note says so | Shorter text, with the same way out |
+| Restoring files after a mutant | `git diff` is unchanged | Compare with copies | `git diff` does not show a new, untracked file |
 
 **Change 1: `skills/dev-designer/references/verification-rows.md`, "How to Read the Examples".**
 
@@ -165,20 +169,26 @@ The start of the first bullet, which had the `"ModuleNotFoundError"` example:
 
 ```markdown
 - `RED` rows run before implementation and must fail for the right reason: at an assertion, not at
-  an import. If every symbol the test touches already exists when the task starts, the Expect names the
-  assertion (`exit 1; contains "AssertionError"`). The runner's keyword is enough; do not guess the
-  exact message. Keywords: `AssertionError` (pytest; with `--tb=short` it is printed only when the
-  `assert` has a message), `Expected:` (Flutter), `ERR_ASSERTION` (Node), `test result: FAILED`
-  (Rust).
+  an import. If every symbol the test touches already exists when the task starts, or a stub is
+  planned, the Expect names the assertion (`exit 1; contains "AssertionError"`). The runner's keyword
+  is enough; do not guess the exact message. Keywords: `AssertionError` (pytest; with `--tb=short` an
+  `assert` prints it only when it has a message, and a `pytest.raises` that sees no exception prints
+  `DID NOT RAISE` instead), `Expected:` (Flutter), `ERR_ASSERTION` (Node), `test result: FAILED`
+  (Rust). For another runner, keep the Expect of the platform's example row. When the current code
+  raises instead, the Expect names that exception.
 ```
 
 Added to the bullet "For a new symbol of a compiled language, write a stub…":
 
 ```markdown
   A new Python module or function needs the stub too: without it the test fails at the missing
-  symbol, which is as weak and gets no mark. Plan no stub when the row covers one scenario, or when
-  the stub needs code generation or FFI. Then say so in the task, and use an Expect that also fits
-  the failed build: `exit non-zero`, or for pytest `exit 1` with the import inside the test function.
+  symbol, which is as weak and gets no mark. Plan no stub only when it needs code generation or FFI.
+  Then say in the task that no stub is planned and, for pytest, that the import goes inside the test
+  function, and use an Expect that also fits the failed build: `exit non-zero`, or `exit 1` for
+  pytest. Keep the assertion in the Expect of a task with literal patches too: `--replay` runs its
+  `RED` row before the stub exists. It accepts a missing symbol in pytest and a failed load or build
+  in cargo, Flutter, Node, Swift and Gradle, and prints an `R8 NOTE`. In Node, import the new name
+  directly (`import { name }`), so that the file fails to load.
 ```
 
 Added after the list:
@@ -188,16 +198,18 @@ The first group that fits the task gives its `RED` tactic:
 
 | Task group | `RED` tactic |
 |---|---|
-| C. Migration, contract or gate wiring | One `RED` row without `Needs` where possible (parsing, mapping, SQL text), then as B or A |
+| C. Migration, contract or gate wiring, with a change of behaviour | One `RED` row without `Needs` where possible (parsing, mapping, SQL text), then as B or A |
 | B. New symbol with new behaviour | Stub, or a planned exception |
 | A. Logic or bug fix on an existing API | The Expect names the assertion; no stub |
 | D. Refactor or documentation, no new behaviour | `RED: n/a` with a reason; the existing suite passes before and after |
 ```
 
+The `RED` example rows for Python and Flutter, and the row in `task-template-examples.md`, now expect the assertion keyword instead of `"FAILED"` and `"Some tests failed"`.
+
 **Change 2: `skills/dev-implementation/references/worker-execution-rules.md`, `RED` step.** This text replaces the stub sentence that `gate_message_truthfulness` had added:
 
 ```markdown
-For a new symbol in any language, first add a stub that compiles and returns a wrong value, so that the test fails by its own assertion. The value is neutral and one that no scenario expects; the stub never raises. Make one attempt, or none when the task says that no stub is planned. If the row is then `FAIL` because the build failed, return `BLOCKED` and name the row; never change the table. A hard-coded failure (`pytest.fail`, `assert False`), a run without tests and a refused database connection are not a RED. On the line of the Definition of Done item that covers the scenario (never as a new item), note each scenario that failed at load or at a missing symbol with the reason why it would fail without the change, and each new test that passed against the stub. Run mutants only in the cases of [The Mutation Check](../../test-driven-development/writing-good-tests.md#the-mutation-check).
+For a new symbol in any language, first add a stub that compiles and returns a wrong value, so that the test fails by its own assertion. The value is neutral and one that no scenario expects; the stub never raises. Make one attempt at the stub, or none when the task says that no stub is planned. If the row is `FAIL` only because the output lacks the assertion keyword, although the test failed at its own `assert`, give that `assert` a message and run the row again. If the row is still `FAIL` because the build failed or the keyword is missing, return `BLOCKED` and name the row; never change the table. A hard-coded failure (`pytest.fail`, `assert False`), a run without tests and a refused database connection are not a RED. After the `(Vn)` reference of the Definition of Done item that covers the scenario, behind a dash as in step 6 (never as a new item), note each scenario that failed at load or at a missing symbol with the reason why it would fail without the change, and each new test that passed against the stub. Run mutants only in the cases of [The Mutation Check](../../test-driven-development/writing-good-tests.md#the-mutation-check).
 ```
 
 **Change 3: `skills/dev-implementation/references/gate4-semantic-integrity.md`, "Statuses".** The last table row is corrected, and a paragraph follows the table:
@@ -214,17 +226,20 @@ For a new symbol in any language, first add a stub that compiles and returns a w
 Run real mutants only in two cases:
 
 - **You amend an existing test.** Inject two faults that the old version
-  catches; the new version must catch both. A purely mechanical edit
-  (renamed fixture, formatting; no assertion or logic changed) needs none.
-- **The RED run was weak (no assertion failed) and the risk is high.** The
-  row has a `Needs` value, so Gate 4 reports it as `UNPROVABLE`; or the code
-  is load-bearing (`review_tier: "full"`); or it wires a check to an exit
-  code, and then the mutant goes on that line.
+  caught in the old code and that are still faults after your change; the
+  new version must catch both. A purely mechanical edit (renamed fixture,
+  formatting; no assertion or logic changed) needs none.
+- **The RED run was weak (it stopped at a load error or a missing symbol) and
+  the risk is high.** The row has a `Needs` value, so Gate 4 reports it as
+  `UNPROVABLE`; or the code is load-bearing (`review_tier: "full"`); or it
+  wires a check to an exit code, and then the mutant goes on that line.
 
-Put at most three mutants in one command, run it once, and restore the files
-so that `git diff` is unchanged. The implementer runs them, never the
+Put at most three mutants in one command and run it once. Copy the files
+first, restore them from the copies and compare: `git diff` does not show a
+change in a new, untracked file. The implementer runs the mutants, never the
 reviewer. Never run a mutated migration or write path against a shared
-database or a live service.
+database or a live service; if no other test reaches that code, run no
+mutant and say so in your result note.
 ```
 
 ### 4.4 Cost at Low Quota
@@ -233,11 +248,11 @@ Estimate for an epic of six tasks, without reasoning tokens:
 
 | Item | Tokens | Run time | Basis |
 |---|---|---|---|
-| Reading the added text | about 2,700 | none | Estimate from the added length, at four bytes per token: about 380 tokens for each of six implementers, who read two of the files, and 385 once for the other two files |
+| Reading the added text | about 3,600 | none | Estimate from the added length, at four bytes per token: about 500 tokens for each of six implementers, who read two of the files, and 545 once for the other two files |
 | Stubs for about three tasks | 600 to 1,500 | almost none | Token count assumed; a RED run takes about as long with an assertion as with a load failure |
 | Mutants for zero to two tasks | 0 to 1,400 | about 9 seconds per call | Median of the 430 hand-made checks |
 | `prove-tests` | a few result lines | 18 seconds | Median of 59 runs |
-| **Total** | **about 3,300 to 5,600** | **usually below two minutes** | |
+| **Total** | **about 4,200 to 6,500** | **usually below two minutes** | |
 
 The mutant rule of section 4.1 is already the low-quota rule, so low-quota mode needs no rule of its own. A row that returns `BLOCKED` costs a task amendment, which this table does not include.
 
@@ -259,20 +274,18 @@ The mutant rule of section 4.1 is already the low-quota rule, so low-quota mode 
 Three trade-offs remain:
 
 - **Group A**: the keyword shows that an assertion failed, not that the expected one did. With `pytest --tb=short`, an `assert` without a message does not print the keyword, so the row fails until the test has a message. A `pytest.raises` that sees no exception never prints it; the output says `DID NOT RAISE` instead.
-- **Group B**: the designer decides about the stub, not the implementer. A stub that turns out to be impossible also needs a task amendment. The one-scenario exception trades strong evidence for a lower cost in most rows of this group.
+- **Group B**: the designer decides about the stub, not the implementer. A stub that turns out to be impossible also needs a task amendment.
 - **Group D**: a task with `RED: n/a` that changes production code still raises `unproven-production-change`, so Gate 5 asks for a human read. This is the behaviour today.
 
-**Known gaps in the applied text.** An independent review on 2026-12-27 found these points in `cbcf3338`. They are not fixed in that commit:
+**Review of the applied text.** An independent review on 2026-12-27 found five gaps in `cbcf3338`: the missing keyword, the Expect of a row with a planned stub, the place of the note, mutants for a row with a `Needs` value, and the restore check. The follow-up closes them, and the text in section 4.3 includes the fixes.
 
-- **Missing keyword**: the `RED` step does not tell the implementer to add a message to the `assert` when only the keyword is missing from the output.
-- **Expect of a row with a planned stub**: the row guide does not give one. With `contains "FAILED"`, a forgotten Python stub passes without a mark. With the assertion keyword, `replay_task_text.py --run-rows` refuses a task that contains literal test patches, because it runs the row before a stub exists.
-- **Place of the note**: the `RED` step does not say that the note comes after the `(Vn)` reference, behind a dash or in brackets. Any other form causes `TASK_TAMPERED_ERROR`.
-- **Mutants for a row with a `Needs` value**: when only the live environment reaches the code, the rule asks for a mutant, and for a migration or a write path the ban on shared databases forbids it.
-- **Restore check**: `git diff` does not show a mutant that was left in a new, untracked file.
+**Replay of literal patches.** One gap needed a script change. The `RED` run of a task happens after the stub is written, but `--replay` runs the same row before any stub exists. Replay therefore refused an Expect that names the assertion, and the designer had to use a weak one, which a forgotten stub also satisfies. This concerns 38 of about 1,990 readable tasks (2%). Replay now accepts a `RED` row that fails at a missing symbol, and it reports an `R8 NOTE`. It still refuses a row that passes, a crash of code that exists, a fault of the test and a command that cannot run. The `GREEN` row still shows that the patch repairs the failure. Replay reads the missing symbol from the errors of `pytest`; for cargo, Flutter, Node, Swift and Gradle it uses the existing load-failure rules.
+
+**Limits that stay.** A Node test that calls a missing function through a namespace import still fails in replay. For Vitest, neither the row guide nor the `load-failure` mark tells a missing symbol from a failed assertion.
 
 ## 6. What Would Change This Conclusion
 
-- After the changes, the share of assertion failures in new RED rows does not rise over the next three epics of the **same** repository. The baselines are 33% for `D3Nexus`, 38% for `lyrics-sync`, 41% for `nexus` and 73% for this kit. The text rules then do not work, and a mark for missing symbols is the next step. Judge the rows of tasks that plan no stub separately, because the one-scenario exception keeps them weak. If they explain a flat share, remove the exception first.
+- After the changes, the share of assertion failures in new RED rows does not rise over the next three epics of the **same** repository. The baselines are 33% for `D3Nexus`, 38% for `lyrics-sync`, 41% for `nexus` and 73% for this kit. The text rules then do not work, and a mark for missing symbols is the next step. Judge the rows of tasks that plan no stub separately: their Expect accepts a weak failure.
 - Task amendments caused by a wrong assertion keyword or an impossible stub occur in more than one task in ten. The rules then cost more than they give.
 - A defect reaches `main` although its scenario had a strong RED run. Assertion failures would then be weaker evidence than this report assumes.
 - An epic made of new symbols gets mostly assertion failures at Gate 4. The grouping would then be wrong.

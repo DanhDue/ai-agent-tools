@@ -419,6 +419,53 @@ def test_tpdr_hp_05_replay_run_directive_and_proof_json(tmp_path: Path) -> None:
     )
 
 
+def test_readiness_notes_a_red_row_that_replay_runs_before_its_stub(
+    tmp_path: Path,
+) -> None:
+    """The Expect names the assertion, replay has no stub yet, and R8 passes with a note."""
+    repo, home = _init_repo(tmp_path)
+    changes = (
+        "## Changes\n\n"
+        "Create tests/test_calc.py:\n"
+        "```python\n"
+        "def test_double() -> None:\n"
+        "    from calc import double\n\n"
+        '    assert double(2) == 4, "double"\n'
+        "```\n\n"
+        "Create calc.py:\n"
+        "```python\n"
+        "def double(n: int) -> int:\n"
+        "    return n * 2\n"
+        "```\n"
+    )
+    rows = "\n".join(
+        [
+            '| V1 | RED | `python3 -m pytest -q --tb=short tests/test_calc.py::test_double` | exit 1; contains "AssertionError" | — |',
+            '| V2 | GREEN | `python3 -m pytest -q tests/test_calc.py` | exit 0; contains "passed" | — |',
+            '| V3 | REGRESSION | `python3 -m pytest -q tests/test_demo_integration.py` | exit 0; contains "passed" | — |',
+            "| V4 | TIER-B | `ruff check calc.py tests/test_calc.py && mypy --ignore-missing-imports calc.py tests/test_calc.py` | exit 0 | — |",
+            "| V5 | TIER-C | `python3 -m pytest -q --junitxml=build/test-results/demo-int.xml tests/test_demo_integration.py` | exit 0; results build/test-results/demo-int.xml | — |",
+        ]
+    )
+    task_path = _build_demo_epic(
+        repo,
+        allowed_files=["`calc.py` (new)", "`tests/test_calc.py` (new)"],
+        changes_block=changes,
+        verification_rows=rows,
+        extra_tracked_files={
+            "generated_output.txt": "GENERATED_OK\n",
+            "conftest.py": "",
+        },
+    )
+    readiness = _run_script(READINESS_SCRIPT, repo, ["demo", "--replay"], home=home)
+    assert readiness.returncode == 0, f"{readiness.stdout}\n{readiness.stderr}"
+    assert "R8 FAIL" not in readiness.stdout
+    assert f"R8 NOTE {task_path.name}:V1 RED " in readiness.stdout
+    proof_path = repo / ".devtool" / "epic" / "demo" / "replay_proof.json"
+    proof = json.loads(proof_path.read_text(encoding="utf-8"))
+    assert proof["replayed_tasks"] == [task_path.name]
+
+
 def test_tpdr_ec_05_replay_skip_env_and_replay_worktree(tmp_path: Path) -> None:
     """[TPDR-EC-05] [Tier C - Integration] replay_epic_in_worktree classifies missing-toolchain BLOCKED rows as R8 SKIP (environment) and supports --replay-worktree."""
     repo, home = _init_repo(tmp_path)

@@ -20,13 +20,15 @@ produces the test report a `TIER-C` row names after `results`. The table grammar
 ## How to Read the Examples
 
 - `RED` rows run before implementation and must fail for the right reason: at an assertion, not at
-  an import. If every symbol the test touches already exists when the task starts, the Expect names the
-  assertion (`exit 1; contains "AssertionError"`). The runner's keyword is enough; do not guess the
-  exact message. Keywords: `AssertionError` (pytest; with `--tb=short` it is printed only when the
-  `assert` has a message), `Expected:` (Flutter), `ERR_ASSERTION` (Node), `test result: FAILED`
-  (Rust). `GREEN` rows run the new/modified test file(s) after implementation. `REGRESSION` rows
-  run the existing test suite of the entire touched
-  module plus all *Downstream Callers* listed in `## Impact Analysis & Blast Radius` (never let a
+  an import. If every symbol the test touches already exists when the task starts, or a stub is
+  planned, the Expect names the assertion (`exit 1; contains "AssertionError"`). The runner's keyword
+  is enough; do not guess the exact message. Keywords: `AssertionError` (pytest; with `--tb=short` an
+  `assert` prints it only when it has a message, and a `pytest.raises` that sees no exception prints
+  `DID NOT RAISE` instead), `Expected:` (Flutter), `ERR_ASSERTION` (Node), `test result: FAILED`
+  (Rust). For another runner, keep the Expect of the platform's example row. When the current code
+  raises instead, the Expect names that exception. `GREEN` rows run the new/modified test file(s)
+  after implementation. `REGRESSION` rows run the existing test suite of the entire touched module
+  plus all *Downstream Callers* listed in `## Impact Analysis & Blast Radius` (never let a
   `Verification` table run only a newly created unit test file). `TIER-B` rows run static lint,
   format check, and strict type-check across **all** `Allowed files` (both production and test
   files), plus architectural boundary checks (`lint-imports` or stack equivalent) when cross-module
@@ -35,9 +37,13 @@ produces the test report a `TIER-C` row names after `results`. The table grammar
   and name the report with `results <path>`.
 - For a new symbol of a compiled language, write a stub that compiles and returns a wrong value before the `RED` run, so that each test fails by its own assertion. Otherwise the row fails, or, when its `Expect` also fits a failed build, it gets `red_kind: "load-failure"`, which is weak evidence.
   A new Python module or function needs the stub too: without it the test fails at the missing
-  symbol, which is as weak and gets no mark. Plan no stub when the row covers one scenario, or when
-  the stub needs code generation or FFI. Then say so in the task, and use an Expect that also fits
-  the failed build: `exit non-zero`, or for pytest `exit 1` with the import inside the test function.
+  symbol, which is as weak and gets no mark. Plan no stub only when it needs code generation or FFI.
+  Then say in the task that no stub is planned and, for pytest, that the import goes inside the test
+  function, and use an Expect that also fits the failed build: `exit non-zero`, or `exit 1` for
+  pytest. Keep the assertion in the Expect of a task with literal patches too: `--replay` runs its
+  `RED` row before the stub exists. It accepts a missing symbol in pytest and a failed load or build
+  in cargo, Flutter, Node, Swift and Gradle, and prints an `R8 NOTE`. In Node, import the new name
+  directly (`import { name }`), so that the file fails to load.
 - At Gate 4 every `RED` command runs again, twice, in a proof worktree: at HEAD, where it must exit 0
   once the task is implemented, and with the epic's production change removed, where it must not
   pass ([Negative-Test Proof](../../dev-implementation/references/gate4-semantic-integrity.md#negative-test-proof)).
@@ -72,7 +78,7 @@ The first group that fits the task gives its `RED` tactic:
 
 | Task group | `RED` tactic |
 |---|---|
-| C. Migration, contract or gate wiring | One `RED` row without `Needs` where possible (parsing, mapping, SQL text), then as B or A |
+| C. Migration, contract or gate wiring, with a change of behaviour | One `RED` row without `Needs` where possible (parsing, mapping, SQL text), then as B or A |
 | B. New symbol with new behaviour | Stub, or a planned exception |
 | A. Logic or bug fix on an existing API | The Expect names the assertion; no stub |
 | D. Refactor or documentation, no new behaviour | `RED: n/a` with a reason; the existing suite passes before and after |
@@ -107,7 +113,7 @@ The first group that fits the task gives its `RED` tactic:
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `uv run pytest -q --tb=short --maxfail=3 tests/unit/test_taxonomy_guard.py::test_parse_node` | exit 1; contains "FAILED" | — |
+| V1 | RED | `uv run pytest -q --tb=short --maxfail=3 tests/unit/test_taxonomy_guard.py::test_parse_node` | exit 1; contains "AssertionError" | — |
 | V2 | GREEN | `uv run pytest -q --tb=short --maxfail=3 tests/unit/test_taxonomy_guard.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `uv run pytest -q --tb=short --maxfail=3 tests/unit/test_taxonomy.py tests/unit/test_downstream_caller.py` | exit 0; contains "passed" | — |
 | V4 | TIER-B | `uv run ruff check src/pkg/taxonomy.py tests/unit/test_taxonomy_guard.py tests/unit/test_taxonomy.py && uv run ruff format --check src/pkg/taxonomy.py tests/unit/test_taxonomy_guard.py tests/unit/test_taxonomy.py && uv run mypy --strict src/pkg/taxonomy.py tests/unit/test_taxonomy_guard.py tests/unit/test_taxonomy.py && uv run lint-imports` | exit 0 | — |
@@ -117,7 +123,7 @@ The first group that fits the task gives its `RED` tactic:
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `uv run pytest -q --tb=short --maxfail=3 tests/integration/test_taxonomy_flow.py::test_full_pipeline` | exit 1; contains "FAILED" | — |
+| V1 | RED | `uv run pytest -q --tb=short --maxfail=3 tests/integration/test_taxonomy_flow.py::test_full_pipeline` | exit 1; contains "AssertionError" | — |
 | V2 | GREEN | `uv run pytest -q --tb=short --maxfail=3 tests/integration/test_taxonomy_flow.py` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `uv run pytest -q --tb=short --maxfail=3 tests/unit/test_taxonomy.py tests/unit/test_downstream_caller.py` | exit 0; contains "passed" | — |
 | V4 | TIER-B | `uv run ruff check src/pkg/taxonomy.py tests/integration/test_taxonomy_flow.py && uv run ruff format --check src/pkg/taxonomy.py tests/integration/test_taxonomy_flow.py && uv run mypy --strict src/pkg/taxonomy.py tests/integration/test_taxonomy_flow.py && uv run lint-imports && python3 "$D3NEXUS_KIT/skills/dev-implementation/resources/scripts/check_bdd_traceability.py" plan --scenarios .devtool/epic/<epic_dir>/bdd_scenarios.md --tasks .devtool/epic/<epic_dir>/task_*.md` | exit 0 | — |
@@ -238,7 +244,7 @@ the whole file as test content.
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `fvm flutter test test/cart/cart_discount_guard_test.dart` | exit 1; contains "Some tests failed" | — |
+| V1 | RED | `fvm flutter test test/cart/cart_discount_guard_test.dart` | exit 1; contains "Expected:" | — |
 | V2 | GREEN | `fvm flutter test test/cart/cart_discount_guard_test.dart` | exit 0; contains "All tests passed" | — |
 | V3 | REGRESSION | `fvm flutter test test/cart/cart_bloc_test.dart test/checkout/checkout_cubit_test.dart` | exit 0; contains "All tests passed" | — |
 | V4 | TIER-B | `fvm dart format --output=none --set-exit-if-changed lib/cart/cart_bloc.dart test/cart/cart_discount_guard_test.dart test/cart/cart_bloc_test.dart && fvm dart analyze --fatal-infos lib/cart/cart_bloc.dart test/cart/cart_discount_guard_test.dart test/cart/cart_bloc_test.dart` | exit 0; contains "No issues found" | — |
