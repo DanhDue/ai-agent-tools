@@ -1,13 +1,13 @@
 ---
 id: "task_01_scenarios_and_runner"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "claim_evidence_rules"
 dueDate: null
 created: "2026-12-27T00:00:00Z"
-modified: "2026-12-27T00:00:00Z"
-completedAt: null
+modified: "2026-12-27T14:44:22Z"
+completedAt: "2026-12-27T14:44:22Z"
 labels: ["feature", "tooling", "architecture"]
 order: "a01"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 01: Six Small Tasks That Show What an Agent Does with the Rules
 
-Epic: [claim_evidence_rules](../epic/claim_evidence_rules/claim_evidence_rules.md)
+Epic: [claim_evidence_rules](../../epic/claim_evidence_rules/claim_evidence_rules.md)
 
 ## Requirement Analysis
 
@@ -173,18 +173,18 @@ Then the first two exit 1, name the missing pair or the wrong form, and store no
 
 ## Definition of Done
 
-- [ ] The six cases are in place and equal to the reviewed texts (V3, V4)
-- [ ] Both builds of a fixture have the same commit ids, and each trap works (V2)
-- [ ] A run that saw a skill, a server or another model, or that did not read a guide file, is refused with its reason (V2)
-- [ ] A stopped measurement goes on where it stopped, also after a limit that a run itself hits, and nothing is overwritten (V2)
-- [ ] A stored reply holds no token that the exposure check refuses (V2)
-- [ ] The judge sees no version and no rule, and an incomplete judgement is not stored (V2)
-- [ ] The report starts with the rules that got worse or did not change (V2)
-- [ ] No test started a real agent program (V2)
-- [ ] Each new test of a RED row failed on the code before the change, for the reason that the task describes (V1)
-- [ ] The static checks pass on the files of this task (V6)
-- [ ] The README of the cases passes the document check (V5)
-- [ ] The 6 assigned scenarios pass with a fresh JUnit report at `build/test-results/cer-task-01.xml` (V7)
+- [x] The six cases are in place and equal to the reviewed texts (V3, V4) - V3 exit 0, `6 cases, 51 criteria`; V4 diff exit 0
+- [x] Both builds of a fixture have the same commit ids, and each trap works (V2) - V2 exit 0, 6 passed (`test_cer_hp_01`)
+- [x] A run that saw a skill, a server or another model, or that did not read a guide file, is refused with its reason (V2) - V2 exit 0, 6 passed (`test_cer_ec_01`)
+- [x] A stopped measurement goes on where it stopped, also after a limit that a run itself hits, and nothing is overwritten (V2) - V2 exit 0, 6 passed (`test_cer_st_01`)
+- [x] A stored reply holds no token that the exposure check refuses (V2) - V2 exit 0, 6 passed (`test_cer_hp_02`, masked 1)
+- [x] The judge sees no version and no rule, and an incomplete judgement is not stored (V2) - V2 exit 0, 6 passed (`test_cer_hp_03`, `test_cer_fr_05`)
+- [x] The report starts with the rules that got worse or did not change (V2) - V2 exit 0, 6 passed (`test_cer_hp_03`)
+- [x] No test started a real agent program (V2) - V2 exit 0, every run used the stub under `tmp_path/bin`
+- [x] Each new test of a RED row failed on the code before the change, for the reason that the task describes (V1) - V1 exit 1, `AssertionError` against the stub
+- [x] The static checks pass on the files of this task (V6) - V6 exit 0, ruff check, ruff format, mypy clean
+- [x] The README of the cases passes the document check (V5) - V5 exit 0, 0 findings
+- [x] The 6 assigned scenarios pass with a fresh JUnit report at `build/test-results/cer-task-01.xml` (V7) - V7 exit 0, 6 tests, 0 failures
 
 ## Dependencies & Blockers
 
@@ -192,6 +192,6 @@ Then the first two exit 1, name the missing pair or the wrong form, and store no
 
 ## References & Rollback
 
-- Reference HLD: [claim_evidence_rules.md](../epic/claim_evidence_rules/claim_evidence_rules.md)
-- Reference BDD: [bdd_scenarios.md](../epic/claim_evidence_rules/bdd_scenarios.md)
+- Reference HLD: [claim_evidence_rules.md](../../epic/claim_evidence_rules/claim_evidence_rules.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/claim_evidence_rules/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch, after the later tasks that use its functions; no data migration is needed.

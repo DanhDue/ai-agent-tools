@@ -101,6 +101,7 @@ harness does not depend on it — but the cases should port with little churn if
 | [`no-competitors`](lean-value-strategy/no-competitors/) | `lean-value-strategy` | Workaround is a competitor; demand a delighter | High |
 | [`high-everywhere`](lean-value-strategy/high-everywhere/) | `lean-value-strategy` | Win one, hold parity; force a trade-off | Medium |
 | [`feature-list-demand`](lean-product-lifecycle/feature-list-demand/) | `lean-product-lifecycle` | Capture / convert / park, not refusal | **Low** |
+| [`claim-evidence-rules`](claim-evidence-rules/) | nine skill files, see its README | Changed sentences on claims, evidence and plans: old text against new text, three runs each | Not known |
 
 Every case uses a domain that appears nowhere in the skill documentation. In an earlier round a
 scenario reused a worked example almost verbatim, so part of its pass was pattern-matching rather
