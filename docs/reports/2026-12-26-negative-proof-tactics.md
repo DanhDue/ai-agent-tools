@@ -154,6 +154,7 @@ The applied text differs from the first proposal of this report in these points:
 | Expect of a row with a planned stub | Not stated | The assertion keyword | A forgotten stub fails the row |
 | Expect in group A | A fragment of the assertion text | The keyword of the test runner | Decision of Role 1.0: a guessed message that does not match costs a task amendment |
 | Bug that raises an exception | Not stated | The Expect names the exception | The test never reaches its assertion before the fix |
+| Keyword for Vitest | None | `AssertionError` | Vitest 3 to 5 print it for a failed `assert` and for the usual matchers of `expect`. A snapshot, `toSatisfy`, `toBeOneOf`, `expect.assertions` and `expect.extend` matchers do not print it |
 | Keyword for Rust | None | `test result: FAILED` | Role 1.0 suggested `assertion failed`, but a failed `assert_eq!` does not print it |
 | Mechanical edit of an existing test | Two faults, as for every amended test | No mutant | Decision of Role 1.0 |
 | When to run mutants | In the `RED` step and in the test guide | Only in the test guide; the `RED` step links to it | One place to maintain |
@@ -173,8 +174,10 @@ The start of the first bullet, which had the `"ModuleNotFoundError"` example:
   planned, the Expect names the assertion (`exit 1; contains "AssertionError"`). The runner's keyword
   is enough; do not guess the exact message. Keywords: `AssertionError` (pytest; with `--tb=short` an
   `assert` prints it only when it has a message, and a `pytest.raises` that sees no exception prints
-  `DID NOT RAISE` instead), `Expected:` (Flutter), `ERR_ASSERTION` (Node), `test result: FAILED`
-  (Rust). For another runner, keep the Expect of the platform's example row. When the current code
+  `DID NOT RAISE` instead), `AssertionError` (Vitest; a snapshot prints `mismatched` instead, and
+  `toSatisfy`, `toBeOneOf`, `expect.assertions` and `expect.extend` matchers print only their own
+  message), `Expected:` (Flutter), `ERR_ASSERTION` (Node), `test result: FAILED` (Rust). For another
+  runner, keep the Expect of the platform's example row. When the current code
   raises instead, the Expect names that exception.
 ```
 
@@ -186,9 +189,13 @@ Added to the bullet "For a new symbol of a compiled language, write a stub…":
   Then say in the task that no stub is planned and, for pytest, that the import goes inside the test
   function, and use an Expect that also fits the failed build: `exit non-zero`, or `exit 1` for
   pytest. Keep the assertion in the Expect of a task with literal patches too: `--replay` runs its
-  `RED` row before the stub exists. It accepts a missing symbol in pytest and a failed load or build
-  in cargo, Flutter, Node, Swift and Gradle, and prints an `R8 NOTE`. In Node, import the new name
-  directly (`import { name }`), so that the file fails to load.
+  `RED` row before the stub exists. It accepts a missing symbol in pytest, Node and Vitest and a
+  failed load or build in Cargo, Dart, Flutter, Swift and Gradle, and prints an `R8 NOTE`. The same
+  note names a `RED` row that it does not run, because no literal patch changes a test file, for
+  example when the test is a Rust unit test in the source file. Replay knows only literal patches,
+  so a task that patches a fixture patches its test too. When the product itself is a file in a
+  test folder, such as a test helper, write `RED: n/a`: Gate 4 keeps that file and cannot prove the
+  test.
 ```
 
 Added after the list:
@@ -204,7 +211,7 @@ The first group that fits the task gives its `RED` tactic:
 | D. Refactor or documentation, no new behaviour | `RED: n/a` with a reason; the existing suite passes before and after |
 ```
 
-The `RED` example rows for Python and Flutter, and the row in `task-template-examples.md`, now expect the assertion keyword instead of `"FAILED"` and `"Some tests failed"`.
+The `RED` example rows for Python, Flutter and Vitest, and the row in `task-template-examples.md`, now expect the assertion keyword instead of `"FAILED"` and `"Some tests failed"`.
 
 **Change 2: `skills/dev-implementation/references/worker-execution-rules.md`, `RED` step.** This text replaces the stub sentence that `gate_message_truthfulness` had added:
 
@@ -279,9 +286,15 @@ Three trade-offs remain:
 
 **Review of the applied text.** An independent review on 2026-12-27 found five gaps in `cbcf3338`: the missing keyword, the Expect of a row with a planned stub, the place of the note, mutants for a row with a `Needs` value, and the restore check. The follow-up closes them, and the text in section 4.3 includes the fixes.
 
-**Replay of literal patches.** One gap needed a script change. The `RED` run of a task happens after the stub is written, but `--replay` runs the same row before any stub exists. Replay therefore refused an Expect that names the assertion, and the designer had to use a weak one, which a forgotten stub also satisfies. This concerns 38 of about 1,990 readable tasks (2%). Replay now accepts a `RED` row that fails at a missing symbol, and it reports an `R8 NOTE`. It still refuses a row that passes, a crash of code that exists, a fault of the test and a command that cannot run. The `GREEN` row still shows that the patch repairs the failure. Replay reads the missing symbol from the errors of `pytest`; for cargo, Flutter, Node, Swift and Gradle it uses the existing load-failure rules.
+**Replay of literal patches.** One gap needed a script change. The `RED` run of a task happens after the stub is written, but `--replay` runs the same row before any stub exists. Replay therefore refused an Expect that names the assertion, and the designer had to use a weak one, which a forgotten stub also satisfies. This concerns 38 of about 1,990 readable tasks (2%). Replay now accepts a `RED` row that fails at a missing symbol, and it reports an `R8 NOTE`. It still refuses a row that passes, a crash of code that exists and a command that cannot run. The `GREEN` row still shows that the patch repairs the failure. Replay reads the missing symbol from the errors of `pytest`, Node and Vitest; for the other runners it uses the load-failure rules.
 
-**Limits that stay.** A Node test that calls a missing function through a namespace import still fails in replay. For Vitest, neither the row guide nor the `load-failure` mark tells a missing symbol from a failed assertion.
+**Node and Vitest.** Both report `TypeError: x is not a function` for a missing name and for a crash of existing code. Replay accepts a `TypeError` or a `ReferenceError` only when the test itself uses the name: the first frame outside the runtime and the dependencies is in the failed test file or in a helper in a test folder. This includes a property of a missing constant, a missing name at the top of the test file, a spy on a missing method and a missing name in a partly mocked module. An error about `null` is refused, because a missing name is `undefined`. Vitest now also gets the `load-failure` mark. The rules were checked on 820 real reports of Vitest 3.2.7, 4.1.12 and 5.1.2 and of Node 20.20.2, 22.24.0 and 25.6.0 in both report forms; an independent review added 1,074 reports of failures. No repository in this study uses Vitest. The rules for Node had missed most real commands: 171 of 196 readable `RED` rows with `node --test` put a flag such as `--experimental-strip-types` before `--test`. They are now recognised, also by the `load-failure` mark. These limits stay:
+
+- Replay accepts some other failures of the test with the note, because the report looks the same. Examples are a property of the `undefined` that an existing function returns, a forgotten import, and a crash in `packages/<name>/dist/`, whose frames Vitest hides. A fault that stays fails at `GREEN`, and the `RED` run of the task checks the Expect.
+- Replay refuses a missing name when the report does not show the place in the test: a missing React component, in Vitest a name in a server or timer callback, and in Node the `dot` reporter and an error at the top of a file that runs with `--test-isolation=none`.
+- Replay refuses a missing data file (`ENOENT`), unless the Expect names that error.
+
+**Which files replay takes for tests.** Replay runs a `RED` row only when a literal patch changes a test file, and it had a narrower rule for test files than the other gates. A test beside its source (`src/x.test.ts`), in Flutter (`test/`), Kotlin (`src/test/`) or Swift (`Tests/`) counted as product code. Replay then dropped the `RED` row without a message, and a test that passes before the change was accepted. Replay now uses the common rule of the kit with the test globs of the repository, and an `R8 NOTE` names each row that it does not run. A new package or test target runs only after its manifest names it, so replay runs a refused row again with the patched manifests, unless its tests ran and passed. A task whose product is itself a file in a test folder is refused, as Gate 4 reports it as `NOT_PROVEN`; it needs `RED: n/a`. Real runs with Node, Vitest, Dart, Swift and Gradle confirm it. None of the 45 real tasks with literal patches was affected, because their test patches are all in `tests/` folders or named `test_*`. All 470 paths that change class belong to tasks without patches.
 
 ## 6. What Would Change This Conclusion
 

@@ -24,7 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -34,6 +34,13 @@ if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 from _epic_docs import is_task_markdown, iter_task_files  # noqa: E402
+from _stack_lifecycle_registry import (  # noqa: E402
+    is_proof_kept_path,
+    missing_js_symbol,
+    no_tests_ran,
+    proof_keep_globs,
+    test_file_rule,
+)
 import package_epic  # noqa: E402
 from run_task_checks import (  # noqa: E402
     ContractError,
@@ -54,6 +61,7 @@ from run_task_checks import (  # noqa: E402
 )
 from task_contract import (  # noqa: E402
     INTERPRETERS,
+    Row,
     parse_allowed_files,
     parse_protected_paths,
     path_matches,
@@ -206,13 +214,6 @@ _PROJECT_BOOTSTRAP_SCRIPTS = (
     ".agents/bootstrap_worktree.sh",
     ".agents/scripts/bootstrap_worktree.sh",
 )
-
-
-def is_test_file(path_str: str) -> bool:
-    p = Path(path_str)
-    return (
-        p.name.startswith("test_") or p.name.endswith("_test.py") or "tests" in p.parts
-    )
 
 
 def _extract_fenced_block(lines: list[str], start_idx: int) -> tuple[str, int]:
@@ -491,6 +492,7 @@ def has_uncreated_new_test_targets(
     created_paths = {
         Path(d.path).as_posix() for d in directives if isinstance(d, CreateDirective)
     }
+    is_test_file = test_file_rule(root)
     for ap in parse_allowed_files(task_text):
         if not ap.new or not is_test_file(ap.pattern):
             continue
@@ -513,6 +515,7 @@ def _task_skip_reason(
     run_directives: Sequence[str] = (),
 ) -> str | None:
     """Return a skip reason when a contract-based task lacks literal replay or Run: directives."""
+    is_test_file = test_file_rule(root)
     test_directives = [d for d in directives if is_test_file(d.path)]
     if (
         not test_directives
@@ -1273,12 +1276,14 @@ def _execute_run_directives(
     return 0, []
 
 
-def lacks_symbol(command: str, code: int | None, output: str) -> bool:
+def lacks_symbol(command: str, code: int | None, output: str, root: Path) -> bool:
     """True when a RED run failed because the code that it tests does not exist yet."""
     if not code or red_command_could_not_run(code):
         return False
     if not is_pytest_command(command):
-        return bool(load_failure(command, output))
+        return bool(load_failure(command, output)) or missing_js_symbol(
+            command, output, root
+        )
     unloaded = code == 4 and _PYTEST_UNLOADED_TEST_RE.search(output) is not None
     if not unloaded and validate_pytest_red(command, code, output) is not None:
         return False
@@ -1291,15 +1296,51 @@ def replay_task(
     task_text: str,
     run_rows: bool = False,
     timeout: int = 600,
+    in_epic: bool = False,
 ) -> tuple[int, list[str]]:
     """Replay directives, Run: blocks, and verification rows for a single task.
 
     Unless the replay fails, the messages end with one `NOTE:` line for each RED row that
-    replay could only run without the stub that the implementer writes first.
+    replay did not run, or could only run without the stub that the implementer writes first.
+    With `in_epic`, a task skipped at its RED rows still leaves its product patches applied.
     """
     notes: list[str] = []
-    code, msgs = _replay_task(root, task_path, task_text, run_rows, timeout, notes)
+    code, msgs = _replay_task(
+        root, task_path, task_text, run_rows, timeout, notes, in_epic
+    )
     return code, [*msgs, *notes] if code in (0, EXIT_SKIPPED) else msgs
+
+
+def _run_red_row(
+    root: Path, task_path: Path, r: Row, timeout: int
+) -> tuple[int, str, bool]:
+    """The code and the message of one RED row, and whether its tests ran and passed."""
+    name = f"{task_path.name}:{r.id} RED"
+    unset = next((need for need in r.needs if not os.environ.get(need)), None)
+    if unset:
+        return EXIT_SKIPPED, f"SKIP_ENV: {name} (unset: {unset})", False
+    code, raw_output = run_command(r.command, root, timeout)
+    out_tail = raw_output.decode("utf-8", errors="replace")
+    err: str | None = (
+        f"timeout after {timeout} s" if code is None else mismatch(r, code, out_tail)
+    )
+    if err is None:
+        err = validate_pytest_red(r.command, code, out_tail)
+    if code is not None and red_command_could_not_run(code):
+        err = f"command could not run (exit {code})"
+    if not err:
+        return 0, "", False
+    env_reason = _missing_toolchain_reason(r.command, root, code, out_tail)
+    if env_reason is not None:
+        return EXIT_SKIPPED, f"SKIP_ENV: {name} ({env_reason})", False
+    if lacks_symbol(r.command, code, out_tail, root):
+        note = (
+            f"NOTE: {name} failed at a missing symbol ({err}); "
+            "replay has no stub, so only the RED run of the task checks this Expect"
+        )
+        return 0, note, False
+    passed = code == 0 and not no_tests_ran(r.command, code, out_tail)
+    return 1, f"{name} did not fail as expected: {err}", passed
 
 
 def _replay_task(
@@ -1309,10 +1350,12 @@ def _replay_task(
     run_rows: bool,
     timeout: int,
     notes: list[str],
+    in_epic: bool,
 ) -> tuple[int, list[str]]:
     root = Path(root).resolve()
     directives = parse_task_directives(task_text)
     run_directives = parse_run_directives(task_text)
+    is_test_file = test_file_rule(root)
     test_directives = [d for d in directives if is_test_file(d.path)]
     prod_directives = [d for d in directives if not is_test_file(d.path)]
 
@@ -1339,37 +1382,31 @@ def _replay_task(
     # 1b. If task has test/Run directives and RED rows, verify expected failure
     red_rows = [r for r in rows if r.phase == "RED"]
     if (test_directives or run_directives) and red_na is None and red_rows:
+        keep_globs = proof_keep_globs(root)
+        manifests = [
+            d for d in prod_directives if is_proof_kept_path(d.path, keep_globs)
+        ]
         for r in red_rows:
-            unset = next((name for name in r.needs if not os.environ.get(name)), None)
-            if unset:
-                return EXIT_SKIPPED, [
-                    f"SKIP_ENV: {task_path.name}:{r.id} RED (unset: {unset})"
-                ]
-            code, raw_output = run_command(r.command, root, timeout)
-            out_tail = raw_output.decode("utf-8", errors="replace")
-            err: str | None = (
-                f"timeout after {timeout} s"
-                if code is None
-                else mismatch(r, code, out_tail)
-            )
-            if err is None:
-                err = validate_pytest_red(r.command, code, out_tail)
-            if code is not None and red_command_could_not_run(code):
-                err = f"command could not run (exit {code})"
-            if err:
-                env_reason = _missing_toolchain_reason(r.command, root, code, out_tail)
-                if env_reason is not None:
-                    return EXIT_SKIPPED, [
-                        f"SKIP_ENV: {task_path.name}:{r.id} RED ({env_reason})"
-                    ]
-                if not lacks_symbol(r.command, code, out_tail):
-                    return 1, [
-                        f"{task_path.name}:{r.id} RED did not fail as expected: {err}"
-                    ]
-                notes.append(
-                    f"NOTE: {task_path.name}:{r.id} RED failed at a missing symbol ({err}); "
-                    "replay has no stub, so only the RED run of the task checks this Expect"
-                )
+            red_code, msg, passed = _run_red_row(root, task_path, r, timeout)
+            if red_code == 1 and manifests and not passed:
+                # The test of a new package or target runs only after a manifest names it.
+                apply_task_directives(root, manifests)
+                prod_directives = [d for d in prod_directives if d not in manifests]
+                manifests = []
+                red_code, msg, _ = _run_red_row(root, task_path, r, timeout)
+            if red_code == EXIT_SKIPPED and in_epic:
+                # The next task may change the text that this one adds.
+                apply_task_directives(root, prod_directives)
+            if red_code != 0:
+                return red_code, [msg]
+            if msg:
+                notes.append(msg)
+    elif red_na is None:
+        notes.extend(
+            f"NOTE: {task_path.name}:{r.id} RED was not run: no literal patch of the task "
+            "changes a test file, so only the RED run of the task checks this row"
+            for r in red_rows
+        )
 
     # 2. Apply prod directives and execute Run: directives with scope guard
     apply_task_directives(root, prod_directives)
@@ -1660,6 +1697,7 @@ def replay_epic_in_worktree(
                 skipped_tasks.append(task_path.name)
                 if "test-creation" in skip_reason:
                     skipped_for_new_tests = True
+                    is_test_file = test_file_rule(worktree_path)
                     prod_directives = [
                         d for d in directives if not is_test_file(d.path)
                     ]
@@ -1671,9 +1709,17 @@ def replay_epic_in_worktree(
                 skip_msgs.append(f"SKIP: {task_path.name} ({skip_reason})")
                 continue
 
-            code, msgs = replay_task(
-                worktree_path, task_path, text, run_rows=True, timeout=timeout
-            )
+            try:
+                code, msgs = replay_task(
+                    worktree_path,
+                    task_path,
+                    text,
+                    run_rows=True,
+                    timeout=timeout,
+                    in_epic=True,
+                )
+            except ContractError as err:
+                return 1, [f"{task_path.name}: {err}"]
             if code == 0 and msgs and all(m.startswith("SKIP:") for m in msgs):
                 skipped_tasks.append(task_path.name)
                 skip_msgs.extend(msgs)

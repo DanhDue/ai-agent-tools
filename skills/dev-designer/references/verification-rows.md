@@ -24,8 +24,10 @@ produces the test report a `TIER-C` row names after `results`. The table grammar
   planned, the Expect names the assertion (`exit 1; contains "AssertionError"`). The runner's keyword
   is enough; do not guess the exact message. Keywords: `AssertionError` (pytest; with `--tb=short` an
   `assert` prints it only when it has a message, and a `pytest.raises` that sees no exception prints
-  `DID NOT RAISE` instead), `Expected:` (Flutter), `ERR_ASSERTION` (Node), `test result: FAILED`
-  (Rust). For another runner, keep the Expect of the platform's example row. When the current code
+  `DID NOT RAISE` instead), `AssertionError` (Vitest; a snapshot prints `mismatched` instead, and
+  `toSatisfy`, `toBeOneOf`, `expect.assertions` and `expect.extend` matchers print only their own
+  message), `Expected:` (Flutter), `ERR_ASSERTION` (Node), `test result: FAILED` (Rust). For another
+  runner, keep the Expect of the platform's example row. When the current code
   raises instead, the Expect names that exception. `GREEN` rows run the new/modified test file(s)
   after implementation. `REGRESSION` rows run the existing test suite of the entire touched module
   plus all *Downstream Callers* listed in `## Impact Analysis & Blast Radius` (never let a
@@ -41,9 +43,13 @@ produces the test report a `TIER-C` row names after `results`. The table grammar
   Then say in the task that no stub is planned and, for pytest, that the import goes inside the test
   function, and use an Expect that also fits the failed build: `exit non-zero`, or `exit 1` for
   pytest. Keep the assertion in the Expect of a task with literal patches too: `--replay` runs its
-  `RED` row before the stub exists. It accepts a missing symbol in pytest and a failed load or build
-  in cargo, Flutter, Node, Swift and Gradle, and prints an `R8 NOTE`. In Node, import the new name
-  directly (`import { name }`), so that the file fails to load.
+  `RED` row before the stub exists. It accepts a missing symbol in pytest, Node and Vitest and a
+  failed load or build in Cargo, Dart, Flutter, Swift and Gradle, and prints an `R8 NOTE`. The same
+  note names a `RED` row that it does not run, because no literal patch changes a test file, for
+  example when the test is a Rust unit test in the source file. Replay knows only literal patches,
+  so a task that patches a fixture patches its test too. When the product itself is a file in a
+  test folder, such as a test helper, write `RED: n/a`: Gate 4 keeps that file and cannot prove the
+  test.
 - At Gate 4 every `RED` command runs again, twice, in a proof worktree: at HEAD, where it must exit 0
   once the task is implemented, and with the epic's production change removed, where it must not
   pass ([Negative-Test Proof](../../dev-implementation/references/gate4-semantic-integrity.md#negative-test-proof)).
@@ -159,7 +165,7 @@ When `.agents/quality/*-quality.json` exists, run `d3nexus resolve-quality --fil
 
 | ID | Phase | Command | Expect | Needs |
 |----|-------|---------|--------|-------|
-| V1 | RED | `npx --no-install vitest run src/cart/discount-guard.test.ts` | exit 1; contains "FAIL" | — |
+| V1 | RED | `npx --no-install vitest run src/cart/discount-guard.test.ts` | exit 1; contains "AssertionError" | — |
 | V2 | GREEN | `npx --no-install vitest run src/cart/discount-guard.test.ts` | exit 0; contains "passed" | — |
 | V3 | REGRESSION | `npx --no-install vitest run src/cart/store.test.ts src/checkout/summary.test.ts` | exit 0; contains "passed" | — |
 | V4 | TIER-B | `npx --no-install eslint src/cart/store.ts src/cart/discount-guard.test.ts src/cart/store.test.ts && npx --no-install tsc --noEmit` | exit 0 | — |

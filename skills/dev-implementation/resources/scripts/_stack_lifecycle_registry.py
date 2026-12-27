@@ -15,14 +15,16 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import shlex
 import subprocess
 import sys
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
+from urllib.parse import unquote
 
 TIER1_TRIGGER_ORDER: tuple[str, ...] = (
     "NON_TEST_DIFF_OVER_30_LINES",
@@ -178,11 +180,11 @@ _LOAD_FAILURE_RUNNER_BY_TOOL = {
     "run_safe_node_test.py": "node",
     "gradle": "gradle",
     "gradlew": "gradle",
+    "vitest": "vitest",
 }
 _LOAD_FAILURE_RUNNER_BY_COMMAND: dict[tuple[str, str], str] = {
     ("cargo", "nextest"): "cargo",
     ("cargo", "test"): "cargo",
-    ("node", "--test"): "node",
     ("dart", "test"): "dart",
     ("flutter", "test"): "dart",
     ("swift", "test"): "swift",
@@ -211,11 +213,44 @@ _DART_LOAD_FAILURE_RE = re.compile(
     r'^\S+ \+\d+(?: ~\d+)? -\d+: loading .+\.dart \[E\]\n[ \t]+Failed to load "',
     re.MULTILINE,
 )
-_SWIFT_BUILD_ERROR_RE = re.compile(r"^error: fatalError$", re.MULTILINE)
+_SWIFT_BUILD_ERROR_RE = re.compile(
+    r"^error: (?:fatalError$|'[^'\n]+': Source files for target )", re.MULTILINE
+)
 _SWIFT_TEST_STARTED_RE = re.compile(r"^Test Suite '|Test run started", re.MULTILINE)
 _GRADLE_FAILED_TASK_RE = re.compile(
     r"^\* What went wrong:\nExecution failed for task '([^'\n]+)'", re.MULTILINE
 )
+# Vitest names a project between bars, or between spaces when it prints colours.
+_VITEST_FAILURE_RE = re.compile(r" FAIL  (?:\|[^|]+\| | \S+  )?(?P<title>.+)")
+# The errors of Vite and of the module loader. A hook of the test can fail with any other text.
+_VITEST_LOAD_ERROR_RE = re.compile(
+    r"Error: (?:Cannot find (?:module|package) |Failed to load url |Failed to resolve import "
+    r"|Failed to parse (?:source for import analysis|JSON file)|Transform failed with "
+    r'|Missing "[^"]+" specifier in |"[^"]+" is not exported under the conditions )'
+    r"|(?:Rolldown|Rollup)Error: Parse failure"
+    r"|SyntaxError: The requested module .* does not provide an export named "
+)
+# The errors of a JavaScript test that uses a name that does not exist: a missing value is never
+# null, and brackets hold a code or, in Node 20, the word `Error`. The other errors come from
+# `vi.spyOn`, a partial mock and `require`. Existing code that crashes prints the same errors.
+_JS_MISSING_NAME_RE = re.compile(
+    r"(?:Type|Reference)Error(?: \[\w+\])?: "
+    r"(?!fetch failed$|Failed to parse URL from (?!undefined)|Cannot access '|.*(?<!or )\bnull\b)"
+    r"|Error: (?:[\w$-]+ does not exist$|The property \"[^\"]+\" is not defined on the object"
+    r"|The vi\.spyOn\(\) function could not find an object to spy upon"
+    r"|\[vitest\] No \"[^\"]+\" export is defined on the |Cannot find module )"
+)
+_VITEST_MOCK_ERROR = "Error: [vitest] There was an error when mocking a module"
+# The place of a frame is a path or an address. The look-ahead keeps other long lines cheap.
+_NODE_FRAME_RE = re.compile(
+    r"[ \t]{1,99}(?=\S.*:\d+:\d+\)?(?: \{)?$)(?:at )?(?:async )?(?:.* \()?"
+    r"(?P<place>(?:[a-z][\w+.-]*:/)?/.+):\d+:\d+\)?(?: \{)?"
+)
+_VITEST_FRAME_RE = re.compile(
+    r" ❯ (?:(?:(?:new|(?:[^\s/]+\.)?[gs]et) )?[^\s/]+ (?:\[as [^\]]+\] )?)?"
+    r"(?P<place>.+):\d+:\d+"
+)
+_VITEST_ROOT_RE = re.compile(r"^ RUN  v\S+ (?P<root>/.+)$", re.MULTILINE)
 _RUST_CFG_TEST = r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]"
 _RUST_TEST_ATTR = r"#\s*\[\s*(?:[A-Za-z_]\w*\s*::\s*)*test\s*[\](]"
 _RUST_TOKEN_RE = re.compile(
@@ -2413,11 +2448,25 @@ def no_tests_ran(command: str, exit_code: int | None, output: str) -> bool:
     return False
 
 
+def _runs_node_tests(args: Sequence[str]) -> bool:
+    """True when `--test` is a flag of Node: only flags and their values come before it."""
+    previous = ""
+    for arg in args:
+        if arg == "--test":
+            return True
+        if not arg.startswith("-") and not previous.startswith("-"):
+            return False
+        previous = arg
+    return False
+
+
 def _load_failure_runner(command: str) -> str | None:
     """The first runner named by the command tokens that has a load-failure rule."""
     tokens = _command_tokens(command)
     for idx, token in enumerate(tokens):
         tool = Path(token).name
+        if tool in ("node", "tsx") and _runs_node_tests(tokens[idx + 1 :]):
+            return "node"
         following = tokens[idx + 1] if idx + 1 < len(tokens) else ""
         runner = _LOAD_FAILURE_RUNNER_BY_TOOL.get(
             tool
@@ -2425,6 +2474,67 @@ def _load_failure_runner(command: str) -> str | None:
         if runner is not None:
             return runner
     return None
+
+
+def _vitest_failures(lines: Sequence[str]) -> Iterator[tuple[bool, str, int]]:
+    """For each failure: "failed outside a test", the error and the index of the next line.
+
+    A failed test is titled `<file> > <test>`, a failure outside a test `<file> [ <path> ]`.
+    """
+    for idx, line in enumerate(lines[:-1], start=1):
+        found = _VITEST_FAILURE_RE.fullmatch(line)
+        if found is None:
+            continue
+        file, _, path = found["title"].partition(" [ ")
+        outside = path == f"{file} ]" or path.endswith(f"/{file} ]")
+        if lines[idx].startswith(_VITEST_MOCK_ERROR):
+            # The error of the mock factory comes later.
+            while idx < len(lines) - 1 and not lines[idx].startswith("Caused by: "):
+                idx += 1
+        yield outside, lines[idx].removeprefix("Caused by: "), idx + 1
+
+
+def _node_failures(text: str, lines: Sequence[str]) -> Iterator[tuple[str, int]]:
+    """The error of each failure and the index of the next line."""
+    stopped = _NODE_FAILED_FILE_RE.search(text) is not None
+    for idx, line in enumerate(lines[:-2]):
+        if line.startswith("test at "):
+            yield lines[idx + 2].strip(), idx + 3
+        elif line.lstrip().startswith("failureType: "):
+            # The TAP form: `error`, `code` and `name`, then the frames after `stack`.
+            fields: dict[str, str] = {}
+            end = idx + 1
+            while end < len(lines) - 1 and lines[end].strip() not in (
+                "stack: |-",
+                "...",
+            ):
+                key, _, value = lines[end].strip().partition(": ")
+                if value == "|-":
+                    value = f"'{lines[end + 1].strip()}'"
+                fields.setdefault(key, value[1:-1])
+                end += 1
+            yield f"{fields.get('name', 'Error')}: {fields.get('error')}", end + 1
+        elif stopped and lines[idx + 1].startswith("    at "):
+            # Node prints the error that stopped a whole file above the report.
+            yield line, idx + 1
+
+
+def _js_first_frame(lines: Sequence[str], start: int) -> str:
+    """The place of the first frame that is not in the runtime or in a dependency."""
+    in_stack = False
+    for line in lines[start : start + 500]:
+        # The end of a TAP block, the next part of a Vitest report, or a line after the stack.
+        if line.strip() == "..." or line.startswith(("Caused by: ", "⎯")):
+            break
+        if in_stack and line and not line.startswith(" "):
+            break
+        in_stack = in_stack or line.lstrip().startswith(("at ", "❯ "))
+        found = _NODE_FRAME_RE.fullmatch(line) or _VITEST_FRAME_RE.fullmatch(line)
+        if found is not None and "node_modules/" not in found["place"]:
+            place = found["place"]
+            address = place.startswith("file://")
+            return unquote(place.removeprefix("file://")) if address else place
+    return ""
 
 
 def load_failure(command: str, output: str) -> bool:
@@ -2462,10 +2572,52 @@ def load_failure(command: str, output: str) -> bool:
             _SWIFT_BUILD_ERROR_RE.search(text) is not None
             and _SWIFT_TEST_STARTED_RE.search(text) is None
         )
+    if runner == "vitest":
+        lines = text.split("\n")
+        return any(
+            outside and _VITEST_LOAD_ERROR_RE.match(error) is not None
+            for outside, error, _ in _vitest_failures(lines)
+        )
     tasks = _GRADLE_FAILED_TASK_RE.findall(text)
     return bool(tasks) and all(
         task.rsplit(":", 1)[-1].startswith("compile") for task in tasks
     )
+
+
+def missing_js_symbol(command: str, output: str, root: Path) -> bool:
+    """True when a Node or Vitest test failed at a name that does not exist.
+
+    The test itself must use the name, in its file or in a helper under a test path of `root`.
+    An error whose first frame is in other code is a crash of code that exists.
+    """
+    runner = _load_failure_runner(command)
+    text = _COLOUR_CODE_RE.sub("", output).replace("\r\n", "\n")
+    lines = text.split("\n")
+    failures: Iterator[tuple[str, int]]
+    base = str(root)
+    if runner == "node":
+        lines = [line.removeprefix("# ") for line in lines]
+        failures = _node_failures(text, lines)
+    elif runner == "vitest":
+        failures = ((error, start) for _, error, start in _vitest_failures(lines))
+        # Vitest prints its own root, and the places of its frames start there.
+        found = _VITEST_ROOT_RE.search(text)
+        base = found["root"] if found is not None else base
+    else:
+        return False
+    is_test_file = test_file_rule(root)
+    for error, start in failures:
+        head, imported, importer = error.rpartition(" imported from ")
+        if imported and "Cannot find " in head:
+            place = importer.strip("'")
+        elif _JS_MISSING_NAME_RE.match(error) is not None:
+            place = _js_first_frame(lines, start)
+        else:
+            continue
+        place = os.path.normpath(os.path.join(base, place)).removeprefix(f"{root}/")
+        if not place.startswith("/") and is_test_file(place):
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -2646,6 +2798,12 @@ def is_test_path(rel_path: str, routing_globs: Sequence[str] = ()) -> bool:
     return TriageSurfaceRegistry.is_test_file(rel_path) or any(
         _glob_matches(glob, rel_path) for glob in routing_globs
     )
+
+
+def test_file_rule(repo_root: Path) -> Callable[[str], bool]:
+    """The test-path rule of `repo_root`, plus `test_*` in any language, such as a shell test."""
+    globs = test_path_globs(repo_root)
+    return lambda path: is_test_path(path, globs) or Path(path).name.startswith("test_")
 
 
 RECOGNIZED_DEVICE_NEEDS_TOKENS: frozenset[str] = frozenset(

@@ -266,6 +266,35 @@ class TestVerifyTier(RepoTestCase):
         code, data, _ = integrate(epic, "verify-tier")
         self.assertEqual((data["tier"], data["verification"]["task_boundary"]), ("noop", "none"))
 
+    def test_lists_the_changed_test_files_of_every_stack(self):
+        epic = self.add_epic()
+        manifest = {"test_routing": {"canonical_test_globs": ["checks/**/*.py"]}}
+        tests = [
+            "app/src/test/kotlin/FakeStore.kt",
+            "checks/routing.py",
+            "java/CartTest.java",
+            "packages/cart/src/cart.test.mts",
+            "pkg/cart_test.go",
+            "scripts/test_bootstrap.sh",
+            "test/support/harness.dart",
+            "tests/js/cart.test.mjs",
+            "tests/js/helpers/cart.cjs",
+            "tests/run.sh",
+            "tests/test_cart.py",
+            "web/cart.spec.tsx",
+        ]
+        others = [
+            "lib/cart.mjs",
+            "tests/fixtures/cart.json",
+            "tests/README.md",
+            "test/goldens/cart.png",
+        ]
+        commit(epic, ".agents/quality/python-quality.json", json.dumps(manifest), "Task 1")
+        for path in [*tests, *others]:
+            commit(epic, path, "text\n", f"Add {path}")
+        code, data, _ = integrate(epic, "verify-tier")
+        self.assertEqual((code, data["changed_test_files"]), (0, sorted(tests)))
+
     def test_clean_when_upstream_only_changed_nearby_lines(self):
         epic = self.add_epic()
         commit(epic, "lib/app.dart", edit_line(LINES, 3, "epic line 3"), "Task 1")
