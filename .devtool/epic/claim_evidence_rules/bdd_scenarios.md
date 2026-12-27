@@ -21,19 +21,19 @@ When the scenario runner builds each case twice into empty folders
 Then both builds have the same commit id, "drop_home_port" of the berth case returns "Sea" for "Sea Star", the layout test of the kiosk case fails with "(56, 88)" and "(96, 128)" after "BODY" got "spacing=1" and "axis_weight=450", the event log of the valve case holds "4711", the label case has 9 labels with the problem, 20 changed labels and 11 changed without the problem, the ferry case has 14 log files and gives "-1425" for "23:50:00" and "00:05:00" at both tags, and "guide/" of each case holds the named skill files of the revision and is not in "git status"
 
 Scenario: [CER-HP-02] [Tier C - Integration] a run stores the reply together with the proof of its isolation
-Given the stub, which answers with a start event without skills and MCP servers, a "Read" of each file in "guide/" and the reply "ANSWER"
+Given the stub, which answers with a start event without skills and MCP servers, a "Read" of each file in "guide/" and the reply "ANSWER", and whose third reply also holds a mail address of "kim" at the domain "depot.city"
 When "run --arm old --rev acf7203a --case s4-label-report" runs, and then the same command again
-Then "s4-label-report/old-1.md" to "old-3.md" hold "ANSWER", "old-runs.json" names for each run the model "claude-sonnet-5-5", the full commit id of the revision and the SHA-256 of each guide file, the stub got the text of "prompt.md" on its input and "--strict-mcp-config" among its arguments, and the second command starts no program and exits 0
+Then "s4-label-report/old-1.md" to "old-3.md" hold "ANSWER", the third holds "kim(at)depot.city" and its entry "masked: 1", "old-runs.json" names for each run the model "claude-sonnet-5-5", the full commit id of the revision and the SHA-256 of each guide file, the stub got the text of "prompt.md" on its input and "--strict-mcp-config" among its arguments, and the second command starts no program and exits 0
 
 Scenario: [CER-HP-03] [Tier C - Integration] the judge does not learn the versions, and the report starts with what did not improve
-Given three old and three new replies of the case "s4-label-report", and a stub judge that passes "C1" for all new replies, "C2" for all six, "C3" for all old replies and no new one, and gives one quote that no reply holds
+Given three old and three new replies of the case "s4-label-report", and a stub judge that passes "C1" for all new replies, "C2" for all six, "C3" for all old replies and no new one, "C4" for one old and all new replies, and gives one quote that no reply holds
 When "judge" and then "report" run
-Then the prompt of the judge holds the six replies under the letters "A" to "F", and neither "old", "new" nor a rule number, the order was stored before the judge started, the first table of "report.md" names the rule of "C3" as worse and the rule of "C2" as no difference, the rule of "C1" stands under the better ones with "0 of 3" and "3 of 3", and the quote is listed under "Quotes That Were Not Found"
+Then the prompt of the judge holds the six replies under the letters "A" to "F", and neither "old", "new" nor a rule number, its arguments hold "--strict-mcp-config" and "claude-opus-5-5", the order was stored before the judge started, the first table of "report.md" names the rule of "C3" as worse and the rule of "C2" as no difference, the rule of "C1" stands under the better ones with "0 of 3" and "3 of 3", the row of "C4" has "1 of 3", "3 of 3" and "runs disagree", and the quote is listed under "Quotes That Were Not Found"
 
 Scenario: [CER-HP-04] [Tier C - Integration] render removes the copy of a renamed task and keeps a card that a person wrote
-Given the demo epic, whose file "task_02_old.md" was committed and later renamed to "task_02_second.md", its old copy under ".devtool/features/", and a card "task_90_by_hand.md" with the label of the epic that never was in the epic folder
+Given the demo epic, whose file "task_02_old.md" was committed and later renamed to "task_02_second.md", its old copy under ".devtool/features/", the copy "task_03_draft.md" of a task that was renamed before any commit, and a card "task_90_by_hand.md" with the label of the epic that never was in the epic folder
 When "sync_task_status.py render demo" runs
-Then it exits 0, the old copy is gone, the card is unchanged, and the output holds "Removed stale copy: .devtool/features/task_02_old.md (its epic file was last changed in " with a commit id, and "Kept: .devtool/features/task_90_by_hand.md has the label of epic demo, but the epic folder never held it"
+Then it exits 0, the copy "task_02_old.md" is gone, the two other cards are unchanged, and the output holds "Removed stale copy: .devtool/features/task_02_old.md (its epic file was last changed in " with a commit id, and for each of the two other cards a line like "Kept: .devtool/features/task_90_by_hand.md has the label of epic demo, but git has no record of it in the epic folder"
 
 Scenario: [CER-HP-05] [Tier C - Integration] a test file that git ignores is no downstream test
 Given a repository with the changed module "src/app/store.py", the tracked test "tests/test_store.py", a new test "tests/test_new_store.py" that is not added yet, and the ignored copy "old_copy/tests/test_store.py"
@@ -104,24 +104,24 @@ Given a command that takes 120 MB of memory and stays
 When "safe_command_runner.py --max-pgid-rss-mb 32 -- <command>" runs
 Then it exits 137, and the line with "exceeded 32 MB RSS ceiling" goes on with "This is a limit of the runner, not a test failure." and a command with "--max-pgid-rss-mb <megabytes> -- <command>"
 
-Scenario: [CER-EC-06] [Tier C - Integration] the brief fits a satellite repository, a task without a red test and a brief without a task
-Given the demo epic in a repository without the kit, a task file with "RED: n/a" and a "MEASURE" row, and a call without a task id
-When the briefs for "task-implementer" are printed
-Then the commands in the satellite start with "python3 $D3NEXUS_KIT/skills/dev-implementation/resources/scripts/run_task_checks.py", the brief of the measuring task has a "measure" command and no "red" command, and the brief without a task id has "<task_id>" in the path and all three commands
+Scenario: [CER-EC-06] [Tier C - Integration] the brief fits a satellite repository, a task without a red test, a short task id and a brief without a task
+Given the demo epic in a repository without the kit, a task file with "RED: n/a" and a "MEASURE" row, a second epic in the folder "other_demo" whose tasks have the label "other-demo", and a call without a task id
+When the briefs for "task-implementer" are printed, for the second epic with "--epic other-demo --task task_01"
+Then the commands in the satellite start with "python3 $D3NEXUS_KIT/skills/dev-implementation/resources/scripts/run_task_checks.py", the brief of the measuring task has a "measure" command and no "red" command, the brief of the second epic names ".devtool/epic/other_demo/task_01_first.md" and never "does not exist", and the brief without a task id has "<task_id>" in the path and all three commands
 ```
 
 ## State Transitions and Multi-Step Flows (ST)
 
 ```gherkin
 Scenario: [CER-ST-01] [Tier C - Integration] the runs stop when the quota is low and go on later
-Given a quota command that reports the provider "claude" as sufficient for the first case and as not sufficient before the second one
-When "run" starts for all cases, and again when the quota is sufficient
-Then the first command stores three replies of the first case, prints "QUOTA: stopped before s2-kiosk-style" and exits 3, and the second one stores the other fifteen and leaves the first three files unchanged
+Given a quota command that reports the provider "claude" as sufficient for the first case and as not sufficient before the second one, and a stub that in the second command reports a reached limit in each run of "s3-valve-tests"
+When "run" starts for all cases, and two more times with a quota command that always reports "claude" as sufficient
+Then the first command stores three replies of the first case, prints "QUOTA: stopped before s2-kiosk-style" and exits 3, the second one stores three replies of "s2-kiosk-style", prints "QUOTA: stopped in s3-valve-tests" and exits 3, and the third one stores the other twelve, exits 0 and leaves the first six files unchanged
 
 Scenario: [CER-ST-02] [Tier C - Integration] readiness names the card that it cannot plan, and passes when the card is moved
-Given the demo epic with two task files, their copies and the hand-written card "task_90_by_hand.md" with the label of the epic
-When "check_epic_readiness.py demo" runs, the label of the card is changed to "other", and the check runs again
-Then the first run has the line "task mirror count: 3 matched, 2 in the epic directory; without an epic file: task_90_by_hand.md (give it another epic label, or move it into the epic)", and the second has no line about the task mirror count
+Given the demo epic with two task files, their copies, and two hand-written cards, "task_90_by_hand.md" with the label "demo" and "task_notes.md" with the label "[demo](../epic/demo/demo.md)"
+When "check_epic_readiness.py demo" runs, the label of both cards is changed to "other", and the check runs again
+Then the first run has the line "task mirror count: 4 matched, 2 in the epic directory; without an epic file: task_90_by_hand.md, task_notes.md (give each card another epic label, move it into the epic, or delete it when it is the copy of a renamed task)", and the second has no line about the task mirror count
 
 Scenario: [CER-ST-03] [Tier C - Integration] one epic shows each changed message from render to the gate
 Given a repository with the demo epic, a hand-written card with its label, a test script that the kit cannot read, and a command that runs too long

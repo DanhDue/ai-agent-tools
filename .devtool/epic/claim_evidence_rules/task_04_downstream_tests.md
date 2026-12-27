@@ -118,7 +118,7 @@ Then it ends with the verdict of its own checks and prints no "GATE_NOTE:"
 
 - A command, path, symbol or anchor named in this task does not match the repository.
 - A Verification row fails for a reason other than its Expect.
-- The work needs a change to a file outside Allowed files, or to a protected path.
+- The work needs a change to a file outside Allowed files, or to a protected path other than `.agents/quality/python-quality.json`.
 - The work needs a change to this task's Verification table, Definition of Done criteria (ticking `- [x]` with result notes after verify is expected), Allowed files or Covers line.
 - A variable named in the Needs column is unset.
 

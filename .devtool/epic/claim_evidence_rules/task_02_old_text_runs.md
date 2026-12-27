@@ -66,6 +66,7 @@ Read-only context:
 | V1 | MEASURE | `python3 evals/claim-evidence-rules/run_scenarios.py run --arm old --rev acf7203a --label 2026-12-27-claim-evidence-rules --evidence .devtool/epic/claim_evidence_rules/evidence/cer_old_runs.json` | exit 0 | CER_LIVE_CLAUDE |
 | V2 | REGRESSION | `python3 evals/claim-evidence-rules/run_scenarios.py check --rev acf7203a` | exit 0; contains "6 cases" | — |
 | V3 | TIER-B | `python3 -m json.tool evals/results/2026-12-27-claim-evidence-rules/old-runs.json` | exit 0 | — |
+| V4 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_aeh_check_exposure_integration.py tests/test_aeh_host_email_and_fixtures_integration.py` | exit 0; contains "passed" | — |
 
 RED: n/a — measurement only, no change to runtime behaviour
 
@@ -80,7 +81,7 @@ RED: n/a — measurement only, no change to runtime behaviour
 
 ## Decisions Already Made
 
-- **Source (`run_scenarios.py run`)**: exit `0` means that all 18 runs are stored. Exit `3` means that the quota was too low before a case: the worker returns `BLOCKED` with the printed line, and the Orchestrator starts the same command later. The replies that exist stay.
+- **Source (`run_scenarios.py run`)**: exit `0` means that all 18 runs are stored. Exit `3` means that the quota was too low before a case or that a run hit the limit: the worker returns `BLOCKED` with the printed line, and the Orchestrator starts the same command later. The replies that exist stay.
 - **Source (noise)**: the three equal runs of a case show how much Sonnet differs from itself. This is the comparison that the checklists ask for before two versions are compared.
 - **Source (`run_task_checks.py measure`)**: its time limit for one row is 7200 seconds. When the row ends because of it, the same command goes on with the missing runs.
 - **New contract (a run that does not count)**: the command names the reason and exits `1`. The worker starts the same command once more. When the same case fails again, the worker stops and reports the reason. It never edits a reply or an entry of `old-runs.json`, and it does not change a prompt.
@@ -92,6 +93,7 @@ RED: n/a — measurement only, no change to runtime behaviour
 - [ ] `old-runs.json` has 18 entries with the model `claude-sonnet-5-5` and one commit id (V1, V3)
 - [ ] Each of the 18 replies is a file with the digest of its entry (V1)
 - [ ] No prompt, criterion or skill file was changed (V2)
+- [ ] The stored replies pass the exposure check of the repository (V4)
 
 ## Dependencies & Blockers
 

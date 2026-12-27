@@ -184,7 +184,7 @@ Each contract is written in full in the task that builds it.
 |---|---|---|
 | `run_scenarios.py check/run/judge/report`, exit codes 0, 1 and 3 | Task 01 | Tasks 02 and 09 |
 | `<arm>-runs.json` with model, revision, digests and usage of each run | Task 01 | Tasks 02 and 09, report |
-| `cards_without_epic_file(root, epic_dir) -> list[Path]` | Task 03 | `render`, readiness R1 |
+| `cards_without_epic_file(root, epic_dir, labels) -> list[Path]` | Task 03 | `render`, readiness R1 |
 | Output lines `Removed stale copy:` and `Kept:` | Task 03 | people |
 | Manifest field `test_suite_capabilities` | Task 04 | gate, validator, schema |
 | `GATE_NOTE:` line and the same text in the provider's `warnings` | Task 04 | people, JSON readers |
@@ -202,8 +202,8 @@ Each contract is written in full in the task that builds it.
 
 ### LCD-2: The History of Git Tells a Copy from a Card
 
-- **Assumption**: An author commits a task file before the file is renamed or removed, so its history names it.
-- **If wrong**: `render` keeps copies of tasks that were renamed before their first commit, and readiness stops until somebody deletes them by hand. It shows first at the second `render` of a new epic.
+- **Assumption**: Once an epic has its first commit, a task file is committed before it is renamed or removed, so the history of git names it. Of a file that was never committed the history says nothing, and `render` keeps its copy.
+- **If wrong**: A copy stays although its task is gone, and readiness stops until somebody deletes it. The known case is a rename before the first commit, which is usual in Stage 2. There `render` names the kept card, and readiness gives three ways out: another label, a move into the epic, or deleting the copy.
 - **Tasks**: `task_03_render_keeps_cards.md`
 
 ### LCD-3: A Project States Truthfully Which Capability Runs Its Tests
@@ -341,10 +341,12 @@ Tasks 02 and 09 measure and have no scenario. The tasks and criteria of the meas
 
 - **[SE-01] History of side branches (Unit 7, AC change)**: The spec asks `git log -1 --format=%h -- <path>`. That command prints nothing for a file that was added and removed on a side branch which was merged later. The task uses `--full-history`.
 - **[SE-02] Wording of the note (Unit 8, AC change)**: The search also finds tests that name a module without importing it, so the note says "import or name a changed module". The sentence that recommends `test_suite_capabilities` is left out when the project has set the field and the profile does not run the capability.
-- **[SE-03] More lines in the brief (Unit 10, AC change)**: A task with `RED: n/a` gets no `red` command, a task with `MEASURE` rows gets a `measure` command, and a task file that does not exist is named as missing. The spec has only the three lines of a usual task.
+- **[SE-03] More lines in the brief (Unit 10, AC change)**: A task with `RED: n/a` gets no `red` command, a task with `MEASURE` rows gets a `measure` command, a short task id such as `task_01` and an epic name with hyphens lead to the right file, and a task file that does not exist is named as missing. The spec has only the three lines of a usual task.
 - **[SE-04] The runner's own path (Unit 10, AC change)**: The lifecycle runner adds a task path below the brief, and that path names the copy. Task 06 lets it name the file in the epic folder too, else the prompt would contradict itself.
 - **[SE-05] A fifth place for the fix plan (R23, AC change)**: The list entry "Mandatory 3-Section `fix-planner` Contract" of `review-triage.md` describes the same three sections and gets the same words.
 - **[SE-06] The command in the message (Unit 9)**: The message prints `python3` with the full path of the runner, so that it can be copied in every repository, and it names the profile of the stopped run.
 - **[SE-07] Proof of the isolation (Testing, rule 3, AC change)**: The start event of the program replaces the control question. It is written by the program and not by the model, and it also names the model. In addition a run counts only when the agent has read every guide file.
-- **[SE-08] Model, effort and judge (Testing, rule 2)**: The runs use the full name `claude-sonnet-5-5`, which the alias `sonnet` means today, so that both versions get the same model on different days. The effort is `high`. The judge is Opus.
+- **[SE-08] Model, effort and judge (Testing, rule 2)**: The runs use the full name `claude-sonnet-5-5`, which the alias `sonnet` means today, so that both versions get the same model on different days. The effort is `high`. The judge is `claude-opus-5-5`, which the alias `opus` means today, started with the same isolation as the runs.
 - **[SE-09] Rules without a direct measurement (Testing)**: Besides the seven observations that the spec names, no case reads these sentences: the additions of R13 in the skills for test-driven development and Flutter, the sentence of R15 in the security audit, the sentences about the limits of the safe runner in R19, the sentence of R10 in the skill for plans, and the words of R23 and R24 inside the scripts. Tests show that they are there.
+- **[SE-10] Words and matcher for a kept card (Unit 7, AC change)**: The spec says that the epic folder "never held" a kept card. After a rename before the first commit that is not true, so the line says that git has no record of it, and readiness also offers to delete the copy. Cards are found by the same label rule and file pattern that readiness counts with.
+- **[SE-11] What a stored reply looks like (Testing)**: Two tests of this repository refuse tracked files with a mail address, and lines of a diff such as a plus sign before a decorator look like one. So `@` in such a token is stored as `(at)`, and the entry of the run says how often. A run is not refused for it, because that would favour replies without a diff.

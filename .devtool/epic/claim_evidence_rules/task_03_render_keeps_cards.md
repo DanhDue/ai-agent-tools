@@ -25,7 +25,7 @@ Epic: [claim_evidence_rules](claim_evidence_rules.md)
 2. **Keep and name the rest**: every other card stays, and the output names it. Without an answer of git nothing is removed.
 3. **Readiness names the card**: its stop about the number of cards stays, and says which card it is and what to do.
 
-This task carries doubt LCD-2: the history of git tells a copy from a card only when the author committed the task file before renaming it.
+This task carries doubt LCD-2: the history of git tells a copy from a card only when the author committed the task file before renaming it. In Stage 2 a rename before the first commit is usual, so the output and readiness say what to do with such a copy (`[SE-10]`).
 
 ## Files
 
@@ -65,9 +65,9 @@ Covers: CER-HP-04, CER-EC-02, CER-ST-02, CER-FR-01
 
 ```gherkin
 Scenario: [CER-HP-04] [Tier C - Integration] render removes the copy of a renamed task and keeps a card that a person wrote
-Given the demo epic, whose file "task_02_old.md" was committed and later renamed to "task_02_second.md", its old copy under ".devtool/features/", and a card "task_90_by_hand.md" with the label of the epic that never was in the epic folder
+Given the demo epic, whose file "task_02_old.md" was committed and later renamed to "task_02_second.md", its old copy under ".devtool/features/", the copy "task_03_draft.md" of a task that was renamed before any commit, and a card "task_90_by_hand.md" with the label of the epic that never was in the epic folder
 When "sync_task_status.py render demo" runs
-Then it exits 0, the old copy is gone, the card is unchanged, and the output holds "Removed stale copy: .devtool/features/task_02_old.md (its epic file was last changed in " with a commit id, and "Kept: .devtool/features/task_90_by_hand.md has the label of epic demo, but the epic folder never held it"
+Then it exits 0, the copy "task_02_old.md" is gone, the two other cards are unchanged, and the output holds "Removed stale copy: .devtool/features/task_02_old.md (its epic file was last changed in " with a commit id, and for each of the two other cards a line like "Kept: .devtool/features/task_90_by_hand.md has the label of epic demo, but git has no record of it in the epic folder"
 
 Scenario: [CER-EC-02] [Tier C - Integration] render finds the history of a task on a merged side branch and in "done"
 Given the demo epic, a file "task_03_side.md" that was added and deleted again on a side branch which was then merged, its copy under ".devtool/features/", and a hand-written card with the label of the epic under ".devtool/features/done/"
@@ -75,9 +75,9 @@ When "sync_task_status.py render demo" runs
 Then the copy of "task_03_side.md" is removed with a commit id, and the card under "done/" is kept and named
 
 Scenario: [CER-ST-02] [Tier C - Integration] readiness names the card that it cannot plan, and passes when the card is moved
-Given the demo epic with two task files, their copies and the hand-written card "task_90_by_hand.md" with the label of the epic
-When "check_epic_readiness.py demo" runs, the label of the card is changed to "other", and the check runs again
-Then the first run has the line "task mirror count: 3 matched, 2 in the epic directory; without an epic file: task_90_by_hand.md (give it another epic label, or move it into the epic)", and the second has no line about the task mirror count
+Given the demo epic with two task files, their copies, and two hand-written cards, "task_90_by_hand.md" with the label "demo" and "task_notes.md" with the label "[demo](../epic/demo/demo.md)"
+When "check_epic_readiness.py demo" runs, the label of both cards is changed to "other", and the check runs again
+Then the first run has the line "task mirror count: 4 matched, 2 in the epic directory; without an epic file: task_90_by_hand.md, task_notes.md (give each card another epic label, move it into the epic, or delete it when it is the copy of a renamed task)", and the second has no line about the task mirror count
 
 Scenario: [CER-FR-01] [Tier C - Integration] render deletes nothing when git cannot answer
 Given the demo epic in a folder without git, and the same in a repository where "git log" fails
@@ -106,10 +106,10 @@ Then the card stays in both cases and is named with "Kept: ", and the return val
 
 ## Decisions Already Made
 
-- **New contract (`cards_without_epic_file(root: Path, epic_dir: str) -> list[Path]`)**: the task files of `.devtool/features/` and `.devtool/features/done/` whose `epic` label is one of the four spellings that `render_epic_tasks` uses today and whose name is not a file of the epic folder; sorted by path. `render_epic_tasks` and readiness both call it, so they always speak of the same cards. The four spellings move into one small function that both callers share.
+- **New contract (`cards_without_epic_file(root: Path, epic_dir: str, labels: set[str]) -> list[Path]`)**: the files `task_*.md` of `.devtool/features/` and `.devtool/features/done/`, without those that end in `.vi.md`, for which `sanitize_slug` of the `epic` label is in `labels`, and whose name is not a file of the epic folder; sorted by path. The file pattern and the label rule are the ones of `scan_tasks` (`compute_execution_order.py:100-145`), which gives readiness its count. `render_epic_tasks` passes the four spellings that it uses today. Readiness passes only the sanitized `ctx.epic_slug`, so it names exactly the cards that it counted too much.
 - **New contract (`_last_commit_of_epic_file(root: Path, epic_dir: str, name: str) -> str`)**: `git -C <root> log -1 --full-history --format=%h -- .devtool/epic/<epic_dir>/<name>`. An empty text when git is missing, fails or finds nothing.
-- **New contract (output of `render_epic_tasks`)**: one line for each such card on standard output, before the line `Rendered <n> tasks...` of the program: `Removed stale copy: <path> (its epic file was last changed in <commit>)` or `Kept: <path> has the label of epic <epic_dir>, but the epic folder never held it`. When git gave no answer because it is missing or failed, the second line ends with `, and git could not be asked` in place of `, but the epic folder never held it`. Paths are relative to the root. The return value and the exit code do not change.
-- **New contract (readiness)**: `task mirror count: <m> matched, <n> in the epic directory; without an epic file: <names> (give it another epic label, or move it into the epic)`. The names are file names, at most three, then `and <k> more`. When no such card exists, the message ends after `in the epic directory` as today.
+- **New contract (output of `render_epic_tasks`)**: one line for each such card on standard output, before the line `Rendered <n> tasks...` of the program: `Removed stale copy: <path> (its epic file was last changed in <commit>)` or `Kept: <path> has the label of epic <epic_dir>, but git has no record of it in the epic folder`. When git gave no answer because it is missing or failed, the second line ends with `, and git could not be asked` in place of `, but git has no record of it in the epic folder`. Paths are relative to the root. The return value and the exit code do not change.
+- **New contract (readiness)**: `task mirror count: <m> matched, <n> in the epic directory; without an epic file: <names> (give each card another epic label, move it into the epic, or delete it when it is the copy of a renamed task)`. The names are file names, at most three, then `and <k> more`. When no such card exists, the message ends after `in the epic directory` as today.
 - **Source (`compute_execution_order.py`)**: it picks cards by their label. So a kept card with the label would be planned as a task, and the stop of readiness is right.
 - **New contract (`test_TCAE_ST_01_orphan_mirrors_and_location_aware_links`)**: the test commits `task_99_obsolete.md` in the epic folder, removes it there, commits again, and then renders. Its assertions stay. `skills/dev-implementation/resources/scripts/test_sync_task_status.py` fails `ruff format --check` on `main` already, so V5 leaves it out of the format check; it is not reformatted.
 - **New contract (`CER-FR-01`)**: the failing git is a small program of the name `git` in a folder at the front of `PATH`, which fails for `log` and passes everything else on to the real one.
@@ -120,7 +120,7 @@ Then the card stays in both cases and is named with "Kept: ", and the return val
 - [ ] The copy of a renamed task is removed with its commit, a card of a person stays with its content unchanged (V2)
 - [ ] A file from a merged side branch and a card under `done/` are judged right (V2)
 - [ ] Without an answer of git nothing is removed (V2)
-- [ ] Readiness names the card and the way out, and passes after the label was changed (V2)
+- [ ] Readiness names each card that it counted too much and the ways out, and passes after the labels were changed (V2)
 - [ ] The amended test commits the epic file first and keeps its assertions (V3)
 - [ ] The suites that render or check an epic pass (V3, V4)
 - [ ] Each new test of a RED row failed on the code before the change, for the reason that the task describes (V1)

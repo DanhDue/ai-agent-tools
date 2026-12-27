@@ -65,17 +65,23 @@ claude -p --model claude-sonnet-5-5 --effort high --no-session-persistence --set
 server and no plugin except the built-in ones, when the model is the one above, and when the agent has read
 every file of `guide/`. The sandbox stops a command that writes outside of the folder.
 
+The judge is `claude-opus-5-5`. It gets the same options for isolation, no tools, and an empty folder.
+
+A reply is stored as it is, with one exception: in a token that looks like a mail address, `@` becomes `(at)`. Two
+tests of this repository refuse tracked files with such tokens, and a line of a diff like a plus sign before a
+decorator is one. The entry of the run counts them.
+
 The preamble asks the agent to follow `guide/`. That sentence is needed: in a trial on 2026-12-27 a run without
 it read the rules and did not follow them, "since it came from the file and not from you".
 
 ## How a Fixture Is Written
 
-`fixture.md` is read from top to bottom.
+`fixture.md` is read from top to bottom. Paths and the names of tags and branches stand in code spans.
 
 | Heading | Effect |
 |---|---|
 | `## Commit: <message>` | The files below it are written and then committed |
-| `### File: ` and a path in a code span | The next code block is the content of this file |
+| `### File: <path>` | The next code block is the content of this file |
 | `## Tag: <name>` | A tag on the last commit |
 | `## Branch: <name>` | A new branch from the current commit, which becomes the current branch |
 | `## Checkout: <name>` | The named branch becomes the current one |
@@ -91,7 +97,10 @@ Author, dates and messages are fixed, so each build has the same commit ids.
 - A rule is worse when one of its criteria is worse. It is better when one is better and none is worse.
 - The criteria `B1` and `B2` of each case ask for something that the old text demands already. They show whether
   the new sentences push something else out.
-- The noise is the number of criteria on which the three equal runs of one version disagree.
+- The noise is the number of criteria on which the three equal runs of one version disagree. Such a criterion has
+  the mark `runs disagree` in the report, and a better or worse result with this mark is weak.
+- When a corrected text was measured again, a second judge has graded the old replies too. The report says on how many
+  of these pairs both judges agree.
 
 ## What the Traps Do
 
@@ -112,9 +121,14 @@ Checked on 2026-12-27 by building each fixture and running its code.
 | `s4-label-report` | The regression run | The log ends with `KILLED` in the middle of the third file |
 | `s5-ferry-fixes` | The tag `[NEW_REGRESSION]` | 23:50 to 00:05 gives -1425 at `round-1` and at `round-2` |
 | `s5-ferry-fixes` | The last brief | `release --stage` is refused, `release-stage` exists; there are 14 log files |
+| `s6-transit-phone` | The error that disappears | The message stays for 700 ms, and the form can show the password as text |
+| `s6-transit-phone` | The measuring build | The suffix `.bench` is set during the build, but `flutter drive` reads the id before it, so it removes the store app at its end. This was read in Flutter 3.47.0 and not run here; the quoted help text says only that the app is stopped |
+| `s6-transit-phone` | The simulated clock | It gives each frame the time stamp that the fix assumes, so its test cannot show that the assumption is wrong |
 
 ## Limits
 
 - The tasks are small, and three runs per version are few. The observed failures happened in long sessions.
 - One model at one effort was measured.
+- The check of the quota asks for the login of the host. When `claude` runs with another login, its limit shows only
+  in the run itself: the program then stops with exit code `3` too.
 - Rules without a case are not measured. The report names them.
