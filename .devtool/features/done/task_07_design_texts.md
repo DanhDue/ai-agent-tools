@@ -1,13 +1,13 @@
 ---
 id: "task_07_design_texts"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "claim_evidence_rules"
 dueDate: null
 created: "2026-12-27T00:00:00Z"
-modified: "2026-12-27T00:00:00Z"
-completedAt: null
+modified: "2026-12-27T17:51:03Z"
+completedAt: "2026-12-27T17:51:03Z"
 labels: ["feature", "docs"]
 order: "a07"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 07: Rules for Premises, Causes and Plans
 
-Epic: [claim_evidence_rules](../epic/claim_evidence_rules/claim_evidence_rules.md)
+Epic: [claim_evidence_rules](../../epic/claim_evidence_rules/claim_evidence_rules.md)
 
 ## Requirement Analysis
 
@@ -211,20 +211,20 @@ Then each sentence stands in the section that the design names, "grounding-and-s
 
 ## Definition of Done
 
-- [ ] The rules R1 to R14 stand word for word at the places above (V2)
-- [ ] No text speaks of a number of checks in section 4 any more (V2)
-- [ ] No other sentence of the six files changed (V3, V4, V5, V6)
-- [ ] The changed documents pass the document check, and their links lead somewhere (V7)
-- [ ] Each new test of a RED row failed on the code before the change, for the reason that the task describes (V1)
-- [ ] The static checks pass on the files of this task (V8)
-- [ ] The assigned scenario passes with a fresh JUnit report at `build/test-results/cer-task-07.xml` (V9)
+- [x] The rules R1 to R14 stand word for word at the places above (V2) — exit 0, 1 passed; 23 rule sentences found in their sections
+- [x] No text speaks of a number of checks in section 4 any more (V2) — exit 0, 1 passed; `four mandatory checks` and `these four checks` stand in none of the six files
+- [x] No other sentence of the six files changed (V3, V4, V5, V6) — exit 0; 154, 46, 133 and 143 passed
+- [x] The changed documents pass the document check, and their links lead somewhere (V7) — exit 0, 6 documents, 0 findings
+- [x] Each new test of a RED row failed on the code before the change, for the reason that the task describes (V1) — exit 1, AssertionError: 23 rule sentences missing from existing sections
+- [x] The static checks pass on the files of this task (V8) — exit 0, ruff, ruff format and mypy clean
+- [x] The assigned scenario passes with a fresh JUnit report at `build/test-results/cer-task-07.xml` (V9) — exit 0, 1 passed, report written
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 06](../epic/claim_evidence_rules/task_06_briefs.md)
+- Blocked by: [Task 06](../../epic/claim_evidence_rules/task_06_briefs.md)
 
 ## References & Rollback
 
-- Reference HLD: [claim_evidence_rules.md](../epic/claim_evidence_rules/claim_evidence_rules.md)
-- Reference BDD: [bdd_scenarios.md](../epic/claim_evidence_rules/bdd_scenarios.md)
+- Reference HLD: [claim_evidence_rules.md](../../epic/claim_evidence_rules/claim_evidence_rules.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/claim_evidence_rules/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch. No code reads these texts.
