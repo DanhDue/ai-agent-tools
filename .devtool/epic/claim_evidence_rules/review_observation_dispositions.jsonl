@@ -21,8 +21,8 @@
 {"note_id": "task_04:p1:5", "disposition": "DISMISS", "rationale": "Planned: Task 10 registers the file in scripts/verify.sh.", "ref": null, "ts": "2026-12-27T19:00:00+00:00"}
 {"note_id": "task_05:p1:0", "disposition": "DEFER", "rationale": "Missing test case; the code uses cfg.profile as SE-06 requires.", "ref": null, "ts": "2026-12-27T19:00:00+00:00"}
 {"note_id": "task_05:p1:1", "disposition": "DEFER", "rationale": "Missing test case for a decision note, not for a scenario requirement.", "ref": null, "ts": "2026-12-27T19:00:00+00:00"}
-{"note_id": "task_06:p1:0", "disposition": "DEFER", "rationale": "The brief's statement is true and the stop is safe; a fallback to the features copy is a later design change.", "ref": null, "ts": "2026-12-27T19:00:00+00:00"}
-{"note_id": "task_06:p1:1", "disposition": "DEFER", "rationale": "Command-line path only; runner prompts pass exec_root, and the brief's commands use relative paths that read the slot's own file.", "ref": null, "ts": "2026-12-27T19:00:00+00:00"}
+{"note_id": "task_06:p1:0", "disposition": "FIX_NOW", "rationale": "A headless worker cannot ask: a copy-only task ended every brief with a stop. Fixed with SE-15.", "ref": "cd7b0a14", "ts": "2026-12-27T20:59:08+00:00"}
+{"note_id": "task_06:p1:1", "disposition": "DEFER", "rationale": "Not on the failing path; after SE-15 a copy-only repository finds its copy. Changing the root also touches state and config (observation 2623).", "ref": null, "ts": "2026-12-27T20:59:08+00:00"}
 {"note_id": "task_06:p1:2", "disposition": "DEFER", "rationale": "Test slightly weaker than the Given; the runner chooses the prompt by full_auto_arbiter alone.", "ref": null, "ts": "2026-12-27T19:00:00+00:00"}
 {"note_id": "task_07:p1:0", "disposition": "DISMISS", "rationale": "Fixed in 18f7d4d1, which restores the design's scope; recorded as SE-13.", "ref": null, "ts": "2026-12-27T19:00:00+00:00"}
 {"note_id": "task_07:p1:1", "disposition": "DEFER", "rationale": "Placement follows the approved design (item 5); moving R14/R19 out of Step 6 is a later text change.", "ref": null, "ts": "2026-12-27T19:00:01+00:00"}
