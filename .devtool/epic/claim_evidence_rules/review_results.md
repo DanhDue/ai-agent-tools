@@ -18,6 +18,7 @@
 - **Position**: concerns
 - **Strongest-Objection**: Future live runs of evals/claim-evidence-rules/run_scenarios.py under a profile-scoped TMPDIR can leak the host profile name into stored replies via Claude Code scratchpad paths because clean_text masks E1 addresses but not check_exposure.profile_pattern() E3 matches.
 - **Raw log**: `build/reviews/claim_evidence_rules_code_round1_90c5bd9.raw.log`
+- **Post-Sweep-SHA**: 291423fde033f13a0e9ad6f0629b5cc6b75c315d
 
 ### Red-Team Top-3 Risks
 
@@ -27,7 +28,7 @@
 
 | # | Severity | Location | Problem | Decision |
 |---|----------|----------|---------|----------|
-| 1 | Minor | evals/claim-evidence-rules/run_scenarios.py:569-595 | clean_text masks E1 address tokens and rejects E2 passwords while check_run checks HOME and REAL_HOME, leaving host profile names embedded in TMPDIR scratchpad paths unmasked (which required manual post-hoc editing of s6-transit-phone/new-2.md and new-runs.json). Proposed: apply module.profile_pattern() inside clean_text to replace matched host profile names with <profile> and increment masked before writing the reply and computing reply_sha256. |  |
+| 1 | Minor | evals/claim-evidence-rules/run_scenarios.py:569-595 | clean_text masks E1 address tokens and rejects E2 passwords while check_run checks HOME and REAL_HOME, leaving host profile names embedded in TMPDIR scratchpad paths unmasked (which required manual post-hoc editing of s6-transit-phone/new-2.md and new-runs.json). Proposed: apply module.profile_pattern() inside clean_text to replace matched host profile names with <profile> and increment masked before writing the reply and computing reply_sha256. | fixed in 291423f - Valid: clean_text masked E1 and refused E2 but never applied profile_pattern(), and a reply and the quote and reason of the judge are stored only through clean_text, so one change covers all model text and report only copies stored cells; evidence: CER-HP-02 and CER-HP-03 failed before the fix (2 failed, 4 passed) and pass after it (6 passed) in tests/test_cer_scenarios_integration.py |
 
 Raw output:
 
