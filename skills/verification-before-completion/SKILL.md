@@ -39,18 +39,19 @@ Skip any step = lying, not verifying
 
 | Claim | Requires | Not Sufficient |
 |-------|----------|----------------|
-| Tests pass | Test command output on immutable/clean tree: 0 failures; inspect full log file (not `\| tail`); assertion-level baseline parity | Previous run, "should pass", or matching total count only |
+| Tests pass | The run's own summary line (`N passed`) with 0 failures, on an immutable or clean tree; inspect full log file (not `\| tail`); assertion-level baseline parity | Previous run, "should pass", matching total count only, or exit 0 of a pipeline, which is the status of its last command |
 | New browser E2E stable | Repeated run (`--repeat-each 3`) passing on real assembled server/middleware | Single green run or isolated route handler |
 | Linter clean | Linter output: 0 errors | Partial check, extrapolation |
 | Build succeeds | Build command: exit 0 | Linter passing, logs look good |
-| Bug fixed | Test original symptom (and real model/canary output for ML/LLM): passes | Code changed, assumed fixed, synthetic toy score |
+| Bug fixed | Test original symptom (and real model/canary output for ML/LLM): passes; when the fix aims at some of many cases, three counts: cases with the problem, cases changed, cases changed without the problem | Code changed, assumed fixed, synthetic toy score, the target count alone |
 | Regression test works | Red-green cycle verified (re-run RED after any test edit) | Test passes once |
 | Absence / "none found" | Exhaustive grep/find/query command output showing 0 matches | Memory, sampling one directory, "looks clean" |
-| Diagnostic metrics / counts | Recomputed totals and verified file/data provenance from the current run; label active runs `unconfirmed (in-flight)` | Stale artifacts, unverified arithmetic, in-flight totals |
+| Diagnostic metrics / counts | Recomputed totals and verified file/data provenance from the current run; label active runs `unconfirmed (in-flight)`; the same holds for every number in an approval question, with the names behind it | Stale artifacts, unverified arithmetic, in-flight totals |
+| Effect on users (outage, loss, delay) | The path that reaches the code: screen or trigger, callers, switches, and the client guidance of the contract entry; otherwise write "found in the code, reach not checked" | The defective line alone |
 | Service restarted & healthy | Preserved required env vars/flags + fresh health/canary probe | Bare restart dropping env vars |
 | Commit message claims | Every bullet cross-checked against `git diff --cached --stat` / `git diff --cached` | Writing bullets from memory of earlier edits |
 | Agent completed | VCS diff shows changes | Agent reports "success" |
-| Requirements met | Line-by-line checklist | Tests passing |
+| Requirements met | Line-by-line checklist; for each approved rule its exact wording and the name of the test that fails when it is broken | Tests passing, or a test of a narrower or wider rule |
 
 ## Red Flags - STOP
 

@@ -1,13 +1,13 @@
 ---
 id: "task_08_work_texts"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "claim_evidence_rules"
 dueDate: null
 created: "2026-12-27T00:00:00Z"
-modified: "2026-12-27T00:00:00Z"
-completedAt: null
+modified: "2026-12-27T17:51:09Z"
+completedAt: "2026-12-27T17:51:09Z"
 labels: ["feature", "docs", "security"]
 order: "a08"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 08: Rules for Tests, Reports, Briefs and Phones
 
-Epic: [claim_evidence_rules](../epic/claim_evidence_rules/claim_evidence_rules.md)
+Epic: [claim_evidence_rules](../../epic/claim_evidence_rules/claim_evidence_rules.md)
 
 ## Requirement Analysis
 
@@ -180,20 +180,20 @@ Then each sentence stands in the section that the design names, and the table "C
 
 ## Definition of Done
 
-- [ ] The rules stand word for word at the places above (V2)
-- [ ] The table `Common Failures` has the new row, and no claim twice (V2)
-- [ ] No other sentence of the seven files changed (V3, V4, V5, V6)
-- [ ] The changed documents pass the document check (V7)
-- [ ] Each new test of a RED row failed on the code before the change, for the reason that the task describes (V1)
-- [ ] The static checks pass on the files of this task (V8)
-- [ ] The assigned scenario passes with a fresh JUnit report at `build/test-results/cer-task-08.xml` (V9)
+- [x] The rules stand word for word at the places above (V2) — V2 exit 0, 1 passed; `test_cer_hp_12` holds the words of 11 places (R13 twice, R15 twice, R16, R17, R19, R22, R25, R26, R27) under their headings, and each nested line with its indentation
+- [x] The table `Common Failures` has the new row, and no claim twice (V2) — V2 exit 0, 1 passed; the test compares the five rows whole, finds each claim once, and finds `Effect on users (outage, loss, delay)` directly behind `Diagnostic metrics / counts`
+- [x] No other sentence of the seven files changed (V3, V4, V5, V6) — V3 exit 0, 154 passed; V4 exit 0, 46 passed; V5 exit 0, 133 passed; V6 exit 0, 143 passed, 4 subtests passed; `git diff --stat` on `skills/`: 7 files, 36 insertions, 9 deletions
+- [x] The changed documents pass the document check (V7) — V7 exit 0, 7 documents checked, 0 findings
+- [x] Each new test of a RED row failed on the code before the change, for the reason that the task describes (V1) — V1 exit 1, `AssertionError: a rule is missing from its section`, with every one of the 11 places reported as not standing there (recorded RED run, then the output read by hand)
+- [x] The static checks pass on the files of this task (V8) — V8 exit 0: ruff check, ruff format --check and mypy on 1 file
+- [x] The assigned scenario passes with a fresh JUnit report at `build/test-results/cer-task-08.xml` (V9) — V9 exit 0, 1 passed, 0 failed in `build/test-results/cer-task-08.xml` (fresh)
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 06](../epic/claim_evidence_rules/task_06_briefs.md)
+- Blocked by: [Task 06](../../epic/claim_evidence_rules/task_06_briefs.md)
 
 ## References & Rollback
 
-- Reference HLD: [claim_evidence_rules.md](../epic/claim_evidence_rules/claim_evidence_rules.md)
-- Reference BDD: [bdd_scenarios.md](../epic/claim_evidence_rules/bdd_scenarios.md)
+- Reference HLD: [claim_evidence_rules.md](../../epic/claim_evidence_rules/claim_evidence_rules.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/claim_evidence_rules/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch. No code reads these texts.

@@ -32,7 +32,7 @@ description: Audits Flutter UI code for widget rebuild optimization, const disci
 | **UI-FLUTTER-01** | **Rebuild Optimization** | Flags missing `const` constructors on immutable widgets. Flags monolithic `build()` methods; enforces `BlocBuilder(buildWhen: ...)` or `BlocSelector` to isolate subtree rebuilds. | 🔴 Blocker / 🟡 Warning |
 | **UI-FLUTTER-02** | **State Hoisting** | Mandates separation of Container (receives BLoC state) and Presentational Widget `(onAction: () -> Unit)`. Widgets must NOT instantiate BLoCs in `build()` or perform business logic. | 🔴 Blocker |
 | **UI-FLUTTER-03** | **Resource Disposal** | Enforces `.dispose()` inside `State.dispose()` for `TextEditingController`, `AnimationController`, `ScrollController`, `PageController`, `FocusNode`, and `StreamSubscription`. | 🔴 Blocker |
-| **UI-FLUTTER-04** | **Theming & Design Tokens** | Strictly bans hardcoded hex colors (`Color(0xFF...)`) and ad-hoc inline text styling. Mandates `Theme.of(context)`, `ThemeTailor`, or centralized `AppColors` / `AppTextStyles`. | 🟡 Warning |
+| **UI-FLUTTER-04** | **Theming & Design Tokens** | Strictly bans hardcoded hex colors (`Color(0xFF...)`) and ad-hoc inline text styling. Mandates `Theme.of(context)`, `ThemeTailor`, or centralized `AppColors` / `AppTextStyles`. Flags an explicit `wght` variation in a style that callers change with `copyWith(fontWeight: ...)`, because the variation wins. | 🟡 Warning |
 | **UI-FLUTTER-05** | **Layout Hygiene** | Flags unconstrained flex layouts (`ListView` inside `Column` without `Expanded`/`Flexible`). Mandates `SafeArea` and scrollable wrappers (`SingleChildScrollView`) for forms to prevent overflow. | 🟡 Warning |
 
 ---
