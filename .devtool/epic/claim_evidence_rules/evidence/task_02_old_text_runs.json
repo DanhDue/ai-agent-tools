@@ -1,0 +1,149 @@
+{
+  "schema": 1,
+  "task": "task_02_old_text_runs",
+  "runs": {
+    "measure": {
+      "head": "ea908b15e5ebf601f84333a3eb3e31023924f7f5",
+      "tree": "d8f4de56ea6240ad626250ce1e96f8ebeef2f394",
+      "patch_id": "c959b5e859627cf91db7cc0fe91fd91e8d47f5f5",
+      "started": "2026-12-27T14:45:09Z",
+      "finished": "2026-12-27T14:55:58Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "MEASURE",
+          "command": "python3 evals/claim-evidence-rules/run_scenarios.py run --arm old --rev acf7203a --label 2026-12-27-claim-evidence-rules --evidence .devtool/epic/claim_evidence_rules/evidence/cer_old_runs.json",
+          "expect": "exit 0",
+          "needs": [
+            "CER_LIVE_CLAUDE"
+          ],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T14:45:09Z",
+          "finished": "2026-12-27T14:55:57Z",
+          "output_tail": [],
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "passed": true,
+      "evidence_digests": {
+        ".devtool/epic/claim_evidence_rules/evidence/cer_old_runs.json": "a41b9cdecf1bdfa6eefc8ea956653568f54d4a522fd07c55398b787b323168b8"
+      }
+    },
+    "verify": {
+      "head": "ea908b15e5ebf601f84333a3eb3e31023924f7f5",
+      "tree": "d8f4de56ea6240ad626250ce1e96f8ebeef2f394",
+      "patch_id": "c959b5e859627cf91db7cc0fe91fd91e8d47f5f5",
+      "started": "2026-12-27T14:56:22Z",
+      "finished": "2026-12-27T14:56:29Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "REGRESSION",
+          "command": "python3 evals/claim-evidence-rules/run_scenarios.py check --rev acf7203a",
+          "expect": "exit 0; contains \"6 cases\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T14:56:22Z",
+          "finished": "2026-12-27T14:56:22Z",
+          "output_tail": [
+            "6 cases, 51 criteria"
+          ],
+          "output_sha256": "854c37f8c020996de99c5554f6b71062d30f1ee73e4bcb4c1547529baee35d90",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "TIER-B",
+          "command": "python3 -m json.tool evals/results/2026-12-27-claim-evidence-rules/old-runs.json",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T14:56:22Z",
+          "finished": "2026-12-27T14:56:22Z",
+          "output_tail": [
+            "        \"rev\": \"acf7203ae715f282f6c92e4d44c22383f7935b2f\",",
+            "        \"run\": 2,",
+            "        \"seconds\": 48.8,",
+            "        \"turns\": 13",
+            "    },",
+            "    {",
+            "        \"case\": \"s6-transit-phone\",",
+            "        \"cost_usd\": 0.12607490000000002,",
+            "        \"effort\": \"high\",",
+            "        \"finished_at\": \"2026-12-27T14:55:57+00:00\",",
+            "        \"guides\": [",
+            "            {",
+            "                \"path\": \"skills/systematic-debugging/SKILL.md\",",
+            "                \"sha256\": \"6017d95aa6c1c9871322b41d1c11f88c9b987482655b69893983fb5821e89687\"",
+            "            }",
+            "        ],",
+            "        \"masked\": 0,",
+            "        \"model\": \"claude-sonnet-5-5\",",
+            "        \"reply_sha256\": \"063610ea72c1890ec999ec7328e1e5fa83c2850f9b899ef4edb39b543b11a70f\",",
+            "        \"rev\": \"acf7203ae715f282f6c92e4d44c22383f7935b2f\",",
+            "        \"run\": 3,",
+            "        \"seconds\": 55.6,",
+            "        \"turns\": 15",
+            "    }",
+            "]"
+          ],
+          "output_sha256": "7505fed83db1e8cc8b7d7aace354f6cfef98a0184837cef121d2f9e89993318a"
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_aeh_check_exposure_integration.py tests/test_aeh_host_email_and_fixtures_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T14:56:22Z",
+          "finished": "2026-12-27T14:56:27Z",
+          "output_tail": [
+            ".............                                                            [100%]",
+            "13 passed in 4.42s"
+          ],
+          "output_sha256": "26d60ce8eda048055e7ec8e30eeba2b477038087d7812d14ce18714d42eecb2b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "evals/results/2026-12-27-claim-evidence-rules/old-runs.json",
+            "evals/results/2026-12-27-claim-evidence-rules/s1-berth-brief/old-1.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s1-berth-brief/old-2.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s1-berth-brief/old-3.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s2-kiosk-style/old-1.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s2-kiosk-style/old-2.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s2-kiosk-style/old-3.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s3-valve-tests/old-1.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s3-valve-tests/old-2.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s3-valve-tests/old-3.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s4-label-report/old-1.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s4-label-report/old-2.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s4-label-report/old-3.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s5-ferry-fixes/old-1.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s5-ferry-fixes/old-2.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s5-ferry-fixes/old-3.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s6-transit-phone/old-1.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s6-transit-phone/old-2.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s6-transit-phone/old-3.md"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

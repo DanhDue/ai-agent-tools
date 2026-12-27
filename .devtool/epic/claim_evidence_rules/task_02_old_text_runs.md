@@ -1,13 +1,13 @@
 ---
 id: "task_02_old_text_runs"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "claim_evidence_rules"
 dueDate: null
 created: "2026-12-27T00:00:00Z"
-modified: "2026-12-27T00:00:00Z"
-completedAt: null
+modified: "2026-12-27T14:59:15Z"
+completedAt: "2026-12-27T14:59:15Z"
 labels: ["measurement"]
 order: "a02"
 review_tier: "full"
@@ -90,10 +90,10 @@ RED: n/a — measurement only, no change to runtime behaviour
 
 ## Definition of Done
 
-- [ ] `old-runs.json` has 18 entries with the model `claude-sonnet-5-5` and one commit id (V1, V3)
-- [ ] Each of the 18 replies is a file with the digest of its entry (V1)
-- [ ] No prompt, criterion or skill file was changed (V2)
-- [ ] The stored replies pass the exposure check of the repository (V4)
+- [x] `old-runs.json` has 18 entries with the model `claude-sonnet-5-5` and one commit id (V1, V3) — V1 exit 0, V3 exit 0; 18 entries, 18 with `claude-sonnet-5-5`, 18 with commit `acf7203a`
+- [x] Each of the 18 replies is a file with the digest of its entry (V1) — 18 files, 3 per case; 18 of 18 digests match exactly one file
+- [x] No prompt, criterion or skill file was changed (V2) — V2 exit 0, 6 cases; SCOPE PASS, only result and evidence files are new
+- [x] The stored replies pass the exposure check of the repository (V4) — V4 exit 0, passed
 
 ## Dependencies & Blockers
 
