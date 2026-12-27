@@ -1001,6 +1001,16 @@ SUITES = [
     ("70", "pytest", "tests/test_gmt_concurrent_work_integration.py", 20, False),
     ("70", "pytest", "tests/test_gmt_texts_integration.py", 20, True),
     ("70", "pytest", "tests/test_gmt_end_to_end_integration.py", 20, True),
+
+    # 71. Claim Evidence Rules suites
+    ("71", "pytest", "tests/test_cer_scenarios_integration.py", 20, False),
+    ("71", "pytest", "tests/test_cer_render_integration.py", 20, False),
+    ("71", "pytest", "tests/test_cer_downstream_tests_integration.py", 20, False),
+    ("71", "pytest", "tests/test_cer_limit_messages_integration.py", 20, False),
+    ("71", "pytest", "tests/test_cer_briefs_integration.py", 20, False),
+    ("71", "pytest", "tests/test_cer_design_texts_integration.py", 20, True),
+    ("71", "pytest", "tests/test_cer_work_texts_integration.py", 20, True),
+    ("71", "pytest", "tests/test_cer_end_to_end_integration.py", 20, True),
 ]
 
 active_suites = [

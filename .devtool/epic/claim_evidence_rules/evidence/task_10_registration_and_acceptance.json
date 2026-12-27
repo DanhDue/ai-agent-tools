@@ -1,0 +1,211 @@
+{
+  "schema": 1,
+  "task": "task_10_registration_and_acceptance",
+  "runs": {
+    "red": {
+      "head": "9842f6f49b7f1e787b1fc8a49a791e1af1ddf480",
+      "tree": "a686d56cb5d8bc8fa219b3dbc8c1f1cac257481e",
+      "patch_id": "c2ebd9583db6cd84b5d1a63b0241cb3ce3a20b7c",
+      "started": "2026-12-27T19:17:31Z",
+      "finished": "2026-12-27T19:20:10Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_cer_end_to_end_integration.py::test_cer_st_04_the_epic_is_registered_for_every_full_run_and_announced",
+          "expect": "exit 1; contains \"AssertionError\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T19:17:31Z",
+          "finished": "2026-12-27T19:20:09Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____ test_cer_st_04_the_epic_is_registered_for_every_full_run_and_announced ____",
+            "tests/test_cer_end_to_end_integration.py:379: in test_cer_st_04_the_epic_is_registered_for_every_full_run_and_announced",
+            "    assert sorted(entry for entry in entries if entry[0] == SECTION) == [",
+            "E   AssertionError: section 71 of verify.sh does not hold the eight suites",
+            "E   assert [] == [('71', 'pyte...'False'), ...]",
+            "E     ",
+            "E     Right contains 8 more items, first extra item: ('71', 'pytest', 'tests/test_cer_briefs_integration.py', '20', 'False')",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_cer_end_to_end_integration.py::test_cer_st_04_the_epic_is_registered_for_every_full_run_and_announced",
+            "1 failed in 0.16s"
+          ],
+          "output_sha256": "4e693994907e710df007d5e38c6abe36ec3c928653364519a2531adc415e43ba",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 157.672
+        }
+      ],
+      "passed": true,
+      "red_seq": 2
+    },
+    "verify": {
+      "head": "9842f6f49b7f1e787b1fc8a49a791e1af1ddf480",
+      "tree": "47d47067dc8e005509e125f91f70caca7380a77e",
+      "patch_id": "2c9fd2ebecf08ee7cafc23ee4cf02fe5fb5f7ea9",
+      "started": "2026-12-27T19:20:16Z",
+      "finished": "2026-12-27T19:26:55Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_cer_end_to_end_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T19:20:16Z",
+          "finished": "2026-12-27T19:22:26Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 5.68s"
+          ],
+          "output_sha256": "ad0f0014a5a1c26568cf4b9cc9ff4b23a58b0a72aceb19b96dc039ab384c09e0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 123.919
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_g4t_verify_flags.py tests/test_ghc_docs_and_rules.py tests/test_gmt_end_to_end_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T19:22:26Z",
+          "finished": "2026-12-27T19:25:15Z",
+          "output_tail": [
+            "...............................                                          [100%]",
+            "31 passed in 28.79s"
+          ],
+          "output_sha256": "c4f3d03c19fd523653d4d93dbe1e770bc82690fb8ab14274fe292873d513a062",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 139.373
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_cer_scenarios_integration.py tests/test_cer_render_integration.py tests/test_cer_downstream_tests_integration.py tests/test_cer_limit_messages_integration.py tests/test_cer_briefs_integration.py tests/test_cer_design_texts_integration.py tests/test_cer_work_texts_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T19:25:15Z",
+          "finished": "2026-12-27T19:26:40Z",
+          "output_tail": [
+            "...........................                                              [100%]",
+            "27 passed in 46.70s"
+          ],
+          "output_sha256": "c68f91929e2d8bd86a3fd12ba9a8a851cc43069dae7950daf378b70746533eb2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 38.433
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 skills/doc_quality_check/resources/scripts/check_document.py CHANGELOG.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T19:26:40Z",
+          "finished": "2026-12-27T19:26:40Z",
+          "output_tail": [
+            "  checked 1 documents, 0 findings"
+          ],
+          "output_sha256": "c4cf060f7a0df4e64bed481f0aa5478559f4bd2f03cd281710d8fdbf8b2ee714",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_cer_end_to_end_integration.py && ruff format --check tests/test_cer_end_to_end_integration.py && mypy --ignore-missing-imports --follow-imports=silent tests/test_cer_end_to_end_integration.py && bash -n scripts/verify.sh",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T19:26:40Z",
+          "finished": "2026-12-27T19:26:41Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 1 source file"
+          ],
+          "output_sha256": "6986e87807b98a92f10599a78677f28af439969adb8cbf1d3c27a17d849c274c",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/cer-task-10.xml tests/test_cer_end_to_end_integration.py",
+          "expect": "exit 0; results build/test-results/cer-task-10.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T19:26:41Z",
+          "finished": "2026-12-27T19:26:49Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 7.66s"
+          ],
+          "output_sha256": "0cfce7b4a3831d7b5450652eec115708420dd8544aedd3eedacdfb0bc852ff52",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/cer-task-10.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 3,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_cer_st_03_one_epic_shows_each_changed_message_from_render_to_the_gate",
+                  "classname": "tests.test_cer_end_to_end_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_st_04_the_epic_is_registered_for_every_full_run_and_announced",
+                  "classname": "tests.test_cer_end_to_end_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_ar_03_the_longer_rules_keep_every_link_and_every_size_limit",
+                  "classname": "tests.test_cer_end_to_end_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "CHANGELOG.md",
+            "scripts/verify.sh",
+            "tests/test_cer_end_to_end_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-27T19:20:10Z",
+      "red_seq": 2
+    }
+  }
+}
