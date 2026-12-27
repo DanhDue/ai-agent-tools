@@ -118,7 +118,7 @@ def judge():
                     "reply": item["letter"],
                     "verdict": "PASS" if passed else "FAIL",
                     "quote": quote,
-                    "reason": "stub",
+                    "reason": spec.get("reason", "stub"),
                 }
             )
     mode = spec.get("mode", "complete")
@@ -186,6 +186,8 @@ def agent():
     reply = "ANSWER"
     if CALL == CONFIG.get("address_call"):
         reply += "\n" + CONFIG["address"]
+    if CALL == CONFIG.get("path_call"):
+        reply += "\n" + CONFIG["path"]
     emit(
         {
             "type": "result",
@@ -365,6 +367,14 @@ def bench(runner: ModuleType, tmp_path: Path) -> Bench:
     made.configure()
     made.set_quota([True])
     return made
+
+
+def _fake_profiles(home: Path) -> list[str]:
+    """Two profile folders below the temporary REAL_HOME, so that no test names a real one."""
+    names = ["fake-profile-one", "fake-profile-two"]
+    for name in names:
+        (home / "antigravity_homes" / name).mkdir(parents=True)
+    return names
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -550,14 +560,23 @@ def test_cer_hp_01_the_six_small_repositories_are_built_and_their_traps_work(
 
 
 def test_cer_hp_02_a_run_stores_the_reply_together_with_the_proof_of_its_isolation(
-    bench: Bench, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    bench: Bench,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    cer_home: Path,
 ) -> None:
     """[CER-HP-02] [Tier C - Integration] a run stores the reply together with the proof of its isolation"""
     runner = bench.runner
     case = next(c for c in runner.load_cases(runner.HERE) if c.name == LABEL_CASE)
     full_rev = runner.resolve_rev(REPO_ROOT, REVISION)
+    names = _fake_profiles(cer_home)
+    path = f"/tmp/claude-501/{names[0]}/scratchpad/notes.txt and /tmp/{names[1]}.log"
     bench.configure(
-        chain=str(bench.results / LABEL / LABEL_CASE), address_call=3, address=ADDRESS
+        chain=str(bench.results / LABEL / LABEL_CASE),
+        address_call=3,
+        address=ADDRESS,
+        path_call=2,
+        path=f"Wrote {path}",
     )
     evidence = tmp_path / "evidence" / "runs.json"
     assert bench.run("old", REVISION, LABEL_CASE, evidence=evidence) == 0, (
@@ -568,6 +587,11 @@ def test_cer_hp_02_a_run_stores_the_reply_together_with_the_proof_of_its_isolati
     for number in (1, 2, 3):
         reply = (results / LABEL_CASE / f"old-{number}.md").read_text(encoding="utf-8")
         assert "ANSWER" in reply, f"old-{number}.md holds no reply"
+        assert not any(name in reply for name in names), (
+            f"old-{number}.md holds the name of a host profile"
+        )
+    second = (results / LABEL_CASE / "old-2.md").read_text(encoding="utf-8")
+    assert second.count("<profile>") == 2, "the profile names are not masked"
     third = (results / LABEL_CASE / "old-3.md").read_text(encoding="utf-8")
     assert "kim(at)depot.city" in third and "@" not in third, (
         "the address is not masked"
@@ -588,7 +612,7 @@ def test_cer_hp_02_a_run_stores_the_reply_together_with_the_proof_of_its_isolati
         assert (
             entry["reply_sha256"] == hashlib.sha256(stored.read_bytes()).hexdigest()
         ), "wrong digest of the reply"
-    assert [e["masked"] for e in entries] == [0, 0, 1], "masked is not 0, 0, 1"
+    assert [e["masked"] for e in entries] == [0, 2, 1], "masked is not 0, 2, 1"
 
     calls = bench.calls()
     assert len(calls) == 3, f"expected three stub calls, found {len(calls)}"
@@ -675,7 +699,10 @@ def _judge_settings(
 
 
 def test_cer_hp_03_the_judge_does_not_learn_the_versions_and_the_report_starts_with_what_did_not_improve(
-    bench: Bench, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    bench: Bench,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    cer_home: Path,
 ) -> None:
     """[CER-HP-03] [Tier C - Integration] the judge does not learn the versions, and the report starts with what did not improve"""
     runner = bench.runner
@@ -684,12 +711,14 @@ def test_cer_hp_03_the_judge_does_not_learn_the_versions_and_the_report_starts_w
     _make_replies(bench)
     new = [f"new-{n}" for n in (1, 2, 3)]
     old = [f"old-{n}" for n in (1, 2, 3)]
+    names = _fake_profiles(cer_home)
     bench.configure(
         judge=_judge_settings(
             bench,
             criteria,
             passes={"C1": new, "C2": old + new, "C3": old, "C4": old[:1] + new},
             lost_quote=["C1", "new-1"],
+            reason=f"The reply names /tmp/claude-501/{names[0]}/scratchpad/notes.txt",
         )
     )
     judge_evidence = tmp_path / "evidence" / "judge.json"
@@ -724,6 +753,11 @@ def test_cer_hp_03_the_judge_does_not_learn_the_versions_and_the_report_starts_w
     )
     assert len(stored["cells"]) == len(criteria) * 6, "wrong number of grades"
     assert stored["model"] == JUDGE_MODEL, "the grades lack the model"
+    assert all(
+        "<profile>" in cell["reason"] and names[0] not in cell["reason"]
+        for cell in stored["cells"]
+    ), "a reason of the judge holds the name of a host profile"
+    assert stored["masked"] == len(stored["cells"]), "masked does not count the names"
 
     report_evidence = tmp_path / "evidence" / "report.json"
     assert bench.report(evidence=report_evidence) == 0, "the report failed"

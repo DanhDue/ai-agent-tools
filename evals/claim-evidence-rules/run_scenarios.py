@@ -564,7 +564,8 @@ def _exposure() -> tuple[Any, Any]:
 
 
 def clean_text(text: str) -> tuple[str, int]:
-    """`text` with `(at)` in place of the `@` of each address ([SE-11]), and the number of them.
+    """`text` with `(at)` in place of the `@` of each address ([SE-11]) and `<profile>` in place of the name of
+    each host profile folder, and the number of them.
 
     A line that the exposure check takes for a password is a problem: it must not be stored.
     """
@@ -584,6 +585,10 @@ def clean_text(text: str) -> tuple[str, int]:
     ):
         lines[number - 1] = module._ADDRESS.sub(hide, lines[number - 1])
     cleaned = "\n".join(lines)
+    profiles = module.profile_pattern()
+    if profiles:
+        cleaned, hidden = profiles.subn("<profile>", cleaned)
+        masked += hidden
     if any(rule == "E2" for _, rule in module.scan_text(cleaned, allow)):
         raise Problem("a line of the text looks like a keychain password")
     return cleaned, masked

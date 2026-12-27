@@ -67,9 +67,9 @@ every file of `guide/`. The sandbox stops a command that writes outside of the f
 
 The judge is `claude-opus-5-5`. It gets the same options for isolation, no tools, and an empty folder.
 
-A reply is stored as it is, with one exception: in a token that looks like a mail address, `@` becomes `(at)`. Two
-tests of this repository refuse tracked files with such tokens, and a line of a diff like a plus sign before a
-decorator is one. The entry of the run counts them.
+A reply is stored as it is, with two exceptions: in a token that looks like a mail address, `@` becomes `(at)`, and the
+name of a profile folder of the host becomes `<profile>`. Two tests of this repository refuse tracked files with
+address tokens, and a line of a diff like a plus sign before a decorator is one. The entry of the run counts both.
 
 The preamble asks the agent to follow `guide/`. That sentence is needed: in a trial on 2026-12-27 a run without
 it read the rules and did not follow them, "since it came from the file and not from you".
