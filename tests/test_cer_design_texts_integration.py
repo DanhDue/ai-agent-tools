@@ -46,7 +46,8 @@ RULE_TEXTS: tuple[tuple[str, str, str, str], ...] = (
         " every premise about how it is built or run, and cite the line. A `MUST` in a rule file is"
         " a requirement, not evidence of what the code does. In a checkout that other sessions"
         " share, read code at the committed revision (`git show HEAD:<path>` or a clean worktree),"
-        " and ask the same of every subagent. For a defect or an earlier erratum, also grep queued"
+        " and ask the same of every subagent. For every defect or lifecycle premise cited from code"
+        " or an earlier erratum, also grep queued"
         " `.devtool/features/*.md` and `.devtool/epic/*/task_*.md` (English SSOT only — never"
         " Vietnamese mirrors per `CRITICAL_RULES.md` §11) for that class/symbol name.",
     ),
