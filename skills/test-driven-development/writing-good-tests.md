@@ -190,17 +190,20 @@ test as tautological.
 Run real mutants only in two cases:
 
 - **You amend an existing test.** Inject two faults that the old version
-  catches; the new version must catch both. A purely mechanical edit
-  (renamed fixture, formatting; no assertion or logic changed) needs none.
-- **The RED run was weak (no assertion failed) and the risk is high.** The
-  row has a `Needs` value, so Gate 4 reports it as `UNPROVABLE`; or the code
-  is load-bearing (`review_tier: "full"`); or it wires a check to an exit
-  code, and then the mutant goes on that line.
+  caught in the old code and that are still faults after your change; the
+  new version must catch both. A purely mechanical edit (renamed fixture,
+  formatting; no assertion or logic changed) needs none.
+- **The RED run was weak (it stopped at a load error or a missing symbol) and
+  the risk is high.** The row has a `Needs` value, so Gate 4 reports it as
+  `UNPROVABLE`; or the code is load-bearing (`review_tier: "full"`); or it
+  wires a check to an exit code, and then the mutant goes on that line.
 
-Put at most three mutants in one command, run it once, and restore the files
-so that `git diff` is unchanged. The implementer runs them, never the
+Put at most three mutants in one command and run it once. Copy the files
+first, restore them from the copies and compare: `git diff` does not show a
+change in a new, untracked file. The implementer runs the mutants, never the
 reviewer. Never run a mutated migration or write path against a shared
-database or a live service.
+database or a live service; if no other test reaches that code, run no
+mutant and say so in your result note.
 
 ## Quick Reference
 

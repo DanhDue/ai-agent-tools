@@ -40,7 +40,9 @@ from run_task_checks import (  # noqa: E402
     detail_of,
     epic_layout,
     epic_scenario_ids,
+    is_pytest_command,
     kit_env,
+    load_failure,
     mismatch,
     parse_evidence_files,
     parse_verification,
@@ -58,6 +60,17 @@ from task_contract import (  # noqa: E402
 )
 
 EXIT_SKIPPED = 3
+
+# The errors that pytest reports when a test uses a name or a parameter that does not exist yet.
+# An attribute error on a built-in value is a crash of code that exists, so it does not count.
+_PYTEST_MISSING_SYMBOL_RE = re.compile(
+    r"^E\s+(?:(?:ModuleNotFoundError|ImportError|NameError): "
+    r"|AttributeError: (?!'(?:NoneType|[a-z]+)' object )"
+    r"|TypeError: .*(?:unexpected keyword argument|positional arguments? but|takes no arguments))",
+    re.MULTILINE,
+)
+# pytest exits 4, not 2, when the command names a test in a file that does not load.
+_PYTEST_UNLOADED_TEST_RE = re.compile(r"^ERROR: found no collectors for ", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -1260,6 +1273,18 @@ def _execute_run_directives(
     return 0, []
 
 
+def lacks_symbol(command: str, code: int | None, output: str) -> bool:
+    """True when a RED run failed because the code that it tests does not exist yet."""
+    if not code or red_command_could_not_run(code):
+        return False
+    if not is_pytest_command(command):
+        return bool(load_failure(command, output))
+    unloaded = code == 4 and _PYTEST_UNLOADED_TEST_RE.search(output) is not None
+    if not unloaded and validate_pytest_red(command, code, output) is not None:
+        return False
+    return _PYTEST_MISSING_SYMBOL_RE.search(output) is not None
+
+
 def replay_task(
     root: Path,
     task_path: Path,
@@ -1267,7 +1292,24 @@ def replay_task(
     run_rows: bool = False,
     timeout: int = 600,
 ) -> tuple[int, list[str]]:
-    """Replay directives, Run: blocks, and verification rows for a single task."""
+    """Replay directives, Run: blocks, and verification rows for a single task.
+
+    Unless the replay fails, the messages end with one `NOTE:` line for each RED row that
+    replay could only run without the stub that the implementer writes first.
+    """
+    notes: list[str] = []
+    code, msgs = _replay_task(root, task_path, task_text, run_rows, timeout, notes)
+    return code, [*msgs, *notes] if code in (0, EXIT_SKIPPED) else msgs
+
+
+def _replay_task(
+    root: Path,
+    task_path: Path,
+    task_text: str,
+    run_rows: bool,
+    timeout: int,
+    notes: list[str],
+) -> tuple[int, list[str]]:
     root = Path(root).resolve()
     directives = parse_task_directives(task_text)
     run_directives = parse_run_directives(task_text)
@@ -1320,9 +1362,14 @@ def replay_task(
                     return EXIT_SKIPPED, [
                         f"SKIP_ENV: {task_path.name}:{r.id} RED ({env_reason})"
                     ]
-                return 1, [
-                    f"{task_path.name}:{r.id} RED did not fail as expected: {err}"
-                ]
+                if not lacks_symbol(r.command, code, out_tail):
+                    return 1, [
+                        f"{task_path.name}:{r.id} RED did not fail as expected: {err}"
+                    ]
+                notes.append(
+                    f"NOTE: {task_path.name}:{r.id} RED failed at a missing symbol ({err}); "
+                    "replay has no stub, so only the RED run of the task checks this Expect"
+                )
 
     # 2. Apply prod directives and execute Run: directives with scope guard
     apply_task_directives(root, prod_directives)
@@ -1595,6 +1642,7 @@ def replay_epic_in_worktree(
 
         errors: list[str] = []
         skip_msgs: list[str] = []
+        notes: list[str] = []
         skip_env_msgs: list[str] = []
         replayed_tasks: list[str] = []
         skipped_tasks: list[str] = []
@@ -1631,6 +1679,7 @@ def replay_epic_in_worktree(
                 skip_msgs.extend(msgs)
             elif code == 0:
                 replayed_tasks.append(task_path.name)
+                notes.extend(msgs)
             elif code == EXIT_SKIPPED and any(m.startswith("SKIP_ENV:") for m in msgs):
                 skipped_env_tasks.append(task_path.name)
                 skip_env_msgs.extend(msgs)
@@ -1652,7 +1701,7 @@ def replay_epic_in_worktree(
                 skipped_env_tasks,
                 base_commit=base_commit,
             )
-            return 0, ["R8 SKIP (environment)", *skip_env_msgs, *skip_msgs]
+            return 0, ["R8 SKIP (environment)", *skip_env_msgs, *skip_msgs, *notes]
 
         if not replayed_tasks and skipped_tasks:
             summary = (
@@ -1672,7 +1721,7 @@ def replay_epic_in_worktree(
                 base_commit=base_commit,
             )
 
-        return 0, skip_msgs
+        return 0, [*skip_msgs, *notes]
 
     finally:
         if owns_worktree:

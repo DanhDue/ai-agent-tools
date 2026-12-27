@@ -1546,6 +1546,10 @@ def check_baseline(ctx: Context) -> list[Finding]:
                     ctx.epic_dir,
                     timeout=ctx.row_timeout,
                 )
+            for msg in msgs:
+                if msg.startswith("NOTE:"):
+                    findings.append(Finding("R8", "NOTE", msg[len("NOTE:") :].strip()))
+            msgs = [msg for msg in msgs if not msg.startswith("NOTE:")]
             if replay_code != 0:
                 for msg in msgs:
                     findings.append(Finding("R8", "FAIL", msg))

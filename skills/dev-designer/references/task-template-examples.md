@@ -55,7 +55,7 @@ Set `review_tier: "full"` for any task whose `Allowed files` may edit a load-bea
    ```markdown
    | ID | Phase | Command | Expect | Needs |
    |----|-------|---------|--------|-------|
-   | V1 | RED | `uv run pytest -q --tb=short --maxfail=3 tests/unit/align/test_ctc_padding_guard.py::test_reject_short_audio` | exit 1; contains "FAILED" | — |
+   | V1 | RED | `uv run pytest -q --tb=short --maxfail=3 tests/unit/align/test_ctc_padding_guard.py::test_reject_short_audio` | exit 1; contains "AssertionError" | — |
    | V2 | GREEN | `uv run pytest -q --tb=short --maxfail=3 tests/unit/align/test_ctc_padding_guard.py` | exit 0; contains "passed" | — |
    | V3 | REGRESSION | `uv run pytest -q --tb=short --maxfail=3 tests/unit/align/test_ctc.py tests/unit/pipeline/test_align_caller.py` | exit 0; contains "passed" | — |
    | V4 | TIER-B | `uv run ruff check src/pkg/align/ctc.py tests/unit/align/test_ctc_padding_guard.py tests/unit/align/test_ctc.py && uv run ruff format --check src/pkg/align/ctc.py tests/unit/align/test_ctc_padding_guard.py tests/unit/align/test_ctc.py && uv run mypy --strict src/pkg/align/ctc.py tests/unit/align/test_ctc_padding_guard.py tests/unit/align/test_ctc.py && uv run lint-imports` | exit 0 | — |
