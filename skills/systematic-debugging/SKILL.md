@@ -117,6 +117,11 @@ You MUST complete each phase before proceeding to the next.
    - Keep tracing up until you find the source
    - Fix at source, not at symptom
 
+6. **A Device or Account That a Person Also Uses**
+
+   - Take no screenshot while a sign-in, payment or other secret form can be on the screen. Ask the person what it says, or read the interface text without the input fields. If a secret was captured, delete the image, do not repeat the value, and tell the person.
+   - Before a tool runs there, read what it removes at its end and by which name. `flutter drive` uninstalls the package that it resolved before the build; `--keep-app-running` prevents that. Compare the list of installed packages before and after the run.
+
 ### Phase 2: Pattern Analysis
 
 **Find the pattern before fixing:**
@@ -186,6 +191,7 @@ You MUST complete each phase before proceeding to the next.
    - Test passes now?
    - No other tests broken?
    - Issue actually resolved?
+   - Does the fix rest on a claim about the platform (a clock, an order of callbacks, a limit)? Name it, and measure it on the target with the probe that found the cause, often enough to see a fault that shows in one case of three. Use the measured numbers in the test.
    - Use the `d3nexus:verification-before-completion` skill before claiming success
 
 4. **If Fix Doesn't Work**

@@ -1,0 +1,261 @@
+{
+  "schema": 1,
+  "task": "task_08_work_texts",
+  "runs": {
+    "red": {
+      "head": "c42753a3bd7f5a7d73b31c0c24955baba45132bb",
+      "tree": "c8d0946999f1608860226771a03e0da15c358ba4",
+      "patch_id": "5f1c5b627541c8ee040af0a82f04418ad3f92cfa",
+      "started": "2026-12-27T17:04:26Z",
+      "finished": "2026-12-27T17:04:27Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_cer_work_texts_integration.py::test_cer_hp_12_the_texts_for_tests_reports_briefs_and_phones_hold_the_new_rules",
+          "expect": "exit 1; contains \"AssertionError\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T17:04:26Z",
+          "finished": "2026-12-27T17:04:26Z",
+          "output_tail": [
+            "E     R17: skills/test-driven-development/writing-good-tests.md under 'The Mutation Check': the section does not end with the text",
+            "E     R13: skills/test-driven-development/SKILL.md under 'Verify GREEN - Watch It Pass': the text does not stand there as written: - Other tests still pass, including every test file that reads the changed source",
+            "E     R13: skills/test-driven-development/SKILL.md under 'Verify GREEN - Watch It Pass': line missing or indented otherwise: - Other tests still pass, including every test file that reads the changed source",
+            "E     R13: skills/flutter-ui-audit/SKILL.md under 'Inspection Matrix': the text does not stand there as written: | **UI-FLUTTER-04** | **Theming & Design Tokens** | Strictly bans hardcoded hex colors (`Color(0xFF...)`) and ad-hoc inline text styling. Mandates `Theme.of(context)`, `ThemeTailor`, or centralized `AppColors` / `AppTextStyles`. Flags an explicit `wght` variation in a style that callers change with `copyWith(fontWeight: ...)`, because the variation wins. | 🟡 Warning |",
+            "E     R13: skills/flutter-ui-audit/SKILL.md under 'Inspection Matrix': line missing or indented otherwise: | **UI-FLUTTER-04** | **Theming & Design Tokens** | Strictly bans hardcoded hex colors (`Color(0xFF...)`) and ad-hoc inline text styling. Mandates `Theme.of(context)`, `ThemeTailor`, or centralized `AppColors` / `AppTextStyles`. Flags an explicit `wght` variation in a style that callers change with `copyWith(fontWeight: ...)`, because the variation wins. | 🟡 Warning |",
+            "E     R19: skills/test-driven-development/SKILL.md under '2. Tiered Test Execution Protocol': the text does not stand there as written: The safe runner stops a pytest run after 300 s (600 s with `--cov`); split a longer run by file or set `--wall-timeout-secs`.",
+            "E     R22: skills/dispatching-parallel-agents/SKILL.md under 'Agent Prompt Structure': the text does not stand there as written: 4. **Checked against the tool** - Confirm every command with a side effect with `--help` or its source, and take every count from a command.",
+            "E     5. **Aware of work in flight** - A brief for an audit or a survey of the current state asks for the worktrees and branches that are not merged into the main branch, and for design documents and recorded decisions on the topic.",
+            "E     R22: skills/dispatching-parallel-agents/SKILL.md under 'Agent Prompt Structure': line missing or indented otherwise: 4. **Checked against the tool** - Confirm every command with a side effect with `--help` or its source, and take every count from a command.",
+            "E     R22: skills/dispatching-parallel-agents/SKILL.md under 'Agent Prompt Structure': line missing or indented otherwise: 5. **Aware of work in flight** - A brief for an audit or a survey of the current state asks for the worktrees and branches that are not merged into the main branch, and for design documents and recorded decisions on the topic.",
+            "E     R25: skills/systematic-debugging/SKILL.md under 'Phase 1: Root Cause Investigation': the text does not stand there as written: 6. **A Device or Account That a Person Also Uses**",
+            "E        - Take no screenshot while a sign-in, payment or other secret form can be on the screen. Ask the person what it says, or read the interface text without the input fields. If a secret was captured, delete the image, do not repeat the value, and tell the person.",
+            "E        - Before a tool runs there, read what it removes at its end and by which name. `flutter drive` uninstalls the package that it resolved before the build; `--keep-app-running` prevents that. Compare the list of installed packages before and after the run.",
+            "E     R25: skills/systematic-debugging/SKILL.md under 'Phase 1: Root Cause Investigation': line missing or indented otherwise: 6. **A Device or Account That a Person Also Uses**",
+            "E     R25: skills/systematic-debugging/SKILL.md under 'Phase 1: Root Cause Investigation': line missing or indented otherwise:    - Take no screenshot while a sign-in, payment or other secret form can be on the screen. Ask the person what it says, or read the interface text without the input fields. If a secret was captured, delete the image, do not repeat the value, and tell the person.",
+            "E     R25: skills/systematic-debugging/SKILL.md under 'Phase 1: Root Cause Investigation': line missing or indented otherwise:    - Before a tool runs there, read what it removes at its end and by which name. `flutter drive` uninstalls the package that it resolved before the build; `--keep-app-running` prevents that. Compare the list of installed packages before and after the run.",
+            "E     R26: skills/systematic-debugging/SKILL.md under 'Phase 4: Implementation': the text does not stand there as written:    - Does the fix rest on a claim about the platform (a clock, an order of callbacks, a limit)? Name it, and measure it on the target with the probe that found the cause, often enough to see a fault that shows in one case of three. Use the measured numbers in the test.",
+            "E     R26: skills/systematic-debugging/SKILL.md under 'Phase 4: Implementation': line missing or indented otherwise:    - Does the fix rest on a claim about the platform (a clock, an order of callbacks, a limit)? Name it, and measure it on the target with the probe that found the cause, often enough to see a fault that shows in one case of three. Use the measured numbers in the test.",
+            "E   assert ['R27: skills...he text', ...] == []",
+            "E     ",
+            "E     Left contains 22 more items, first extra item: \"R27: skills/test-driven-development/writing-good-tests.md under 'Principle 2: Exercise the Real Thing': the text does... first state that it gives the row. At least one test for each acceptance criterion lets the real writer make the row.\"",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_cer_work_texts_integration.py::test_cer_hp_12_the_texts_for_tests_reports_briefs_and_phones_hold_the_new_rules",
+            "1 failed in 0.06s"
+          ],
+          "output_sha256": "57a2fb5d89cd26b389cd55106f45580346eed07814dab376a73a7b289fde5a45",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "c42753a3bd7f5a7d73b31c0c24955baba45132bb",
+      "tree": "b8b1255c9d99fc81710f33b45ddd78a1fd4d290d",
+      "patch_id": "6f781282086eaf3ad2d1b6086cc8eaed53dcfe0c",
+      "started": "2026-12-27T17:05:36Z",
+      "finished": "2026-12-27T17:13:53Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_cer_work_texts_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T17:05:36Z",
+          "finished": "2026-12-27T17:09:28Z",
+          "output_tail": [
+            ".                                                                        [100%]",
+            "1 passed in 0.02s"
+          ],
+          "output_sha256": "a71df3ef716cabe43ead70bd8311cda3aeadcb986bea501da0ea9262f31c3925",
+          "test_state_wait_seconds": 231.977,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_docs_and_stage1_pointer_integration.py tests/test_dtrp_docs_contract_integration.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_rpe_lifecycle_and_docs.py tests/test_gpr_docs_contract_integration.py tests/test_rvi_texts_integration.py tests/test_gmt_texts_integration.py tests/test_pcb_docs_contract_integration.py tests/test_fpg_governance_text.py tests/test_fpg_english_only_text.py tests/test_ghc_docs_and_rules.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T17:09:28Z",
+          "finished": "2026-12-27T17:09:31Z",
+          "output_tail": [
+            "........................................................................ [ 46%]",
+            "........................................................................ [ 93%]",
+            "..........                                                               [100%]",
+            "154 passed in 3.12s"
+          ],
+          "output_sha256": "85ea47c6706247ef319ef131b74dfe1fff10925a112103ae12d3883588d2075d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_docs_and_rules.py tests/test_lte_skill_mass.py tests/test_tto_docs_and_slimming.py tests/test_token_throttling_acceptance.py tests/test_lfwh_e2e_acceptance.py tests/test_plq_end_to_end_acceptance.py tests/test_slqr_end_to_end_acceptance.py tests/test_ohk2_skill_docs.py tests/test_ohk_docs_and_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T17:09:31Z",
+          "finished": "2026-12-27T17:10:40Z",
+          "output_tail": [
+            "..............................................                           [100%]",
+            "46 passed in 68.81s (0:01:08)"
+          ],
+          "output_sha256": "930b9b27a818d2d57ab05e98f010ad7ecd6f5073e957cafd52e369bdf229f50a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpcph_design_gates_and_rust_grammar_integration.py tests/test_qgcch_verify_docs_and_e2e_acceptance_integration.py tests/test_tpdr_replay_engine_integration.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_workflow_anti_rationalization.py tests/test_v142_task_contract_and_dispatch.py tests/test_v142_review_contracts_and_title.py tests/test_g4t_end_to_end_acceptance.py tests/test_erif_e2e_acceptance_integration.py tests/test_dwpc_clean_tree_and_headless_env.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T17:10:40Z",
+          "finished": "2026-12-27T17:12:21Z",
+          "output_tail": [
+            "........................................................................ [ 54%]",
+            ".............................................................            [100%]",
+            "133 passed in 100.76s (0:01:40)"
+          ],
+          "output_sha256": "769c3f6c3142bd5b53460579729bb767348b2ba5c70cbeeb302ca9124382771e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_runtime_sync_and_dashboard_hardening.py tests/test_phase1a_review_and_streaming.py tests/test_phase2b_cli_and_stage4.py tests/test_fam_skill_contracts.py tests/test_urc_end_to_end_acceptance.py tests/test_kfhm_e2e_acceptance_integration.py tests/test_ocl_e2e_acceptance_integration.py tests/test_observation_log_hygiene.py scripts/test_lifecycle_document_contract.py scripts/test_verifiable_handoff_text.py scripts/test_lifecycle_signals.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T17:12:21Z",
+          "finished": "2026-12-27T17:13:50Z",
+          "output_tail": [
+            "........................................................................ [ 50%]",
+            ".................................................................... [ 97%]",
+            "...                                                                      [100%]",
+            "143 passed, 4 subtests passed in 88.42s (0:01:28)"
+          ],
+          "output_sha256": "16ca8def5ad899eeca95397085d4bf7e23401830a68cad3ef0f17a76b813029e",
+          "test_state_wait_seconds": 0.255,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "REGRESSION",
+          "command": "python3 skills/doc_quality_check/resources/scripts/check_document.py skills/test-driven-development/writing-good-tests.md skills/test-driven-development/SKILL.md skills/security-audit/SKILL.md skills/flutter-ui-audit/SKILL.md skills/verification-before-completion/SKILL.md skills/dispatching-parallel-agents/SKILL.md skills/systematic-debugging/SKILL.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T17:13:50Z",
+          "finished": "2026-12-27T17:13:50Z",
+          "output_tail": [
+            "  checked 7 documents, 0 findings"
+          ],
+          "output_sha256": "739d932c8006ed73a0379a2ae88b8910bf2ffd1e96580d3444f005f84b387e04",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_cer_work_texts_integration.py && ruff format --check tests/test_cer_work_texts_integration.py && mypy --ignore-missing-imports --follow-imports=silent tests/test_cer_work_texts_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T17:13:50Z",
+          "finished": "2026-12-27T17:13:50Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 1 source file"
+          ],
+          "output_sha256": "6986e87807b98a92f10599a78677f28af439969adb8cbf1d3c27a17d849c274c",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V9",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/cer-task-08.xml tests/test_cer_work_texts_integration.py",
+          "expect": "exit 0; results build/test-results/cer-task-08.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T17:13:50Z",
+          "finished": "2026-12-27T17:13:51Z",
+          "output_tail": [
+            ".                                                                        [100%]",
+            "1 passed in 0.52s"
+          ],
+          "output_sha256": "0cddb2f9522c5fc98e9503738cea759bed811b3ad3b391083a46a5d5f403e174",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/cer-task-08.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 1,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_cer_hp_12_the_texts_for_tests_reports_briefs_and_phones_hold_the_new_rules",
+                  "classname": "tests.test_cer_work_texts_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dispatching-parallel-agents/SKILL.md",
+            "skills/flutter-ui-audit/SKILL.md",
+            "skills/security-audit/SKILL.md",
+            "skills/systematic-debugging/SKILL.md",
+            "skills/test-driven-development/SKILL.md",
+            "skills/test-driven-development/writing-good-tests.md",
+            "skills/verification-before-completion/SKILL.md",
+            "tests/test_cer_work_texts_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-27T17:04:27Z",
+      "red_seq": 1
+    }
+  }
+}
