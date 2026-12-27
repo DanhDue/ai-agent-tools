@@ -45,3 +45,41 @@ Position: concerns
 Strongest-Objection: Stage 2 renders and runs readiness before the first commit, so LCD-2's main case (a task renamed before any commit) produces a false "never held it" line and readiness advice that would bring the renamed task back.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-27T11:27:53Z
+- **SHA**: 4305fb3ed88c24814f27599d535825a4f83fc93b
+- **Base**: main
+- **CLI**: kiro
+- **Profile**: default
+- **Model**: claude-opus-5.5
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: PASS
+- **Family**: anthropic (same-family)
+- **Sandbox**: sandbox-exec
+- **Secrets**: none copied
+- **Kind**: principal
+- **Scope**: delta from round 1 (81fe6af)
+- **Position**: concerns
+- **Strongest-Objection**: The task_01 tests contract says "reserved domains only", while CER-HP-02 needs a non-reserved address, and writing that address literally in the test file would fail the repository's own exposure test at Gate 4.
+- **Raw log**: `build/reviews/claim_evidence_rules_principal_round2_4305fb3.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. The Claude CLI rate-limit fields (`rate_limit_event`, `rate_limit_info.status`, `api_error_status` 429) have no source in this repository; if they are wrong, a limit hit inside a run falls back to exit 1 and Stop-and-Report instead of exit 3.
+2. `scan_text` reports only line numbers and rule codes, so masking depends on the implementer re-matching tokens with the private `_ADDRESS` regex and the allowlist.
+3. The `opus` → `claude-opus-5-5` mapping was not checked in the trial; a mismatch makes every judge run fail its `modelUsage` check and blocks Task 09 until the constant is corrected.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Minor | .devtool/epic/claim_evidence_rules/task_01_scenarios_and_runner.md:Decisions Already Made (tests) | "Mail addresses in tests use the reserved domains only" contradicts CER-HP-02, which needs an address at "depot.city" to be masked, and a literal token of that address in a tracked test file fails test_aeh_ar_05. Proposed: add "except the address of CER-HP-02, which the test builds from its parts at run time so that no tracked file holds it", and in the addresses contract say that tokens are found with `_ADDRESS` and `Allowlist.allows` on the lines that `scan_text` reports. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The task_01 tests contract says "reserved domains only", while CER-HP-02 needs a non-reserved address, and writing that address literally in the test file would fail the repository's own exposure test at Gate 4.
+Verdict: PASS
+```
