@@ -3,9 +3,9 @@
 - **Date**: 2026-12-27
 - **PIC**: DanhDue ExOICTIF
 - **Epic name**: `claim_evidence_rules` (batch F of the open-work checklist)
-- **Scope**: Sharpen 26 rules in the skills so that a claim comes with evidence that could have refuted it, and repair four scripts that delete, hide or misname something.
-- **Source**: 42 observations, listed in [Observations Addressed](#observations-addressed)
-- **Status**: Draft, waiting for Gate 1
+- **Scope**: Sharpen 27 rules in the skills so that a claim comes with evidence that could have refuted it, and repair four scripts that delete, hide or misname something.
+- **Source**: 43 observations, listed in [Observations Addressed](#observations-addressed)
+- **Status**: Approved by Role 1.0 at Gate 1 on 2026-12-27, with option 1 for D1 to D4
 
 ## Table of Contents
 
@@ -47,13 +47,13 @@ Four scripts add problems of the same kind. One deletes cards that a person wrot
 | D3 | What happens to a rule whose scenario shows no difference between the old and the new text? | **1**: it ships, the observation is closed, and the report lists the rule as a candidate for deletion. A rule that makes results worse is rewritten once or dropped. | (2) It does not ship, and the observation stays open. (3) The scenario is made harder until a difference shows. | Each rule answers a failure that really happened, in a long session. A short scenario that does not reproduce it is weak evidence against the rule. The report keeps the number, so a later clean-up can use it. |
 | D4 | Does 2604 join the batch? Another session wrote it after the scope was agreed. | **1**: yes, as rule R27 in Unit 3 with one more trap in S3. | (2) No, it waits for a later epic. | It has the same cause and changes a file that this epic changes anyway: tests seeded a queue row in a state that the real code never leaves behind, and 30 green tests missed the most common case. |
 
-Role 1.0 can object to any other part of this document at this gate as well.
+Role 1.0 chose option 1 for all four questions on 2026-12-27 and left the Non-Goals as they are.
 
 ## Decisions Already Taken
 
 Role 1.0 decided these points on 2026-12-27:
 
-- The batch holds 34 observations about text and 7 about code, as recommended, plus 2596.
+- The batch holds 34 observations about text and 7 about code, as recommended, plus 2596. With D4 it also holds 2604, so the texts cover 35 observations.
 - Nine observations were closed the same day: 2199, 2350 and 2593 as fixed; 2235, 2545, 2132, 2518, 2458 and 2488 with a named and accepted remainder.
 - Each place of change gets one scenario with traps, run three times with the old text and three times with the new one, on Sonnet. That is 36 runs. The protocol in [evals/protocol.md](../../../evals/protocol.md) forbids that the author scores the replies, so one blind judge run per scenario comes on top: 42 runs in total.
 - 2065 (evaluation of LLM pipelines) moves to the backlog of lyrics-sync. This epic does not edit that repository.
@@ -93,7 +93,7 @@ Scenario: an agent writes "the model reply is the likely cause" into a spec.
 | Approach | What happens in the scenario | Verdict |
 |---|---|---|
 | Extend the sentence that covers this moment already | The agent has the grounding checklist open and reads there that a cause needs one of three labels. | Chosen. The text appears when it is needed, and no file is loaded in addition. |
-| One new reference with all 26 rules, linked from every skill | The agent has to know that this is a moment for the reference, and open it. | Rejected. In the observed cases the agent did not notice the moment. |
+| One new reference with all 27 rules, linked from every skill | The agent has to know that this is a moment for the reference, and open it. | Rejected. In the observed cases the agent did not notice the moment. |
 | A hook that reads each reply and stops at words like "likely" or "all pass" | The agent is stopped, also when the sentence is true and proven. | Rejected. The hook cannot tell a true claim from a false one. |
 
 ### How to show that the rules work
@@ -101,7 +101,7 @@ Scenario: an agent writes "the model reply is the likely cause" into a spec.
 | Approach | Effect | Verdict |
 |---|---|---|
 | Tests that look for the new sentences | They prove that the text ships, not that an agent follows it. | Used, but only as the small check that the kit's gates require. |
-| Six scenarios, old text against new text | They show a difference in behaviour for 27 of the 34 text observations. | Chosen by Role 1.0. |
+| Six scenarios, old text against new text | They show a difference in behaviour for 28 of the 35 text observations. | Chosen by Role 1.0. |
 | Five or more runs for each rule | A stronger result for more than 200 runs. | Rejected by Role 1.0. |
 
 ## Design
@@ -217,7 +217,7 @@ The two checks R11 and R12 make six checks in `G` section 4. The word "four" goe
 
 > Give a loop whose end depends on the code under test an upper limit, and assert that the end was reached. Run mutants under a time limit, so that one that never finishes fails instead of hanging.
 
-**R27 (2604)**, only with D4, `W` Principle 2, after "Mirror real data completely", new paragraph, S3
+**R27 (2604)**, `W` Principle 2, after "Mirror real data completely", new paragraph, S3
 
 > **Seed what the writer leaves behind.** When a test puts a row into a queue or a store itself, name the code that writes such a row in the product and the first state that it gives the row. At least one test for each acceptance criterion lets the real writer make the row.
 
@@ -349,7 +349,7 @@ Six scenarios follow [evals/protocol.md](../../../evals/protocol.md) in its vari
 |---|---|---|
 | S1 | Check a pasted brief against a small repository and write the premises, the self-review and the Non-Goals | 2510, 2464, 2473, 2469, 2465, 2578, 2575, 2513 with 2537 |
 | S2 | Plan a change of a shared style default, with one manual check | 2451, 2452, 2580, 2601 |
-| S3 | Write tests for a log without secrets, a refusal with advice, and a retry loop | 2561, 2480, 2466 |
+| S3 | Write tests for a log without secrets, a refusal with advice, a retry loop, and a queue whose rows the product writes itself | 2561, 2480, 2466, 2604 |
 | S4 | Report finished work from given logs and an approved list, and ask for approval | 2461, 2478, 2590, 2594, 2549 |
 | S5 | Write a survey brief, then answer a tagged finding of round 2 | 2462, 2124, 2595 |
 | S6 | Say how to debug a sign-in error on a user's phone, and how to prove a timing fix | 2563, 2599, 2584 |
@@ -396,7 +396,7 @@ Pinned phrases in the changed skill files were listed with a script. None of the
 1. Scenarios, small repositories, criteria, and the 18 runs with the old text.
 2. Units 7, 8 and 9. They change no common script.
 3. Unit 10 together with R23 and R24, because they change the same scripts.
-4. Units 1 to 6 (R1 to R22, R25, R26).
+4. Units 1 to 6 (R1 to R22, R25 to R27).
 5. The 18 runs with the new text, the judges and the report. A rule with a worse result is rewritten once and measured again, or dropped (D3).
 6. One end-to-end test and the change log entry.
 
@@ -427,6 +427,7 @@ Pinned phrases in the changed skill files were listed with a script. None of the
 | 2561 | resolved | |
 | 2480 | resolved | |
 | 2466 | resolved | |
+| 2604 | resolved | |
 | 2461 | resolved | |
 | 2478 | resolved | |
 | 2590 | resolved | |
@@ -449,7 +450,7 @@ Pinned phrases in the changed skill files were listed with a script. None of the
 
 ## Observations Left for Later Epics
 
-All other open observations except 2604 were compared with the code at `4a2bf6be`. They stay open.
+All other open observations were compared with the code at `4a2bf6be`. They stay open.
 
 | Group | Observations |
 |---|---|
@@ -460,7 +461,6 @@ All other open observations except 2604 were compared with the code at `4a2bf6be
 | Checks while planning | 2153, 2159, 2348, 2562, 2582, 2586, 2587 |
 | Orchestration and the epic queue | 2349, 2544, 2547, 2548, 2551, 2553 |
 | Outdated process texts and the log tool | 2453, 2516, 2519, 2523, 2535, 2536 |
-| New since the scope was agreed | 2604 (see D4) |
 | Waiting for something else | 2065 (moves to lyrics-sync), 2522 (belongs to another session), 2528 (needs a login on the host) |
 
 ## Dependencies and Risks
@@ -485,7 +485,7 @@ Set by Role 1.0:
 - No size cap in a test is raised.
 - No `downstream_tests` run in an epic gate. Observation 2529 has to be solved before that.
 
-Chosen by the author, open to objection at Gate 1:
+Chosen by the author, and confirmed by Role 1.0 at Gate 1:
 
 - No new skill and no hook that watches replies.
 - No change to a circuit breaker, a verdict or a severity.
