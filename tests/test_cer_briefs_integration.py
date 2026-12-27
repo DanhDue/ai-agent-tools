@@ -12,12 +12,14 @@ Covers BDD Scenarios:
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import importlib
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import threading
 from typing import Any
 from unittest.mock import patch
 
@@ -447,6 +449,104 @@ def test_cer_ar_02_the_runners_prompt_names_one_task_file(
     assert f".devtool/features/{task_id}.md" in prompts["copy_only"], (
         "the prompt of the copy-only epic does not name the copy"
     )
+    copy_only = prompts["copy_only"]
+    assert "does not exist" not in copy_only, (
+        "the prompt of the copy-only epic calls the copy missing"
+    )
+    assert f".devtool/epic/copy_only/{task_id}.md" not in copy_only, (
+        "the prompt of the copy-only epic names a second task file"
+    )
+    assert f"- Task file: .devtool/features/{task_id}.md." in _checks_block(
+        copy_only
+    ), "the block of the copy-only epic does not name the copy"
+
+
+def test_two_prompts_built_at_once_hold_only_their_own_brief(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    runner_modules: tuple[Any, Any],
+) -> None:
+    """Two slots that build their prompts at once do not swap the briefs (SE-16)."""
+    lifecycle_runner, _full_auto_mode = runner_modules
+    repo = _seed_repo(tmp_path / "repo", kit=True)
+    task_ids = ("task_01_a", "task_02_b")
+    _seed_epic(repo, "demo", "demo", {t: _task_text(t, "demo") for t in task_ids})
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "Seed")
+    runner = lifecycle_runner.LifecycleRunner(root=repo, epic_slug="demo")
+    rc_mod = lifecycle_runner._resume_context()
+    # A runner that swaps sys.stdout leaves it on a buffer; the guard puts it back.
+    monkeypatch.setattr(sys, "stdout", sys.stdout)
+
+    a_in, b_in, a_done = threading.Event(), threading.Event(), threading.Event()
+    real_block = rc_mod._task_checks_block
+
+    def slow_block(root: Path, epic_dir: str, task_id: str, prefix: str) -> str:
+        if task_id == "task_01_a":
+            a_in.set()
+            b_in.wait(10)
+        else:
+            b_in.set()
+            a_done.wait(10)
+        return real_block(root, epic_dir, task_id, prefix)
+
+    monkeypatch.setattr(rc_mod, "_task_checks_block", slow_block)
+
+    def build(task_id: str) -> str:
+        task_file = runner._find_task_file(task_id)
+        assert task_file is not None, f"the runner found no task file for {task_id}"
+        try:
+            return runner._build_task_prompt(task_id, task_file, repo)
+        finally:
+            if task_id == "task_01_a":
+                a_done.set()
+
+    with ThreadPoolExecutor(2) as pool:
+        future_a = pool.submit(build, "task_01_a")
+        assert a_in.wait(10), "the first prompt never reached the checks block"
+        future_b = pool.submit(build, "task_02_b")
+        prompt_a, prompt_b = future_a.result(30), future_b.result(30)
+
+    for prompt, own, other in (
+        (prompt_a, "task_01_a", "task_02_b"),
+        (prompt_b, "task_02_b", "task_01_a"),
+    ):
+        assert f"- Task file: .devtool/epic/demo/{own}.md." in _checks_block(prompt), (
+            f"the prompt of {own} lacks its own checks block: {_checks_block(prompt)!r}"
+        )
+        assert other not in prompt, f"the prompt of {own} names {other}"
+
+
+@pytest.mark.parametrize("folder", ["features", "features/done"])
+def test_a_brief_for_a_task_held_only_as_a_copy_names_the_copy(
+    tmp_path: Path, folder: str
+) -> None:
+    """The command-line brief of a copy-only task names the copy that `finalize-slot` reads (SE-15)."""
+    repo = _seed_repo(tmp_path / "kit_repo", kit=True)
+    _seed_epic(repo, "demo", "demo", {})
+    copy_dir = repo / ".devtool" / folder
+    copy_dir.mkdir(parents=True, exist_ok=True)
+    (copy_dir / "task_01_first.md").write_text(
+        _task_text("task_01_first", "demo"), encoding="utf-8"
+    )
+
+    result = _brief(
+        repo,
+        tmp_path / "home",
+        "task-implementer",
+        "--epic",
+        "demo",
+        "--task",
+        "task_01_first",
+    )
+
+    task_file = f".devtool/{folder}/task_01_first.md"
+    block = _checks_block(result.stdout)
+    assert f"- Task file: {task_file}." in block, f"the block lacks the copy: {block!r}"
+    verify = f"python3 {KIT_SCRIPTS}/run_task_checks.py verify {task_file}"
+    assert verify in block, f"the verify command does not name the copy: {block!r}"
+    assert "does not exist" not in result.stdout, "the brief calls the copy missing"
+    assert "follows it" not in result.stdout, "the brief names a second copy"
 
 
 def test_cer_fr_04_a_brief_for_a_task_that_does_not_exist_says_so(

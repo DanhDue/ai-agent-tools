@@ -601,9 +601,11 @@ def test_cer_hp_02_a_run_stores_the_reply_together_with_the_proof_of_its_isolati
         )
         assert call["memory"] == "1", "the memory of the account is not switched off"
         folder = Path(call["cwd"]).name
-        assert (
-            folder.startswith("cer-") and "old" not in folder and "s4" not in folder
-        ), f"the name of the run folder tells too much: {folder}"
+        # mkdtemp adds only its 8 random characters to the prefix, so no arm or case can be in
+        # the name (alphabet and length checked against tempfile._RandomNameSequence).
+        assert re.fullmatch(r"cer-[a-z0-9_]{8}", folder), (
+            f"the name of the run folder tells too much: {folder}"
+        )
     assert list((tmp_path / "scratch").iterdir()) == [], "a run folder was not deleted"
 
     record = json.loads(evidence.read_text(encoding="utf-8"))

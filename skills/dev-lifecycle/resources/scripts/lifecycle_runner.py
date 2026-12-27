@@ -3038,8 +3038,7 @@ class LifecycleRunner:
         task_id: str | None = None,
         delta_base: str | None = None,
     ) -> str:
-        """Render canonical persona contract brief via resume_context.emit_handoff_prompt."""
-        buf = io.StringIO()
+        """Render canonical persona contract brief via resume_context.render_handoff_prompt."""
         effective_pass = 2 if review_pass >= 2 else 1
         try:
             rc_mod = _resume_context()
@@ -3052,7 +3051,7 @@ class LifecycleRunner:
                 "pass1_tree_sha": pass1_tree_sha,
             }
             try:
-                sig = inspect.signature(rc_mod.emit_handoff_prompt)
+                sig = inspect.signature(rc_mod.render_handoff_prompt)
                 accepts_any = any(
                     p.kind == inspect.Parameter.VAR_KEYWORD
                     for p in sig.parameters.values()
@@ -3063,12 +3062,11 @@ class LifecycleRunner:
                     call_kwargs["delta_base"] = delta_base
             except (TypeError, ValueError):
                 pass
-            with contextlib.redirect_stdout(buf):
-                rc_mod.emit_handoff_prompt(
-                    "brief",
-                    self.epic_slug,
-                    **call_kwargs,
-                )
+            text = rc_mod.render_handoff_prompt(
+                "brief",
+                self.epic_slug,
+                **call_kwargs,
+            )
         except Exception:
             if brief_role == "task-implementer":
                 return (
@@ -3080,7 +3078,7 @@ class LifecycleRunner:
                     "`done gate: PASS`, and end with one fenced `json` summary block."
                 )
             return ""
-        return buf.getvalue().strip()
+        return text.strip()
 
     def _build_task_prompt(
         self,
