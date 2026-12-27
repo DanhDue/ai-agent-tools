@@ -35,6 +35,7 @@ import resolve_task_quality_plan as rtqp
 import run_task_checks as rtc
 import sync_task_status as sts
 import task_contract as tc
+from slug_utils import sanitize_slug
 from task_contract import (
     extract_candidate_api_routes,
     find_cross_wave_interface_test_warnings,
@@ -181,6 +182,24 @@ def sub_check_failure(
     return f"{text}; all: {shlex.join(command)}"
 
 
+def get_cards_without_epic_file_note(ctx: Context) -> str:
+    """The tail of the task mirror count message: the cards that readiness counted too much."""
+    slug = sanitize_slug(ctx.epic_slug)
+    cards = sts.cards_without_epic_file(
+        ctx.root, ctx.epic_dir, {slug} if slug else set()
+    )
+    if not cards:
+        return ""
+    names = [card.name for card in cards]
+    shown = ", ".join(names[:3])
+    if len(names) > 3:
+        shown += f" and {len(names) - 3} more"
+    return (
+        f"; without an epic file: {shown} (give each card another epic label, "
+        "move it into the epic, or delete it when it is the copy of a renamed task)"
+    )
+
+
 def check_preflight(ctx: Context) -> list[Finding]:
     findings: list[Finding] = []
     task_paths_str = [str(p) for p in ctx.tasks]
@@ -209,13 +228,9 @@ def check_preflight(ctx: Context) -> list[Finding]:
         if m_match:
             m = int(m_match.group(1))
             if m != len(ctx.tasks):
-                findings.append(
-                    Finding(
-                        "R1",
-                        "FAIL",
-                        f"task mirror count: {m} matched, {len(ctx.tasks)} in the epic directory",
-                    )
-                )
+                message = f"task mirror count: {m} matched, {len(ctx.tasks)} in the epic directory"
+                message += get_cards_without_epic_file_note(ctx)
+                findings.append(Finding("R1", "FAIL", message))
 
     # 2. check_bdd_traceability.py plan (in-process so read-only checks never mutate epic heartbeat)
     bdd_path = resolve_epic_doc(epic_path, "bdd_scenarios") or (

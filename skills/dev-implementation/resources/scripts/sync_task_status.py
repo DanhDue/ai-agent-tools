@@ -2805,6 +2805,59 @@ def promote_epic_tasks(
     return (promoted_paths, [])
 
 
+def cards_without_epic_file(root: Path, epic_dir: str, labels: set[str]) -> list[Path]:
+    """Task cards of `.devtool/features/` and its `done/` that carry one of `labels` and
+    whose name is no file of the epic folder, sorted by path.
+
+    The file pattern and the label rule are those of `scan_tasks` in
+    `compute_execution_order.py`, which gives readiness its count.
+    """
+    features = root / ".devtool" / "features"
+    epic_path = root / ".devtool" / "epic" / epic_dir
+    cards: list[Path] = []
+    for folder in (features, features / "done"):
+        for path in folder.glob("task_*.md"):
+            if (
+                path.name.lower().endswith(".vi.md")
+                or (epic_path / path.name).is_file()
+            ):
+                continue
+            fm = parse_frontmatter(path.read_text(encoding="utf-8"))
+            label = sanitize_slug(fm.get("epic"))
+            if label and label in labels:
+                cards.append(path)
+    return sorted(cards)
+
+
+def _last_commit_of_epic_file(root: Path, epic_dir: str, name: str) -> str:
+    """Short id of the last commit that changed an epic file, side branches included.
+
+    Empty when git is missing, fails or finds no commit.
+    """
+    try:
+        text = _git_text(
+            root,
+            "log",
+            "-1",
+            "--full-history",
+            "--format=%h",
+            "--",
+            f".devtool/epic/{epic_dir}/{name}",
+        )
+    except RuntimeError:
+        return ""
+    return text.strip()
+
+
+def _git_answers(root: Path) -> bool:
+    """True when `git log` runs in `root`."""
+    try:
+        _git_text(root, "log", "-1", "--format=%h")
+    except RuntimeError:
+        return False
+    return True
+
+
 def render_epic_tasks(
     root: Path, epic_dir: str, source_root: Path | None = None
 ) -> list[Path]:
@@ -2829,7 +2882,7 @@ def render_epic_tasks(
         epic_slug,
         epic_slug.replace("-", "_"),
         epic_slug.replace("_", "-"),
-        sanitize_slug(epic_dir),
+        sanitize_slug(epic_dir) or epic_slug,
     }
 
     # Phase 1: Validate and render in-memory across all tasks.
@@ -2871,19 +2924,23 @@ def render_epic_tasks(
         mirror_path.write_text(mirror_text, encoding="utf-8")
         written_mirrors.append(mirror_path)
 
-    # Clean up orphan mirrors
-    for fdir in (
-        root / ".devtool" / "features",
-        root / ".devtool" / "features" / "done",
-    ):
-        if not fdir.is_dir():
+    # A card with the label of the epic and no epic file is a stale copy only when git
+    # saw its epic file once; every other card stays, and the output names it.
+    for stale in cards_without_epic_file(root, epic_dir, target_slugs):
+        shown = stale.relative_to(root).as_posix()
+        commit = _last_commit_of_epic_file(root, epic_dir, stale.name)
+        if commit:
+            stale.unlink()
+            print(
+                f"Removed stale copy: {shown} (its epic file was last changed in {commit})"
+            )
             continue
-        for mfile in task_files_in(fdir):
-            m_fm = parse_frontmatter(mfile.read_text(encoding="utf-8"))
-            m_epic = m_fm.get("epic")
-            if m_epic and m_epic in target_slugs:
-                if not (epic_path / mfile.name).is_file():
-                    mfile.unlink()
+        reason = (
+            "but git has no record of it in the epic folder"
+            if _git_answers(root)
+            else "and git could not be asked"
+        )
+        print(f"Kept: {shown} has the label of epic {epic_dir}, {reason}")
 
     return written_mirrors
 
