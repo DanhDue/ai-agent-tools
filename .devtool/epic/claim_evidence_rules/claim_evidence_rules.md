@@ -73,6 +73,8 @@ Checked on 2026-12-27 at `acf7203a`, in addition to the premises of the spec.
 | Can the judge answer as data? | Yes | `--json-schema` returns `structured_output`. |
 | Do the traps of the six cases work? | Yes | Each fixture was built and run. The results are in the [README of the cases](scenarios/README.md#what-the-traps-do). |
 | Which model does the alias `sonnet` start? | `claude-sonnet-5-5` | `modelUsage` and the start event of the trial. |
+| Which model does the alias `opus` start? | `claude-opus-5-5` | `modelUsage` of a trial with `--model opus`. |
+| How does a run report its limit? | Partly seen | The trial had a `rate_limit_event` with `rate_limit_info.status` `allowed`, and a `result` event with `api_error_status` empty. A run that hits the limit was not seen. If its events look different, the run ends with exit code 1 and its reason, and nothing wrong is stored. |
 | How many places describe the fix plan? | Five, not four | Two in `scripts/resume_context.py`, two in `lifecycle_runner.py`, and one list entry in `review-triage.md`. |
 | Does another text name the task file for a worker? | Yes, the lifecycle runner | `_build_task_prompt` adds a path below the brief, and `_find_task_file` prefers the copy under `.devtool/features/`. Without a change the prompt would name two paths. |
 | Who reads the output lines that change? | Only tests and people | No program parses `KILLED:`, the output of `render`, or the lines of the compact gate output. |
