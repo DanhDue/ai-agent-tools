@@ -74,7 +74,7 @@ Verdict: CHANGES REQUIRED
 
 | # | Severity | Location | Problem | Decision |
 |---|----------|----------|---------|----------|
-| 1 | Minor | .devtool/epic/claim_evidence_rules/task_01_scenarios_and_runner.md:Decisions Already Made (tests) | "Mail addresses in tests use the reserved domains only" contradicts CER-HP-02, which needs an address at "depot.city" to be masked, and a literal token of that address in a tracked test file fails test_aeh_ar_05. Proposed: add "except the address of CER-HP-02, which the test builds from its parts at run time so that no tracked file holds it", and in the addresses contract say that tokens are found with `_ADDRESS` and `Allowlist.allows` on the lines that `scan_text` reports. |  |
+| 1 | Minor | .devtool/epic/claim_evidence_rules/task_01_scenarios_and_runner.md:Decisions Already Made (tests) | "Mail addresses in tests use the reserved domains only" contradicts CER-HP-02, which needs an address at "depot.city" to be masked, and a literal token of that address in a tracked test file fails test_aeh_ar_05. Proposed: add "except the address of CER-HP-02, which the test builds from its parts at run time so that no tracked file holds it", and in the addresses contract say that tokens are found with `_ADDRESS` and `Allowlist.allows` on the lines that `scan_text` reports. | fixed in e72d8750 |
 
 Raw output:
 
