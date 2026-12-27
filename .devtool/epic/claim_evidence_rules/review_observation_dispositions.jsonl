@@ -37,3 +37,9 @@
 {"note_id": "task_09:p1:4", "disposition": "DEFER", "rationale": "Runner fix outside the remaining tasks; before merge, scan stored replies for profile names by value, printing counts only.", "ref": null, "ts": "2026-12-27T19:00:02+00:00"}
 {"note_id": "task_03:p1:0", "disposition": "FIX_NOW", "rationale": "Fixed by the git-query fix of render.", "ref": "45aa9086", "ts": "2026-12-27T19:00:06+00:00"}
 {"note_id": "task_03:p1:2", "disposition": "FIX_NOW", "rationale": "Fixed by the git-query fix of render.", "ref": "45aa9086", "ts": "2026-12-27T19:00:06+00:00"}
+{"note_id": "task_10:p1:0", "disposition": "DISMISS", "rationale": "Evidence note in a finished task file, not shipped: 4459 words counted against 4460 written.", "ref": null, "ts": "2026-12-27T19:36:54+00:00"}
+{"note_id": "task_10:p1:1", "disposition": "DEFER", "rationale": "A missing or doubled line fails the test with ValueError instead of an assert message; the test still fails.", "ref": null, "ts": "2026-12-27T19:36:54+00:00"}
+{"note_id": "task_10:p1:2", "disposition": "DEFER", "rationale": "Two steps of the end-to-end test have no timeout of their own; the runner and the gate bound the run.", "ref": null, "ts": "2026-12-27T19:36:54+00:00"}
+{"note_id": "task_10:p1:3", "disposition": "FIX_NOW", "rationale": "False statement in the changelog about tasks without a RED row.", "ref": "76d7adac", "ts": "2026-12-27T19:36:54+00:00"}
+{"note_id": "task_10:p1:4", "disposition": "FIX_NOW", "rationale": "The changelog left out a changed skill and blurred the readiness effect of kept cards.", "ref": "76d7adac", "ts": "2026-12-27T19:36:55+00:00"}
+{"note_id": "task_10:p1:5", "disposition": "DISMISS", "rationale": "Accepted by the reviewer as a choice that follows GMT-ST-07.", "ref": null, "ts": "2026-12-27T19:36:55+00:00"}
