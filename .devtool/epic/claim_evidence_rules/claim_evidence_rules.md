@@ -23,7 +23,7 @@
 ## Meta Data
 
 - **Epic name**: `claim_evidence_rules`
-- **Status**: Draft (waiting for Gate 2)
+- **Status**: Packaged (2026-12-27)
 - **PIC**: DanhDue ExOICTIF
 - **Target release**: `d3nexus`, the next version after `v1.49.0`
 - **Platform**: Python 3.9+ stdlib CLI and Markdown (`ai-agent-tools`)
