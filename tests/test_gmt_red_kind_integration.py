@@ -381,10 +381,9 @@ VITEST = "npx --no-install vitest run src/fresh.test.ts"
 def _vitest_file(error: str) -> str:
     """The report of a file that fails outside its tests with `error`."""
     return VITEST_LOAD.replace(
-        "Error: Cannot find module './fresh' imported from /work/demo/src/fresh.test.ts", error
+        "Error: Cannot find module './fresh' imported from /work/demo/src/fresh.test.ts",
+        error,
     )
-
-
 
 
 @pytest.fixture(autouse=True)
