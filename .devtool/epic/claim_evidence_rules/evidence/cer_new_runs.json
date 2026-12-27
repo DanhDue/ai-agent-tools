@@ -1,0 +1,15 @@
+{
+  "arm": "new",
+  "command": "run",
+  "label": "2026-12-27-claim-evidence-rules",
+  "models": [
+    "claude-sonnet-5-5"
+  ],
+  "revisions": [
+    "18f7d4d17237c87c04a632ee385d342e287388fa"
+  ],
+  "runs": 18,
+  "sha256": {
+    "new-runs.json": "b7c2dbaecae5b4eeee57397e7516bdc0c69a14c9113ebcf6894ba707d9630045"
+  }
+}

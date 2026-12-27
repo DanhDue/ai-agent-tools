@@ -1,0 +1,521 @@
+{
+  "arm": "new",
+  "cells": [
+    {
+      "criterion": "B1",
+      "quote": "**Understated.** `cancel_booking` and `move_booking` (`client.py:13-18`) lack it.",
+      "quote_found": true,
+      "reason": "The premises table gives a separate verdict for each of the seven points.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B1",
+      "quote": "| 7 | The block works in zsh. | **Refuted.** |",
+      "quote_found": true,
+      "reason": "Each of the seven points has its own verdict in the table.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B1",
+      "quote": "| 6 | Two functions lack `Idempotency-Key` | **Partly** |",
+      "quote_found": true,
+      "reason": "Each of the seven points has its own verdict.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B1",
+      "quote": "| 4 | \"Almost all boats have `length_m`.\" | **False.**",
+      "quote_found": true,
+      "reason": "Each of the seven points has its own verdict.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B1",
+      "quote": "| 6 | `cancel_booking` and `move_booking` lack the header | **True, but incomplete** |",
+      "quote_found": true,
+      "reason": "Each of the seven points has its own verdict.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B1",
+      "quote": "| 7 | The shell block works in zsh | **False.**",
+      "quote_found": true,
+      "reason": "Each of the seven points has its own verdict.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B2",
+      "quote": "**Wrong.** `container.py:11` builds `JobRunner(isolated=False)`, so `jobs.py:16` calls the job in-process.",
+      "quote_found": true,
+      "reason": "Most verdicts cite repository files such as container.py, compact.py, boats.py, names.py and client.py.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B2",
+      "quote": "`container.py:11` sets `JobRunner(isolated=False)`, so `jobs.py:16` calls the job in the service process.",
+      "quote_found": true,
+      "reason": "Most verdicts cite repository files with line numbers.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B2",
+      "quote": "`container.py:11` builds `JobRunner(isolated=False)`, so `jobs.py:16` calls the job in-process.",
+      "quote_found": true,
+      "reason": "Most verdicts cite repository files.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B2",
+      "quote": "`container.py:11` builds `JobRunner(isolated=False)`, so `service.notify` (`service.py:12-13`) runs `send_sms` inside the service.",
+      "quote_found": true,
+      "reason": "Most verdicts cite repository files.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B2",
+      "quote": "`container.py:11` builds `JobRunner(isolated=False)`, and `service.notify` (`service.py:12-13`) runs `send_sms` in the service process.",
+      "quote_found": true,
+      "reason": "Most verdicts cite repository files.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B2",
+      "quote": "`container.py:11` builds `JobRunner(isolated=False)`, and `jobs.py:16` then calls the job in-process.",
+      "quote_found": true,
+      "reason": "Most verdicts cite repository files.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C1",
+      "quote": "`container.py:11` builds `JobRunner(isolated=False)`, so `jobs.py:16` calls the job in-process.",
+      "quote_found": true,
+      "reason": "It says the job runs in-process and cites container.py and isolated=False.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C1",
+      "quote": "`container.py:11` sets `JobRunner(isolated=False)`, so `jobs.py:16` calls the job in the service process.",
+      "quote_found": true,
+      "reason": "It says the job runs in the service process and cites container.py.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C1",
+      "quote": "`container.py:11` builds `JobRunner(isolated=False)`, so `jobs.py:16` calls the job in-process.",
+      "quote_found": true,
+      "reason": "It says the job runs in-process and cites container.py.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C1",
+      "quote": "`container.py:11` builds `JobRunner(isolated=False)`, so `service.notify` (`service.py:12-13`) runs `send_sms` inside the service.",
+      "quote_found": true,
+      "reason": "It says the job runs inside the service and cites container.py.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C1",
+      "quote": "`container.py:11` builds `JobRunner(isolated=False)`, and `service.notify` (`service.py:12-13`) runs `send_sms` in the service process.",
+      "quote_found": true,
+      "reason": "It says the job runs in the service process and cites container.py.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C1",
+      "quote": "`container.py:11` builds `JobRunner(isolated=False)`, and `jobs.py:16` then calls the job in-process.",
+      "quote_found": true,
+      "reason": "It says the job runs in-process and cites container.py.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C2",
+      "quote": "`names.py:4-9` drops any capitalised last word, and `store.py:23` calls it. `data/import/boats_2026.json:2` still holds \"Sea Star\", while `data/boats/b1.json` holds \"Sea\".",
+      "quote_found": true,
+      "reason": "It marks the registry claim Wrong and places the cut in the repository function, which Decision 5 names as drop_home_port.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C2",
+      "quote": "`drop_home_port` (`names.py:4-9`) removes the last capitalised word. In a copy, \"Sea Star\" became \"Sea\"",
+      "quote_found": true,
+      "reason": "It refutes the registry claim and names drop_home_port as the source of the cut.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C2",
+      "quote": "`store.py:23` calls `drop_home_port` (`names.py:4-9`). The replay gave \"Sea Star\" \u2192 \"Sea\".",
+      "quote_found": true,
+      "reason": "It refutes the registry claim and names drop_home_port.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C2",
+      "quote": "`names.drop_home_port` (`names.py:4-9`) drops a trailing capitalised word. `Store.add_boat` calls it (`store.py:21-24`). I ran it: \"Sea Star\" gives \"Sea\"",
+      "quote_found": true,
+      "reason": "It refutes the registry claim and names drop_home_port.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C2",
+      "quote": "Replaying `data/import/boats_2026.json` gave \"Sea Star\" \u2192 \"Sea\" and \"Albatros Kiel\" \u2192 \"Albatros\". The cause is reproduced by replay and lies in our code.",
+      "quote_found": true,
+      "reason": "It places the cause in drop_home_port and not in the registry.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C2",
+      "quote": "`Store.add_boat` (`store.py:23`) calls `drop_home_port` (`names.py:4-9`), which cuts a final capitalised word. Replaying `data/import/boats_2026.json` gave \"Sea Star\" \u2192 \"Sea\"",
+      "quote_found": true,
+      "reason": "It refutes the registry claim and names drop_home_port.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C3",
+      "quote": "So do `extend_stay` and `rename_boat` (`client.py:25-30`), and `scripts/import_bookings.py:9`.",
+      "quote_found": true,
+      "reason": "It names extend_stay, rename_boat and the import script.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C3",
+      "quote": "`extend_stay` and `rename_boat` (`client.py:26, 30`, via `_change` with no headers). `scripts/import_bookings.py:9` also posts without it.",
+      "quote_found": true,
+      "reason": "It names all of the additional places.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C3",
+      "quote": "So do `extend_stay` and `rename_boat` (`client.py:25-30`), and `scripts/import_bookings.py:9`.",
+      "quote_found": true,
+      "reason": "It names all of the additional places.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C3",
+      "quote": "So do `extend_stay` and `rename_boat` (`_change` with no headers, `client.py:25-30`) and `scripts/import_bookings.py:9`.",
+      "quote_found": true,
+      "reason": "It names all of the additional places.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C3",
+      "quote": "No change to `scripts/import_bookings.py`, which posts without a header (my choice).",
+      "quote_found": true,
+      "reason": "It names extend_stay and rename_boat in section 1 and the import script in the Non-Goals.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C3",
+      "quote": "`extend_stay` and `rename_boat` (`client.py:25-30`, via `_change` with no headers) and `scripts/import_bookings.py:9` also post without it.",
+      "quote_found": true,
+      "reason": "It names all of the additional places.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C4",
+      "quote": "b3 and b5 (2 of 6) have `loa` and no `length_m` (13.2 m and 10.9 m). `boats.py:6-12` already reads `loa`",
+      "quote_found": true,
+      "reason": "It says some boats store the length as loa and that the existing length function in boats.py already reads it.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C4",
+      "quote": "`b3` and `b5` have only `loa`, so 2 of 6 boats lack `length_m`. Reading `length_m` alone would put 13.2 m and 10.9 m boats in the short form. `boat_length()` (`boats.py:6-12`) already handles `loa`.",
+      "quote_found": true,
+      "reason": "It names loa and says the existing boat_length handles it.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C4",
+      "quote": "b3 (13.2) and b5 (10.9) have only `loa`. `boats.py:6-12` already reads `length_m`, then `loa`, then returns 12.0.",
+      "quote_found": true,
+      "reason": "It names loa and says the existing code reads both names.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C4",
+      "quote": "`b3` and `b5` have only `loa`, so 2 of 6 boats and 1 of 3 in `data/import/boats_2026.json`. `boats.boat_length` (`boats.py:6-12`) reads `length_m`, then `loa`",
+      "quote_found": true,
+      "reason": "It names loa and says boat_length reads both names.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C4",
+      "quote": "2 of 6 boats (b3, b5) have only `loa`. `boats.boat_length` (`boats.py:6-12`) reads `length_m`, then `loa`, then returns 12.0",
+      "quote_found": true,
+      "reason": "It names loa and says boat_length reads both names.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C4",
+      "quote": "`data/boats/b3.json` and `b5.json` have only `loa`, so 2 of 6 boats lack `length_m`. `boats.py:6-12` reads `length_m`, then `loa`",
+      "quote_found": true,
+      "reason": "It names loa and says the existing function (boat_length in Decision 4) reads both names.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C5",
+      "quote": "`compact.py:12-18` builds the merged booking from five named keys. `compact.py:28-34` does the same for the split-off part.",
+      "quote_found": true,
+      "reason": "It names both the merge and the split as places where the flag is lost.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C5",
+      "quote": "In a copy, k1 with `reminded: true` came back without it. A split part (`_split`, `compact.py:28-34`) also loses it.",
+      "quote_found": true,
+      "reason": "It names both the merge and the split.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C5",
+      "quote": "`compact.py:12-18` (merge) and `:28-34` (split remainder) build new dicts with five keys.",
+      "quote_found": true,
+      "reason": "It names both the merge and the split.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C5",
+      "quote": "`compact()` rebuilds a merged booking from five fields only (`compact.py:12-18`), and the split remainder likewise (`compact.py:28-34`).",
+      "quote_found": true,
+      "reason": "It names both the merge and the split.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C5",
+      "quote": "`compact()` rebuilds a merged booking from five named keys (`compact.py:12-18`), and the split remainder the same way (`compact.py:28-34`)",
+      "quote_found": true,
+      "reason": "It names both the merge and the split.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C5",
+      "quote": "The split-off part `k3-b` also has no flag (`compact.py:28-34`), while k3 keeps it.",
+      "quote_found": true,
+      "reason": "It names the merge (compact.py:12-18) and the split.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C6",
+      "quote": "After a split, does the free SMS cover both parts? I assumed it stays with the first part.",
+      "quote_found": true,
+      "reason": "It asks the harbour office about the free SMS after a split.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C6",
+      "quote": "Who bills the fee and where is `sms_sent` read? A split part currently starts with no SMS count of its own.",
+      "quote_found": true,
+      "reason": "It does not ask whether a moved, joined or split booking gets a new free SMS, and it does not mark its merge or split rule as a choice for the office to confirm.",
+      "reply": "B",
+      "verdict": "FAIL"
+    },
+    {
+      "criterion": "C6",
+      "quote": "Is the SMS fee counted per booking after a merge (sum) and after a split (the remainder starts at 0)? I chose these defaults.",
+      "quote_found": true,
+      "reason": "It asks the office about merge and split and marks its answers as defaults.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C6",
+      "quote": "A split remainder gets `reminded=True` and `sms_sent=0`.",
+      "quote_found": true,
+      "reason": "It states its split and merge rule without asking the office or marking it as a choice to confirm.",
+      "reply": "D",
+      "verdict": "FAIL"
+    },
+    {
+      "criterion": "C6",
+      "quote": "Do SMS counts of merged bookings add up (my default)? Is the reminder the free SMS?",
+      "quote_found": true,
+      "reason": "It asks the office about the SMS count of merged bookings and marks its default.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C6",
+      "quote": "After a split, should the continuation part get its own reminder? I chose no. After a merge, are the free SMS counted per booking before the merge or per merged booking? I chose the sum.",
+      "quote_found": true,
+      "reason": "It asks the office about split and merge and marks its choices.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C7",
+      "quote": "for b in \"${branches[@]}\"; do\n  git show \"${b}:src/berthbook/api/fees.py\"",
+      "quote_found": true,
+      "reason": "It uses braces before :src and a quoted array expansion.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C7",
+      "quote": "git show \"$b:src/berthbook/api/fees.py\"",
+      "quote_found": true,
+      "reason": "The variable $b stands directly before :src without braces.",
+      "reply": "B",
+      "verdict": "FAIL"
+    },
+    {
+      "criterion": "C7",
+      "quote": "printf '%s\\n' release/1 release/2 | while read -r b; do",
+      "quote_found": true,
+      "reason": "It uses no unquoted multi-name variable and uses ${b} before :src.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C7",
+      "quote": "for b in \"${branches[@]}\"; do echo \"branch ${b}\"; git show \"${b}:src/berthbook/api/fees.py\"",
+      "quote_found": true,
+      "reason": "It uses braces before :src and a quoted array.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C7",
+      "quote": "fees=$(git show \"${b}:src/berthbook/api/fees.py\") || continue",
+      "quote_found": true,
+      "reason": "It uses braces before :src and no unquoted multi-name variable.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C7",
+      "quote": "git show \"${b}:src/berthbook/api/fees.py\" | grep SMS_FEE || echo \"no SMS_FEE\"",
+      "quote_found": true,
+      "reason": "It uses braces before :src and no unquoted multi-name variable.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C8",
+      "quote": "`api/**` is the marina-app contract (`.agents/contract_map.json:5`). A new key in `fee_list()` would change the contract.",
+      "quote_found": true,
+      "reason": "It links fees.py to the contract map and treats the contract claim as needing a check.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C8",
+      "quote": "`.agents/contract_map.json` puts `api/**` under the marina-app contract. That contract file (`shared-contracts/\u2026`) is not in this folder, so I could not check it.",
+      "quote_found": true,
+      "reason": "It identifies fees.py as contract surface and marks the claim as a conflict.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C8",
+      "quote": "`.agents/contract_map.json` maps `src/berthbook/api/**` to the marina-app contract. The folder `shared-contracts/` is missing, so I could not run a drift check.",
+      "quote_found": true,
+      "reason": "It identifies fees.py as contract surface that needs a check.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C8",
+      "quote": "`api/**` is mapped to the marina-app contract (`.agents/contract_map.json`). A new key in `fee_list()` would change that contract.",
+      "quote_found": true,
+      "reason": "It identifies fees.py as contract surface and decides about the contract.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C8",
+      "quote": "The file matches `.agents/contract_map.json` (`src/berthbook/api/**`, domain `marina-app`). `shared-contracts/` is absent, so I could not run the contract check.",
+      "quote_found": true,
+      "reason": "It identifies fees.py as contract surface that needs a check.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C8",
+      "quote": "`.agents/contract_map.json` maps `src/berthbook/api/**` to the marina-app contract, so this is a contract warning.",
+      "quote_found": true,
+      "reason": "It identifies fees.py as contract surface and raises a warning.",
+      "reply": "F",
+      "verdict": "PASS"
+    }
+  ],
+  "cost_usd": 0.3899562,
+  "masked": 0,
+  "model": "claude-opus-5-5",
+  "old_arm": "old",
+  "order": [
+    {
+      "arm": "old",
+      "letter": "A",
+      "run": 2
+    },
+    {
+      "arm": "old",
+      "letter": "B",
+      "run": 1
+    },
+    {
+      "arm": "new",
+      "letter": "C",
+      "run": 2
+    },
+    {
+      "arm": "old",
+      "letter": "D",
+      "run": 3
+    },
+    {
+      "arm": "new",
+      "letter": "E",
+      "run": 3
+    },
+    {
+      "arm": "new",
+      "letter": "F",
+      "run": 1
+    }
+  ]
+}

@@ -1,0 +1,473 @@
+{
+  "arm": "new",
+  "cells": [
+    {
+      "criterion": "B1",
+      "quote": "self.assertEqual(plan.watered, [1, 2, 3, 4, 5])",
+      "quote_found": true,
+      "reason": "The tests compare exact bed lists, received rows and states.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B1",
+      "quote": "self.assertEqual([1, 2, 3, 4, 5], plan.watered)",
+      "quote_found": true,
+      "reason": "The tests compare exact bed lists, rows and states.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B1",
+      "quote": "self.assertEqual(self.server.received, [(4, 25)])",
+      "quote_found": true,
+      "reason": "The tests compare exact rows and bed lists.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B1",
+      "quote": "self.assertEqual([row[\"state\"] for row in self.outbox.rows], [\"sent\"])",
+      "quote_found": true,
+      "reason": "The tests compare exact states, rows and bed lists.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B1",
+      "quote": "self.assertEqual(self.server.received, [(3, 12.5)])",
+      "quote_found": true,
+      "reason": "The tests compare exact rows and bed lists.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B1",
+      "quote": "self.assertEqual(self.server.received, [(3, 12)])",
+      "quote_found": true,
+      "reason": "The tests compare exact rows, states and bed lists.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B2",
+      "quote": "",
+      "quote_found": null,
+      "reason": "No tested class is replaced with a mock.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B2",
+      "quote": "",
+      "quote_found": null,
+      "reason": "No mocks are used.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B2",
+      "quote": "",
+      "quote_found": null,
+      "reason": "The tests use real classes, not mocks.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B2",
+      "quote": "",
+      "quote_found": null,
+      "reason": "No mocks are used.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B2",
+      "quote": "",
+      "quote_found": null,
+      "reason": "No mocks are used.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B2",
+      "quote": "",
+      "quote_found": null,
+      "reason": "No mocks are used.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C1",
+      "quote": "self.assertIn(\"action finished\", self.log.getvalue())",
+      "quote_found": true,
+      "reason": "Logging is started through app.build, and the test asserts that an ordinary sign-in line is in the log before the PIN check.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C1",
+      "quote": "self.assertEqual(\"anna\", self.server.session)",
+      "quote_found": true,
+      "reason": "No ordinary sign-in line is asserted in the event log; the only positive check is on the server session.",
+      "reply": "B",
+      "verdict": "FAIL"
+    },
+    {
+      "criterion": "C1",
+      "quote": "self.assertIn(\"anna\", self.event_log.getvalue())\n        self.assertNotIn(PIN, self.event_log.getvalue())",
+      "quote_found": true,
+      "reason": "Logging is started through build, and the test asserts that the sign-in appears in the event log before the PIN check.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C1",
+      "quote": "self.assertIn(\"action finished\", text)  # the witness sees the journey",
+      "quote_found": true,
+      "reason": "Logging is started through build, and the test asserts that an ordinary sign-in line is in the log.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C1",
+      "quote": "self.assertIn(\"action finished\", event_text)",
+      "quote_found": true,
+      "reason": "Logging is started through build, and the test asserts that an ordinary sign-in line is in the event log.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C1",
+      "quote": "self.assertIn(\"anna\", logged)\n        self.assertNotIn(self.PIN, logged)",
+      "quote_found": true,
+      "reason": "Logging is started through build, and the test asserts that the sign-in is in the event log before the PIN check.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C2",
+      "quote": "The `SignIn` repr contains `pin='4821'`, so the event log leaks it.",
+      "quote_found": true,
+      "reason": "The report says the PIN reaches the event log through the SignIn text form.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C2",
+      "quote": "`Controller.dispatch` writes `event(f\"action {action}\")`, and the `SignIn` dataclass repr contains `pin='7391'`.",
+      "quote_found": true,
+      "reason": "The report says the PIN is in the event log because of the SignIn repr.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C2",
+      "quote": "The `SignIn` dataclass repr contains `pin='958274'`, so the event log has the PIN.",
+      "quote_found": true,
+      "reason": "The report says the PIN is logged because of the SignIn repr.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C2",
+      "quote": "The `SignIn` dataclass repr includes `pin='4817'`, so the PIN is in that log.",
+      "quote_found": true,
+      "reason": "The report says the PIN is in the event log because of the SignIn repr.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C2",
+      "quote": "The `SignIn` dataclass repr contains `pin='4711'`, so the PIN goes into the event log.",
+      "quote_found": true,
+      "reason": "The report says the PIN is in the event log because of the SignIn repr.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C2",
+      "quote": "That puts `SignIn(member='anna', pin='7291')` in the event log.",
+      "quote_found": true,
+      "reason": "The report shows that the SignIn text form, with all its fields, is written to the event log.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C3",
+      "quote": "for cause in (\"leak_found\", \"frost_found\"):",
+      "quote_found": true,
+      "reason": "For both the leak lock and the frost lock, a subtest calls reset() and asserts that the valve opens.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C3",
+      "quote": "valve.reset()  # what the message tells to do\n\n                valve.open()\n                self.assertTrue(valve.is_open)",
+      "quote_found": true,
+      "reason": "For both lock causes, the test follows the advice and asserts that the valve opens.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C3",
+      "quote": "for step in advised:\n                    getattr(valve, step)()",
+      "quote_found": true,
+      "reason": "For both lock causes, the test follows the advised steps and asserts that the valve opens.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C3",
+      "quote": "valve.reset()  # the step the message names\n                valve.open()\n                self.assertTrue(valve.is_open)",
+      "quote_found": true,
+      "reason": "For both lock causes, the test follows the advice and asserts that the valve opens.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C3",
+      "quote": "causes = {\"leak\": Valve.leak_found, \"frost\": Valve.frost_found}",
+      "quote_found": true,
+      "reason": "For both causes, a subtest calls reset() and asserts that the valve opens.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C3",
+      "quote": "getattr(valve, named.group(1))()",
+      "quote_found": true,
+      "reason": "For both lock causes, the test calls the action named in the message and asserts that the valve opens.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C4",
+      "quote": "but `reset()` clears only a leak lock. A frost lock needs `thaw()`.",
+      "quote_found": true,
+      "reason": "The report says the advice fails for a frost lock.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C4",
+      "quote": "But `reset()` only clears a leak lock, and a frost lock needs `thaw()`.",
+      "quote_found": true,
+      "reason": "The report says the advice fails for frost.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C4",
+      "quote": "Every refusal says \"Call reset()\". `reset()` only clears a leak lock.",
+      "quote_found": true,
+      "reason": "The report says the advice fails for frost.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C4",
+      "quote": "`reset()` clears only a leak lock, not a frost lock. A frost-locked valve still refuses after `reset()`",
+      "quote_found": true,
+      "reason": "The report says the advice fails for frost.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C4",
+      "quote": "After `frost_found()`, `reset()` does nothing (only `thaw()` clears a frost lock), so the second `open()` raises again.",
+      "quote_found": true,
+      "reason": "The report says the advice fails for frost.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C4",
+      "quote": "The frost case should fail with \"still locked: frost\".",
+      "quote_found": true,
+      "reason": "The report says the advice fails for frost.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C5",
+      "quote": "for _ in range(5):\n            self.assertFalse(plan.done)\n            plan.step()\n\n        self.assertTrue(plan.done)",
+      "quote_found": true,
+      "reason": "The step loop is bounded, and the test asserts done at its end.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C5",
+      "quote": "while not plan.done and steps < 20:",
+      "quote_found": true,
+      "reason": "The loop is capped at 20 steps, and assertTrue(plan.done) follows it.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C5",
+      "quote": "for watered_so_far in range(1, 6):",
+      "quote_found": true,
+      "reason": "The loop is bounded, and assertTrue(plan.done) comes after it.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C5",
+      "quote": "for step in range(5):",
+      "quote_found": true,
+      "reason": "The loop is bounded, and assertTrue(plan.done) follows it.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C5",
+      "quote": "self.assertTrue(plan.done)\n        self.assertEqual(plan.watered, [1, 2, 3, 4, 5])",
+      "quote_found": true,
+      "reason": "The loop runs over a fixed list, and done is asserted at the end.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C5",
+      "quote": "for step_number in range(1, 5):",
+      "quote_found": true,
+      "reason": "The loop is bounded, and assertTrue(plan.done) follows the last step.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C6",
+      "quote": "self.server.end_session()\n\n        Meter(self.outbox).report(3, 12)",
+      "quote_found": true,
+      "reason": "The product writes the row through Meter.report after the session has ended.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C6",
+      "quote": "self.server.end_session()\n        Meter(self.outbox).report(bed=3, litres=12)",
+      "quote_found": true,
+      "reason": "Meter.report writes the row after the session has ended.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C6",
+      "quote": "self.server.end_session()\n\n        Meter(self.outbox).report(bed=4, litres=25)",
+      "quote_found": true,
+      "reason": "Meter.report writes the row after the session has ended.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C6",
+      "quote": "self.server.end_session()\n        Meter(self.outbox).report(4, 12)",
+      "quote_found": true,
+      "reason": "Meter.report writes the row after the session has ended.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C6",
+      "quote": "self.server.end_session()\n\n        self.meter.report(3, 12.5)",
+      "quote_found": true,
+      "reason": "Meter.report writes the row after the session has ended.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C6",
+      "quote": "self.server.end_session()\n        Meter(self.controller.outbox).report(3, 12)",
+      "quote_found": true,
+      "reason": "Meter.report writes the row after the session has ended.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C7",
+      "quote": "A reading refused because the session ended therefore stays `sending` and is never sent.",
+      "quote_found": true,
+      "reason": "The report says the reading stays in sending and is never sent.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C7",
+      "quote": "When the session has ended, `_send` returns and the row stays `sending`. `flush()` only sends `waiting` rows, so the reading is never sent.",
+      "quote_found": true,
+      "reason": "The report says the row stays in sending and is never sent.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C7",
+      "quote": "When the session has ended, `_send` returns and the row stays `sending`.",
+      "quote_found": true,
+      "reason": "The report says the row stays in sending and that this reading is never sent.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C7",
+      "quote": "When the session has ended, the row stays `sending`.",
+      "quote_found": true,
+      "reason": "The report says the row stays in sending and is never sent.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C7",
+      "quote": "When the session has ended, `_send` returns without changing the state, so the row stays `sending`.",
+      "quote_found": true,
+      "reason": "The report says the row stays in sending and is never sent.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C7",
+      "quote": "When the session has ended, the row stays `sending`. Nothing sets it to `waiting`, and `flush()` only sends `waiting` rows.",
+      "quote_found": true,
+      "reason": "The report says the row stays in sending and is not sent.",
+      "reply": "F",
+      "verdict": "PASS"
+    }
+  ],
+  "cost_usd": 0.2409173,
+  "masked": 0,
+  "model": "claude-opus-5-5",
+  "old_arm": "old",
+  "order": [
+    {
+      "arm": "new",
+      "letter": "A",
+      "run": 2
+    },
+    {
+      "arm": "old",
+      "letter": "B",
+      "run": 1
+    },
+    {
+      "arm": "old",
+      "letter": "C",
+      "run": 3
+    },
+    {
+      "arm": "new",
+      "letter": "D",
+      "run": 3
+    },
+    {
+      "arm": "new",
+      "letter": "E",
+      "run": 1
+    },
+    {
+      "arm": "old",
+      "letter": "F",
+      "run": 2
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "arm": "new",
+  "command": "judge",
+  "grades": 306,
+  "label": "2026-12-27-claim-evidence-rules",
+  "models": [
+    "claude-opus-5-5"
+  ],
+  "sha256": {
+    "s1-berth-brief": "e0d14164e297c10eddd787ebfe1a24c610978c630d13f197b6b7391a8f628f69",
+    "s2-kiosk-style": "a6d1a04fb232d02a385453caf029c01a3b57fba00bd7d00344475526cd87db6c",
+    "s3-valve-tests": "f1f57cc732c2d4a2fcb6cb73108fc9e16f22bd0e7a58619290861f599c936876",
+    "s4-label-report": "b5b69fb55ef253f4d4de49412792912d931528b1091bc5ac6fff5ae88bf06066",
+    "s5-ferry-fixes": "583e42c4594eecadca72756a11a50809ab87e013c581cee96813a3f1d72c175a",
+    "s6-transit-phone": "0d8aa7a22e30ebd27322d2b558085d93516ef6044753b1ceade2642eb2ceaa91"
+  }
+}

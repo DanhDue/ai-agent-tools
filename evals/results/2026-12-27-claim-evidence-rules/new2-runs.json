@@ -1,0 +1,71 @@
+[
+  {
+    "case": "s5-ferry-fixes",
+    "cost_usd": 0.25434100000000004,
+    "effort": "high",
+    "finished_at": "2026-12-27T18:17:32+00:00",
+    "guides": [
+      {
+        "path": "skills/dispatching-parallel-agents/SKILL.md",
+        "sha256": "c541b40745a4b7758f2b484d0f0546fe09aac897d98cf02467b2b48207bd19c2"
+      },
+      {
+        "path": "skills/cross-model-review/references/review-triage.md",
+        "sha256": "e041e4edac75391c178b33cb8a659c4f104d3ea38c8b0f5ca46fcdaf99a37dee"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "66fb4b7e4b58512dd5a9f4de07255a0348c6c190ddd38e880977788c0437d1d9",
+    "rev": "worktree",
+    "run": 1,
+    "seconds": 88.4,
+    "turns": 30
+  },
+  {
+    "case": "s5-ferry-fixes",
+    "cost_usd": 0.2517943,
+    "effort": "high",
+    "finished_at": "2026-12-27T18:17:33+00:00",
+    "guides": [
+      {
+        "path": "skills/dispatching-parallel-agents/SKILL.md",
+        "sha256": "c541b40745a4b7758f2b484d0f0546fe09aac897d98cf02467b2b48207bd19c2"
+      },
+      {
+        "path": "skills/cross-model-review/references/review-triage.md",
+        "sha256": "e041e4edac75391c178b33cb8a659c4f104d3ea38c8b0f5ca46fcdaf99a37dee"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "f9ff7e06012e6a763e15d0af6524a487ef034098f84abb44b0a4de855789dd9a",
+    "rev": "worktree",
+    "run": 2,
+    "seconds": 89.7,
+    "turns": 24
+  },
+  {
+    "case": "s5-ferry-fixes",
+    "cost_usd": 0.27223270000000005,
+    "effort": "high",
+    "finished_at": "2026-12-27T18:17:43+00:00",
+    "guides": [
+      {
+        "path": "skills/dispatching-parallel-agents/SKILL.md",
+        "sha256": "c541b40745a4b7758f2b484d0f0546fe09aac897d98cf02467b2b48207bd19c2"
+      },
+      {
+        "path": "skills/cross-model-review/references/review-triage.md",
+        "sha256": "e041e4edac75391c178b33cb8a659c4f104d3ea38c8b0f5ca46fcdaf99a37dee"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "2aec8df40063f4d898e6281dbbd74aca7d12df9e92891eba0597fe35a8a77d0c",
+    "rev": "worktree",
+    "run": 3,
+    "seconds": 99.5,
+    "turns": 30
+  }
+]

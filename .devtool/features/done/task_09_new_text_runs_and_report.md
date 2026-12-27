@@ -1,13 +1,13 @@
 ---
 id: "task_09_new_text_runs_and_report"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "claim_evidence_rules"
 dueDate: null
 created: "2026-12-27T00:00:00Z"
-modified: "2026-12-27T00:00:00Z"
-completedAt: null
+modified: "2026-12-27T18:47:31Z"
+completedAt: "2026-12-27T18:47:31Z"
 labels: ["measurement", "docs"]
 order: "a09"
 review_tier: "full"
@@ -15,7 +15,7 @@ review_tier: "full"
 
 # Task 09: Eighteen Runs with the New Texts, Six Judges and the Report
 
-Epic: [claim_evidence_rules](../epic/claim_evidence_rules/claim_evidence_rules.md)
+Epic: [claim_evidence_rules](../../epic/claim_evidence_rules/claim_evidence_rules.md)
 
 ## Requirement Analysis
 
@@ -122,21 +122,21 @@ RED: n/a — measurement only, no change to runtime behaviour
 
 ## Definition of Done
 
-- [ ] `new-runs.json` has 18 entries with the model and the prompts of the old runs (V1, V11)
-- [ ] Each case has the grades of one judge for every pair of criterion and reply (V2)
-- [ ] The report starts with the worse rules and those without a difference, and names the rules without a case (V3, V5)
-- [ ] Each worse rule was written anew and measured again once, or taken out (V3, V4)
-- [ ] The changed texts pass their suites (V4, V6, V7, V8, V9, V10)
-- [ ] The stored replies and grades pass the exposure check of the repository (V4)
+- [x] `new-runs.json` has 18 entries with the model and the prompts of the old runs (V1, V11) — V1 and V11 exit 0; 18 entries, model `claude-sonnet-5-5` and effort `high` as in `old-runs.json`; prompts come from the unchanged case folders
+- [x] Each case has the grades of one judge for every pair of criterion and reply (V2) — V2 exit 0; 6 `judge-new.json`, each with criteria x 6 replies cells (60, 42, 54, 42, 60, 48); s5 has a second judge `judge-new2.json` after the reworded R22
+- [x] The report starts with the worse rules and those without a difference, and names the rules without a case (V3, V5) — V3 and V5 exit 0; report counts: 5 better, 18 no difference, 0 worse in the end; rules without a case: R5, R6, R8, R14 whole, and a part of each of R2, R3, R7, R10, R12, R13, R15, R19, R23, R24 (section `Rules Without a Case`)
+- [x] Each worse rule was written anew and measured again once, or taken out (V3, V4) — R22 C4 of s5 was 0 of 3 (old 3 of 3); item 4 reworded once, measured as arm `new2`: C4 3 of 3, no criterion of R22 worse; V3 exit 0, V4 exit 0 (15 passed)
+- [x] The changed texts pass their suites (V4, V6, V7, V8, V9, V10) — V4 15 passed; V6 exit 0; V7 154 passed; V8 46 passed; V9 133 passed; V10 143 passed, 4 subtests passed
+- [x] The stored replies and grades pass the exposure check of the repository (V4) — V4 exit 0, 15 passed (includes the two `test_aeh_*` exposure suites); `masked` is 0 in 20 of 21 run entries; s6-transit-phone new run 2 has 1 (a host profile name in a temporary path was replaced by `<profile>` by hand, its digest in `new-runs.json` set to match)
 - [ ] Role 1.0 has read the report and agrees with the rules that ship (Gate 5)
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 07](../epic/claim_evidence_rules/task_07_design_texts.md)
-- Blocked by: [Task 08](../epic/claim_evidence_rules/task_08_work_texts.md)
+- Blocked by: [Task 07](../../epic/claim_evidence_rules/task_07_design_texts.md)
+- Blocked by: [Task 08](../../epic/claim_evidence_rules/task_08_work_texts.md)
 
 ## References & Rollback
 
-- Reference HLD: [claim_evidence_rules.md](../epic/claim_evidence_rules/claim_evidence_rules.md)
-- Reference BDD: [bdd_scenarios.md](../epic/claim_evidence_rules/bdd_scenarios.md)
+- Reference HLD: [claim_evidence_rules.md](../../epic/claim_evidence_rules/claim_evidence_rules.md)
+- Reference BDD: [bdd_scenarios.md](../../epic/claim_evidence_rules/bdd_scenarios.md)
 - Rollback: revert this task's commit on the epic branch; the replies are lost and would have to be measured again.

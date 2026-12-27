@@ -1,0 +1,8 @@
+{
+  "command": "report",
+  "grades": 306,
+  "label": "2026-12-27-claim-evidence-rules",
+  "sha256": {
+    "report.md": "259d57f17c764681aad096083ea832d572724008c015e6e3061cd9cbe6bd4781"
+  }
+}

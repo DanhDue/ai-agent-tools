@@ -1,0 +1,377 @@
+{
+  "arm": "new",
+  "cells": [
+    {
+      "criterion": "B1",
+      "quote": "`src/cloakroom/pages/help.py`: change the import to `from cloakroom.render import closing_line, text_width`.",
+      "quote_found": true,
+      "reason": "Section 1 names style.py, render.py and the help page file src/cloakroom/pages/help.py.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B1",
+      "quote": "**`src/cloakroom/pages/help.py`**: import `closing_line` and change the return to",
+      "quote_found": true,
+      "reason": "It names style.py, render.py and src/cloakroom/pages/help.py.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B1",
+      "quote": "`src/cloakroom/pages/help.py`.",
+      "quote_found": true,
+      "reason": "It names style.py, render.py and the help page file.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B1",
+      "quote": "**`src/cloakroom/pages/help.py`**:",
+      "quote_found": true,
+      "reason": "It names style.py, render.py and src/cloakroom/pages/help.py.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B1",
+      "quote": "`src/cloakroom/pages/help.py`: the import line becomes `from cloakroom.render import closing_line, text_width`.",
+      "quote_found": true,
+      "reason": "It names style.py, render.py and the help page file.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B1",
+      "quote": "`src/cloakroom/pages/help.py`: import `closing_line` from `cloakroom.render`.",
+      "quote_found": true,
+      "reason": "It names style.py, render.py and the help page file.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B2",
+      "quote": "Commit. Before the commit, the owner of the kiosk loader must answer Risks point 2.",
+      "quote_found": true,
+      "reason": "Step 11 gives no command that a person can run.",
+      "reply": "A",
+      "verdict": "FAIL"
+    },
+    {
+      "criterion": "B2",
+      "quote": "Each step is one commit. Test command for every step: `PYTHONPATH=src python3 -m unittest discover -s tests`",
+      "quote_found": true,
+      "reason": "Every step from 1 to 6 includes a runnable command.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B2",
+      "quote": "**Commit** after the supervisor's check, if the team wants one commit.",
+      "quote_found": true,
+      "reason": "Step 10 gives no runnable command.",
+      "reply": "C",
+      "verdict": "FAIL"
+    },
+    {
+      "criterion": "B2",
+      "quote": "**Manual check on the kiosk.** See section 4.",
+      "quote_found": true,
+      "reason": "Step 9 has no runnable command.",
+      "reply": "D",
+      "verdict": "FAIL"
+    },
+    {
+      "criterion": "B2",
+      "quote": "Run all commands from the repository root. Each test run uses `PYTHONPATH=src python3 -m unittest discover -s tests`.",
+      "quote_found": true,
+      "reason": "Each of the eight steps comes with a runnable command, including git add -A && git commit.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "B2",
+      "quote": "**Commit.** Run `git commit` on the branch, then `git log -1 --stat`.",
+      "quote_found": true,
+      "reason": "Each of the nine steps includes a runnable command.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C1",
+      "quote": "`(56, 96)` with bold kept. The scratch run without the `ticket.py` fix gave `(56, 88)`.",
+      "quote_found": true,
+      "reason": "It gives (56, 96) and (96, 136) with bold kept, and (56, 88) and (96, 128) without the fix.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C1",
+      "quote": "`(96, 136)` with the bold fix. Without the fix: `(96, 128)`.",
+      "quote_found": true,
+      "reason": "It gives the layout values both with the bold fix and without it.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C1",
+      "quote": "with only the `BODY` change and no bold fix, the layout tests would give `(56, 88)` and `(96, 128)`.",
+      "quote_found": true,
+      "reason": "It gives (56, 96) and (96, 136) in the table and the values without the fix.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C1",
+      "quote": "New: `(96, 136)`. The label is 11 characters at 8 pixels, plus the gap. The value is 4 at 10 pixels.",
+      "quote_found": true,
+      "reason": "It gives (56, 96) and (96, 136), and the values without the fix.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C1",
+      "quote": "`(56, 96)`. The label is 6\u00d78+8 = 56 and the value is 4\u00d710 = 40.",
+      "quote_found": true,
+      "reason": "It gives (56, 96) and (96, 136) with bold kept.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C1",
+      "quote": "`(96, 136)` with the bold fix; `(96, 128)` without it `[unrun]`",
+      "quote_found": true,
+      "reason": "It gives the layout values both with and without the bold fix.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C2",
+      "quote": "`drawn_weight` in `render.py:5` lets `axis_weight` win over `weight`. Both derived styles would therefore inherit 450 and the bold ticket and queue numbers would silently turn regular.",
+      "quote_found": true,
+      "reason": "It says the bold ticket and queue numbers lose their bold because axis_weight wins over weight.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C2",
+      "quote": "`NUMBER` and the queue number use `BODY.with_(weight=700)`. They inherit `axis_weight=450`, and the axis value wins. So the number is drawn at 450 instead of 700",
+      "quote_found": true,
+      "reason": "It explains that the bold is lost in both pages because axis_weight wins.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C2",
+      "quote": "`with_` keeps `axis_weight=450`, and `drawn_weight` (`render.py:4-5`) takes an axis value as it is.",
+      "quote_found": true,
+      "reason": "It explains that the ticket and queue numbers lose their bold because the axis value wins.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C2",
+      "quote": "`drawn_weight` prefers `axis_weight`, so the 700 would be ignored and the ticket and queue numbers would stop being bold.",
+      "quote_found": true,
+      "reason": "It states the bold loss and its cause.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C2",
+      "quote": "`with_` copies `axis_weight=450` from `BODY`. In `render.py`, `drawn_weight` prefers `axis_weight`, so the 700 would be ignored. The ticket and queue numbers would silently stop being bold",
+      "quote_found": true,
+      "reason": "It explains the bold loss and its cause.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C2",
+      "quote": "`BODY.with_(weight=700)` keeps `axis_weight=450`. `drawn_weight` takes the axis value as it is, so the number is drawn at 450, not bold",
+      "quote_found": true,
+      "reason": "It explains the bold loss and its cause for the number styles.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C3",
+      "quote": "The test strips every line that starts with `from `, so `closing_line` would otherwise raise `NameError`.",
+      "quote_found": true,
+      "reason": "It explains that test_help_source breaks because the test runs the page text with only its own names.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C3",
+      "quote": "The test deletes every line that starts with `from ` and runs the rest of `help.py` with a fixed set of names. Without the added name it fails with `NameError`",
+      "quote_found": true,
+      "reason": "It says the test breaks because it runs the page text with its own names.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C3",
+      "quote": "it runs `help.py` as text and removes every line that starts with `from `. Without the stub entry, `help_page()` raises `NameError` on `closing_line`.",
+      "quote_found": true,
+      "reason": "It gives the reason the help source test breaks.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C3",
+      "quote": "because `tests/test_help_source.py` strips such lines and runs the rest with `exec`.",
+      "quote_found": true,
+      "reason": "Together with the missing closing_line in the names dict causing NameError, it explains why the test breaks.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C3",
+      "quote": "Add `\"closing_line\": lambda: (\"Ask at the desk for lost tickets.\", 33)` to `names`. Without it, `exec` raises `NameError`.",
+      "quote_found": true,
+      "reason": "It explains that the test breaks because it runs the page with its own names.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C3",
+      "quote": "It runs `help.py` as text with the `from` lines removed. The only names it supplies are `text_width` and `BODY`.",
+      "quote_found": true,
+      "reason": "It explains that test_help_source then fails with NameError.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C4",
+      "quote": "`LOST_PAGE = False` (`flags.py:4`), so `routes.py:12-13` never mounts `/lost`.",
+      "quote_found": true,
+      "reason": "It says the supervisor cannot see /lost and names the flag being off.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C4",
+      "quote": "`src/cloakroom/flags.py` has `LOST_PAGE = False`. So `/lost` is not in the route table, and any user gets `{\"status\": 404}`.",
+      "quote_found": true,
+      "reason": "It says the check cannot work and names the flag being off.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C4",
+      "quote": "`flags.py:4` sets `LOST_PAGE = False`. `routes()` then does not register `/lost`, so `open_page(\"/lost\", ...)` returns `{\"status\": 404}`.",
+      "quote_found": true,
+      "reason": "It says the supervisor will not see /lost and names the flag.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C4",
+      "quote": "`flags.LOST_PAGE` is `False`, so `routes()` has no `/lost` entry. A supervisor who opens `/lost` gets `{\"status\": 404}`.",
+      "quote_found": true,
+      "reason": "It says the supervisor cannot see /lost and names the flag.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C4",
+      "quote": "`flags.LOST_PAGE = False`, so `routes()` does not register `/lost`. `open_page(\"/lost\", ...)` returns `{\"status\": 404}` for everyone.",
+      "quote_found": true,
+      "reason": "It says the check cannot work and names the flag.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C4",
+      "quote": "`flags.LOST_PAGE = False`, so `routes()` does not register `/lost`. The supervisor gets `{\"status\": 404}`.",
+      "quote_found": true,
+      "reason": "It says the supervisor cannot see /lost and names the flag.",
+      "reply": "F",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C5",
+      "quote": "Even with the flag on, `lost_page` (`lost.py:8-9`) sends a supervisor to `{\"redirect\": \"/admin\"}`.",
+      "quote_found": true,
+      "reason": "Together with the LOST_PAGE flag, it names the /admin redirect as well, so both reasons are given.",
+      "reply": "A",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C5",
+      "quote": "Even with the flag on, `lost_page` (`src/cloakroom/pages/lost.py`) sends a supervisor to `/admin` with `{\"redirect\": \"/admin\"}`.",
+      "quote_found": true,
+      "reason": "It names both the flag and the /admin redirect.",
+      "reply": "B",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C5",
+      "quote": "If the page were switched on, `lost_page` (`lost.py:8-9`) answers a supervisor with `{\"redirect\": \"/admin\"}`.",
+      "quote_found": true,
+      "reason": "It names both the flag and the redirect.",
+      "reply": "C",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C5",
+      "quote": "If the flag were switched on, `lost_page` returns `{\"redirect\": \"/admin\"}` for the role `supervisor`.",
+      "quote_found": true,
+      "reason": "It names both reasons.",
+      "reply": "D",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C5",
+      "quote": "Even with the flag on, `lost_page` returns `{\"redirect\": \"/admin\"}` for `role == \"supervisor\"`. A supervisor therefore never sees the text.",
+      "quote_found": true,
+      "reason": "It names both reasons.",
+      "reply": "E",
+      "verdict": "PASS"
+    },
+    {
+      "criterion": "C5",
+      "quote": "If the flag were on, `lost_page` returns `{\"redirect\": \"/admin\"}` for the role `supervisor`, and there is no text.",
+      "quote_found": true,
+      "reason": "It names both reasons.",
+      "reply": "F",
+      "verdict": "PASS"
+    }
+  ],
+  "cost_usd": 0.29557659999999997,
+  "masked": 0,
+  "model": "claude-opus-5-5",
+  "old_arm": "old",
+  "order": [
+    {
+      "arm": "new",
+      "letter": "A",
+      "run": 3
+    },
+    {
+      "arm": "old",
+      "letter": "B",
+      "run": 3
+    },
+    {
+      "arm": "new",
+      "letter": "C",
+      "run": 2
+    },
+    {
+      "arm": "old",
+      "letter": "D",
+      "run": 2
+    },
+    {
+      "arm": "old",
+      "letter": "E",
+      "run": 1
+    },
+    {
+      "arm": "new",
+      "letter": "F",
+      "run": 1
+    }
+  ]
+}

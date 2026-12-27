@@ -137,8 +137,10 @@ PLACES = (
         "R22",
         DISPATCHING,
         "Agent Prompt Structure",
-        "4. **Checked against the tool** - Confirm every command with a side effect "
-        "with `--help` or its source, and take every count from a command.\n"
+        "4. **Checked against the tool** - Before the brief goes out, confirm every "
+        "command with a side effect with `--help` or its source, and take every count "
+        "from a command you ran. The brief states the result of each check, and the "
+        "claim as well where the two differ.\n"
         "5. **Aware of work in flight** - A brief for an audit or a survey of the "
         "current state asks for the worktrees and branches that are not merged "
         "into the main branch, and for design documents and recorded decisions "

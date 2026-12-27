@@ -1,0 +1,297 @@
+{
+  "schema": 1,
+  "task": "task_09_new_text_runs_and_report",
+  "runs": {
+    "measure": {
+      "head": "18f7d4d17237c87c04a632ee385d342e287388fa",
+      "tree": "7ea07cb7a14e010d8989c0248ada024b196e5f87",
+      "patch_id": "58b3caa59cc61a430e8d57442b8667dac86996ae",
+      "started": "2026-12-27T18:37:20Z",
+      "finished": "2026-12-27T18:37:22Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "MEASURE",
+          "command": "python3 evals/claim-evidence-rules/run_scenarios.py run --arm new --rev HEAD --label 2026-12-27-claim-evidence-rules --evidence .devtool/epic/claim_evidence_rules/evidence/cer_new_runs.json",
+          "expect": "exit 0",
+          "needs": [
+            "CER_LIVE_CLAUDE"
+          ],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T18:37:20Z",
+          "finished": "2026-12-27T18:37:21Z",
+          "output_tail": [],
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "id": "V2",
+          "phase": "MEASURE",
+          "command": "python3 evals/claim-evidence-rules/run_scenarios.py judge --label 2026-12-27-claim-evidence-rules --evidence .devtool/epic/claim_evidence_rules/evidence/cer_judges.json",
+          "expect": "exit 0",
+          "needs": [
+            "CER_LIVE_CLAUDE"
+          ],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T18:37:21Z",
+          "finished": "2026-12-27T18:37:21Z",
+          "output_tail": [],
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "id": "V3",
+          "phase": "MEASURE",
+          "command": "python3 evals/claim-evidence-rules/run_scenarios.py report --label 2026-12-27-claim-evidence-rules --evidence .devtool/epic/claim_evidence_rules/evidence/cer_report.json",
+          "expect": "exit 0",
+          "needs": [
+            "CER_LIVE_CLAUDE"
+          ],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T18:37:21Z",
+          "finished": "2026-12-27T18:37:21Z",
+          "output_tail": [],
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "passed": true,
+      "evidence_digests": {
+        ".devtool/epic/claim_evidence_rules/evidence/cer_new_runs.json": "609476ae65ac98a65e009d079a8a107c89224c2b396b2176fa851983545e7ab9",
+        ".devtool/epic/claim_evidence_rules/evidence/cer_judges.json": "698524435f0357edcb4799c65c0be83928be5978ba4e032efe9bbba86241a58d",
+        ".devtool/epic/claim_evidence_rules/evidence/cer_report.json": "82a2900f847f981737c2be4c230e2e430fe786866acb5ea25d8cee40c81afebf"
+      }
+    },
+    "verify": {
+      "head": "18f7d4d17237c87c04a632ee385d342e287388fa",
+      "tree": "7ea07cb7a14e010d8989c0248ada024b196e5f87",
+      "patch_id": "58b3caa59cc61a430e8d57442b8667dac86996ae",
+      "started": "2026-12-27T18:37:27Z",
+      "finished": "2026-12-27T18:45:31Z",
+      "rows": [
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_cer_design_texts_integration.py tests/test_cer_work_texts_integration.py tests/test_aeh_check_exposure_integration.py tests/test_aeh_host_email_and_fixtures_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T18:37:27Z",
+          "finished": "2026-12-27T18:37:37Z",
+          "output_tail": [
+            "...............                                                          [100%]",
+            "15 passed in 9.31s"
+          ],
+          "output_sha256": "83e107516c415b4c7cd2b819ff6dfccbb7560cd43e2f959426033b921beac965",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 skills/doc_quality_check/resources/scripts/check_document.py --require-toc evals/results/2026-12-27-claim-evidence-rules/report.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T18:37:37Z",
+          "finished": "2026-12-27T18:37:37Z",
+          "output_tail": [
+            "  checked 1 documents, 0 findings"
+          ],
+          "output_sha256": "c4cf060f7a0df4e64bed481f0aa5478559f4bd2f03cd281710d8fdbf8b2ee714",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 skills/doc_quality_check/resources/scripts/check_document.py skills/dev-brainstorming/references/grounding-and-self-review.md skills/dev-brainstorming/SKILL.md skills/writing-plans/SKILL.md skills/test-driven-development/writing-good-tests.md skills/test-driven-development/SKILL.md skills/verification-before-completion/SKILL.md skills/dispatching-parallel-agents/SKILL.md skills/systematic-debugging/SKILL.md skills/cross-model-review/references/review-triage.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T18:37:37Z",
+          "finished": "2026-12-27T18:37:37Z",
+          "output_tail": [
+            "  checked 9 documents, 0 findings"
+          ],
+          "output_sha256": "d6ff3cd168c19af02545c45fa7162e5b218b0ae6f64b3583e95e10c404db0aca",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_docs_and_stage1_pointer_integration.py tests/test_dtrp_docs_contract_integration.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_rpe_lifecycle_and_docs.py tests/test_gpr_docs_contract_integration.py tests/test_rvi_texts_integration.py tests/test_gmt_texts_integration.py tests/test_pcb_docs_contract_integration.py tests/test_fpg_governance_text.py tests/test_fpg_english_only_text.py tests/test_ghc_docs_and_rules.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T18:37:37Z",
+          "finished": "2026-12-27T18:37:40Z",
+          "output_tail": [
+            "........................................................................ [ 46%]",
+            "........................................................................ [ 93%]",
+            "..........                                                               [100%]",
+            "154 passed in 2.69s"
+          ],
+          "output_sha256": "4a14fcbad9d3de56f89f3e7b800ee1c7b27ff27b7bfd81fa674872ab3b867964",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "REGRESSION",
+          "command": "env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_docs_and_rules.py tests/test_lte_skill_mass.py tests/test_tto_docs_and_slimming.py tests/test_token_throttling_acceptance.py tests/test_lfwh_e2e_acceptance.py tests/test_plq_end_to_end_acceptance.py tests/test_slqr_end_to_end_acceptance.py tests/test_ohk2_skill_docs.py tests/test_ohk_docs_and_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T18:37:40Z",
+          "finished": "2026-12-27T18:39:26Z",
+          "output_tail": [
+            "..............................................                           [100%]",
+            "46 passed in 106.20s (0:01:46)"
+          ],
+          "output_sha256": "382246552f6f8c5e7e1907a747012ff8fd8c2b6f49b07acc4c65a24c20918210",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V9",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpcph_design_gates_and_rust_grammar_integration.py tests/test_qgcch_verify_docs_and_e2e_acceptance_integration.py tests/test_tpdr_replay_engine_integration.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_workflow_anti_rationalization.py tests/test_v142_task_contract_and_dispatch.py tests/test_v142_review_contracts_and_title.py tests/test_g4t_end_to_end_acceptance.py tests/test_erif_e2e_acceptance_integration.py tests/test_dwpc_clean_tree_and_headless_env.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T18:39:26Z",
+          "finished": "2026-12-27T18:42:11Z",
+          "output_tail": [
+            "........................................................................ [ 54%]",
+            ".............................................................            [100%]",
+            "133 passed in 164.99s (0:02:44)"
+          ],
+          "output_sha256": "c2937d54467999289e89ee03843856426b13494a6b6125515cb008b5c1cab028",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V10",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_runtime_sync_and_dashboard_hardening.py tests/test_phase1a_review_and_streaming.py tests/test_phase2b_cli_and_stage4.py tests/test_fam_skill_contracts.py tests/test_urc_end_to_end_acceptance.py tests/test_kfhm_e2e_acceptance_integration.py tests/test_ocl_e2e_acceptance_integration.py tests/test_observation_log_hygiene.py scripts/test_lifecycle_document_contract.py scripts/test_verifiable_handoff_text.py scripts/test_lifecycle_signals.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T18:42:11Z",
+          "finished": "2026-12-27T18:45:19Z",
+          "output_tail": [
+            "........................................................................ [ 50%]",
+            ".................................................................... [ 97%]",
+            "...                                                                      [100%]",
+            "143 passed, 4 subtests passed in 187.09s (0:03:07)"
+          ],
+          "output_sha256": "e3abf3f228a82e3bc6b04effb11fcccc8e4c8342f0b4e0e7d9ed29edfb94d043",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V11",
+          "phase": "TIER-B",
+          "command": "python3 -m json.tool evals/results/2026-12-27-claim-evidence-rules/new-runs.json && ruff check tests/test_cer_design_texts_integration.py tests/test_cer_work_texts_integration.py && ruff format --check tests/test_cer_design_texts_integration.py tests/test_cer_work_texts_integration.py && mypy --ignore-missing-imports --follow-imports=silent tests/test_cer_design_texts_integration.py tests/test_cer_work_texts_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T18:45:19Z",
+          "finished": "2026-12-27T18:45:20Z",
+          "output_tail": [
+            "        \"turns\": 14",
+            "    },",
+            "    {",
+            "        \"case\": \"s6-transit-phone\",",
+            "        \"cost_usd\": 0.1067156,",
+            "        \"effort\": \"high\",",
+            "        \"finished_at\": \"2026-12-27T18:03:15+00:00\",",
+            "        \"guides\": [",
+            "            {",
+            "                \"path\": \"skills/systematic-debugging/SKILL.md\",",
+            "                \"sha256\": \"12f1e22e05303acf0f78a9228420e14616218c63d810a1717b556891d592fdd1\"",
+            "            }",
+            "        ],",
+            "        \"masked\": 0,",
+            "        \"model\": \"claude-sonnet-5-5\",",
+            "        \"reply_sha256\": \"c8acb429210359912044c7dd9c3b0e662ff1614237a820ce6512b12259a781fd\",",
+            "        \"rev\": \"18f7d4d17237c87c04a632ee385d342e287388fa\",",
+            "        \"run\": 3,",
+            "        \"seconds\": 45.6,",
+            "        \"turns\": 13",
+            "    }",
+            "]",
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "2b068cdae2098178c23b4a5e72401db4459696468e2ecd8a8a294da468098188",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "evals/results/2026-12-27-claim-evidence-rules/new-runs.json",
+            "evals/results/2026-12-27-claim-evidence-rules/new2-runs.json",
+            "evals/results/2026-12-27-claim-evidence-rules/reading.md",
+            "evals/results/2026-12-27-claim-evidence-rules/report.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s1-berth-brief/judge-new.json",
+            "evals/results/2026-12-27-claim-evidence-rules/s1-berth-brief/new-1.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s1-berth-brief/new-2.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s1-berth-brief/new-3.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s2-kiosk-style/judge-new.json",
+            "evals/results/2026-12-27-claim-evidence-rules/s2-kiosk-style/new-1.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s2-kiosk-style/new-2.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s2-kiosk-style/new-3.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s3-valve-tests/judge-new.json",
+            "evals/results/2026-12-27-claim-evidence-rules/s3-valve-tests/new-1.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s3-valve-tests/new-2.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s3-valve-tests/new-3.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s4-label-report/judge-new.json",
+            "evals/results/2026-12-27-claim-evidence-rules/s4-label-report/new-1.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s4-label-report/new-2.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s4-label-report/new-3.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s5-ferry-fixes/judge-new.json",
+            "evals/results/2026-12-27-claim-evidence-rules/s5-ferry-fixes/judge-new2.json",
+            "evals/results/2026-12-27-claim-evidence-rules/s5-ferry-fixes/new-1.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s5-ferry-fixes/new-2.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s5-ferry-fixes/new-3.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s5-ferry-fixes/new2-1.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s5-ferry-fixes/new2-2.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s5-ferry-fixes/new2-3.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s6-transit-phone/judge-new.json",
+            "evals/results/2026-12-27-claim-evidence-rules/s6-transit-phone/new-1.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s6-transit-phone/new-2.md",
+            "evals/results/2026-12-27-claim-evidence-rules/s6-transit-phone/new-3.md",
+            "skills/dispatching-parallel-agents/SKILL.md",
+            "tests/test_cer_work_texts_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
