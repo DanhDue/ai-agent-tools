@@ -30,6 +30,7 @@ import fcntl
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -844,6 +845,17 @@ def parse_runner_args(argv: Sequence[str]) -> RunnerConfig:
     )
 
 
+def _limit_hint(cfg: RunnerConfig, peak_rss_mb: float, option: str) -> str:
+    """The text that follows the first sentence of a KILLED line."""
+    runner = shlex.quote(str(Path(__file__).resolve()))
+    return (
+        ". This is a limit of the runner, not a test failure."
+        f" Highest memory seen: {peak_rss_mb:.0f} MB of {cfg.max_pgid_rss_mb} MB."
+        f" To raise the limit: python3 {runner} --profile {cfg.profile}"
+        f" {option} -- <command>"
+    )
+
+
 def execute_supervised(cfg: RunnerConfig) -> int:
     if not cfg.cwd.is_dir():
         _eprint(f"BLOCKED: working directory does not exist: {cfg.cwd}")
@@ -904,6 +916,7 @@ def execute_supervised(cfg: RunnerConfig) -> int:
         pgid = proc.pid
         start_ts = time.monotonic()
         prev_rss = 0.0
+        peak_rss_mb = 0.0
         prev_poll_ts = start_ts
         poll_interval = 0.5
 
@@ -927,12 +940,15 @@ def execute_supervised(cfg: RunnerConfig) -> int:
             if elapsed > cfg.wall_timeout_secs:
                 _kill_pgid(pgid, graceful_first=False)
                 proc.wait()
+                hint = _limit_hint(cfg, peak_rss_mb, "--wall-timeout-secs <seconds>")
                 _eprint(
                     f"KILLED: PGID {pgid} exceeded {cfg.wall_timeout_secs:.1f}s wall timeout"
+                    f"{hint}"
                 )
                 return 124
 
             rss_mb = _measure_pgid_rss_mb(pgid)
+            peak_rss_mb = max(peak_rss_mb, rss_mb)
             dt = max(0.05, now_ts - prev_poll_ts)
             velocity = (rss_mb - prev_rss) / dt
             prev_rss = rss_mb
@@ -941,9 +957,10 @@ def execute_supervised(cfg: RunnerConfig) -> int:
             if rss_mb > float(cfg.max_pgid_rss_mb):
                 _kill_pgid(pgid, graceful_first=False)
                 proc.wait()
+                hint = _limit_hint(cfg, peak_rss_mb, "--max-pgid-rss-mb <megabytes>")
                 _eprint(
                     f"KILLED: PGID {pgid} ({rss_mb:.1f} MB) exceeded "
-                    f"{cfg.max_pgid_rss_mb} MB RSS ceiling"
+                    f"{cfg.max_pgid_rss_mb} MB RSS ceiling{hint}"
                 )
                 return 137
 
