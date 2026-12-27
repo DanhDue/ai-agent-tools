@@ -190,6 +190,14 @@
         "pattern": "^[a-z0-9_]+$"
       }
     },
+    "test_suite_capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9_]+$"
+      }
+    },
     "capabilities": {
       "type": "object",
       "additionalProperties": false,

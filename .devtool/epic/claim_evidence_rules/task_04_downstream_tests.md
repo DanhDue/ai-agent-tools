@@ -1,13 +1,13 @@
 ---
 id: "task_04_downstream_tests"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "claim_evidence_rules"
 dueDate: null
 created: "2026-12-27T00:00:00Z"
-modified: "2026-12-27T00:00:00Z"
-completedAt: null
+modified: "2026-12-27T15:26:53Z"
+completedAt: "2026-12-27T15:26:53Z"
 labels: ["feature", "bugfix", "architecture"]
 order: "a04"
 review_tier: "full"
@@ -137,17 +137,17 @@ Then it ends with the verdict of its own checks and prints no "GATE_NOTE:"
 
 ## Definition of Done
 
-- [ ] A file that git ignores is no candidate, a new file that is not added yet is one (V2)
-- [ ] An epic gate prints one note with the number, three names and the rest (V2)
-- [ ] With the field the note is gone and `pr` runs no `downstream_tests` step (V2)
-- [ ] A wrong value of the field is refused with the names that exist (V2)
-- [ ] A failing search does not change the gate (V2)
-- [ ] The manifest of this repository has the field and passes the validator (V2)
-- [ ] The documents describe the field and its limit (V7)
-- [ ] The suites that read the gate output or the manifests pass without a change (V3, V4, V5, V6)
-- [ ] Each new test of a RED row failed on the code before the change, for the reason that the task describes (V1)
-- [ ] The static checks pass on the files of this task (V8)
-- [ ] The 6 assigned scenarios pass with a fresh JUnit report at `build/test-results/cer-task-04.xml` (V9)
+- [x] A file that git ignores is no candidate, a new file that is not added yet is one (V2) — V2 exit 0, 6 passed; `test_cer_hp_05` returns the tracked and the new test, not `old_copy/`
+- [x] An epic gate prints one note with the number, three names and the rest (V2) — V2 exit 0, 6 passed; `test_cer_hp_06` sees one `GATE_NOTE:` line and the same text in the JSON `warnings`
+- [x] With the field the note is gone and `pr` runs no `downstream_tests` step (V2) — V2 exit 0, 6 passed; `test_cer_ec_04` sees no note in `epic`, only `test` in `pr`
+- [x] A wrong value of the field is refused with the names that exist (V2) — V2 exit 0, 6 passed; `test_cer_fr_02` sees one `invalid_test_suite_capabilities` finding for each of 3 wrong values
+- [x] A failing search does not change the gate (V2) — V2 exit 0, 6 passed; `test_cer_fr_03` ends with `GATE_VERDICT: PASS` and no `GATE_NOTE:`
+- [x] The manifest of this repository has the field and passes the validator (V2) — V2 exit 0, 6 passed; `validate_python_quality.py` exit 0 for `pr` and `epic`
+- [x] The documents describe the field and its limit (V7) — V7 exit 0, 2 documents, 0 findings
+- [x] The suites that read the gate output or the manifests pass without a change (V3, V4, V5, V6) — V3, V4, V5, V6 exit 0; no existing test file changed
+- [x] Each new test of a RED row failed on the code before the change, for the reason that the task describes (V1) — V1 exit 1, `AssertionError`: the old walk also returned `old_copy/tests/test_store.py`
+- [x] The static checks pass on the files of this task (V8) — V8 exit 0: ruff check, ruff format --check, mypy on 3 files
+- [x] The 6 assigned scenarios pass with a fresh JUnit report at `build/test-results/cer-task-04.xml` (V9) — V9 exit 0, 6 tests, 0 failures in the report
 
 ## Dependencies & Blockers
 
