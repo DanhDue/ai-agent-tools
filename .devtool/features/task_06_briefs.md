@@ -115,7 +115,8 @@ Then it exits 0 and holds ".devtool/epic/demo/task_77_missing.md does not exist"
 |----|-------|---------|--------|-------|
 | V1 | RED | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_cer_briefs_integration.py::test_cer_hp_08_the_brief_for_a_programmer_names_the_file_that_the_gate_reads` | exit 1; contains "AssertionError" | — |
 | V2 | GREEN | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_cer_briefs_integration.py` | exit 0; contains "passed" | — |
-| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py tests/test_fam_runner_arbiter.py tests/test_fam_lifecycle_hooks.py` | exit 0; contains "passed" | — |
+| V3 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_runner_arbiter.py tests/test_fam_lifecycle_hooks.py` | exit 0; contains "passed" | — |
+| V12 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py` | exit 0; contains "passed" | — |
 | V4 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_runner_personas.py tests/test_fpg_checkpoint_and_briefs.py tests/test_fpg_governance_text.py tests/test_fpg_acceptance.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_gmt_red_kind_integration.py` | exit 0; contains "passed" | — |
 | V5 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_erif_runner_isolation_and_preflight_integration.py tests/test_erif_e2e_acceptance_integration.py` | exit 0; contains "passed" | — |
 | V6 | REGRESSION | `python3 -m pytest -q --tb=short --maxfail=3 scripts/test_resume_context.py scripts/test_verifiable_handoff_text.py tests/test_rsdh_orchestration.py tests/test_assistant_orchestrator_handoff.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_dtf_end_to_end_integration.py tests/test_dtf_receipt_reuse_integration.py tests/test_dtf_saved_work_integration.py tests/test_vint_reports_and_briefs_integration.py` | exit 0; contains "passed" | — |
@@ -165,7 +166,7 @@ Then it exits 0 and holds ".devtool/epic/demo/task_77_missing.md does not exist"
 - [ ] Two briefs and two prompts ask for the verdict on the tag, from one source (V2)
 - [ ] The fixer is told to stay with the finding, and every writing worker that shared memory is not theirs (V2)
 - [ ] `skills/dev-implementation/SKILL.md` has at most 4,470 words (V5)
-- [ ] The suites that read briefs, prompts and the changed documents pass without a change (V3, V4, V5, V6, V7, V8, V9)
+- [ ] The suites that read briefs, prompts and the changed documents pass without a change (V3, V4, V5, V6, V7, V8, V9, V12)
 - [ ] Each new test of a RED row failed on the code before the change, for the reason that the task describes (V1)
 - [ ] The static checks pass on the files of this task (V10)
 - [ ] The 7 assigned scenarios pass with a fresh JUnit report at `build/test-results/cer-task-06.xml` (V11)
