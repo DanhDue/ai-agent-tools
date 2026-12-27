@@ -2829,14 +2829,16 @@ def cards_without_epic_file(root: Path, epic_dir: str, labels: set[str]) -> list
     return sorted(cards)
 
 
-def _last_commit_of_epic_file(root: Path, epic_dir: str, name: str) -> str:
+def _last_commit_of_epic_file(root: Path, epic_dir: str, name: str) -> str | None:
     """Short id of the last commit that changed an epic file, side branches included.
 
-    Empty when git is missing, fails or finds no commit.
+    The name is read literally, never as a pattern. Empty when git finds no commit;
+    `None` when git is missing or fails.
     """
     try:
         text = _git_text(
             root,
+            "--literal-pathspecs",
             "log",
             "-1",
             "--full-history",
@@ -2845,17 +2847,8 @@ def _last_commit_of_epic_file(root: Path, epic_dir: str, name: str) -> str:
             f".devtool/epic/{epic_dir}/{name}",
         )
     except RuntimeError:
-        return ""
+        return None
     return text.strip()
-
-
-def _git_answers(root: Path) -> bool:
-    """True when `git log` runs in `root`."""
-    try:
-        _git_text(root, "log", "-1", "--format=%h")
-    except RuntimeError:
-        return False
-    return True
 
 
 def render_epic_tasks(
@@ -2936,9 +2929,9 @@ def render_epic_tasks(
             )
             continue
         reason = (
-            "but git has no record of it in the epic folder"
-            if _git_answers(root)
-            else "and git could not be asked"
+            "and git could not be asked"
+            if commit is None
+            else "but git has no record of it in the epic folder"
         )
         print(f"Kept: {shown} has the label of epic {epic_dir}, {reason}")
 

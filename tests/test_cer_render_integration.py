@@ -88,8 +88,20 @@ def test_cer_hp_04_render_removes_the_copy_of_a_renamed_task_and_keeps_a_card_th
     )
     vint_support.git(repo, "mv", old, f"{EPIC_DIR}/task_02_renamed.md")
     renamed = vint_support.commit(repo, "[DEMO] Rename the task", {})
+    pattern_match = f"{EPIC_DIR}/task_w_notes.md"
+    vint_support.commit(
+        repo, "[DEMO] Add a notes task", {pattern_match: card("task_w_notes")}
+    )
+    vint_support.commit(repo, "[DEMO] Remove the notes task", {pattern_match: None})
+    assert (
+        vint_support.git(
+            repo, "log", "-1", "--format=%h", "--", f"{EPIC_DIR}/task_[wip]_notes.md"
+        )
+        != ""
+    ), "the fixture needs a name that git reads as a pattern of a file with history"
     kept = {
         f"{FEATURES}/task_03_draft.md": card("task_03_draft"),
+        f"{FEATURES}/task_[wip]_notes.md": card("task_[wip]_notes"),
         f"{FEATURES}/task_90_by_hand.md": card("task_90_by_hand"),
         f"{FEATURES}/task_90_by_hand.vi.md": card("task_90_by_hand"),
     }
@@ -109,6 +121,7 @@ def test_cer_hp_04_render_removes_the_copy_of_a_renamed_task_and_keeps_a_card_th
     expected = [
         removed,
         kept_line(f"{FEATURES}/task_03_draft.md"),
+        kept_line(f"{FEATURES}/task_[wip]_notes.md"),
         kept_line(f"{FEATURES}/task_90_by_hand.md"),
     ]
     for line in expected:
@@ -208,21 +221,29 @@ def test_cer_fr_01_render_deletes_nothing_when_git_cannot_answer(
     """[CER-FR-01] [Tier C - Integration] render deletes nothing when git cannot answer"""
     real_git = shutil.which("git")
     assert real_git is not None, "git is not on PATH"
-    fake_bin = tmp_path / "fake_bin"
-    fake_bin.mkdir()
-    fake = fake_bin / "git"
-    fake.write_text(
-        '#!/bin/sh\nfor arg in "$@"; do [ "$arg" = log ] && exit 128; done\n'
-        f'exec "{real_git}" "$@"\n',
-        encoding="utf-8",
-    )
-    fake.chmod(0o755)
+
+    def fake_git_dir(name: str, failing_argument: str) -> Path:
+        """A folder with a `git` that exits 128 on `failing_argument` and is the real git otherwise."""
+        folder = tmp_path / name
+        folder.mkdir()
+        fake = folder / "git"
+        fake.write_text(
+            f'#!/bin/sh\nfor arg in "$@"; do [ "$arg" = {failing_argument} ] && exit 128; done\n'
+            f'exec "{real_git}" "$@"\n',
+            encoding="utf-8",
+        )
+        fake.chmod(0o755)
+        return folder
+
+    fake_bin = fake_git_dir("fake_bin", "log")
+    history_bin = fake_git_dir("history_bin", "--full-history")
     empty_bin = tmp_path / "empty_bin"
     empty_bin.mkdir()
     path = os.environ["PATH"]
     cases = {
         "no repository": (False, path),
         "failing git log": (True, f"{fake_bin}{os.pathsep}{path}"),
+        "failing history query": (True, f"{history_bin}{os.pathsep}{path}"),
         "no git program": (True, str(empty_bin)),
     }
     module = vint_support.load_script_module("sync_task_status")
