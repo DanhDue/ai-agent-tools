@@ -263,3 +263,4 @@
 | 2026-12-27T10:08:50.552801+00:00 | claim_evidence_rules | 1 | acf7203a | Spec approved with D1 to D4 as recommended (option 1 each); 2604 joins as R27; Non-Goals unchanged |  | developer |
 | 2026-12-27T11:02:07.698545+00:00 | claim_evidence_rules | 2 | 802fddf8 | Ten tasks, six AC-changing errata (SE-01 to SE-05, SE-07); Handoff Mode; Principal Review with Kiro |  | developer |
 | 2026-12-27T11:29:23.654924+00:00 | claim_evidence_rules | 2 | b0a9354c | Passed Principal Review round 2 (Kiro) and packaged |  | developer |
+| 2026-12-27T13:17:02.739994+00:00 | claim_evidence_rules | 3 | cdf4f383 | Execution order auto-resolved: 01, 02, (03, 04), 05, 06, (07, 08), 09, 10 |  | developer |
