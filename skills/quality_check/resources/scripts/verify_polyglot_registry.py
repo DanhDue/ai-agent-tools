@@ -134,6 +134,8 @@ _DOWNSTREAM_IGNORED_DIRS: frozenset[str] = frozenset(
         ".eggs",
     }
 )
+# A warning of a provider that starts so is shown as a GATE_NOTE line in the compact output.
+_DOWNSTREAM_NOTE_PREFIX = "downstream_tests is not part of profile "
 _GENERIC_PY_STEMS: frozenset[str] = frozenset(
     {
         "__init__",
@@ -2367,6 +2369,42 @@ def _is_python_test_path(rel_path: str) -> bool:
     )
 
 
+def _downstream_candidates(root: Path) -> list[str]:
+    """Repo-relative files that may be a downstream test: what git tracks or does not ignore.
+
+    Without git, or when git fails, the folder tree is walked instead.
+    """
+    listed: set[str] | None = None
+    try:
+        proc = subprocess.run(
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            cwd=str(root),
+            capture_output=True,
+            check=False,
+        )
+    except (subprocess.SubprocessError, OSError):
+        proc = None
+    if proc is not None and proc.returncode == 0:
+        listed = set()
+        for raw in proc.stdout.split(b"\0"):
+            rel = _normalize_repo_rel_path(os.fsdecode(raw))
+            if rel and (root / rel).is_file():
+                listed.add(rel)
+    if listed is None:
+        listed = set()
+        for dirpath, dirnames, filenames in os.walk(str(root), topdown=True):
+            dirnames[:] = [d for d in dirnames if d not in _DOWNSTREAM_IGNORED_DIRS]
+            listed.update(
+                (Path(dirpath) / fname).relative_to(root).as_posix()
+                for fname in filenames
+            )
+    return sorted(
+        rel
+        for rel in listed
+        if _DOWNSTREAM_IGNORED_DIRS.isdisjoint(PurePosixPath(rel).parts)
+    )
+
+
 def discover_downstream_test_targets(
     repo_root: Path,
     changed_files: Sequence[str],
@@ -2419,74 +2457,67 @@ def discover_downstream_test_targets(
         return []
 
     discovered: list[str] = []
-    for dirpath, dirnames, filenames in os.walk(str(root), topdown=True):
-        dirnames[:] = sorted(d for d in dirnames if d not in _DOWNSTREAM_IGNORED_DIRS)
-        for fname in sorted(filenames):
-            if not (
-                (fname.startswith("test_") and fname.endswith(".py"))
-                or fname.endswith("_test.py")
-            ):
-                continue
-            full_path = Path(dirpath) / fname
-            rel_test = full_path.relative_to(root).as_posix()
+    for rel_test in _downstream_candidates(root):
+        fname = PurePosixPath(rel_test).name
+        if not (
+            (fname.startswith("test_") and fname.endswith(".py"))
+            or fname.endswith("_test.py")
+        ):
+            continue
+        full_path = root / rel_test
 
-            # 1. Delimited filename stem match
-            test_stem = PurePosixPath(fname).stem
-            stem_tokens = {tok for tok in re.split(r"[_-]+", test_stem) if tok}
-            if leaf_stems & stem_tokens:
-                discovered.append(rel_test)
-                continue
+        # 1. Delimited filename stem match
+        test_stem = PurePosixPath(fname).stem
+        stem_tokens = {tok for tok in re.split(r"[_-]+", test_stem) if tok}
+        if leaf_stems & stem_tokens:
+            discovered.append(rel_test)
+            continue
 
-            # 2. AST import match & literal path reference match
-            try:
-                source = full_path.read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                continue
+        # 2. AST import match & literal path reference match
+        try:
+            source = full_path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
 
-            if any(ref in source for ref in path_refs):
-                discovered.append(rel_test)
-                continue
+        if any(ref in source for ref in path_refs):
+            discovered.append(rel_test)
+            continue
 
-            matched_ast = False
-            try:
-                tree = ast.parse(source, filename=rel_test)
-            except SyntaxError:
-                tree = None
-            if tree is not None:
-                for node in ast.walk(tree):
-                    if isinstance(node, ast.Import):
-                        for alias in node.names:
-                            name = alias.name
-                            if (
-                                name in full_modules
-                                or name in leaf_stems
-                                or any(
-                                    name.startswith(f"{mod}.") for mod in full_modules
-                                )
-                            ):
-                                matched_ast = True
-                                break
-                    elif isinstance(node, ast.ImportFrom):
-                        mod = node.module or ""
+        matched_ast = False
+        try:
+            tree = ast.parse(source, filename=rel_test)
+        except SyntaxError:
+            tree = None
+        if tree is not None:
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        name = alias.name
                         if (
-                            mod in full_modules
-                            or mod in leaf_stems
-                            or any(mod.startswith(f"{m}.") for m in full_modules)
+                            name in full_modules
+                            or name in leaf_stems
+                            or any(name.startswith(f"{mod}.") for mod in full_modules)
                         ):
                             matched_ast = True
-                        else:
-                            for alias in node.names:
-                                combined = f"{mod}.{alias.name}" if mod else alias.name
-                                if (
-                                    combined in full_modules
-                                    or alias.name in full_modules
-                                ):
-                                    matched_ast = True
-                                    break
-                    if matched_ast:
-                        break
-            if matched_ast:
-                discovered.append(rel_test)
+                            break
+                elif isinstance(node, ast.ImportFrom):
+                    mod = node.module or ""
+                    if (
+                        mod in full_modules
+                        or mod in leaf_stems
+                        or any(mod.startswith(f"{m}.") for m in full_modules)
+                    ):
+                        matched_ast = True
+                    else:
+                        for alias in node.names:
+                            combined = f"{mod}.{alias.name}" if mod else alias.name
+                            if combined in full_modules or alias.name in full_modules:
+                                matched_ast = True
+                                break
+                if matched_ast:
+                    break
+        if matched_ast:
+            discovered.append(rel_test)
 
     return sorted(set(discovered))
 
@@ -2542,9 +2573,14 @@ def _pytest_command_uncovered_targets(
     caps_to_run: Sequence[str],
     capabilities: Mapping[str, Any],
     targets: Sequence[str],
+    suite_capabilities: Sequence[str] = (),
 ) -> list[str]:
-    """Return targets not covered by an unfiltered pytest run in `caps_to_run`."""
-    if not targets:
+    """Return targets not covered by an unfiltered pytest run in `caps_to_run`.
+
+    A capability of `suite_capabilities` in `caps_to_run` covers every target: the project
+    says that a script of it runs the tests, and the kit cannot look inside the script.
+    """
+    if not targets or any(name in caps_to_run for name in suite_capabilities):
         return []
     covered: set[str] = set()
     for cap_name in caps_to_run:
@@ -2612,6 +2648,57 @@ def _pytest_command_uncovered_targets(
                     covered.add(target)
 
     return [t for t in targets if t not in covered]
+
+
+def _manifest_suite_capabilities(manifest: Mapping[str, Any]) -> list[str]:
+    """Names in the optional `test_suite_capabilities` of a manifest; none when it is no list."""
+    raw = manifest.get("test_suite_capabilities")
+    return (
+        [name for name in raw if isinstance(name, str)] if isinstance(raw, list) else []
+    )
+
+
+def _downstream_note(
+    root: Path,
+    base_ref: str,
+    profile: str,
+    caps_to_run: Sequence[str],
+    manifest: Mapping[str, Any],
+) -> str | None:
+    """Say which tests of a changed module a profile other than `pr` leaves out, or None.
+
+    Makes the search of the profile `pr` without running a test.
+    """
+    capabilities = manifest.get("capabilities", {})
+    uncovered = _pytest_command_uncovered_targets(
+        caps_to_run,
+        capabilities if isinstance(capabilities, Mapping) else {},
+        discover_downstream_test_targets(
+            root, _collect_changed_files_for_downstream_tests(root, base_ref)
+        ),
+        _manifest_suite_capabilities(manifest),
+    )
+    if not uncovered:
+        return None
+    head = f"{_DOWNSTREAM_NOTE_PREFIX}{profile}. "
+    if len(uncovered) == 1:
+        text = (
+            f"{head}1 test file imports or names a changed module, and no pytest"
+            f" command of this profile names it: {uncovered[0]}."
+        )
+    else:
+        more = f" and {len(uncovered) - 3} more" if len(uncovered) > 3 else ""
+        text = (
+            f"{head}{len(uncovered)} test files import or name a changed module,"
+            " and no pytest command of this profile names them:"
+            f" {', '.join(uncovered[:3])}{more}."
+        )
+    if "test_suite_capabilities" not in manifest:
+        text += (
+            " If a script of the project runs them, list its capability in"
+            " test_suite_capabilities."
+        )
+    return text
 
 
 def _build_downstream_pytest_command(
@@ -3879,21 +3966,19 @@ def execute_provider(
                     }
                 )
 
-        if (
-            profile == "pr"
-            and (
-                platform_name == "python"
-                or skill == "d3nexus:python-quality-check"
-                or "python" in p_id
-            )
-            and not coordinator.aborted
-        ):
+        is_python_provider = (
+            platform_name == "python"
+            or skill == "d3nexus:python-quality-check"
+            or "python" in p_id
+        )
+        if profile == "pr" and is_python_provider and not coordinator.aborted:
             changed_files = _collect_changed_files_for_downstream_tests(root, base_ref)
             discovered_targets = discover_downstream_test_targets(root, changed_files)
             uncovered_targets = _pytest_command_uncovered_targets(
                 caps_to_run,
                 capabilities if isinstance(capabilities, Mapping) else {},
                 discovered_targets,
+                _manifest_suite_capabilities(manifest_data),
             )
             if uncovered_targets:
                 ds_cap = "downstream_tests"
@@ -4043,6 +4128,16 @@ def execute_provider(
                                 "message": ds_summary,
                             }
                         )
+        elif is_python_provider and not coordinator.aborted:
+            # A note is no verdict: a search that fails leaves the gate as it was.
+            try:
+                downstream_note = _downstream_note(
+                    root, base_ref, profile, caps_to_run, manifest_data
+                )
+            except Exception:  # noqa: BLE001
+                downstream_note = None
+            if downstream_note:
+                validator_warnings.append(downstream_note)
 
         actual_finished_head = _get_git_head(root)
         if (
@@ -4810,6 +4905,11 @@ def format_compact_output(
             for b in p.get("blockers", [])[:25]:
                 msg = b.get("message", str(b)) if isinstance(b, dict) else str(b)
                 lines.append(f"  {msg}")
+        lines.extend(
+            f"GATE_NOTE: {p_id}:{warning}"
+            for warning in p.get("warnings", [])
+            if isinstance(warning, str) and warning.startswith(_DOWNSTREAM_NOTE_PREFIX)
+        )
 
     for b in aggregated.get("blockers", []):
         msg = b.get("message", str(b)) if isinstance(b, dict) else str(b)

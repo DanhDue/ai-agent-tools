@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "heavy_capabilities": ["test", "architecture"],
+  "test_suite_capabilities": ["test"],
   "capabilities": {
     "format": ["ruff", "format", "--check", "skills/web-quality-check", "tests", "skills/dev-implementation/resources/scripts/generate_smoke_checklist.py", "scripts/_state_envelope.py", "scripts/estimate_heartbeat.py", "scripts/_process_safety.py", "scripts/safe_command_runner.py", "scripts/macos_oom_guard.py", "hooks/pre_tool_command_guard.py"],
     "lint": ["ruff", "check", "skills/web-quality-check", "tests", "skills/dev-implementation/resources/scripts/generate_smoke_checklist.py", "scripts/_state_envelope.py", "scripts/estimate_heartbeat.py", "scripts/_process_safety.py", "scripts/safe_command_runner.py", "scripts/macos_oom_guard.py", "hooks/pre_tool_command_guard.py"],
