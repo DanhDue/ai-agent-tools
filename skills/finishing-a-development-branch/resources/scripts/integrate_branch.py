@@ -53,6 +53,7 @@ from _epic_closure import (
     unrecorded_designs,
 )
 from _epic_docs import resolve_epic_doc_at
+from _stack_lifecycle_registry import test_file_rule
 
 EXIT_OK, EXIT_GIT, EXIT_CONFLICT, EXIT_PRECONDITION, EXIT_POSTCONDITION = 0, 1, 2, 3, 4
 MIN_GIT = (2, 38)  # git merge-tree --write-tree
@@ -101,37 +102,27 @@ MANIFEST_PATTERNS = (
 )
 
 
-TEST_FILE_PATTERNS = (
-    "test_*.py",
-    "*_test.py",
-    "*_test.dart",
-    "*.test.js",
-    "*.test.jsx",
-    "*.test.ts",
-    "*.test.tsx",
-    "*.spec.js",
-    "*.spec.jsx",
-    "*.spec.ts",
-    "*.spec.tsx",
-    "*Test.kt",
-    "*Test.java",
-    "*Tests.swift",
-    "*_test.rs",
-    "*_test.go",
-)
-_TEST_DIR_SUFFIXES = frozenset(
+# Test files that the shared rule of the stack registry does not know.
+TEST_FILE_PATTERNS = ("*Test.java", "*_test.go")
+# The other files under a test path are fixtures and documents: no runner collects them.
+_TEST_CODE_SUFFIXES = frozenset(
     {
         ".py",
         ".dart",
         ".js",
         ".jsx",
+        ".mjs",
+        ".cjs",
         ".ts",
         ".tsx",
+        ".mts",
+        ".cts",
         ".kt",
         ".java",
         ".swift",
         ".rs",
         ".go",
+        ".sh",
     }
 )
 _SHA_TOKEN_RE = re.compile(r"\b[0-9a-f]{7,40}\b")
@@ -468,17 +459,15 @@ def cmd_sync_base(args) -> tuple[int, dict]:
     }
 
 
-def _is_test_file(path: str) -> bool:
-    norm = path.replace("\\", "/")
-    if matches(norm, TEST_FILE_PATTERNS):
-        return True
-    parts = Path(norm).parts
-    return "tests" in parts[:-1] and Path(norm).suffix.lower() in _TEST_DIR_SUFFIXES
-
-
 def _changed_test_files(since: str, head: str) -> list[str]:
     raw = out("diff", "--name-only", "--no-renames", "--diff-filter=ACMR", since, head)
-    return sorted(line for line in raw.splitlines() if line and _is_test_file(line))
+    is_test_file = test_file_rule(Path(out("rev-parse", "--show-toplevel")))
+    return sorted(
+        path
+        for path in raw.splitlines()
+        if matches(path, TEST_FILE_PATTERNS)
+        or (Path(path).suffix.lower() in _TEST_CODE_SUFFIXES and is_test_file(path))
+    )
 
 
 def _find_sha_pinned_refs(since: str, head: str) -> list[dict[str, str]]:

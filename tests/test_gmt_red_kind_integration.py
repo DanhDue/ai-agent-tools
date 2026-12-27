@@ -174,6 +174,76 @@ def node_failure(name: str, file: str, line: int, reason: str) -> str:
     )
 
 
+SWIFT_NO_SOURCES = (
+    "error: 'demo': Source files for target Fees should be located under 'Sources/Fees', "
+    "or a custom sources path can be set with the 'path' property in Package.swift\n"
+)
+# Vitest 4.1.12; versions 3.2.7 and 5.1.2 print the same lines.
+VITEST_LOAD = """
+ RUN  v4.1.12 /work/demo
+
+ ❯ src/fresh.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/fresh.test.ts [ src/fresh.test.ts ]
+Error: Cannot find module './fresh' imported from /work/demo/src/fresh.test.ts
+ ❯ src/fresh.test.ts:2:1
+      1| import { test, expect } from 'vitest';
+      2| import { fresh } from './fresh';
+       | ^
+
+ Test Files  1 failed (1)
+      Tests  no tests
+"""
+VITEST_LOAD_IN_PROJECT = VITEST_LOAD.replace(" FAIL  ", " FAIL  |unit| ")
+# A project with its own root: the name is relative to the project, the path to the repository.
+VITEST_LOAD_IN_PACKAGE = VITEST_LOAD.replace(
+    "FAIL  src/fresh.test.ts [ ", "FAIL  |web| src/fresh.test.ts [ packages/web/"
+)
+VITEST_LOAD_ERRORS = (
+    "Error: Cannot find package '@/fresh' imported from /work/demo/src/fresh.test.ts",
+    "Error: Transform failed with 1 error:",
+    "Error: Failed to parse source for import analysis because the content contains invalid JS",
+    "Error: Failed to parse JSON file, invalid JSON syntax found at position 1",
+    "RolldownError: Parse failure: Parse failed with 1 error:",
+    "RollupError: Parse failure: await isn't allowed in non-async function",
+    'Error: Missing "./fresh" specifier in "dep" package',
+    'Error: "./fresh" is not exported under the conditions ["node", "import"] from package /work/dep',
+    "SyntaxError: The requested module './fresh.js' does not provide an export named 'fresh'",
+)
+# The file loaded, and a hook or a call at the top of the file failed.
+VITEST_OTHER_ERRORS = (
+    "AssertionError: expected 1 to be 2 // Object.is equality",
+    "TypeError: s.trim is not a function",
+    "SyntaxError: Unexpected end of JSON input",
+    "Error: Failed to load settings: no file",
+    "Error: Failed to parse amount",
+)
+VITEST_NO_SUITE = """
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/empty.test.ts [ src/empty.test.ts ]
+Error: No test suite found in file /work/demo/src/empty.test.ts
+
+ Test Files  1 failed (1)
+      Tests  no tests
+"""
+VITEST_ASSERTION = """
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/calc.test.ts > adds
+AssertionError: expected 'a' to be 'b' // Object.is equality
+
+Expected: "b"
+Received: "a"
+
+ ❯ src/calc.test.ts:3:43
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+"""
+
 NODE_ASSERTION = """\
 ✖ plain (1.202208ms)
 ℹ fail 1
@@ -305,6 +375,16 @@ NODE = "node --test tests/a.test.mjs"
 FLUTTER = "flutter test test/t_test.dart"
 SWIFT = "swift test"
 GRADLE = "./gradlew testDebugUnitTest"
+VITEST = "npx --no-install vitest run src/fresh.test.ts"
+
+
+def _vitest_file(error: str) -> str:
+    """The report of a file that fails outside its tests with `error`."""
+    return VITEST_LOAD.replace(
+        "Error: Cannot find module './fresh' imported from /work/demo/src/fresh.test.ts", error
+    )
+
+
 
 
 @pytest.fixture(autouse=True)
@@ -412,6 +492,11 @@ def test_gmt_ec_11_each_known_runner_is_recognised_by_its_own_output() -> None:
         "flutter": (FLUTTER, FLUTTER_LOAD),
         "swift": (SWIFT, SWIFT_LOAD),
         "gradle, by hand": (GRADLE, GRADLE_LOAD),
+        "vitest": (VITEST, VITEST_LOAD),
+        "vitest project": (VITEST, VITEST_LOAD_IN_PROJECT),
+        "vitest project with its own root": (VITEST, VITEST_LOAD_IN_PACKAGE),
+        **{error: (VITEST, _vitest_file(error)) for error in VITEST_LOAD_ERRORS},
+        "swift, target without sources": (SWIFT, SWIFT_NO_SOURCES),
     }
     ran = {
         "cargo assertion": (CARGO, CARGO_ASSERTION),
@@ -419,6 +504,9 @@ def test_gmt_ec_11_each_known_runner_is_recognised_by_its_own_output() -> None:
         "node assertion": (NODE, NODE_ASSERTION),
         "flutter assertion": (FLUTTER, FLUTTER_ASSERTION),
         "swift assertion": (SWIFT, SWIFT_ASSERTION),
+        "vitest assertion": (VITEST, VITEST_ASSERTION),
+        "vitest file without a test": (VITEST, VITEST_NO_SUITE),
+        **{error: (VITEST, _vitest_file(error)) for error in VITEST_OTHER_ERRORS},
         "gradle assertion, by hand": (GRADLE, GRADLE_ASSERTION),
         "cargo prints": (CARGO, CARGO_PRINTS),
         "pytest prints": (PYTEST, PYTEST_PRINTS),
@@ -448,15 +536,24 @@ def test_gmt_ec_11_each_known_runner_is_recognised_by_its_own_output() -> None:
     for command in (
         "cargo nextest run --lib adds",
         "cargo test --lib && python3 -m pytest -q",
+        "node scripts/types.mjs && cargo test --test api",
+        "node -v && cargo test --test api",
+        "cd apps/node && cargo test --test api",
     ):
         assert judge(command, CARGO_LOAD), command
     assert judge("dart test", FLUTTER_LOAD)
-    assert judge("python3 tools/run_safe_node_test.py tests/a.test.mjs", NODE_LOAD_TAP)
+    for command in (
+        "python3 tools/run_safe_node_test.py tests/a.test.mjs",
+        "node --experimental-strip-types --test tests/a.test.ts",
+        "env CI=1 node --import tsx --test tests/a.test.ts",
+    ):
+        assert judge(command, NODE_LOAD_TAP), command
     for command in ("gradle test", "gradlew test", "cd android && ./gradlew test"):
         assert judge(command, GRADLE_LOAD), command
     assert not judge("python3 -m pytest -q && cargo test", CARGO_LOAD)
     for command in ("make check", "cargo build", ""):
         assert not judge(command, CARGO_LOAD), command
+    assert not judge("node tests/a.test.mjs", NODE_LOAD_TAP)
 
     # The kit's own recorded compile errors of Cargo and nextest are load failures.
     fixtures = support.KIT_ROOT / "tests" / "fixtures" / "vint_runner_output"
