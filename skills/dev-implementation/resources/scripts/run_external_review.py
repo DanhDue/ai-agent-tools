@@ -7406,7 +7406,7 @@ def delta_round_context(
         "3. **Diff-Hunk Isolation on Fixed Files (No Late Drip-Feed)**: On any file listed in `Previously Fixed Locations Registry`, "
         "do NOT report pre-existing issues on untouched functions or lines outside the `prev_sha..sha` diff hunks. You may only "
         "report a finding on a previously fixed file if (a) `[INCOMPLETE_FIX]` the original defect remains unresolved, or "
-        "(b) `[NEW_REGRESSION]` the modified lines in `prev_sha..sha` directly introduce a new Critical/Important bug.\n"
+        "(b) `[NEW_REGRESSION]` the modified lines in `prev_sha..sha` directly introduce a new Critical/Important bug; say what the same input did at `prev_sha`.\n"
         "4. **Shared-State & Sibling-Reader/Writer Symmetry Rule**: Whenever a Round 1 fix modifies a shared file format, "
         "ledger, lock protocol, environment variable, schema, or interface port, inspect sibling readers, writers, and "
         "callers of that shared resource across the repository (lifting Diff-Hunk Isolation strictly for symmetry "

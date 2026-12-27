@@ -3739,6 +3739,77 @@ def _saved_work_block(project_root: Path, epic_dir: str, task_id: str) -> str:
     )
 
 
+def _epic_task_file(roots: Sequence[Path], epic_dir: str, task_id: str) -> Path | None:
+    """The task file of the epic folder: `<task_id>.md`, else the only `<task_id>_*.md`; no `.vi.md`."""
+    if not task_id or "/" in task_id or "\\" in task_id or task_id in (".", ".."):
+        return None
+    for root in roots:
+        folder = root / ".devtool" / "epic" / epic_dir
+        if not folder.is_dir():
+            continue
+        exact = folder / f"{task_id}.md"
+        if exact.is_file() and not exact.name.endswith(".vi.md"):
+            return exact
+        matches = [
+            path
+            for path in sorted(folder.iterdir())
+            if path.name.startswith(f"{task_id}_")
+            and path.name.endswith(".md")
+            and not path.name.endswith(".vi.md")
+            and path.is_file()
+        ]
+        if matches:
+            return matches[0] if len(matches) == 1 else None
+    return None
+
+
+def _task_checks_block(
+    project_root: Path, epic_dir: str, task_id: str, skills_prefix: str
+) -> str:
+    """Name the task file that `finalize-slot` reads and the commands that check it; a missing file is named."""
+    head = "\n\nTASK FILE AND CHECKS:\n"
+    folder = f".devtool/epic/{epic_dir}"
+    name = f"{task_id}.md"
+    task_text = ""
+    if task_id != "<task_id>":
+        roots = [project_root, resolve_primary_repo_root(project_root)]
+        found = _epic_task_file(list(dict.fromkeys(roots)), epic_dir, task_id)
+        if found is None:
+            return (
+                f"{head}- Task file: {folder}/{name} does not exist. "
+                "Ask the Orchestrator before you start."
+            )
+        name = found.name
+        try:
+            task_text = found.read_text(encoding="utf-8")
+        except OSError:
+            task_text = ""
+    task_file = f"{folder}/{name}"
+    checks = f"python3 {skills_prefix}/dev-implementation/resources/scripts/run_task_checks.py"
+    steps = [
+        f"- Task file: {task_file}. `finalize-slot` reads this file, so tick the Definition "
+        "of Done here. The copy under .devtool/features/ follows it."
+    ]
+    if not re.search(r"^RED:\s*n/a", task_text, re.MULTILINE):
+        steps.append(f"- Before you implement: {checks} red {task_file}")
+    if re.search(r"^\s*\|\s*V\d+\s*\|\s*MEASURE\s*\|", task_text, re.MULTILINE):
+        steps.append(f"- To measure: {checks} measure {task_file}")
+    steps += [
+        f"- After the last change: {checks} verify {task_file}",
+        f'- Before you return: {checks} status {task_file} (must print "done gate: PASS")',
+    ]
+    return head + "\n".join(steps)
+
+
+FIX_PLANNER_SECTIONS = (
+    "Every `plan_markdown` MUST include `## Same-Family Enumeration` (every sibling reader, "
+    "writer, caller, or handler in the same family), `## Before/After Trace` (concrete "
+    "execution/state trace before and after the proposed fix; for a finding tagged "
+    "`[INCOMPLETE_FIX]` or `[NEW_REGRESSION]` also the behaviour at the previous round's SHA, "
+    "and a verdict on whether the tag holds), and `## Convergence Options` (ranked options "
+    "with trade-offs and selected path)."
+)
+
 _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
     "task-implementer": (
         "Implement assigned Kanban task in isolated slot worktree using strict Red-Green-Refactor TDD, "
@@ -3769,11 +3840,8 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
     "fix-planner": (
         "Perform read-only root-cause analysis and draft the fix plan for high-risk findings "
         "or halt criteria; do NOT edit files or commit — return the plan body in JSON so the "
-        "Orchestrator writes `fix_plan_round<N>.md` and commits. Every `plan_markdown` MUST "
-        "include `## Same-Family Enumeration` (every sibling reader, writer, caller, or handler "
-        "in the same family), `## Before/After Trace` (concrete execution/state trace before and "
-        "after the proposed fix), and `## Convergence Options` (ranked options with trade-offs "
-        "and selected path).",
+        "Orchestrator writes `fix_plan_round<N>.md` and commits. "
+        + FIX_PLANNER_SECTIONS,
         '{"round": 1, "status": "PLANNED|ESCALATE", "halt_criteria": [...], '
         '"plan_markdown": "..."}',
     ),
@@ -3781,7 +3849,10 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
         "Apply Cross-Model Review fixes in `fast-track` or `apply-plan` "
         "(from Orchestrator-written `fix_plan_round<N>.md`) mode with Tier 1 scoped tests only; "
         "never mint new `[PREFIX-XX-NN]` bracketed scenario IDs in added regression tests "
-        "(`bdd_scenarios.md` is frozen and `check_bdd_traceability.py` flags unregistered tags as stale reference).",
+        "(`bdd_scenarios.md` is frozen and `check_bdd_traceability.py` flags unregistered tags as stale reference). "
+        "Change only what a finding names. A related case goes into the decision text or a new "
+        "observation, unless the finding cannot be closed without it. When a fix adds a list of "
+        "names to match, one test uses each name where it means something else.",
         '{"round": 1, "mode": "fast-track|apply-plan", '
         '"status": "FIXED|BLOCKED", "fix_shas": [...], '
         '"decision_sha": "...", "changed_files": [...], "tier1": "PASS|FAIL"}',
@@ -4273,11 +4344,7 @@ MANDATORY TASKS & RULES:
                     "checkboxes, and changed source/test files directly to draft the fix plan for "
                     "high-risk findings or halt criteria; do NOT edit files, run shell commands, or "
                     "commit — return the plan body in JSON so the Orchestrator writes "
-                    "`fix_plan_round<N>.md` and commits. Every `plan_markdown` MUST include "
-                    "`## Same-Family Enumeration` (every sibling reader, writer, caller, or handler "
-                    "in the same family), `## Before/After Trace` (concrete execution/state trace "
-                    "before and after the proposed fix), and `## Convergence Options` (ranked options "
-                    "with trade-offs and selected path)."
+                    "`fix_plan_round<N>.md` and commits. " + FIX_PLANNER_SECTIONS
                 )
             if _load_full_auto_mode().is_full_auto_armed(project_root, epic_slug):
                 schema = (
@@ -4309,6 +4376,19 @@ MANDATORY TASKS & RULES:
 
         if role_key == "task-implementer":
             extra_block += _saved_work_block(project_root, target_dir, resolved_task_id)
+            found_epic = (
+                None
+                if epic_dir
+                else _find_epic_dir(
+                    [project_root, resolve_primary_repo_root(project_root)], epic_slug
+                )
+            )
+            extra_block += _task_checks_block(
+                project_root,
+                epic_dir or (found_epic[1] if found_epic else epic_slug),
+                resolved_task_id,
+                skills_prefix,
+            )
         elif role_key == "task-reviewer" and review_pass == 1:
             # In front: the review delta is attached right below the last line of the block.
             extra_block = _red_kind_line(project_root, evidence_rel) + extra_block
@@ -4322,7 +4402,10 @@ MANDATORY TASKS & RULES:
                 "- CLEAN-TREE HYGIENE (`.vscode/settings.json`): Before pre-gate/final verification "
                 "or returning completion, check `git status --porcelain`; if `.vscode/settings.json` "
                 "was modified as a side effect during the run, restore it via "
-                "`git checkout -- .vscode/settings.json`."
+                "`git checkout -- .vscode/settings.json`.\n"
+                "- NO SHARED MEMORY: Do not write memory files or edit `MEMORY.md`. Put a finding "
+                "that should outlive this task into the text above your JSON block; the "
+                "Orchestrator decides after the review."
             )
 
         persona_label, banner, startup_role, boundaries = _PERSONA_DISPLAY[persona_key]

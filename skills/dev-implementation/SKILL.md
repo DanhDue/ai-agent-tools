@@ -52,7 +52,7 @@ This skill is **Stage 3** of the Epic Lifecycle; surrounding stages and approval
 #### Bounded Context Injection & Spec Fidelity
 
 Before implementing a task in Phase 2:
-1. Read **only** the active `.devtool/features/task_*.md` (Execution SSOT embedding `### BDD SCENARIOS` and `Decisions Already Made`).
+1. Read **only** the active `.devtool/epic/<epic_dir>/<task>.md` (Execution SSOT embedding `### BDD SCENARIOS` and `Decisions Already Made`).
 2. Read `Allowed files:` and `Read-only context:` via **Rule 3 bounded reads** (`StartLine`/`EndLine` on files `> 200` lines); enforce **Rule 5 Zero-Fluff Output Cap** (preserve Verdicts, Findings, and gate outputs).
 3. **Strict Spec Fidelity**: stay within `Allowed files`; symlinked `shared-contracts/` (Satellite Mode) stays read-only (never `git add shared-contracts/...`; report `BLOCKED` for upstream changes); physical `shared-contracts/` (Hub Mode) allows edits only in `Allowed files`.
 
@@ -155,11 +155,11 @@ Autonomous Mode: `lifecycle_runner.py` dispatches itself (`build_agy_command`, `
    > 3. **BDD Automation (Tier C, all platforms)**: For every identifier on task's `Covers:` line, author at least one integration test under HLD's `Integration test roots`, carrying the identifier in test name, description, or tag (in Kotlin/JUnit, use bare alphanumeric/underscore identifiers or `@DisplayName`/`@Tag` — never embed `[...]` brackets inside Kotlin function names). Tag each BDD scenario ID on **exactly one** test case (`check_bdd_traceability.py` fails on duplicate scenario ID hits across multiple test cases).
    > 4. **Gate to Done**:
    >    ```bash
-   >    python3 "$SKILL_DIR"/resources/scripts/run_task_checks.py red <task mirror>                       # before implementing (exits 0 on expected fail)
-   >    python3 "$SKILL_DIR"/resources/scripts/run_task_checks.py measure <task mirror> [--timeout 7200] [--resume] # for tasks with MEASURE rows
-   >    python3 "$SKILL_DIR"/resources/scripts/run_task_checks.py verify <task mirror>                    # after last change (runs GREEN, REGRESSION, TIER-B, TIER-C)
+   >    python3 "$SKILL_DIR"/resources/scripts/run_task_checks.py red <task file>                       # before implementing (exits 0 on expected fail)
+   >    python3 "$SKILL_DIR"/resources/scripts/run_task_checks.py measure <task file> [--timeout 7200] [--resume] # for tasks with MEASURE rows
+   >    python3 "$SKILL_DIR"/resources/scripts/run_task_checks.py verify <task file>                    # after last change (runs GREEN, REGRESSION, TIER-B, TIER-C)
    >    # After verify passes: tick every non-(Gate 5) `- [ ]` in `## Definition of Done` to `- [x]` with a brief mechanical result note (e.g. `exit 0, 42 passed`)
-   >    python3 "$SKILL_DIR"/resources/scripts/run_task_checks.py status <task mirror>                    # prints done gate: PASS (fails if any non-(Gate 5) `- [ ]` remains)
+   >    python3 "$SKILL_DIR"/resources/scripts/run_task_checks.py status <task file>                    # prints done gate: PASS (fails if any non-(Gate 5) `- [ ]` remains)
    >    ```
    >    Never edit `.devtool/epic/<epic_dir>/evidence/<task_id>.json` by hand. `sync_task_status.py task <id> done` refuses unless evidence matches tree and table and every non-`(Gate 5)` `## Definition of Done` checkbox is ticked `[x]`.
    >    When task has `Covers:` line, run traceability check (exit 0):

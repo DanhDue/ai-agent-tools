@@ -1,13 +1,13 @@
 ---
 id: "task_06_briefs"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "claim_evidence_rules"
 dueDate: null
 created: "2026-12-27T00:00:00Z"
-modified: "2026-12-27T00:00:00Z"
-completedAt: null
+modified: "2026-12-27T17:01:36Z"
+completedAt: "2026-12-27T17:01:36Z"
 labels: ["feature", "bugfix", "contract"]
 order: "a06"
 review_tier: "full"
@@ -160,16 +160,16 @@ Then it exits 0 and holds ".devtool/epic/demo/task_77_missing.md does not exist"
 
 ## Definition of Done
 
-- [ ] The brief names the file in the epic folder and the three commands, also in a satellite (V2)
-- [ ] A measuring task, a missing file and a brief without a task get the right lines (V2)
-- [ ] The prompt of the runner names one task file only (V2)
-- [ ] Two briefs and two prompts ask for the verdict on the tag, from one source (V2)
-- [ ] The fixer is told to stay with the finding, and every writing worker that shared memory is not theirs (V2)
-- [ ] `skills/dev-implementation/SKILL.md` has at most 4,470 words (V5)
-- [ ] The suites that read briefs, prompts and the changed documents pass without a change (V3, V4, V5, V6, V7, V8, V9, V12)
-- [ ] Each new test of a RED row failed on the code before the change, for the reason that the task describes (V1)
-- [ ] The static checks pass on the files of this task (V10)
-- [ ] The 7 assigned scenarios pass with a fresh JUnit report at `build/test-results/cer-task-06.xml` (V11)
+- [x] The brief names the file in the epic folder and the three commands, also in a satellite (V2) — V2 exit 0, 7 passed; `test_cer_hp_08` and `test_cer_ec_06` (satellite case) hold the path `.devtool/epic/<epic_dir>/<task_id>.md` and the commands `red`, `verify`, `status`
+- [x] A measuring task, a missing file and a brief without a task get the right lines (V2) — V2 exit 0, 7 passed; `test_cer_ec_06` (`RED: n/a` + `MEASURE` row, `<task_id>` without a task id) and `test_cer_fr_04` (`does not exist`)
+- [x] The prompt of the runner names one task file only (V2) — V2 exit 0, 7 passed; `test_cer_ar_02` holds the epic path for the first task, the copy path for the second
+- [x] Two briefs and two prompts ask for the verdict on the tag, from one source (V2) — V2 exit 0, 7 passed; `test_cer_hp_09` (four texts) and `test_cer_ar_01` (the words once in `resume_context.py`, never in `lifecycle_runner.py`, named in `review-triage.md`)
+- [x] The fixer is told to stay with the finding, and every writing worker that shared memory is not theirs (V2) — V2 exit 0, 7 passed; `test_cer_hp_10` (`Change only what a finding names.` and `NO SHARED MEMORY:` with `MEMORY.md` in the two briefs, none of the three in the `task-reviewer` brief)
+- [x] `skills/dev-implementation/SKILL.md` has at most 4,470 words (V5) — `wc -w` 4460 words; V5 exit 0, 111 passed, 3 subtests passed (it holds `test_erif_e2e_acceptance_integration.py`, which pins the cap)
+- [x] The suites that read briefs, prompts and the changed documents pass without a change (V3, V4, V5, V6, V7, V8, V9, V12) — V3 exit 0, 35 passed; V12 exit 0, 39 passed; V4 exit 0, 143 passed, 4 subtests passed; V5 exit 0, 111 passed, 3 subtests passed; V6 exit 0, 163 passed; V7 exit 0, 143 passed; V8 exit 0, 56 passed; V9 exit 0, 2 documents, 0 findings
+- [x] Each new test of a RED row failed on the code before the change, for the reason that the task describes (V1) — V1 exit 1, `AssertionError`: `the brief holds no 'TASK FILE AND CHECKS:' block` (recorded RED run, not rerun)
+- [x] The static checks pass on the files of this task (V10) — V10 exit 0: ruff check, ruff format --check on 2 files, mypy on 4 files
+- [x] The 7 assigned scenarios pass with a fresh JUnit report at `build/test-results/cer-task-06.xml` (V11) — V11 exit 0, 7 passed, 0 failed in `build/test-results/cer-task-06.xml` (fresh)
 
 ## Dependencies & Blockers
 

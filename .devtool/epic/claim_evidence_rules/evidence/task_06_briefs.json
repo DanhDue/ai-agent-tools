@@ -1,0 +1,337 @@
+{
+  "schema": 1,
+  "task": "task_06_briefs",
+  "runs": {
+    "red": {
+      "head": "c650296b7af42efcb8ed3723f1455c68b6954c45",
+      "tree": "bd0ab3474a3be477ff359f247fcecccf00f158fd",
+      "patch_id": "41233dd9e968749ec7b0826fc9f9b519e0ff9464",
+      "started": "2026-12-27T15:48:28Z",
+      "finished": "2026-12-27T15:48:29Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_cer_briefs_integration.py::test_cer_hp_08_the_brief_for_a_programmer_names_the_file_that_the_gate_reads",
+          "expect": "exit 1; contains \"AssertionError\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T15:48:28Z",
+          "finished": "2026-12-27T15:48:28Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_cer_hp_08_the_brief_for_a_programmer_names_the_file_that_the_gate_reads _",
+            "tests/test_cer_briefs_integration.py:186: in test_cer_hp_08_the_brief_for_a_programmer_names_the_file_that_the_gate_reads",
+            "    assert block, \"the brief holds no 'TASK FILE AND CHECKS:' block\"",
+            "E   AssertionError: the brief holds no 'TASK FILE AND CHECKS:' block",
+            "E   assert ''",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_cer_briefs_integration.py::test_cer_hp_08_the_brief_for_a_programmer_names_the_file_that_the_gate_reads",
+            "1 failed in 0.35s"
+          ],
+          "output_sha256": "671785b300153707a357f7b2980bafe73c798dd907c6138af56952e3ab61f3af",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "4f6bee8db1af27a7912fd7d8dfc0cb2c44a6b976",
+      "tree": "98aa55b1995056a433f1b91ecf4b68cf6f8b0bc0",
+      "patch_id": "2465cd20e5c8cebb1b659d0fc7ef2e8f77a13f0a",
+      "started": "2026-12-27T16:41:31Z",
+      "finished": "2026-12-27T16:55:13Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_cer_briefs_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T16:41:31Z",
+          "finished": "2026-12-27T16:41:46Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 4.02s"
+          ],
+          "output_sha256": "4f480e12e0a70e1e33b6156c59aa3bf360b71b8f16630ac0c71a15884f8ee406",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 10.93
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fam_runner_arbiter.py tests/test_fam_lifecycle_hooks.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T16:41:46Z",
+          "finished": "2026-12-27T16:42:59Z",
+          "output_tail": [
+            "...................................                                      [100%]",
+            "35 passed in 72.96s (0:01:12)"
+          ],
+          "output_sha256": "bd508b96d3bf498d383023c8bc4df26a3f8e048ff0e159d31c0b96efc360f498",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V12",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_dspf_runner_briefs_and_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T16:42:59Z",
+          "finished": "2026-12-27T16:44:19Z",
+          "output_tail": [
+            ".......................................                                  [100%]",
+            "39 passed in 79.70s (0:01:19)"
+          ],
+          "output_sha256": "dc0f49c109afb0b6d0ac5ddd97aa044aa343e2df040ada90110d2a16174597ab",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_runner_personas.py tests/test_fpg_checkpoint_and_briefs.py tests/test_fpg_governance_text.py tests/test_fpg_acceptance.py tests/test_phase3_watchdog_se12_and_c7.py tests/test_gmt_red_kind_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T16:44:19Z",
+          "finished": "2026-12-27T16:48:04Z",
+          "output_tail": [
+            "........................................................................ [ 50%]",
+            ".................................................................... [ 97%]",
+            "...                                                                      [100%]",
+            "143 passed, 4 subtests passed in 224.34s (0:03:44)"
+          ],
+          "output_sha256": "a0a2e437e50f5b8548a64cdaf2deb2fb3cc33a2d9533330155b5c3abcae6bf72",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_erif_runner_isolation_and_preflight_integration.py tests/test_erif_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T16:48:04Z",
+          "finished": "2026-12-27T16:50:09Z",
+          "output_tail": [
+            "..................................................................... [ 62%]",
+            "..........................................                               [100%]",
+            "111 passed, 3 subtests passed in 124.38s (0:02:04)"
+          ],
+          "output_sha256": "b209bee9761a9ac3a17ad3abfa5327adc974e34ee4d3219df55fdd709ddca408",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 scripts/test_resume_context.py scripts/test_verifiable_handoff_text.py tests/test_rsdh_orchestration.py tests/test_assistant_orchestrator_handoff.py tests/test_dtrp_runner_critic_and_reports_integration.py tests/test_dtf_end_to_end_integration.py tests/test_dtf_receipt_reuse_integration.py tests/test_dtf_saved_work_integration.py tests/test_vint_reports_and_briefs_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T16:50:09Z",
+          "finished": "2026-12-27T16:51:54Z",
+          "output_tail": [
+            "........................................................................ [ 44%]",
+            "........................................................................ [ 88%]",
+            "...................                                                      [100%]",
+            "163 passed in 104.70s (0:01:44)"
+          ],
+          "output_sha256": "19ace7c15f4d9a00e30f237ede21e1769891dc4d87a904030a7ab1ef2d5cf393",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_gate_step_events.py tests/test_tto_external_review.py tests/test_phase2a_validator_parity.py tests/test_phase2b_cli_and_stage4.py tests/test_lte_headless_flags.py tests/test_ocl_e2e_acceptance_integration.py tests/test_ohk_cmr_and_contracts.py tests/test_rvi_dispatch_integration.py tests/test_rvi_texts_integration.py tests/test_tto_bilingual_and_surgical.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T16:51:54Z",
+          "finished": "2026-12-27T16:54:07Z",
+          "output_tail": [
+            "........................................................................ [ 50%]",
+            ".......................................................................  [100%]",
+            "143 passed in 133.21s (0:02:13)"
+          ],
+          "output_sha256": "f81fafeb184fcc43722f1a06d1648dbeb985dc36f7865edf6b9501aef7948998",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "REGRESSION",
+          "command": "env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_tto_docs_and_slimming.py tests/test_lte_skill_mass.py tests/test_lte_docs_and_rules.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_lfwh_runner_worktree_and_release_integration.py tests/test_rpcph_packaging_gate1_and_dispatch_env_integration.py tests/test_gmt_texts_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T16:54:07Z",
+          "finished": "2026-12-27T16:54:25Z",
+          "output_tail": [
+            "........................................................                 [100%]",
+            "56 passed in 18.17s"
+          ],
+          "output_sha256": "27c9d1188fe4ea7c088bb86bc0edd761dcd15dffb70037f9f59ee85062d0eab2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V9",
+          "phase": "REGRESSION",
+          "command": "python3 skills/doc_quality_check/resources/scripts/check_document.py skills/dev-implementation/SKILL.md skills/cross-model-review/references/review-triage.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T16:54:25Z",
+          "finished": "2026-12-27T16:54:25Z",
+          "output_tail": [
+            "  checked 2 documents, 0 findings"
+          ],
+          "output_sha256": "780cb1e9162bb11390ccef16375e9bcefdab9280a7547d85e8e934a240b5843d",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "V10",
+          "phase": "TIER-B",
+          "command": "ruff check scripts/resume_context.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py skills/dev-implementation/resources/scripts/run_external_review.py tests/test_cer_briefs_integration.py && ruff format --check scripts/resume_context.py tests/test_cer_briefs_integration.py && mypy --ignore-missing-imports --follow-imports=silent scripts/resume_context.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py skills/dev-implementation/resources/scripts/run_external_review.py tests/test_cer_briefs_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T16:54:25Z",
+          "finished": "2026-12-27T16:54:26Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 4 source files"
+          ],
+          "output_sha256": "424c11b4b91353f8366f82e26483ed41fce5335b3c44f4a7de2b96436c8aaa6a",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V11",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/cer-task-06.xml tests/test_cer_briefs_integration.py",
+          "expect": "exit 0; results build/test-results/cer-task-06.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T16:54:26Z",
+          "finished": "2026-12-27T16:55:09Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 3.69s"
+          ],
+          "output_sha256": "6ec034f80247f36ba54e3c6be75788c1e06c1a2ffda23ae0d0b86f9f69901d27",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 39.979,
+          "results": {
+            "path": "build/test-results/cer-task-06.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 7,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_cer_hp_08_the_brief_for_a_programmer_names_the_file_that_the_gate_reads",
+                  "classname": "tests.test_cer_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_hp_09_a_fix_plan_has_to_say_whether_the_tag_of_a_finding_holds",
+                  "classname": "tests.test_cer_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_hp_10_a_fixer_is_told_to_stay_with_the_finding_and_no_worker_writes_shared_memory",
+                  "classname": "tests.test_cer_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_ec_06_the_brief_fits_a_satellite_a_task_without_a_red_test_a_short_id_and_no_task",
+                  "classname": "tests.test_cer_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_ar_01_two_sources_for_one_sentence_do_not_exist",
+                  "classname": "tests.test_cer_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_ar_02_the_runners_prompt_names_one_task_file",
+                  "classname": "tests.test_cer_briefs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_fr_04_a_brief_for_a_task_that_does_not_exist_says_so",
+                  "classname": "tests.test_cer_briefs_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/resume_context.py",
+            "skills/cross-model-review/references/review-triage.md",
+            "skills/dev-implementation/SKILL.md",
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/test_cer_briefs_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-27T15:48:29Z",
+      "red_seq": 1,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V3"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=1: rerun passed after prior failure (V3); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}
