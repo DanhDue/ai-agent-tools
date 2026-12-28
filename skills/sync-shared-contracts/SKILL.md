@@ -96,11 +96,15 @@ python3 sync_contracts.py check [--repo-root <path>] [--domain <name>] [--json] 
 python3 sync_contracts.py brief [--repo-root <path>] [--domain <name>] [--output <path>]
 
 # Acknowledge watermark state and update baseline snapshot atomically
-python3 sync_contracts.py ack [--repo-root <path>] [--domain <name>] [--snapshot <id>] [--rfc <ID1> [<ID2> ...]] [--all-rfcs]
+python3 sync_contracts.py ack [--repo-root <path>] [--domain <name>] [--snapshot <id>] [--rfc <ID1> [<ID2> ...]] [--all-rfcs] [--fail-on-pinned-tests]
 
 # Verify branch diff against shared contract mappings and waivers
 python3 sync_contracts.py diff-check [--repo-root <path>] [--base-ref <ref>] [--domain <name>] [--allow-dirty] [--json]
 ```
+
+After `ack`, a test that hardcodes a `sha256:` snapshot literal prints `WARNING: WATERMARK_PINNING_TESTS_DETECTED` on stderr. `--fail-on-pinned-tests` makes a high-confidence match exit `1`. The rule behind it is in `worker-execution-rules.md` (No Hardcoded Contract Snapshot Literals).
+
+When acknowledging contracts or writing fake servers for journey tests, read [Fake Server Wire-Value Rejection](../dev-implementation/references/ui-and-test-lessons.md#fake-server-wire-value-rejection).
 
 ## Contract Diff Gate (diff-check)
 

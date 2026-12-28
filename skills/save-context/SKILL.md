@@ -114,6 +114,17 @@ python3 scripts/resume_context.py --gate <1..5> \
 python3 scripts/resume_context.py --check-gate <1..5> --epic <epic_slug>
 ```
 
+Run `--gate` from the checkout that owns the branch. From a linked worktree it writes `.devtool/GATE_LEDGER.md` inside that worktree; rows left in the primary checkout collide with the branch's rows at merge.
+
+### 7. Session-Close Checklist (Before Deleting a Temporary Folder)
+
+Before deleting a temporary folder at session close, in this order:
+
+1. Move each reusable script that holds no home path onto a card.
+2. Save each agent handoff prompt onto a card.
+3. Run the contract check; give each item a card, or a reason for having none.
+4. Write one pickup index, then delete the folder.
+
 ## Concurrency Protection
 
 All writes acquire an exclusive POSIX advisory lock via `fcntl.flock` on `.devtool/.memory.lock`. This guarantees that concurrent AI agents running in parallel across multiple epics or repositories do not interleave or corrupt disk state.
