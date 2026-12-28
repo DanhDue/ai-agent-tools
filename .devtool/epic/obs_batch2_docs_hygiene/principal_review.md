@@ -43,3 +43,44 @@ Position: concerns
 Strongest-Objection: Two existing tests that `scripts/verify.sh` runs (`scripts/test_lifecycle_signals.py` LF-ST-03 and `tests/test_tto_docs_and_slimming.py:240`) break during Waves 2–3, and no task owns the fix in that window, so a worker will stop and report or Gate 4 will fail.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-28T04:47:48Z
+- **SHA**: 5bbb60ec4981c9fb94c92fc4c04de0083e0abea4
+- **Base**: 73ae8386
+- **CLI**: claude
+- **Profile**: default
+- **Model**: opus
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: anthropic
+- **Sandbox**: sandbox-exec; open: login keychain
+- **Secrets**: none copied
+- **Kind**: principal
+- **Scope**: delta from round 1 (9cb6fd3)
+- **Position**: concerns
+- **Strongest-Objection**: The Round 1 LCD-2 fix broke task_04's bullets so that the dev-implementation SKILL.md line edits and its ui-and-test-lessons pointer are now assigned to entry-point-and-resume.md, where that relative link would not resolve and which contradicts V3/OB2-HP-02.
+- **Raw log**: `build/reviews/obs_batch2_docs_hygiene_principal_round2_5bbb60e.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. The task_04 worker follows the broken Decisions bullet, puts the pointer in references/entry-point-and-resume.md as `references/ui-and-test-lessons.md` (a broken link), and leaves SKILL.md without its pointer, so V3 fails and a Stop-and-Report follows.
+2. Prose moved into entry-point-and-resume.md trips one of its six pinned readers (for example the test_fpg_english_only_text.py:187-190 negative assertion or its bare `.en.md` scan), and only verify.sh at Gate 4 runs most of them.
+3. Some OB2-HP-01 tokens ("exit" in finishing-a-development-branch, "In Progress" in dev-implementation) already appear in the files today, so they cannot fail and the suite does not check #2583 or the #2536 Phase 1 rule.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | .devtool/epic/obs_batch2_docs_hygiene/task_04_design_impl_skills_and_group_b_pointers.md:Impact Analysis (L62-L63) / Decisions Already Made (Exact relative paths for Group B pointers) | [NEW_REGRESSION] the f9c735f7 edit split the `skills/dev-implementation/SKILL.md` bullets: the SKILL.md line targets (L48…L305, #2536/#2606/#2631) and the `-> references/ui-and-test-lessons.md` pointer are now attached to `entry-point-and-resume.md`, where the link would resolve to `references/references/…` (missing), and SKILL.md has no target, contradicting V3 and OB2-HP-02. At the previous commit both bullets correctly named SKILL.md. Proposed: Restore `- \`skills/dev-implementation/SKILL.md\`: L48, L50, … stay \`<= 4470\` words (\`LCD-2\`).` and `- \`skills/dev-implementation/SKILL.md\` -> \`references/ui-and-test-lessons.md\`` as single bullets at the original indentation, and keep entry-point-and-resume.md only as the separate "receives relocated prose" bullet with no ui-and-test-lessons pointer. |  |
+| 2 | Minor | .devtool/epic/obs_batch2_docs_hygiene/task_05_pinned_anchor_test_and_verification.md:L70, L77, L119-L152 | [INCOMPLETE_FIX #5] the Design Rationale, the Downstream Callers line and all six bulleted scenario `When` lines still name `tests/integration/test_ob2_docs_hygiene_integration.py`. Proposed: Replace each with `tests/test_ob2_docs_hygiene_integration.py`, and add to Downstream Callers that verify.sh section 72 runs it. |  |
+| 3 | Minor | .devtool/epic/obs_batch2_docs_hygiene/task_05_pinned_anchor_test_and_verification.md:Decisions Already Made (2583, 2536 tokens) | [INCOMPLETE_FIX #7] `"exit"` (4 hits in finishing-a-development-branch/SKILL.md) and `"In Progress"` (1 hit in dev-implementation/SKILL.md) are already present, so those assertions cannot fail. Proposed: Use rule-specific phrases, such as the native-worktree exit wording mandated in task_03 for 2583 and `"In Progress"` near `manage_worker_pool.py init` (or the task_04 wording "commit before init") for 2536. |  |
+| 4 | Minor | .devtool/epic/obs_batch2_docs_hygiene/task_04_design_impl_skills_and_group_b_pointers.md:Verification | entry-point-and-resume.md is now writable, but no task_04 row runs its pinned readers (tests/test_fpg_english_only_text.py, tests/test_pcb_docs_contract_integration.py, tests/test_gpr_docs_contract_integration.py, tests/test_trc_reviewer_briefs_and_governance.py, tests/test_gmt_texts_integration.py, scripts/test_lifecycle_document_contract.py). Proposed: Add a REGRESSION row running those files plus test_erif_e2e_acceptance_integration.py and test_tto_docs_and_slimming.py. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The Round 1 LCD-2 fix broke task_04's bullets so that the dev-implementation SKILL.md line edits and its ui-and-test-lessons pointer are now assigned to entry-point-and-resume.md, where that relative link would not resolve and which contradicts V3/OB2-HP-02.
+Verdict: CHANGES REQUIRED
+```
