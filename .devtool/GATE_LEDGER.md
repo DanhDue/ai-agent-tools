@@ -268,3 +268,4 @@
 | 2026-12-28T01:33:12.635040+00:00 | claim_evidence_rules | 5 | 165038d5 | Gate 5 signed off; finish option 1: merge into local main, no push |  | developer |
 | 2026-12-28T04:32:42.725709+00:00 | obs_batch2_docs_hygiene | 1 | 2efc4ea6 | Spec approved for obs_batch2_docs_hygiene |  | developer |
 | 2026-12-28T04:51:49.131890+00:00 | obs_batch2_docs_hygiene | 2 | 95408524 | Gate 2 approved: 5 tasks, verify.sh sec 72, Trien khai (tu dong) |  | developer |
+| 2026-12-28T04:52:03.627169+00:00 | obs_batch2_docs_hygiene | 3 | c91de0c9 | Wave 1: task_01; Wave 2: task_02+task_03; Wave 3: task_04; Wave 4: task_05 |  | developer |
