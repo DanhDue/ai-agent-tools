@@ -3,7 +3,7 @@
 ## Meta Data
 
 - **Epic name**: `obs_batch2_docs_hygiene`
-- **Status**: Packaged (2026-12-28)
+- **Status**: In Progress
 - **Change kind**: `feature`
 - **Design model**: `gemini-4-helium-xhigh`
 - **PIC**: role-2.1-architect (host profile identifier omitted per session privacy rules)
