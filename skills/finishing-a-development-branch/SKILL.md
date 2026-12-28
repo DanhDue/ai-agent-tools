@@ -113,7 +113,7 @@ Which option?
 ```
 
 Present the menu exactly as written — concise, with every option coming
-from the list above. Before pausing for Choice A, record `python3 scripts/resume_context.py --pending-decision "Choose Stage 4 integration option" --decision-kind finish --epic <epic_slug>` (cleared automatically when the decision is acted upon). Discarding the work happens only in response to your
+from the list above. When a native worktree tool entered this workspace, append `and remove the worktree` to option 1, so one answer carries the merge and the removal consent. Before pausing for Choice A, record `python3 scripts/resume_context.py --pending-decision "Choose Stage 4 integration option" --decision-kind finish --epic <epic_slug>` (cleared automatically when the decision is acted upon). Discarding the work happens only in response to your
 human partner explicitly asking for it (see "If your human partner asks to
 discard the work" below). Wait for their answer; the integration decision
 is theirs.
@@ -124,7 +124,7 @@ is theirs.
 
 Before executing **Option 1 (Merge)** or **Option 2 (Push & PR)**:
 
-1. **Epic Archival & Kanban Clean-up**: If the workspace contains completed tasks in `.devtool/features/done/`, archive them into their respective epic directory:
+1. **Epic Archival & Kanban Clean-up**: If the workspace contains completed tasks in `.devtool/features/done/`, archive them into their respective epic directory. List the remaining open items first, then ask whether the work is finished as its own question; never bundle it into a commit or ledger prompt, because `--complete` records the epic as done:
 
 ```bash
 SYNC_SCRIPT="$SKILL_DIR/../dev-implementation/resources/scripts/sync_task_status.py"
@@ -214,6 +214,10 @@ force-push. Step 4 still runs and gives the candidate sha.
    | `clean` | Full test suite (the 3-tier suite for d3nexus mobile projects), `impact-analysis` Check 2, and a check that the run included the integration tests of every epic on the regression checklist |
    | `conflicts` | The invoking lifecycle's full gate: `quality_check` for code, `doc_quality_check` for documents, the full test suite outside a lifecycle |
 
+   Any code-tree change since Gate 4, including one that arrives through a base merge, invalidates
+   `negative_proof.json`. Re-prove in one `gate4-verifier` brief, in this order: `d3nexus prove-tests`,
+   `audit_epic.py --require-proof`, traceability, the epic quality run, then `--mark-gate4-complete`.
+
    If verification is red, stop. The branch and worktree stay; fix in the worktree, commit, and
    rerun `verify-tier` and its verification. Note the `candidate sha` of the green run.
 
@@ -236,11 +240,11 @@ Run `land` inside a subshell rooted at `$WORKTREE_PATH` (so the outer shell neve
 | `3`, the base has moved | Something landed while you verified | Back to Update onto Base step 1. If the rebase was skipped because the branch was already pushed, stop and ask instead |
 | `4` | Postcondition failed; the base was rolled back | Stop and report |
 
-The title follows the [Commit Message Format](../../rules/CRITICAL_RULES.md#commit-message-format);
+The title follows the [Commit Message Format](../../rules/CRITICAL_RULES.md#2-commit-message-format-universal-standard);
 the script writes the body and never adds a trailer. Act on every line under `warnings` in the
 report: it names a standalone design or plan that still needs its `PROJECT_LEDGER.md` row.
 
-Once landed: move out of the worktree, run cleanup with explicit `git -C "$MAIN_ROOT"` (never assuming the shell `cwd` survived worktree removal), delete the branch and its backup, and optionally run `d3nexus tune` on the main checkout to surface post-merge lifecycle/charter tuning advice:
+Once landed, in a worktree that a native tool entered, do not `cd` out and do not run `git -C "$MAIN_ROOT"`: leave via the native exit tool, which removes the worktree under the consent given with option 1. The session is then back in the main checkout; delete the branch and its backup there if the tool left them. Elsewhere: move out of the worktree, run cleanup with explicit `git -C "$MAIN_ROOT"` (never assuming the shell `cwd` survived worktree removal), delete the branch and its backup, and optionally run `d3nexus tune` on the main checkout to surface post-merge lifecycle/charter tuning advice:
 
 ```bash
 MAIN_ROOT=$(git -C "$(git -C "$WORKTREE_PATH" rev-parse --git-common-dir)/.." rev-parse --show-toplevel)
@@ -252,6 +256,8 @@ git -C "$MAIN_ROOT" branch -D backup/<feature-branch> 2>/dev/null || true
 ```
 
 For an epic with an HLD, close the observations its `## Observations Addressed` table lists. From the main checkout run `d3nexus obs-close-epic <epic_dir> --base <base>` and report its output. Exit `2` goes to your human partner and does not undo the merge.
+
+After the merge, scan the epic folder (English files only) for follow-up files and count the items that no card names. Offer to write the cards: one per item with a visible effect, one grouping the rest. If your human partner declines, report the count of uncarded items.
 
 ### Option 2: Push and Create PR
 
@@ -310,7 +316,9 @@ git -C "$MAIN_ROOT" branch -D backup/<feature-branch> 2>/dev/null || true
 preserve the worktree. Both callers have already changed directory to the
 main repo root — worktree removal must run from outside the worktree —
 and use the `GIT_DIR`/`GIT_COMMON`/`WORKTREE_PATH` values captured in
-Step 2, from before that directory change.
+Step 2, from before that directory change. A worktree that a native tool
+entered is the exception: do not `cd` out or run `git -C "$MAIN_ROOT"`;
+leave via the native exit tool.
 
 **If `GIT_DIR == GIT_COMMON`:** Normal repo, no worktree to clean up. Done.
 

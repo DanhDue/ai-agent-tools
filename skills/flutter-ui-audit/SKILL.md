@@ -82,6 +82,8 @@ flowchart TD
 
 ## 🎨 Core Flutter UI Rules
 
+Frame-rate acceptance or a modal bottom sheet: read [Frame-Time Acceptance on Slowest Device](../dev-implementation/references/ui-and-test-lessons.md#frame-time-acceptance-on-slowest-device) and [Modal Sheets and System Navigation Bars](../dev-implementation/references/ui-and-test-lessons.md#modal-sheets-and-system-navigation-bars).
+
 ### UI-FLUTTER-01: Rebuild Optimization & `const` Discipline
 
 > [!CAUTION]

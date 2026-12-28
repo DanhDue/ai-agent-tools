@@ -25,7 +25,7 @@ Every project goes through this process. A todo list, a single-function utility,
 
 You MUST create a task for each of these items and complete them in order:
 
-1. **Explore project context** — check files, docs, recent commits; stamp Stage 1 inception once with `python3 scripts/resume_context.py --state --epic <topic_slug> --role architect --status "Stage 1: Brainstorming design spec"`
+1. **Explore project context** — check files, docs, recent commits; stamp Stage 1 inception once with `d3nexus resume-context --state --epic <topic_slug> --role architect --status "Stage 1: Brainstorming design spec"` (`d3nexus resume-context` runs the kit's `resume_context.py`; add `--no-sync-title` to every call when the repo keeps an uncommitted `.vscode/settings.json`)
 2. **Check the problem space is settled** — if nobody has validated who the customer is or which
    need is underserved, stop here and route to `lean-product-lifecycle` (see Upstream Escape below)
 3. **Offer visual companion** (if topic will involve visual questions) — this is its own message, not combined with a clarifying question. See the Visual Companion section below.
@@ -194,7 +194,7 @@ To ensure this is a true creative collaboration and not just a rigid interrogati
 
 **Documentation:**
 
-- Write the validated design (spec) in **English only** (never mix languages in internal design docs, tasks, or commits) as a single file, stamping creator `- **PIC**: <profile>` resolved via `python3 scripts/resume_context.py --detect-profile`:
+- Write the validated design (spec) in **English only** (never mix languages in internal design docs, tasks, or commits) as a single file, stamping creator `- **PIC**: <profile>` resolved via `d3nexus resume-context --detect-profile`:
   - `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md` (a legacy `.en.md` spec is accepted, not produced)
   - (User preferences for spec location override this default)
   - The spec MUST contain a linked table of contents covering every `##` section. Produce a Vietnamese explanation only when Role 1.0 explicitly asks for it.
@@ -244,7 +244,7 @@ Role 1.0 is the default second viewpoint at Gate 1 (no automatic external review
 python3 skills/dev-implementation/resources/scripts/run_external_review.py run --kind principal --doc <spec_path> --base <base_branch> --auto-quota
 ```
 
-Before halting for Gate 1 review, record the Choice A pending decision so the dashboard highlights human action (`python3 scripts/resume_context.py --pending-decision "Approve Gate 1 design spec" --decision-kind gate_1 --epic <topic_slug>`). After the spec review loop passes, ask the user to review the written spec before proceeding:
+Before halting for Gate 1 review, record the Choice A pending decision so the dashboard highlights human action (`d3nexus resume-context --pending-decision "Approve Gate 1 design spec" --decision-kind gate_1 --epic <topic_slug>`). After the spec review loop passes, ask the user to review the written spec before proceeding:
 
 > "Spec written and committed to `<spec-path>`. Please review it and let me know if you want to
 > make any changes before we start writing out the implementation plan."
@@ -253,7 +253,7 @@ Wait for the user's response. If they request changes, make them and re-run the 
 
 **Implementation:**
 
-- After explicit Gate 1 spec approval, record Gate 1 in `.devtool/GATE_LEDGER.md` via `python3 scripts/resume_context.py --gate 1 --epic <topic_slug> --approved "Spec approved" --confirm-text "<user reply>"` (bare ambiguous replies like `"continue"`/`"ok"` after approach selection are rejected; use `--revoke-gate 1 --epic <topic_slug>` if prematurely recorded) and persist architectural decisions using `python3 scripts/resume_context.py --state --epic <topic_slug> --role assistant` (or `d3nexus:save-context`).
+- After explicit Gate 1 spec approval, record Gate 1 in `.devtool/GATE_LEDGER.md` via `d3nexus resume-context --gate 1 --epic <topic_slug> --approved "Spec approved" --confirm-text "<user reply>"` (bare ambiguous replies like `"continue"`/`"ok"` after approach selection are rejected; use `--revoke-gate 1 --epic <topic_slug>` if prematurely recorded) and persist architectural decisions using `d3nexus resume-context --state --epic <topic_slug> --role assistant` (or `d3nexus:save-context`).
 - Apply the Routing After Approval rule above to pick the next skill: `dev-designer` (pass the spec's file path) for epic-scale work, or `writing-plans` for everything else.
 - Do NOT invoke any other skill — those two, plus the `lean-product-lifecycle` escape at step 2 and the correction exit to `doc-brainstorming`, are the only valid next steps.
 

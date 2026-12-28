@@ -45,9 +45,9 @@ This skill is **Stage 3** of the Epic Lifecycle; surrounding stages and approval
    - `.devtool/epic/<epic_dir>/handoff.md`, when present (updated only via `package_epic.py <epic_dir> --revise --reason "<text>"`).
    - `.devtool/epic/<epic_dir>/<epic_dir>.md` (legacy `<epic_dir>.en.md`) — canonical English HLD (never open `.vi.md`); read `Meta Data`, `Architecture, Feature Map & Technical Design`, `Integration Test Plan`, and `Verification Environment`.
    - Frontmatter, `Covers:`, and `Dependencies` of `.devtool/features/task_*.md` matching `epic: "<epic_slug>"` (read full bodies one at a time in Phase 2).
-   - Restore context and window title: `python3 scripts/resume_context.py --role orchestrator --epic <epic_slug>`.
+   - Restore context and window title: `d3nexus resume-context --role orchestrator --epic <epic_slug>`.
    - **Open-Observation Replay**: Inspect prior open observations (`python3 "$SKILL_DIR"/resources/scripts/manage_worker_pool.py sweep-observations --epic-dir <epic_dir> --list` and review notes) before Wave 1.
-   - Before Stage 3, each wave, and each fix round run `python3 scripts/dev_config.py quota-check`; exit `2`: checkpoint `quota_low`, record a `quota` pending decision, stop.
+   - Before Stage 3, each wave, and each fix round run `d3nexus dev-config quota-check`; exit `2`: checkpoint `quota_low`, record a `quota` pending decision, stop.
 
 #### Bounded Context Injection & Spec Fidelity
 
@@ -89,8 +89,8 @@ Rows 4 and 5 only. **MANDATORY: read [references/entry-point-and-resume.md](refe
 3. **Automated Gate 3 Bootstrap (Zero Manual Confirmation):**
    Auto-resolve execution order via `compute_execution_order.py` and record Gate 3 (verify anytime via `--check-gate 3`):
    ```bash
-   python3 scripts/resume_context.py --gate 3 --epic <epic_slug> --approved "<execution order auto-resolved>"
-   python3 scripts/resume_context.py --check-gate 3 --epic <epic_slug>
+   d3nexus resume-context --gate 3 --epic <epic_slug> --approved "<execution order auto-resolved>"
+   d3nexus resume-context --check-gate 3 --epic <epic_slug>
    ```
    Run BDD traceability plan check (halt only on cyclic DAGs, malformed frontmatter, or unresolvable prerequisites; never prompt for execution-order confirmation):
    ```bash
@@ -118,11 +118,10 @@ Rows 4 and 5 only. **MANDATORY: read [references/entry-point-and-resume.md](refe
    git worktree add .worktrees/<epic_dir> -b epic/<epic_slug> develop
    ```
    If `sync-base` exits 3 (diverged or dirty file), stop and ask.
-   If overview Status begins with `Packaged`, run `python3 "$SKILL_DIR"/resources/scripts/sync_task_status.py epic <epic_dir> "In Progress"`.
+   If overview Status begins with `Packaged`, run `python3 "$SKILL_DIR"/resources/scripts/sync_task_status.py epic <epic_dir> "In Progress"` and commit before init.
 
-   **Isolated IDE Window**: Optionally open the worktree in a separate IDE profile window (`antigravity <profile> .worktrees/<epic_dir>`).
 5. Bootstrap worktree via `bootstrap_worktree.sh` (installs Python extras/dev groups via `uv sync --all-extras`, Gradle/Tuist/npm/cargo check; CoW-seeds `.venv`, `node_modules`/`.dart_tool`, `target`/`.gradle`/`secureFiles` via `_worktree_storage.py bootstrap-seed`, exit 3 below disk floor; `verify_polyglot_registry.py` injects `UV_NO_SYNC=1`; `run_task_checks.py`, `verify_polyglot_registry.py`, and `agy_dispatch.py` inject `build_isolated_python_env()`). Run manual commands via `python3 "$D3NEXUS_KIT"/scripts/_worktree_storage.py exec --worktree "$WORKTREE_ROOT" -- <cmd>` (raw `UV_NO_SYNC=1 PYTHONPATH="$WORKTREE_ROOT/src"` loads no isolation shim).
-6. Never copy build caches by hand from another checkout (`/build/`, `android/**/.cxx/`); rely on `bootstrap_worktree.sh` and `manage_worker_pool.py` for lockfile-verified APFS CoW seeding.
+6. Never copy build caches by hand ([notes](references/entry-point-and-resume.md#worktree-bootstrap-notes)).
 7. **Initialize 2-Slot Ephemeral Worker Pool** (`PoolWorkspaceStrategy` in `_stack_lifecycle_registry.py`: symlinks for `node_modules`/`.venv`/`Pods`, APFS `cow_copy` for `target`/`.gradle`/`.build`/`.astro`/`.dart_tool`/caches/secrets — never symlinking `.dart_tool`; reclaim space with `d3nexus worktree-gc`):
    ```bash
    python3 "$SKILL_DIR"/resources/scripts/manage_worker_pool.py init --epic-dir <epic_dir> --epic-slug <epic_slug>
@@ -136,9 +135,11 @@ Rows 4 and 5 only. **MANDATORY: read [references/entry-point-and-resume.md](refe
 - **Pool state is Orchestrator-only**: subagents never call `manage_worker_pool.py`.
 </HARD-GATE>
 
-**Dispatch Role 2.3** with `python3 scripts/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <slot> --log <log> --epic <epic_slug> --task <task_id> --slot <n> --require-json`; the lease file `agy_profile_leases.json` records the `agy` profile in use. Exit code `2` means record a quota pending decision with the printed report and stop. Each of the statuses `no_output`, `no_summary`, `scope_violation` and `slot_busy` exits `1`: react as the [reaction list](references/worker-execution-rules.md#reacting-to-a-dispatch-result) says, and never run a write worker again before you have read its result. Never hand-build the `agy` environment, substitute a lighter model, fall back or retry (checkpoint `model_unavailable`, record a blocker, stop); other personas use `dev_config.py resolve <persona>` (`programmer` default `gemini-4-hydrogen-xhigh`).
+**Dispatch Role 2.3** with `d3nexus dev-config dispatch --persona programmer --mode write --prompt-file <file> --cwd <slot> --log <log> --epic <epic_slug> --task <task_id> --slot <n> --require-json`; the lease file `agy_profile_leases.json` records the `agy` profile in use. Exit code `2` means record a quota pending decision with the printed report and stop. Each of the statuses `no_output`, `no_summary`, `scope_violation` and `slot_busy` exits `1`: react as the [reaction list](references/worker-execution-rules.md#reacting-to-a-dispatch-result) says, and never run a write worker again before you have read its result. Never hand-build the `agy` environment, substitute a lighter model, fall back or retry (checkpoint `model_unavailable`, record a blocker, stop); other personas use `dev_config.py resolve <persona>` (`programmer` default `gemini-4-hydrogen-xhigh`).
 
 Autonomous Mode: `lifecycle_runner.py` dispatches itself (`build_agy_command`, `start_new_session=True`, SIGTERM/SIGKILL supervision, per-task logs).
+
+For UI, device-build or stored-value tasks, read [UI and Test Lessons](references/ui-and-test-lessons.md).
 
 #### 2-Slot Ephemeral Worker Pool & Layer Workflow
 - **Slots**: `.worktrees/<epic_dir>-slot-1` / `-slot-2` share caches with the main worktree `.worktrees/<epic_dir>`.
@@ -233,7 +234,7 @@ Once every task is `done`, land fixes as `[EPIC_NAME] Fix <what>` commits — ne
 
 ### Phase 4 — End of Epic Verification (Fresh `gate4-verifier` Subagent)
 
-Once every task is `done` and slots are cleaned up, the Orchestrator dispatches a **fresh Role 2.3 `gate4-verifier`** (never the round's implementer, reviewer or fixer) to run steps 0–5 as the **Pre-Review Gate** before `/cross-model-review`, and again as **Gate 4** after convergence when the code changed since. It edits no code and returns `FAIL` on failure. `PASS` counts only when `candidate_sha == git rev-parse HEAD`, the tree is clean, and the `@quality_check` report is bound to that SHA ([orchestration-roles.md](../dev-lifecycle/references/orchestration-roles.md#4-independent-verification)).
+Once every task is `done` and slots are cleaned up, the Orchestrator dispatches a **fresh Role 2.3 `gate4-verifier`** (never the round's implementer, reviewer or fixer) to run steps 0–5 as the **Pre-Review Gate** before `/cross-model-review`, and again as **Gate 4** after convergence when the code changed since. It edits no code and returns `FAIL` on failure. `PASS` counts only when `candidate_sha == git rev-parse HEAD`, the tree is clean, and the `@quality_check` report is bound to that SHA ([orchestration-roles.md](../dev-lifecycle/references/orchestration-roles.md#4-independent-verification)). Final `ack` task lists `.agents/contract_sync.json` in `Allowed files` ([rule](references/worker-execution-rules.md#process-safety-clean-tree-hygiene--pool-recovery)).
 
 While the verifier runs, follow its `GATE_STEP` lines with `verify_polyglot_registry.py --watch` and prepare the fix at the first `FAIL`; change no file in the worktree before the run has ended ([how](../dev-lifecycle/references/orchestration-roles.md#watching-a-gate-run)).
 
@@ -290,7 +291,7 @@ The decision to Finish belongs strictly in Stage 4 (Phase 4.1 / Gate 5), after C
 The loop invariant is **Pre-Review Gate PASS → Automated Cross-model review (2-round cross-family Red-Team; zero critic commit) → Gate 4 (Code-Tree Equivalence Fast-Path when only metadata changed, else in full) → Finish → Gate 5**.
 
 On Pre-Review Gate PASS:
-1. Update state via `python3 scripts/resume_context.py --state --epic <epic_slug> --status "Stage 3: Cross-Model Review"`; do not record Gate 4 yet.
+1. Update state via `d3nexus resume-context --state --epic <epic_slug> --status "Stage 3: Cross-Model Review"`; do not record Gate 4 yet.
 2. Automatically invoke `d3nexus:cross-model-review` on the clean epic tree (`--auto-quota` tries cross-family `(provider, profile)` pairs first, then same-family ones with a warning, also on load-bearing epics, where `--strict-cross-family` stops with exit `3` instead; on exit `3`, checkpoint `quota_low`/`model_unavailable`, record `--pending-decision`, stop before `triage`). Candidate preflight runs before `collect_facts()` (`effective_env` / `Needs:` checks), reporting quota `resets=` / `5H` wait hints on exit `3`; reviewers run inside a detached `review_worktree`, and `--new-revision` resets rounds after redesigns:
 ```bash
 python3 "$SKILL_DIR"/resources/scripts/run_external_review.py run \
@@ -302,7 +303,7 @@ python3 "$SKILL_DIR"/resources/scripts/run_external_review.py run \
      - **Code-Tree Equivalence Fast-Path**: When **only** `REBIND_ALLOWED_METADATA_PATTERNS` commits (`review_results.md`, ledgers, `docs/`) follow `verified_code_sha` and `git status --porcelain -uall` is clean, complete the `pre_review_complete` receipt with `python3 skills/quality_check/resources/scripts/verify_polyglot_registry.py --finalize-pre-review --epic-dir <epic_dir> --base-ref <base_ref>`; it runs `run_external_review.py check` and `audit_epic.py --require-proof` itself (at most 600 s each, so the finalization takes as long as these two checks) and refuses a missing or undecided review. For a receipt that is already `gate4_complete`, run these two checks and then `--rebind-if-code-unchanged --profile epic --base-ref <base_ref>` (`< 2s`).
      - **Full Gate 4**: With no marked `epic` receipt, any code, test, or epic BDD/task contract change, or `REBIND_INELIGIBLE`, a fresh `gate4-verifier` runs **Gate 4 in full** (`--profile epic`) and stamps `--mark-gate4-complete` ([orchestration-roles.md](../dev-lifecycle/references/orchestration-roles.md#4-independent-verification)).
    - **`CIRCUIT_BREAKER_HALT`**: Halts via `--pending-decision` on `CRITICAL_CONFLICT`, `SHARED_CONTRACT_CONFLICT`, `FIX_LOOP`, `MAX_ROUNDS_CRITICAL_REMAINING`/`MAX_ROUNDS_BLOCKERS_REMAINING` (Round 2), or `REVIEW_OPPOSE_CRITICAL`.
-4. Once `/cross-model-review` converges (0 Critical/Important) and Gate 4 passes on the latest candidate SHA, record it via `python3 scripts/resume_context.py --gate 4 --epic <epic_slug> --approved "Gate 4 PASS (<candidate_sha>)"`:
+4. Once `/cross-model-review` converges (0 Critical/Important) and Gate 4 passes on the latest candidate SHA, record it via `d3nexus resume-context --gate 4 --epic <epic_slug> --approved "Gate 4 PASS (<candidate_sha>)"`:
    - Advance directly to **Phase 4.1 (Stage 4: Developer Kanban Review & Finish Decision — Gate 5)**.
 
 ### Phase 4.1 — Unified Gate 5 Sign-Off & Stage 4 Finish Choice (🛑 SINGLE FINAL STOP & WAIT)

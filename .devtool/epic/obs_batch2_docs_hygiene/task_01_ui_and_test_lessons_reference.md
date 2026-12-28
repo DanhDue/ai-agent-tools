@@ -1,13 +1,13 @@
 ---
 id: "task_01_ui_and_test_lessons_reference"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "obs_batch2_docs_hygiene"
 dueDate: null
 created: "2026-12-28T11:36:00+07:00"
-modified: "2026-12-28T11:36:00+07:00"
-completedAt: null
+modified: "2026-12-28T05:04:10Z"
+completedAt: "2026-12-28T05:04:10Z"
 labels: ["docs", "skills", "references"]
 order: "a01"
 review_tier: "full"
@@ -90,7 +90,7 @@ RED: n/a — pure documentation reference task with no runtime production code c
 
 ## Definition of Done
 
-- [ ] `skills/dev-implementation/references/ui-and-test-lessons.md` exists, passes `check_document.py --require-toc`, and covers all 10 Group B observations with stable heading anchors (V1, V2)
-- [ ] `skills/dev-implementation/references/worker-execution-rules.md` documents `#2476`, `#2532`, `#2536` (Phase 4), `#2544` (doc recovery path), and `#2631` (sweep check) (V3)
-- [ ] Task changes remain strictly within `Allowed files` with no `*.vi.md` or profile-name exposure (V1, V2, V3)
+- [x] `skills/dev-implementation/references/ui-and-test-lessons.md` exists, passes `check_document.py --require-toc`, and covers all 10 Group B observations with stable heading anchors (V1, V2) — exit 0, 0 findings; UI_LESSONS_OK
+- [x] `skills/dev-implementation/references/worker-execution-rules.md` documents `#2476`, `#2532`, `#2536` (Phase 4), `#2544` (doc recovery path), and `#2631` (sweep check) (V3) — exit 0, WER_OK
+- [x] Task changes remain strictly within `Allowed files` with no `*.vi.md` or profile-name exposure (V1, V2, V3) — exit 0, SCOPE PASS 2 changed path(s) in scope
 - [ ] Human review of Batch 2 doc hygiene completes (Gate 5)

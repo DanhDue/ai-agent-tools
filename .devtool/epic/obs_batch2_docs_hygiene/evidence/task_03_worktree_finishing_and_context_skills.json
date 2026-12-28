@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "task": "task_03_worktree_finishing_and_context_skills",
+  "runs": {
+    "verify": {
+      "head": "73ace4e9ac2a66765ba051e9bfcc7ef0ec284d93",
+      "tree": "7380eb2439aa8eebe8f2670d72164b18d29d23bf",
+      "patch_id": "21345e88e03dfbb8d8d6e3dd0c4729c7d1e38b7e",
+      "started": "2026-12-28T05:27:52Z",
+      "finished": "2026-12-28T05:28:26Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "TIER-B",
+          "command": "python3 -c 'from pathlib import Path; f = Path(\"skills/finishing-a-development-branch/SKILL.md\").read_text(); assert \"#2-commit-message-format-universal-standard\" in f and \"#commit-message-format)\" not in f; assert \"prove-tests\" in f and \"--mark-gate4-complete\" in f and \"follow-up\" in f and \"own question\" in f and \"native exit tool\" in f; print(\"FIN_OK\")'",
+          "expect": "exit 0; contains \"FIN_OK\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T05:27:52Z",
+          "finished": "2026-12-28T05:27:53Z",
+          "output_tail": [
+            "FIN_OK"
+          ],
+          "output_sha256": "deb4c9e4ab7784efee3d09773c587e2d0eb81330b08deab87a9ebbe180b73679"
+        },
+        {
+          "id": "V2",
+          "phase": "TIER-B",
+          "command": "python3 -c 'from pathlib import Path; checks = {\"skills/using-git-worktrees/SKILL.md\": (\"git rev-list --count\", \"worktree.baseRef\", \"../dev-implementation/references/ui-and-test-lessons.md\"), \"skills/save-context/SKILL.md\": (\"linked worktree\", \"GATE_LEDGER.md\", \"temporary\"), \"skills/check-tasks/SKILL.md\": (\"separate\", \"remaining\"), \"skills/sync-shared-contracts/SKILL.md\": (\"WATERMARK_PINNING_TESTS_DETECTED\", \"--fail-on-pinned-tests\", \"../dev-implementation/references/ui-and-test-lessons.md\")}; [(_ for _ in ()).throw(AssertionError((p, s))) for p, ss in checks.items() for s in ss if s not in Path(p).read_text()]; print(\"T03_OK\")'",
+          "expect": "exit 0; contains \"T03_OK\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T05:27:53Z",
+          "finished": "2026-12-28T05:27:53Z",
+          "output_tail": [
+            "T03_OK"
+          ],
+          "output_sha256": "4fb65a394f08417b5c277c4661da433182036daf9c897929f126e716c5effe9f"
+        },
+        {
+          "id": "V3",
+          "phase": "TIER-B",
+          "command": "python3 -c 'import re; from pathlib import Path; [(_ for _ in ()).throw(AssertionError((p, l))) for p in (\"skills/using-git-worktrees/SKILL.md\",\"skills/sync-shared-contracts/SKILL.md\") for l in re.findall(r\"\\]\\((\\.\\./dev-implementation/references/ui-and-test-lessons\\.md[^)]*)\\)\", Path(p).read_text()) if not (Path(p).parent / l.split(\"#\")[0]).is_file()]; print(\"T03_LINKS_OK\")' && ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/web-quality-check/resources/scripts/run_safe_node_test.py skills/web-quality-check/resources/scripts/check_test_memory_hygiene.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py",
+          "expect": "exit 0; contains \"T03_LINKS_OK\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T05:27:53Z",
+          "finished": "2026-12-28T05:27:53Z",
+          "output_tail": [
+            "T03_LINKS_OK",
+            "All checks passed!",
+            "Success: no issues found in 13 source files"
+          ],
+          "output_sha256": "27a015cf5cc1255f7930a8e35e54cd4a7ffb341fedc6bf959f0b48f4f8e4928c",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short tests/test_tto_docs_and_slimming.py tests/test_gfhs_end_to_end_acceptance.py tests/test_fpg_governance_text.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T05:27:53Z",
+          "finished": "2026-12-28T05:28:24Z",
+          "output_tail": [
+            "...............................................                          [100%]",
+            "47 passed in 6.21s"
+          ],
+          "output_sha256": "2c7ba5b0fc7d22c3c0be57ba67b0ff01f40a2c7dbe8d0bc6a2e95ad85930d359",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 24.509
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/check-tasks/SKILL.md",
+            "skills/finishing-a-development-branch/SKILL.md",
+            "skills/save-context/SKILL.md",
+            "skills/sync-shared-contracts/SKILL.md",
+            "skills/using-git-worktrees/SKILL.md",
+            "tests/test_tto_docs_and_slimming.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

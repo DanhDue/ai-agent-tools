@@ -54,6 +54,10 @@ The user has asked for an isolated workspace (Step 0 consent). Do you already ha
 
 Native tools handle directory placement, branch creation, and cleanup automatically. Using `git worktree add` when you have a native tool creates phantom state your harness can't see or manage.
 
+**Unpushed base commits:** a native tool may branch from `origin/<base>` and silently drop local-only commits. Before delegating branch creation, run `git rev-list --count origin/<base>..<base>`. When the count is not `0` and the work needs those commits, run `git worktree add <path> -b <branch> <base>` from the local ref and enter `<path>` through the native tool's existing-path mode. Setting `worktree.baseRef` so the tool branches from the local ref is the alternative.
+
+**Exit:** a worktree entered through a native tool is left through that same native tool. Do not `cd` out and remove it with `git -C`.
+
 Only proceed to Step 1b if you have no native worktree tool available.
 
 ### 1b. Git Worktree Fallback
@@ -106,6 +110,8 @@ Run the kit's worktree bootstrapper first when available — it handles Python (
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT:-$(dirname "$(command -v d3nexus 2>/dev/null)")/..}/skills/dev-implementation/resources/scripts/bootstrap_worktree.sh" "$path"
 ```
+
+Bootstrapping a mobile or native build that depends on an untracked optional library: read [Optional Native Library in Device Builds](../dev-implementation/references/ui-and-test-lessons.md#optional-native-library-in-device-builds).
 
 If running standalone without `bootstrap_worktree.sh`, auto-detect and run appropriate setup:
 

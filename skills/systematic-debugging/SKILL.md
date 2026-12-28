@@ -288,6 +288,8 @@ These techniques are part of systematic debugging and available in this director
 - **`defense-in-depth.md`** - Add validation at multiple layers after finding root cause
 - **`condition-based-waiting.md`** - Replace arbitrary timeouts with condition polling
 
+A `testWidgets` test that hangs or exceeds `--timeout` with no failing assertion: read [Flutter Widget Cleanup Hangs](../dev-implementation/references/ui-and-test-lessons.md#flutter-widget-cleanup-hangs).
+
 ## Verifying This Skill
 
 Three pressure-test scenarios check whether this process survives the conditions that actually break

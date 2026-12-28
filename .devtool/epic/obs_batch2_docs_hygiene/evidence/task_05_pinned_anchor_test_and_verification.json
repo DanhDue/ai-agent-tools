@@ -1,0 +1,152 @@
+{
+  "schema": 1,
+  "task": "task_05_pinned_anchor_test_and_verification",
+  "runs": {
+    "verify": {
+      "head": "0ab9c172c2923a8082b250bcccef15a6153a5ab5",
+      "tree": "a99960152324c5ab5080f58555b8b16635ae8f3a",
+      "patch_id": "69f9f4aff6a68791b8894f54e07039b81f954749",
+      "started": "2026-12-28T06:16:14Z",
+      "finished": "2026-12-28T06:19:54Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_tto_docs_and_slimming.py tests/test_ob2_docs_hygiene_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T06:16:14Z",
+          "finished": "2026-12-28T06:17:00Z",
+          "output_tail": [
+            ".............                                                            [100%]",
+            "13 passed in 0.20s"
+          ],
+          "output_sha256": "f5801870ba3c5ceaddd5b679e3bc49fcaf5484957ab861eb9e4a296e654ee7e6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 45.818
+        },
+        {
+          "id": "V2",
+          "phase": "REGRESSION",
+          "command": "python3 -m unittest scripts/test_lifecycle_signals.py scripts/test_lifecycle_document_contract.py && python3 -m pytest -q --tb=short --maxfail=3 tests/test_erif_e2e_acceptance_integration.py tests/test_dtrp_docs_contract_integration.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_fpg_governance_text.py tests/test_workflow_anti_rationalization.py tests/test_mrtr_docs_and_stage1_pointer_integration.py tests/test_gfhs_end_to_end_acceptance.py tests/test_fam_skill_contracts.py tests/test_ohk2_skill_docs.py tests/test_rpe_lifecycle_and_docs.py tests/test_urc_end_to_end_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T06:17:00Z",
+          "finished": "2026-12-28T06:18:44Z",
+          "output_tail": [
+            "...............................",
+            "----------------------------------------------------------------------",
+            "Ran 31 tests in 5.436s",
+            "OK",
+            "........................................................................ [ 45%]",
+            "........................................................................ [ 91%]",
+            "..............                                                           [100%]",
+            "158 passed in 97.95s (0:01:37)"
+          ],
+          "output_sha256": "e62fa81de21fb490eda224f04cfedf6ad75ec46998b9d4080a7540da1b329ee8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "TIER-B",
+          "command": "ruff format --check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py tests/test_ob2_docs_hygiene_integration.py && ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py tests/test_ob2_docs_hygiene_integration.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/web-quality-check/resources/scripts/run_safe_node_test.py skills/web-quality-check/resources/scripts/check_test_memory_hygiene.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py tests/test_ob2_docs_hygiene_integration.py && bash -n scripts/verify.sh",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T06:18:44Z",
+          "finished": "2026-12-28T06:18:44Z",
+          "output_tail": [
+            "361 files already formatted",
+            "All checks passed!",
+            "Success: no issues found in 14 source files"
+          ],
+          "output_sha256": "f9fe61ed5c1d593add0b407286d9f91b4d1ccef0de09368b026c0bcb05df7099",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ob2_docs_hygiene_integration.py --junitxml=build/test-results/task_05_ob2.xml",
+          "expect": "exit 0; results build/test-results/task_05_ob2.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T06:18:44Z",
+          "finished": "2026-12-28T06:19:53Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 0.05s"
+          ],
+          "output_sha256": "d271bc4c61476139fa75efa8c67eb55e8dd295b53d6f286ec6f1c70f6a20e581",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 67.923,
+          "results": {
+            "path": "build/test-results/task_05_ob2.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 6,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_ob2_hp_01_the_lesson_reference_and_the_group_a_skills_carry_every_rule",
+                  "classname": "tests.test_ob2_docs_hygiene_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ob2_hp_02_every_lesson_pointer_has_the_right_depth_and_resolves",
+                  "classname": "tests.test_ob2_docs_hygiene_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ob2_ec_01_the_commit_format_links_resolve_to_the_real_heading",
+                  "classname": "tests.test_ob2_docs_hygiene_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ob2_st_01_the_packaging_exit_and_base_merge_texts_follow_the_transitions",
+                  "classname": "tests.test_ob2_docs_hygiene_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ob2_ar_01_the_edited_texts_keep_their_caps_and_the_portable_commands",
+                  "classname": "tests.test_ob2_docs_hygiene_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ob2_fr_01_the_recovery_rules_for_blocks_partial_audits_and_new_rules_stand",
+                  "classname": "tests.test_ob2_docs_hygiene_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/verify.sh",
+            "tests/test_ob2_docs_hygiene_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

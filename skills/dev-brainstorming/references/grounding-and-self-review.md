@@ -41,6 +41,7 @@ Run these read-only probes before locking approach options or writing the Gate 1
    - Before proposing a reviewer, critic, or verifier role in a design, inspect `python3 scripts/dev_config.py status` and state any model-family overlap with the authoring persona.
 8. **Offline-First Local Cache Clock Domain**: For offline-first optimistic UI overlays, never compare client wall-clock timestamps against `server_timestamp` (anchor on client `fetchedAtLocalMs` or outbox state) and bound response-triggered credential/cache refreshes to single-flight max-1 retry.
 9. **Provider Settings & Manual Checks**: A decision or a manual check that depends on a provider setting quotes the provider's documentation. A setting that you cannot find there is an open risk, not a checkbox. For a check in an app, name the feature flags of that build. For each case that a person will try, cite the server code that gives the expected answer for that role, and show with one read-only call that the route is mounted. A case without both is marked `not reachable yet`.
+10. **Server Limits and Status in a Mockup**: Before a design or mockup surfaces a server limit, usage figure or status, read [Client-Disabled Actions in Mockups](../../dev-implementation/references/ui-and-test-lessons.md#client-disabled-actions-in-mockups).
 
 ## 3. Cross-Repo Grounding & Prior-Epic Continuity
 

@@ -119,6 +119,13 @@ after reading.
 
 🔴 **Blocker** on unsupported claims or an unmet `Acceptance`; 🟡 otherwise.
 
+**Verify before applying.** Check each Check 3 finding against the source it cites, as
+`receiving-code-review` requires, before changing the document. The reviewer can be wrong.
+
+**Diff-only second pass.** After minor non-blocking corrections only, Check 3 may be re-run
+diff-only: read the changed passages and the sources they cite, and confirm that each earlier
+finding is closed. After a Blocker fix, run all four checks again.
+
 ## Verdict
 
 ```markdown
@@ -134,13 +141,14 @@ after reading.
 **Verdict:** 🟢 LGTM / 🔴 BLOCKED
 ```
 
-🟢 requires **all four clean**. A verdict assembled from a partial re-run is not a verdict: after
-fixing findings, run all four again.
+🟢 requires **all four clean**. After Blocker fixes run all four again; after minor non-blocking
+corrections only, a Check 3 diff-only second pass is allowed and the verdict reads
+`PASSED at <state>; N corrections applied after, not re-audited`.
 
 ## Red Flags
 
 - Reporting a verdict after Check 0 aborted.
-- Re-running only the check that failed and calling the result 🟢.
+- Re-running only the check that failed after a Blocker fix and calling the result 🟢.
 - Treating a missing `Diátaxis mode` as "not applicable" rather than as a finding.
 - Deleting out-of-type material instead of relocating and linking it.
 - Running the 3-tier test suite, the four semantic audits, or a native build here. None of them

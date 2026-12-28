@@ -237,7 +237,10 @@ def test_tto_st_05_pre_finish_bilingual_sync_hook() -> None:
         assert retired not in finishing, f"Retired bilingual step remains: {retired}"
     assert "sync_task_status.py" in finishing and "archive-done" in finishing
     assert "resume_context.py" in finishing and "--complete" in finishing
-    assert "../../rules/CRITICAL_RULES.md#commit-message-format" in finishing
+    assert (
+        "../../rules/CRITICAL_RULES.md#2-commit-message-format-universal-standard"
+        in finishing
+    )
 
 
 class TestTTODocsAndSlimming_Integration:
