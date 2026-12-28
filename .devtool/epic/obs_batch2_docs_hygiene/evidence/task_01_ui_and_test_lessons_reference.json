@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "task": "task_01_ui_and_test_lessons_reference",
+  "runs": {
+    "verify": {
+      "head": "ba9e8272e7b6c1931b91131d5b13ccd8cf71a947",
+      "tree": "7c6f9dbccf3f06cda39d6b192a1fcebb93ec013f",
+      "patch_id": "7bf04f35028db2de7390afd4fa263efb2ecb97a2",
+      "started": "2026-12-28T04:53:53Z",
+      "finished": "2026-12-28T04:53:55Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "TIER-B",
+          "command": "python3 skills/doc_quality_check/resources/scripts/check_document.py --require-toc skills/dev-implementation/references/ui-and-test-lessons.md",
+          "expect": "exit 0; contains \"0 findings\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T04:53:53Z",
+          "finished": "2026-12-28T04:53:54Z",
+          "output_tail": [
+            "  checked 1 documents, 0 findings"
+          ],
+          "output_sha256": "c4cf060f7a0df4e64bed481f0aa5478559f4bd2f03cd281710d8fdbf8b2ee714"
+        },
+        {
+          "id": "V2",
+          "phase": "TIER-B",
+          "command": "python3 -c 'from pathlib import Path; t = Path(\"skills/dev-implementation/references/ui-and-test-lessons.md\").read_text(); missing = [i for i in (\"2448\",\"2556\",\"2562\",\"2572\",\"2597\",\"2600\",\"2602\",\"2605\",\"2608\",\"2627\") if i not in t]; assert not missing, f\"missing={missing}\"; print(\"UI_LESSONS_OK\")'",
+          "expect": "exit 0; contains \"UI_LESSONS_OK\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T04:53:54Z",
+          "finished": "2026-12-28T04:53:54Z",
+          "output_tail": [
+            "UI_LESSONS_OK"
+          ],
+          "output_sha256": "97f703f2c3f97472374e4e72e9e7b5cd52a23d004dd7a9dbbb34cff36811cf51"
+        },
+        {
+          "id": "V3",
+          "phase": "TIER-B",
+          "command": "python3 -c 'from pathlib import Path; t = Path(\"skills/dev-implementation/references/worker-execution-rules.md\").read_text(); req = (\"sha256:\", \".agents/contract_sync.json\", \"A Task Blocked by a Regression Outside Its Allowed Files\", \"product code, test double, or both?\", \"commits outside tasks\", \"quiet\"); missing = [x for x in req if x not in t]; assert not missing, f\"missing={missing}\"; print(\"WER_OK\")'",
+          "expect": "exit 0; contains \"WER_OK\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T04:53:54Z",
+          "finished": "2026-12-28T04:53:54Z",
+          "output_tail": [
+            "WER_OK"
+          ],
+          "output_sha256": "704aaccde8bf8b48508e6ca35b7e7beedd06eedb7188391aa5f67f5e068e0c07"
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/references/ui-and-test-lessons.md",
+            "skills/dev-implementation/references/worker-execution-rules.md"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

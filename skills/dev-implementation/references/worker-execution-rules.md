@@ -29,6 +29,7 @@ Never assert only inside `if path.exists()`; always assert `found > 0`. Enforce:
 - **No Trivial Boilerplate Tests**: Ban tests asserting only Python language features, Pydantic defaults, or trivial getters/setters; verify distinct Spec/HLD contracts.
 - **Unique Scenario ID Tagging**: Tag each BDD scenario ID (`[<EPIC>-<DIM>-<NN>]`) on **exactly one** test case; duplicate scenario ID hits across multiple tests fail `check_bdd_traceability.py`.
 - **Runtime Construction of Fake Key Values in Tests**: Never write literal secret/API-key patterns (such as provider-prefixed live API keys, personal access tokens, or cloud access-key prefixes) directly in test files — build synthetic test tokens dynamically at runtime (for example `"-".join(["key", "test", "0000"])`) so `finalize-slot` security scans and repo secret scanners never block a merge or leak false-positive literals into branch history.
+- **No Hardcoded Contract Snapshot Literals**: Never write a `sha256:` contract snapshot digest as a literal in a test. Read it at run time from `.agents/contract_sync.json`, so that a legitimate contract bump does not break the suite. `sync_contracts.py` prints `WARNING: WATERMARK_PINNING_TESTS_DETECTED` for tests that pin one.
 - **Fixture Scope & Timing Discipline**: Read-only fixtures (JSON snapshots, AST trees, mock servers, headless browsers) MUST use `scope="module"` or `scope="session"`, never `scope="function"`. Warm up JIT, lazy-import, or first-compile paths before timing/latency assertions (especially under coverage instrumentation). When testing module-loader or entry-point seams, remember that import hooks and CLI runners can raise `BaseException` subclasses (e.g. `SystemExit`, `KeyboardInterrupt`) rather than only `Exception`.
 - **Tier 1 (Task & Fix Rounds)**: Static checks (`TIER-B`) + stack-mapped scoped tests from the 6-stack table below; never run `Tier C2` E2E or repo-wide suites in a fix round. **Tier 2 (Pre-Gate)**: Scoped non-E2E regression suite (e.g., Python `uv run pytest --ignore=tests/e2e -m "not slow and not acceptance and not live_llm" -n auto --dist loadscope --timeout=30 -q --tb=short`, or the project's non-E2E workspace unit + Tier C1 suite). **Tier 3 (Final Gate Convergence Only)**: Tier 2 + `Needs:`-gated Tier C2 suites (`tests/e2e`, device/simulator harnesses) + `audit_epic.py` / `@quality_check` (including portable dual-floor diff-coverage via `{skills_dir}/quality_check/resources/scripts/check_diff_coverage.py`).
 
@@ -68,10 +69,20 @@ For any multi-step state-changing shell sequence (git add/commit chains, pool tr
 - **NO PATTERN-KILL RULE**: Bound long or flaky subprocesses with `timeout <s> <cmd>` or terminate only an exact recorded `$!` PID (`kill -TERM "$pid"`). NEVER invoke `pkill`, `killall`, or `ps | grep | kill` — pattern kills can terminate your own worker shell (`self_kill_suspected`) or sibling pool slots.
 - **Pre-Gate Clean-Tree Hygiene (`.vscode/settings.json`)**: Before running pre-gate or completion checks, inspect `git status --porcelain`; if `.vscode/settings.json` was dirtied as an incidental IDE/window-title side effect during the run, restore it via `git checkout -- .vscode/settings.json`.
 - **Hub vs. Satellite `shared-contracts/`**: In Satellite Mode (`shared-contracts/` is a symlink), all paths under `shared-contracts/` are strictly read-only. In Hub Mode (`shared-contracts/` is a physical non-symlink directory), Role 2.3 may edit paths under `shared-contracts/` only when explicitly listed in the active task's `Allowed files`.
+- **Contract Acknowledgement (Phase 4)**: The final task that runs `sync_contracts.py ack` lists `.agents/contract_sync.json` in its `Allowed files`; without it the acknowledgement is a change outside the task's scope.
+- **Gated Heavy-Run Concurrency Check**: Before a heavy run (`cargo`, `rustc`, Playwright, a full Gradle build), the check for other heavy processes must gate the launch: run it as its own read-first step, or as an `if` guard that exits before the run starts. Never `;`-chain the check beside the run, because the run then starts whatever the check printed. Record the base SHA (`git rev-parse <base>`) when the gate starts and compare it at the end; when it moved, report `base moved during run` instead of a result. A short quiet-wait recipe:
+  ```bash
+  deadline=$((SECONDS + 300))
+  while pgrep -x cargo >/dev/null || pgrep -x rustc >/dev/null; do
+    if [ "$SECONDS" -ge "$deadline" ]; then echo "host busy"; exit 1; fi
+    sleep 5
+  done
+  ```
 - **Pool Recovery (`--resume-merge`, `status=failed`, `sweep-observations`)**:
   - When a `finalize-slot` run crashes before or after `git merge`, re-run `manage_worker_pool.py finalize-slot ... --resume-merge` to finish merging (if still ahead), flush deduplicated Pass 1 + Pass 2 observations from the crash-safe `.devtool/state/pool_review_state/` journal into `review_audit_notes.jsonl`, and reset the slot idempotently.
   - Failed tasks emit `sync --status failed --no-reset`; dirty or unmerged `failed` slots are guarded against destructive resets (`SLOT_PRESERVED_FAILED`) until inspected or explicitly cleared with `--force-reset`. `--force-reset` saves the work first ([Saved work](#reacting-to-a-dispatch-result)).
   - Before Gate 4/5, sweep every logged task review observation via `manage_worker_pool.py sweep-observations --epic-dir <epic_dir> --list` and `--record <note_id> --disposition <FIX_NOW|DEFER|DISMISS> --rationale "<text>" [--ref <sha>]` (`DEFER` is refused on fail-open verification findings; `audit_epic.py` flags unswept observations via `HUMAN_READ_REQUIRED: yes reasons=unswept-task-observations`).
+  - With `sweep-observations`, list the commits outside tasks first (`git log --format='%h %s' <merge-base>..HEAD`, leaving out the task commits) and read their subjects against the notes before you record `FIX_NOW`, `DEFER` or `DISMISS`, so that an item a later commit already fixed is not reported as open.
 
 ## Reacting to a Dispatch Result
 
@@ -94,6 +105,17 @@ When a `BLOCKED` task exposes a shared upstream assumption (contract, config, fi
 4. Re-anchor via `package_epic.py <epic_dir> --revise --reason "<summary>"` (preserves active Stage 3 heartbeat stage/slots and exempts `done` tasks from `check_surgical_anchors`), then commit the `.devtool/`-only amendment (including `.devtool/epic/<epic_dir>/replay_proof.json` whenever `check_epic_readiness.py --replay` generated or refreshed it, since `package_epic.py` verifies its SHA digests without staging files).
 5. Tasks that already recorded `RED` before a `.devtool/`-only amendment commit pass Condition 5 without re-running `RED` when `<= 20` linear `.devtool/`-only commits separate `red.head` from `verify.head` and the `RED` row command/expectation is unchanged. A commit of `.agents/contract_sync.json` (an acknowledgement by `sync_contracts.py ack`) counts like a `.devtool/` commit: a commit counts when every file in it is under `.devtool/` or is that file, alone or together, and a commit that touches any other file does not.
 6. When `package_epic.py --revise` refuses because of a task that was not amended, for example while its worker still changes files, commit the amendment now and run `--revise` when that task is done.
+
+## A Task Blocked by a Regression Outside Its Allowed Files
+
+When a task returns `BLOCKED` because a row fails on a defect in code outside its `Allowed files` (for example the output of an earlier task), the task itself is not at fault and its slot work stays valid:
+1. Keep the slot work: no `--force-reset`, no `git reset`.
+2. Role 2.2 dispatches Role 2.1 `fix-planner` with two standing questions: `"product code, test double, or both?"` and `"why did the earlier task's rows not catch it?"`. A revert that makes the row pass names a trigger, not a cause; the plan must name the cause.
+3. Role 2.3 lands the plan as a `Fix` commit on the epic branch, not in the slot.
+4. In the slot, bring the fix in with `git merge --ff-only <epic-branch>`.
+5. Re-record `RED`, run `verify`, and send the task to review as usual.
+
+Raw control characters (an unescaped newline or tab) inside `plan_markdown` can break strict JSON parsing of the planner's answer; the planner escapes them as `\n` and `\t`.
 
 ## Headless PTY Pager Guard
 
