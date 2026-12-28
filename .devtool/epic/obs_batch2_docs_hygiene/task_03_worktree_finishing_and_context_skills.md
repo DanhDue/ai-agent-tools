@@ -34,6 +34,7 @@ Allowed files:
 - `skills/save-context/SKILL.md`
 - `skills/check-tasks/SKILL.md`
 - `skills/sync-shared-contracts/SKILL.md`
+- `tests/test_tto_docs_and_slimming.py` (amend) — line 240 `#2617` stale commit-format anchor assertion updated in the same commit as `finishing-a-development-branch/SKILL.md:239` so Wave 2 never breaks `verify.sh`
 
 Read-only context:
 - `skills/dev-implementation/references/ui-and-test-lessons.md` (new)
@@ -48,6 +49,7 @@ Read-only context:
 ## Impact Analysis & Blast Radius
 
 - **Target Files & Symbols**:
+  - `tests/test_tto_docs_and_slimming.py` (`test_tto_st_05_pre_finish_bilingual_sync_hook`, L224-L241).
   - `skills/using-git-worktrees/SKILL.md`: Step 1a native worktree tools (L51-L60) and Step 2 setup/bootstrap notes.
   - `skills/finishing-a-development-branch/SKILL.md`: `verify-tier` table (L203-L220), Option 1 after `land` + anchor (L221-L270), Step 4 & Step 6 cleanup (L290-L380).
   - `skills/save-context/SKILL.md`: Section 6 (`--gate` / `--check-gate`, L101-L119) + new session-close temp-folder checklist (`#2567`).
@@ -62,7 +64,8 @@ Read-only context:
 |----|-------|---------|--------|-------|
 | V1 | TIER-B | `python3 -c 'from pathlib import Path; f = Path("skills/finishing-a-development-branch/SKILL.md").read_text(); assert "#2-commit-message-format-universal-standard" in f and "#commit-message-format)" not in f; assert "prove-tests" in f and "--mark-gate4-complete" in f and "follow-up" in f and "own question" in f; print("FIN_OK")'` | exit 0; contains "FIN_OK" | — |
 | V2 | TIER-B | `python3 -c 'from pathlib import Path; checks = {"skills/using-git-worktrees/SKILL.md": ("git rev-list --count", "worktree.baseRef", "../dev-implementation/references/ui-and-test-lessons.md"), "skills/save-context/SKILL.md": ("linked worktree", "GATE_LEDGER.md", "temporary"), "skills/check-tasks/SKILL.md": ("separate", "remaining"), "skills/sync-shared-contracts/SKILL.md": ("WATERMARK_PINNING_TESTS_DETECTED", "--fail-on-pinned-tests", "../dev-implementation/references/ui-and-test-lessons.md")}; [(_ for _ in ()).throw(AssertionError((p, s))) for p, ss in checks.items() for s in ss if s not in Path(p).read_text()]; print("T03_OK")'` | exit 0; contains "T03_OK" | — |
-| V3 | TIER-B | `python3 -c 'import re; from pathlib import Path; [(_ for _ in ()).throw(AssertionError((p, l))) for p in ("skills/using-git-worktrees/SKILL.md","skills/sync-shared-contracts/SKILL.md") for l in re.findall(r"\]\((\.\./dev-implementation/references/ui-and-test-lessons\.md[^)]*)\)", Path(p).read_text()) if not (Path(p).parent / l.split("#")[0]).is_file()]; print("T03_LINKS_OK")'` | exit 0; contains "T03_LINKS_OK" | — |
+| V3 | TIER-B | `python3 -c 'import re; from pathlib import Path; [(_ for _ in ()).throw(AssertionError((p, l))) for p in ("skills/using-git-worktrees/SKILL.md","skills/sync-shared-contracts/SKILL.md") for l in re.findall(r"\]\((\.\./dev-implementation/references/ui-and-test-lessons\.md[^)]*)\)", Path(p).read_text()) if not (Path(p).parent / l.split("#")[0]).is_file()]; print("T03_LINKS_OK")' && ruff check skills/web-quality-check tests skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/web-quality-check/resources/scripts/run_safe_node_test.py skills/web-quality-check/resources/scripts/check_test_memory_hygiene.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py` | exit 0; contains "T03_LINKS_OK" | — |
+| V4 | REGRESSION | `python3 -m pytest -q --tb=short tests/test_tto_docs_and_slimming.py tests/test_gfhs_end_to_end_acceptance.py tests/test_fpg_governance_text.py` | exit 0; contains "passed" | — |
 
 RED: n/a — pure documentation edit across skill files with no runtime code change; V1–V3 verify anchor fix, content rules, and relative link resolution.
 
@@ -92,15 +95,17 @@ RED: n/a — pure documentation edit across skill files with no runtime code cha
   - `#2567` (merged into `#2565`): Add the 4-item session-close checklist before deleting a temporary folder (move reusable scripts without home paths onto cards, save agent handoff prompts onto cards, run contract check and assign cards/reasons, write one pickup index before deleting).
 - **`skills/check-tasks/SKILL.md`**:
   - `#2591`: Under `## Merged, Not Closed`, state that marking an entry done must be asked as a separate question after listing remaining open work, never bundled with a ledger commit.
+- **`tests/test_tto_docs_and_slimming.py` (line 240, `#2617`)**:
+  - Replace only `"../../rules/CRITICAL_RULES.md#commit-message-format"` with `"../../rules/CRITICAL_RULES.md#2-commit-message-format-universal-standard"` in the same commit as `finishing-a-development-branch/SKILL.md:239`. Do NOT alter any byte/word cap assertion.
 - **`skills/sync-shared-contracts/SKILL.md`**:
   - `#2532`: Under CLI Reference `ack`, document `WARNING: WATERMARK_PINNING_TESTS_DETECTED` and `--fail-on-pinned-tests` (cross-referencing `worker-execution-rules.md` against hardcoded `sha256:` test literals).
   - `#2605`: Add one single line pointing to `../dev-implementation/references/ui-and-test-lessons.md#fake-server-wire-value-rejection` (load when acknowledging contracts or writing fake servers for journey tests).
 
 ## Definition of Done
 
-- [ ] `finishing-a-development-branch/SKILL.md` fixes `#2617` anchor and adds `#2565`, `#2583`, `#2588`, `#2591` without dropping pinned GFHS/TTO tokens (V1)
+- [ ] `finishing-a-development-branch/SKILL.md` fixes `#2617` anchor alongside `tests/test_tto_docs_and_slimming.py:240` and adds `#2565`, `#2583`, `#2588`, `#2591` without dropping pinned GFHS/TTO tokens (V1, V4)
 - [ ] `using-git-worktrees`, `save-context`, `check-tasks`, and `sync-shared-contracts` carry all required updates and exact relative pointers (V2, V3)
-- [ ] All changes stay within `Allowed files` with no `*.vi.md` or profile-name exposure (V1, V2, V3)
+- [ ] All changes stay within `Allowed files` with no `*.vi.md` or profile-name exposure (V1, V2, V3, V4)
 - [ ] Human review of Batch 2 doc hygiene completes (Gate 5)
 
 ## Dependencies & Blockers

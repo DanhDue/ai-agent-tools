@@ -138,7 +138,8 @@ Each relevant skill receives exactly **one line** pointing to `../dev-implementa
 
 - `skills/dev-lifecycle/SKILL.md`: currently `2495` words; cap is `2500`. Removing the manual `sync_task_status.py` code block (`2535`) frees more words than the concise `2532` pointer consumes.
 - `skills/dev-implementation/SKILL.md`: currently `4460` words; tightest cap is `4470` (`tests/test_erif_e2e_acceptance_integration.py`). Converting `python3 scripts/resume_context.py` / `dev_config.py` to `d3nexus resume-context` / `d3nexus dev-config` (`2606`) saves words and offsets the compact Phase 1 / Phase 4 / pointer additions.
-- `skills/dev-designer/SKILL.md`: cap `22528` bytes; Stage 2 checks exact byte count after adding one single-line pointer.
+- **`task_01`..`task_05` note:** Round 1 Principal Review confirmed `tests/test_ob2_docs_hygiene_integration.py` belongs under `tests/` (registered in `scripts/verify.sh` section 72) and moving `tests/test_tto_docs_and_slimming.py` (amend, line 240) into `task_03` prevents a mid-wave break.
+- `skills/dev-designer/SKILL.md`: currently `22512` bytes; cap `22528` bytes (`16` bytes free). `#2617` adds `+21` bytes (not `+15`), and replacing 3x `python3 scripts/resume_context.py` saves `33` bytes (`28` bytes remaining before the ~95-byte pointer), so relocating non-pinned wording verbatim into `skills/dev-designer/references/design-grounding-checklists.md` is **required**, not optional.
 - `skills/full-auto-on/SKILL.md`, `skills/full-auto-off/SKILL.md`, `rules/CRITICAL_RULES.md`: untouched.
 - No word-cap or byte-cap test assertion will be raised.
 

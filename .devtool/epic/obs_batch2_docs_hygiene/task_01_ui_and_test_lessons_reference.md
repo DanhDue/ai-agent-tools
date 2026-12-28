@@ -45,7 +45,7 @@ Read-only context:
 
 - **Target Files & Symbols**:
   - `skills/dev-implementation/references/ui-and-test-lessons.md` (new): ToC + 10 lesson sections (`#inline-dom-split-line-wrap-probe`, `#optional-native-library-in-device-builds`, `#manual-steps-mutating-tracked-files`, `#flutter-widget-cleanup-hangs`, `#restyling-existing-dialogs-and-real-font-widths`, `#frame-time-acceptance-on-slowest-device`, `#modal-sheets-and-system-navigation-bars`, `#fake-server-wire-value-rejection`, `#client-disabled-actions-in-mockups`, `#stored-value-write-guards-and-readers`).
-  - `skills/dev-implementation/references/worker-execution-rules.md`: `## Pre-Existing Tests: Stop and Report` (L19-L26), `## Test Assertion Health, Anti-Bloat & Tiered Execution` (L27-L38), `## Process Safety, Clean-Tree Hygiene & Pool Recovery` (L66-L75), `## Mid-Stage-3 Amendment Resume` (L88-L98).
+  - `skills/dev-implementation/references/worker-execution-rules.md`: `## Pre-Existing Tests: Stop and Report` (L17-L24), `## Test Assertion Health, Anti-Bloat & Tiered Execution` (L25-L34), `## Process Safety, Clean-Tree Hygiene & Pool Recovery` (L66-L75), `## Mid-Stage-3 Amendment Resume` (L88-L97).
 - **Downstream Callers**: Tasks 02, 03, and 04 link to `ui-and-test-lessons.md` using exact relative paths (`LCD-3`).
 - **Cross-Platform Bridges**: None.
 

@@ -39,7 +39,7 @@ Twenty-five open observations from Batch 2 target documentation accuracy and rec
   - Consolidate all ten Group B UI/test lessons into `skills/dev-implementation/references/ui-and-test-lessons.md` with one-line load-triggered pointers using exact per-file relative depths.
   - Keep every `SKILL.md` file within existing word/byte caps (`dev-lifecycle/SKILL.md <= 2500` words, `dev-implementation/SKILL.md <= 4470` words, `dev-designer/SKILL.md <= 22528` bytes).
   - Amend the single pinned anchor assertion in `tests/test_tto_docs_and_slimming.py:240` (`#2617`).
-  - Add a Tier C1 doc-contract integration test (`tests/integration/test_ob2_docs_hygiene_integration.py`) certifying every scenario in `bdd_scenarios.md`.
+  - Add a Tier C1 doc-contract integration test (`tests/test_ob2_docs_hygiene_integration.py`, registered in `scripts/verify.sh` section 72) certifying every scenario in `bdd_scenarios.md`.
 - **Non-Goals**:
   - No edits to production scripts (defer `#2544` script changes, `#2617` cross-file anchor checker in `scripts/verify.sh`, and `#2631` commit listing in `manage_worker_pool.py` to Batch 3).
   - No raising of any word-cap or byte-cap test assertion.
@@ -63,7 +63,7 @@ Wave plan (2-slot pool, disjoint `Allowed files` within every parallel wave):
 - **Wave 1**: `task_01` (creates `ui-and-test-lessons.md` first so every downstream relative link resolves).
 - **Wave 2**: `task_02` and `task_03` (disjoint skill sets, parallel).
 - **Wave 3**: `task_04` (disjoint skill set; includes word/byte trimming for `dev-designer` and `dev-implementation`).
-- **Wave 4**: `task_05` (`(amend)` on `tests/test_tto_docs_and_slimming.py`, new `tests/integration/test_ob2_docs_hygiene_integration.py`, full doc/cap/link verification).
+- **Wave 4**: `task_05` (new `tests/test_ob2_docs_hygiene_integration.py`, single section 72 registry line in `scripts/verify.sh`, full doc/cap/link verification). `task_03` owns the line 240 `(amend)` of `tests/test_tto_docs_and_slimming.py` in the same commit as the `#2617` anchor change.
 
 ## Feature Maintenance Map
 
@@ -114,14 +114,14 @@ None — self-contained feature (`ai-agent-tools` has no `shared-contracts/` dir
 
 ### LCD-1: Fitting `skills/dev-designer/SKILL.md` under 22528 bytes without losing pinned keywords
 
-- **Assumption**: Replacing the 3 `python3 scripts/resume_context.py` invocations (-33 bytes) and relocating concise redundant wording verbatim to `skills/dev-designer/references/design-grounding-checklists.md` offsets `#2617` (+15 bytes) and the single-line `ui-and-test-lessons.md` pointer (~95 bytes) without dropping any keyword checked by `tests/test_tto_docs_and_slimming.py`, `tests/test_workflow_anti_rationalization.py`, `tests/test_ohk2_skill_docs.py`, or `tests/test_dtrp_design_risk_consumers_integration.py`.
-- **If wrong**: Either the byte cap check (`<= 22528`) or a pinned-keyword test fails in Stage 3; fix must trim non-pinned phrasing or relocate a non-pinned paragraph to `design-grounding-checklists.md` rather than raising any cap.
+- **Assumption**: `#2617` adds `+21` bytes (`#2-commit-message-format-universal-standard` vs `#commit-message-format`), and replacing the 3 `python3 scripts/resume_context.py` invocations saves `33` bytes, leaving only `~28` bytes before the ~95-byte `ui-and-test-lessons.md` pointer. Relocating non-pinned prose verbatim to `skills/dev-designer/references/design-grounding-checklists.md` is **required** (not optional) to stay `<= 22528` bytes without dropping any keyword checked by `tests/test_tto_docs_and_slimming.py`, `tests/test_workflow_anti_rationalization.py`, `tests/test_ohk2_skill_docs.py`, or `tests/test_dtrp_design_risk_consumers_integration.py`.
+- **If wrong**: Either the byte cap check (`<= 22528`) or a pinned-keyword test fails in Stage 3; fix must relocate additional non-pinned prose to `design-grounding-checklists.md` rather than raising any cap.
 - **Tasks**: `task_04_design_impl_skills_and_group_b_pointers.md`
 
 ### LCD-2: Fitting `skills/dev-implementation/SKILL.md` under 4470 words while keeping mandatory pointers
 
-- **Assumption**: Replacing `python3 scripts/resume_context.py` / `dev_config.py` saves zero words (2 tokens -> 2 tokens), so `#2536` Phase 4 details stay in `worker-execution-rules.md` and `task_04` trims enough redundant phrasing in `dev-implementation/SKILL.md` (preserving `dev_config.py resolve` and all `MANDATORY: read ...` pointers) to remain `<= 4470` words (`tests/test_erif_e2e_acceptance_integration.py:1260`).
-- **If wrong**: `test_erif_e2e_acceptance_integration.py` or `test_fpg_governance_text.py` fails on word count or pointer phrasing; fix must offload prose to `references/` rather than raising the cap.
+- **Assumption**: Replacing `python3 scripts/resume_context.py` / `dev_config.py` saves zero words (2 tokens -> 2 tokens), and `skills/dev-implementation/SKILL.md` has only `11` words free (`4459/4470`). `task_04` therefore includes `skills/dev-implementation/references/entry-point-and-resume.md` in `Allowed files` as an explicit offload target, keeps `#2536` Phase 4 details in `worker-execution-rules.md`, drops redundant repetition where `worker-execution-rules.md` / `finishing-a-development-branch` already hold the rules, and budgets every addition so `dev-implementation/SKILL.md` remains `<= 4470` words (`tests/test_erif_e2e_acceptance_integration.py:1260`) with `dev_config.py resolve` and all `MANDATORY: read ...` pointers preserved.
+- **If wrong**: `test_erif_e2e_acceptance_integration.py` or `test_fpg_governance_text.py` fails on word count or pointer phrasing; fix must offload prose to `entry-point-and-resume.md` rather than raising the cap.
 - **Tasks**: `task_04_design_impl_skills_and_group_b_pointers.md`
 
 ### LCD-3: Relative link resolution and `#2606` grep coverage across all touched skills
@@ -138,12 +138,13 @@ None — self-contained feature (`ai-agent-tools` has no `shared-contracts/` dir
 
 ## Integration Test Plan
 
-Integration test roots: tests/integration/
+Integration test roots: tests/
 Protected paths: .agents/quality/**, .devtool/epic/obs_batch2_docs_hygiene/bdd_scenarios.md
-Integration results: python3 -m pytest -q --tb=short --maxfail=3 tests/integration/test_ob2_docs_hygiene_integration.py --junitxml=build/test-results/task_05_ob2.xml -> build/test-results/task_05_ob2.xml
+Integration results: python3 -m pytest -q --tb=short --maxfail=3 tests/test_ob2_docs_hygiene_integration.py --junitxml=build/test-results/task_05_ob2.xml -> build/test-results/task_05_ob2.xml
 
 Additional repo-level verification executed at Gate 4:
 
+- `python3 -m unittest scripts/test_lifecycle_signals.py scripts/test_lifecycle_document_contract.py`
 - `python3 -m pytest -q --tb=short tests/test_tto_docs_and_slimming.py tests/test_erif_e2e_acceptance_integration.py tests/test_dtrp_docs_contract_integration.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_fpg_governance_text.py tests/test_workflow_anti_rationalization.py tests/test_mrtr_docs_and_stage1_pointer_integration.py tests/test_gfhs_end_to_end_acceptance.py tests/test_fam_skill_contracts.py`
 - `python3 skills/doc_quality_check/resources/scripts/check_document.py --require-toc skills/dev-implementation/references/ui-and-test-lessons.md`
 - `VERIFY_SH_WORKERS=5 bash scripts/verify.sh`
