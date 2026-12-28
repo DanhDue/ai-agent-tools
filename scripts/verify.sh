@@ -1011,6 +1011,9 @@ SUITES = [
     ("71", "pytest", "tests/test_cer_design_texts_integration.py", 20, True),
     ("71", "pytest", "tests/test_cer_work_texts_integration.py", 20, True),
     ("71", "pytest", "tests/test_cer_end_to_end_integration.py", 20, True),
+
+    # 72. Batch 2 Observations: Documentation and Skill Hygiene suites
+    ("72", "pytest", "tests/test_ob2_docs_hygiene_integration.py", 5, True),
 ]
 
 active_suites = [

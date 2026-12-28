@@ -1,13 +1,13 @@
 ---
 id: "task_05_pinned_anchor_test_and_verification"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "obs_batch2_docs_hygiene"
 dueDate: null
 created: "2026-12-28T11:36:00+07:00"
-modified: "2026-12-28T11:36:00+07:00"
-completedAt: null
+modified: "2026-12-28T06:20:23Z"
+completedAt: "2026-12-28T06:20:23Z"
 labels: ["docs", "tests", "verification"]
 order: "a05"
 review_tier: "full"
@@ -22,9 +22,9 @@ depends_on:
 
 ## Epic Reference
 
-- **Epic**: [obs_batch2_docs_hygiene](../epic/obs_batch2_docs_hygiene/obs_batch2_docs_hygiene.md)
-- **Source Spec**: [2026-12-28-obs-batch2-docs-hygiene-design.md](../epic/obs_batch2_docs_hygiene/2026-12-28-obs-batch2-docs-hygiene-design.md)
-- **BDD Suite**: [bdd_scenarios.md](../epic/obs_batch2_docs_hygiene/bdd_scenarios.md)
+- **Epic**: [obs_batch2_docs_hygiene](../../epic/obs_batch2_docs_hygiene/obs_batch2_docs_hygiene.md)
+- **Source Spec**: [2026-12-28-obs-batch2-docs-hygiene-design.md](../../epic/obs_batch2_docs_hygiene/2026-12-28-obs-batch2-docs-hygiene-design.md)
+- **BDD Suite**: [bdd_scenarios.md](../../epic/obs_batch2_docs_hygiene/bdd_scenarios.md)
 
 ## Requirement Analysis
 
@@ -155,11 +155,11 @@ RED: n/a — pure documentation verification suite and single pinned-anchor test
 
 ## Definition of Done
 
-- [ ] `tests/test_ob2_docs_hygiene_integration.py` passes all 6 unique BDD scenarios, is registered in `scripts/verify.sh` section 72, and writes `build/test-results/task_05_ob2.xml` (V1, V4)
-- [ ] Regression suite (`test_lifecycle_signals.py`, `test_lifecycle_document_contract.py`, and all affected skill-contract tests) passes without raising any cap (V2)
-- [ ] `ruff format --check`, `ruff check`, `mypy`, and `bash -n scripts/verify.sh` pass across the registered Python scope (V3)
+- [x] `tests/test_ob2_docs_hygiene_integration.py` passes all 6 unique BDD scenarios, is registered in `scripts/verify.sh` section 72, and writes `build/test-results/task_05_ob2.xml` (V1, V4) — V1 exit 0, 13 passed; V4 exit 0, 6 passed; traceability 6/6 covered
+- [x] Regression suite (`test_lifecycle_signals.py`, `test_lifecycle_document_contract.py`, and all affected skill-contract tests) passes without raising any cap (V2) — exit 0, unittest 31 OK, pytest 158 passed
+- [x] `ruff format --check`, `ruff check`, `mypy`, and `bash -n scripts/verify.sh` pass across the registered Python scope (V3) — exit 0
 - [ ] Human review of Batch 2 doc hygiene completes (Gate 5)
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 01](../epic/obs_batch2_docs_hygiene/task_01_ui_and_test_lessons_reference.md), [Task 02](../epic/obs_batch2_docs_hygiene/task_02_lifecycle_packaging_and_review_skills.md), [Task 03](../epic/obs_batch2_docs_hygiene/task_03_worktree_finishing_and_context_skills.md), [Task 04](../epic/obs_batch2_docs_hygiene/task_04_design_impl_skills_and_group_b_pointers.md)
+- Blocked by: [Task 01](../../epic/obs_batch2_docs_hygiene/task_01_ui_and_test_lessons_reference.md), [Task 02](../../epic/obs_batch2_docs_hygiene/task_02_lifecycle_packaging_and_review_skills.md), [Task 03](../../epic/obs_batch2_docs_hygiene/task_03_worktree_finishing_and_context_skills.md), [Task 04](../../epic/obs_batch2_docs_hygiene/task_04_design_impl_skills_and_group_b_pointers.md)
