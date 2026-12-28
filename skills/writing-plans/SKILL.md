@@ -221,6 +221,8 @@ After writing the complete plan, look at the spec with fresh eyes and check the 
 
 **5. Integration & Edge Case Verification Check:** Does the plan specify tests for boundary edge cases (empty states, errors, race conditions)? If the plan touches Web/UI code, does it mandate a hermetic Playwright E2E + screenshot verification gate as primary and include a `DevToolsActivePort` pre-flight with Playwright fallback for any optional interactive `browser_subagent` steps?
 
+Plans that split inline text or restyle an existing dialog: read [Inline DOM Split Line-Wrap Probe](../dev-implementation/references/ui-and-test-lessons.md#inline-dom-split-line-wrap-probe) and [Restyling Existing Dialogs and Real-Font Widths](../dev-implementation/references/ui-and-test-lessons.md#restyling-existing-dialogs-and-real-font-widths).
+
 If you find issues, fix them inline. No need to re-review — just fix and move on. If you find a spec requirement with no task, add the task.
 
 Verify the plan mechanically after all fixes:

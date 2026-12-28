@@ -332,6 +332,8 @@ Before marking work complete:
 
 Can't check all boxes? You skipped TDD. Start over.
 
+A `testWidgets` test that hangs, or a fake server that accepts every value: read [Flutter Widget Cleanup Hangs](../dev-implementation/references/ui-and-test-lessons.md#flutter-widget-cleanup-hangs) and [Fake Server Wire-Value Rejection](../dev-implementation/references/ui-and-test-lessons.md#fake-server-wire-value-rejection).
+
 ## When Stuck
 
 | Problem | Solution |

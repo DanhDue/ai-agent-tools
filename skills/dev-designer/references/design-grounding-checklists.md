@@ -63,6 +63,9 @@ Read when: running `dev-designer` Step 1 (HLD, Check 1, Shared Contracts, BDD), 
    - **Platform Specifics**: In Kotlin/JVM backticked JUnit method names, use bare scenario IDs (``fun `EPIC-HP-02 - ...`()``) because JVM classfiles forbid `[` and `]`. Tasks owning `.agents/contract_sync.json` or `.agents/contract_map.json` run `sync_contracts.py check` in-task and defer `diff-check` to post-commit `pr`/`epic` gates.
    - **DoD `(Gate 5)` Exemption**: Checkboxes marked `(Gate 5)` stay unchecked (`- [ ]`) through Stage 3, are exempted from the Stage 3 done gate, and are surfaced by `audit_epic.py` at Phase 4.1 Gate 5 sign-off.
    - **Real-Cache Non-CI Smoke Rows**: For data/harvester pipelines, include a non-CI dry-run smoke row against real local cache directories (plus a 4-point manual smoke checklist preamble: port check, fresh-worktree bootstrap, target server, external-write warnings).
+5. **`MEASURE` Batches, Stochastic Gates & Wire Tests**:
+   - For stochastic `MEASURE` gates, include an A/A baseline noise run before locking numeric delta thresholds; Tier C wire tests must exercise real protocol adapters and verify parent router body-size limits (e.g. `DefaultBodyLimit`) on large payloads.
+   - Keep `MEASURE` batches atomic (never read an unwritten/untracked `Evidence files:` path inside `MEASURE`), tag post-processed outputs as `<path> (derived)` (verified after `GREEN`/`verify`), and note that measurement-only tasks with passing `MEASURE` + non-empty `Evidence files:` pass without a code patch.
 
 ## 4. Re-Grounding & Mid-Epic Updates
 

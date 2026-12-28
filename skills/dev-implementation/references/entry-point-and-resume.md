@@ -66,6 +66,13 @@ It prints the stored result of the base code when one exists, and otherwise runs
 
 An owner is the HLD line `Base gate owner: <provider>:<capability> -> task_NN`, which names the task of this epic that repairs the check. The other way is to repair the base first. A note that the failure is known is not an owner, because Gate 4 would still stop on it. `--force` runs the checks again for the same code and replaces the result, for a red result that came from a flaky check. Exit `2` means that the base could not be read: report it.
 
+## Worktree Bootstrap Notes
+
+Read when: Phase 1 step 4 opens the epic worktree, or step 6 tempts you to copy a build cache by hand.
+
+- **Isolated IDE Window**: Optionally open the worktree in a separate IDE profile window (`antigravity <profile> .worktrees/<epic_dir>`).
+- **No hand-copied caches**: Never copy build caches by hand from another checkout (`/build/`, `android/**/.cxx/`); rely on `bootstrap_worktree.sh` and `manage_worker_pool.py` for lockfile-verified APFS CoW seeding.
+
 ## Resume Procedure
 
 For rows 4 and 5. Phase 1 step 4's `git worktree add -b` never runs here.
