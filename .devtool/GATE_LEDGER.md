@@ -266,3 +266,4 @@
 | 2026-12-27T13:17:02.739994+00:00 | claim_evidence_rules | 3 | cdf4f383 | Execution order auto-resolved: 01, 02, (03, 04), 05, 06, (07, 08), 09, 10 |  | developer |
 | 2026-12-27T22:39:47.427757+00:00 | claim_evidence_rules | 4 | 0d163204 | Gate 4 PASS (0d163204951f55055076f8f605f1df451722cbfe) |  | developer |
 | 2026-12-28T01:33:12.635040+00:00 | claim_evidence_rules | 5 | 165038d5 | Gate 5 signed off; finish option 1: merge into local main, no push |  | developer |
+| 2026-12-28T04:32:42.725709+00:00 | obs_batch2_docs_hygiene | 1 | 2efc4ea6 | Spec approved for obs_batch2_docs_hygiene |  | developer |
