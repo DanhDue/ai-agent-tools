@@ -1,13 +1,13 @@
 ---
 id: "task_02_lifecycle_packaging_and_review_skills"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "obs_batch2_docs_hygiene"
 dueDate: null
 created: "2026-12-28T11:36:00+07:00"
-modified: "2026-12-28T11:36:00+07:00"
-completedAt: null
+modified: "2026-12-28T05:36:41Z"
+completedAt: "2026-12-28T05:36:41Z"
 labels: ["docs", "skills", "lifecycle", "review"]
 order: "a02"
 review_tier: "full"
@@ -18,9 +18,9 @@ depends_on: ["task_01_ui_and_test_lessons_reference"]
 
 ## Epic Reference
 
-- **Epic**: [obs_batch2_docs_hygiene](../epic/obs_batch2_docs_hygiene/obs_batch2_docs_hygiene.md)
-- **Source Spec**: [2026-12-28-obs-batch2-docs-hygiene-design.md](../epic/obs_batch2_docs_hygiene/2026-12-28-obs-batch2-docs-hygiene-design.md)
-- **BDD Suite**: [bdd_scenarios.md](../epic/obs_batch2_docs_hygiene/bdd_scenarios.md)
+- **Epic**: [obs_batch2_docs_hygiene](../../epic/obs_batch2_docs_hygiene/obs_batch2_docs_hygiene.md)
+- **Source Spec**: [2026-12-28-obs-batch2-docs-hygiene-design.md](../../epic/obs_batch2_docs_hygiene/2026-12-28-obs-batch2-docs-hygiene-design.md)
+- **BDD Suite**: [bdd_scenarios.md](../../epic/obs_batch2_docs_hygiene/bdd_scenarios.md)
 
 ## Requirement Analysis
 
@@ -99,11 +99,11 @@ RED: n/a — pure documentation edit across skill files with no runtime code cha
 
 ## Definition of Done
 
-- [ ] `dev-lifecycle/SKILL.md` stays `<= 2500` words, removes the obsolete manual packaging command while keeping `LF-ST-03` grep/queued lines verbatim, and points to `#2532` (V1, V4)
-- [ ] `principal-review`, `doc_quality_check` (lines `137-138` reconciled), `quality_check`, `provider-registry-contract.md`, `flutter-quality-check`, and `verification-before-completion` carry all required `#2476`, `#2519`, `#2521`, `#2535` updates and exact relative pointers (V2, V3)
-- [ ] All changes stay within `Allowed files` with no test cap modified (V1, V2, V3, V4)
+- [x] `dev-lifecycle/SKILL.md` stays `<= 2500` words, removes the obsolete manual packaging command while keeping `LF-ST-03` grep/queued lines verbatim, and points to `#2532` (V1, V4) — V1 exit 0 `LC_OK words=2495`; V4 exit 0, `test_lifecycle_signals` incl. `LF-ST-03` passed
+- [x] `principal-review`, `doc_quality_check` (lines `137-138` reconciled), `quality_check`, `provider-registry-contract.md`, `flutter-quality-check`, and `verification-before-completion` carry all required `#2476`, `#2519`, `#2521`, `#2535` updates and exact relative pointers (V2, V3) — V2 exit 0 `T02_OK`; V3 exit 0 `T02_LINKS_OK`
+- [x] All changes stay within `Allowed files` with no test cap modified (V1, V2, V3, V4) — SCOPE PASS 7 changed paths; `git diff --stat` shows only the 7 allowed files; `verify.sh --static-only` exit 0
 - [ ] Human review of Batch 2 doc hygiene completes (Gate 5)
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 01](../epic/obs_batch2_docs_hygiene/task_01_ui_and_test_lessons_reference.md)
+- Blocked by: [Task 01](../../epic/obs_batch2_docs_hygiene/task_01_ui_and_test_lessons_reference.md)

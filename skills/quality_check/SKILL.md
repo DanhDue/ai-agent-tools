@@ -66,6 +66,17 @@ Validate the invocation using [validate_quality_contract.py](resources/scripts/v
 python3 scripts/estimate_heartbeat.py --quality-profile "<profile>" --json
 ```
 
+**Pre-Flight Concurrency Gate (Read First)**:
+- Before a heavy gate, look for concurrent heavy processes (`cargo`, `rustc`, Playwright) in a separate read-first call, or behind an `if` guard that exits before launch. Never chain the check beside the gate command with `;`: the gate then launches whatever the check found.
+- Quiet-wait recipe; its last line records the base SHA at gate start (compared in Step 3):
+
+```bash
+busy() { pgrep -f '[c]argo |[r]ustc|[p]laywright' >/dev/null; }
+for _ in $(seq 30); do busy || break; sleep 20; done
+if busy; then echo "host busy: gate not launched"; exit 2; fi
+git rev-parse "<base_ref>"
+```
+
 ### Step 1: Project Registry Loading
 
 Load the project quality manifest located at `.agents/quality/check_quality.json` from the repository root:
@@ -103,6 +114,8 @@ git rev-parse HEAD
 
 If current HEAD differs from `repository_sha`, repository state drifted during execution. All collected evidence is rejected as stale, and the overall run returns `BLOCKED`.
 
+Compare `git rev-parse "<base_ref>"` with the value recorded at gate start (Step 0). If the base moved, the changed-file scope and diff coverage no longer match it: report `base moved during run` and run the gate again instead of certifying.
+
 ### Step 4: Result Contract Validation and Plan Reconciliation
 
 Reconcile collected provider results against the execution plan (or run the compact polyglot runner with `--execute --compact`, which streams zero-token `[quality_check] <i>/<n> <provider>:<cap> (<elapsed>s elapsed)` ticks to `stderr` every `--heartbeat-interval` seconds [default `15.0`], serializes heavy capabilities across concurrent repositories via `_host_heavy_semaphore.py` [`fcntl.flock` slots `1..K`, `K=2` default via `host_heavy_concurrency` or `D3NEXUS_HEAVY_QUALITY_SLOTS`, lock-directory-scoped `D3NEXUS_HEAVY_SLOT_HELD_DIR` re-entrancy guard for nested child processes, `0ms` lock wait for static checks], updates namespaced `runs[run_id]` inside `.devtool/state/quality_active.json` with signal-safe `SIGINT`/`SIGTERM` child reaping, writes isolated logs under `build/quality/<provider>/runs/<run_id>/<cap>.log`, and emits single-line `GATE_PASS:` summaries or at most 25 trailing lines on failure):
@@ -133,6 +146,7 @@ Validation guarantees:
 - **Host busy & OOM-guard kills**: a heavy capability recorded `BLOCKED` with blocker code `host_busy` was not evaluated, because the host was overloaded when the run reached its first heavy capability. It is never a failed check: do not change code and do not start a fix round; on `load_ratio`, wait and run the gate again when the host is idle; on macOS `memory_pressure` (`[top RSS: ...]`), pressure does not decay by waiting — stop after 1 blocked run and ask Role 1.0 to free memory or approve `--host-memory-gate 4`. Verified `SIGKILL` kills correlated with `com.d3nexus.oom-guard` or low swap disk under memory pressure similarly surface as `BLOCKED` (`host_low_swap_disk` / `host_oom_guard_kill`), never product `FAIL`. See [Host load gate and worktree tokens](references/gate4-speed-guide.md#host-load-gate-and-worktree-tokens).
 - **Capability cache**: an optional top-level `capability_cache` map in a provider manifest (`closure`, optional `artifacts`, `required_outputs`, and `key_commands`; closure entries are mechanically derived tracked directories or files, never globs, and never caching SHA-stamped artifacts) lets an unchanged closure reuse an earlier PASS only when every `required_outputs` file or non-empty directory in the active worktree has the content that PASS was earned with (otherwise missing with `required_output_missing` or `required_output_changed` without partial writes). A hit reports `cache_hit: reused PASS from <sha>`; records live under `<git common dir>/d3nexus/quality-cache/`; profiles `scheduled` and `release` never read the cache.
 - Before adding any additive manifest field (`capability_cache`, `proof_keep_globs`, `heavy_capabilities`, `test_state_isolation`, `verification_integrity`), grep repo-local manifest key whitelists (`xtask`, `buildSrc`, schema tests) so they accept it first. For live-backend or device E2E capabilities, preflight configured backend reachability before executing tests (see [Gate 4 Speed Guide](references/gate4-speed-guide.md) and [Worker Execution Rules](../dev-implementation/references/worker-execution-rules.md)).
+- Before releasing a new `BLOCKED` manifest rule (such as `non_hermetic_test_closure`), run the validator against known Satellite manifests, or read the open migration cards of the affected Satellites, and state how a Satellite resolves a rule that contradicts its own document-reading tests or closure guards ([checklist](references/provider-registry-contract.md#releasing-a-new-blocked-manifest-rule)).
 
 ### Step 5: Deterministic Aggregation and Executive Report
 
