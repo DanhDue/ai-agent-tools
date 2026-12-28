@@ -30,7 +30,7 @@
             "E     V3 TIER-C PASS exit 0",
             "E     SCOPE SCOPE FAIL outside Allowed files: src/__pycache__/app.cpython-315.pyc",
             "E     Result: FAIL",
-            "E     Evidence: /private/tmp/ag_lixitet01/pytest-of-danhdueexoictif/pytest-106/test_tpdr_hp_02_done_gate_devt0/code_task/repo/.devtool/epic/demo/evidence/task_01_code.json",
+            "E     Evidence: /private/tmp/ag_<profile>/pytest-of-danhdueexoictif/pytest-106/test_tpdr_hp_02_done_gate_devt0/code_task/repo/.devtool/epic/demo/evidence/task_01_code.json",
             "E     TASK_CHECKS: mode=verify result=FAIL passed=2 failed=1 blocked=0 failing=SCOPE",
             "E     ",
             "E   assert 1 == 0",

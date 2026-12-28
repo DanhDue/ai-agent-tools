@@ -28,7 +28,7 @@
             "    assert unchanged(repo, relative, text), f\"{relative} was removed or changed\"",
             "E   AssertionError: .devtool/features/task_03_draft.md was removed or changed",
             "E   assert False",
-            "E    +  where False = unchanged(PosixPath('/private/tmp/ag_lixitet01/pytest-of-danhdueexoictif/pytest-717/test_cer_hp_04_render_removes_0/repo'), '.devtool/features/task_03_draft.md', '---\\nid: \"task_03_draft\"\\nstatus: \"todo\"\\npriority: \"high\"\\nassignee: null\\nepic: \"demo\"\\nlabels: [\"demo\"]\\norder: \"a01\"\\n---\\n\\n# task_03_draft\\n\\nEpic: [demo](demo.md)\\n\\nBody of task_03_draft.\\n')",
+            "E    +  where False = unchanged(PosixPath('/private/tmp/ag_<profile>/pytest-of-danhdueexoictif/pytest-717/test_cer_hp_04_render_removes_0/repo'), '.devtool/features/task_03_draft.md', '---\\nid: \"task_03_draft\"\\nstatus: \"todo\"\\npriority: \"high\"\\nassignee: null\\nepic: \"demo\"\\nlabels: [\"demo\"]\\norder: \"a01\"\\n---\\n\\n# task_03_draft\\n\\nEpic: [demo](demo.md)\\n\\nBody of task_03_draft.\\n')",
             "=========================== short test summary info ============================",
             "FAILED tests/test_cer_render_integration.py::test_cer_hp_04_render_removes_the_copy_of_a_renamed_task_and_keeps_a_card_that_a_person_wrote",
             "1 failed in 0.51s"
