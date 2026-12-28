@@ -84,3 +84,41 @@ Position: concerns
 Strongest-Objection: The Round 1 LCD-2 fix broke task_04's bullets so that the dev-implementation SKILL.md line edits and its ui-and-test-lessons pointer are now assigned to entry-point-and-resume.md, where that relative link would not resolve and which contradicts V3/OB2-HP-02.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 3
+
+- **Date**: 2026-12-28T04:50:00Z
+- **SHA**: 965e24db4e2084a06a7e0aa8e18406ed9965c95f
+- **Base**: 73ae8386
+- **CLI**: claude
+- **Profile**: default
+- **Model**: opus
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: anthropic
+- **Sandbox**: sandbox-exec; open: login keychain
+- **Secrets**: none copied
+- **Kind**: principal
+- **Scope**: convergence from round 2 (5bbb60e)
+- **Position**: concerns
+- **Strongest-Objection**: .devtool/epic/obs_batch2_docs_hygiene/task_05_pinned_anchor_test_and_verification.md:149 (Decisions Already Made, 2583 token) — [NEW_REGRESSION] the fix commit replaced the always-true "native"/"exit" tokens with "native exit tool" for finishing-a-development-branch/SKILL.md, but task_03:89 tells the writer to use "exit via the native tool" and task_03 V1 does not check the phrase, so a writer who follows task_03 exactly produces text OB2-ST-01 rejects; task_05 has the skill only as read-only context and must stop and report (at 5bbb60e the tokens could not fail). Proposed: in task_03 Decisions Already Made (#2583, line 89), require the literal "leave via the native exit tool" (the spec's wording at design.md:111) and add "native exit tool" to the task_03 V1 assertions; alternatively, change the task_05 token to "exit via the native tool".
+- **Raw log**: `build/reviews/obs_batch2_docs_hygiene_principal_round3_965e24d.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. Important: .devtool/epic/obs_batch2_docs_hygiene/task_05_pinned_anchor_test_and_verification.md:149 (Decisions Already Made, 2583 token) — [NEW_REGRESSION] the fix commit replaced the always-true "native"/"exit" tokens with "native exit tool" for finishing-a-development-branch/SKILL.md, but task_03:89 tells the writer to use "exit via the native tool" and task_03 V1 does not check the phrase, so a writer who follows task_03 exactly produces text OB2-ST-01 rejects; task_05 has the skill only as read-only context and must stop and report (at 5bbb60e the tokens could not fail). Proposed: in task_03 Decisions Already Made (#2583, line 89), require the literal "leave via the native exit tool" (the spec's wording at design.md:111) and add "native exit tool" to the task_03 V1 assertions; alternatively, change the task_05 token to "exit via the native tool".
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | .devtool/epic/obs_batch2_docs_hygiene/task_05_pinned_anchor_test_and_verification.md:149 (Decisions Already Made, 2583 token) | [NEW_REGRESSION] the fix commit replaced the always-true "native"/"exit" tokens with "native exit tool" for finishing-a-development-branch/SKILL.md, but task_03:89 tells the writer to use "exit via the native tool" and task_03 V1 does not check the phrase, so a writer who follows task_03 exactly produces text OB2-ST-01 rejects; task_05 has the skill only as read-only context and must stop and report (at 5bbb60e the tokens could not fail). Proposed: in task_03 Decisions Already Made (#2583, line 89), require the literal "leave via the native exit tool" (the spec's wording at design.md:111) and add "native exit tool" to the task_03 V1 assertions; alternatively, change the task_05 token to "exit via the native tool". |  |
+
+Raw output:
+
+````text
+2. The 2536 token "commit before init" is not checked by any task_04 row, so a paraphrase is caught only in Wave 4 by the fallback token.
+3. LCD-2 headroom (11 words) remains tight; V1 catches overruns, but the >=25-word offload depends on the worker choosing prose that no test pins.
+Verdict: CHANGES REQUIRED
+[Important] .devtool/epic/obs_batch2_docs_hygiene/task_05_pinned_anchor_test_and_verification.md:149 (Decisions Already Made, 2583 token) — [NEW_REGRESSION] the fix commit replaced the always-true "native"/"exit" tokens with "native exit tool" for finishing-a-development-branch/SKILL.md, but task_03:89 tells the writer to use "exit via the native tool" and task_03 V1 does not check the phrase, so a writer who follows task_03 exactly produces text OB2-ST-01 rejects; task_05 has the skill only as read-only context and must stop and report (at 5bbb60e the tokens could not fail). Proposed: in task_03 Decisions Already Made (#2583, line 89), require the literal "leave via the native exit tool" (the spec's wording at design.md:111) and add "native exit tool" to the task_03 V1 assertions; alternatively, change the task_05 token to "exit via the native tool".
+```
+````
