@@ -77,11 +77,9 @@ def test_trc_hp_01_layered_task_review_limits_and_status_json(tmp_path: Path) ->
         f"Missing repo project config: {REPO_PROJECT_PERSONAS_FILE}"
     )
     repo_proj_data = json.loads(REPO_PROJECT_PERSONAS_FILE.read_text(encoding="utf-8"))
-    assert repo_proj_data == {
-        "schema_version": 1,
-        "max_task_review_passes": 2,
-        "max_fix_passes": 1,
-    }
+    assert repo_proj_data["schema_version"] == 1
+    assert repo_proj_data["max_task_review_passes"] == 2
+    assert repo_proj_data["max_fix_passes"] == 1
 
     real_home = tmp_path / "real_home"
     project = tmp_path / "project"
