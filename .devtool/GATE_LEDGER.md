@@ -267,3 +267,4 @@
 | 2026-12-27T22:39:47.427757+00:00 | claim_evidence_rules | 4 | 0d163204 | Gate 4 PASS (0d163204951f55055076f8f605f1df451722cbfe) |  | developer |
 | 2026-12-28T01:33:12.635040+00:00 | claim_evidence_rules | 5 | 165038d5 | Gate 5 signed off; finish option 1: merge into local main, no push |  | developer |
 | 2026-12-28T04:32:42.725709+00:00 | obs_batch2_docs_hygiene | 1 | 2efc4ea6 | Spec approved for obs_batch2_docs_hygiene |  | developer |
+| 2026-12-28T04:51:49.131890+00:00 | obs_batch2_docs_hygiene | 2 | 95408524 | Gate 2 approved: 5 tasks, verify.sh sec 72, Trien khai (tu dong) |  | developer |
