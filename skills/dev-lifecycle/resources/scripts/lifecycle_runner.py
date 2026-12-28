@@ -3038,8 +3038,7 @@ class LifecycleRunner:
         task_id: str | None = None,
         delta_base: str | None = None,
     ) -> str:
-        """Render canonical persona contract brief via resume_context.emit_handoff_prompt."""
-        buf = io.StringIO()
+        """Render canonical persona contract brief via resume_context.render_handoff_prompt."""
         effective_pass = 2 if review_pass >= 2 else 1
         try:
             rc_mod = _resume_context()
@@ -3052,7 +3051,7 @@ class LifecycleRunner:
                 "pass1_tree_sha": pass1_tree_sha,
             }
             try:
-                sig = inspect.signature(rc_mod.emit_handoff_prompt)
+                sig = inspect.signature(rc_mod.render_handoff_prompt)
                 accepts_any = any(
                     p.kind == inspect.Parameter.VAR_KEYWORD
                     for p in sig.parameters.values()
@@ -3063,12 +3062,11 @@ class LifecycleRunner:
                     call_kwargs["delta_base"] = delta_base
             except (TypeError, ValueError):
                 pass
-            with contextlib.redirect_stdout(buf):
-                rc_mod.emit_handoff_prompt(
-                    "brief",
-                    self.epic_slug,
-                    **call_kwargs,
-                )
+            text = rc_mod.render_handoff_prompt(
+                "brief",
+                self.epic_slug,
+                **call_kwargs,
+            )
         except Exception:
             if brief_role == "task-implementer":
                 return (
@@ -3080,7 +3078,7 @@ class LifecycleRunner:
                     "`done gate: PASS`, and end with one fenced `json` summary block."
                 )
             return ""
-        return buf.getvalue().strip()
+        return text.strip()
 
     def _build_task_prompt(
         self,
@@ -3105,6 +3103,12 @@ class LifecycleRunner:
                 )
             except OSError:
                 target_refs = []
+        epic_task_rel = f".devtool/epic/{self.epic_slug}/{task_slug}.md"
+        if any(
+            (base / epic_task_rel).is_file()
+            for base in dict.fromkeys([exec_root, self.root])
+        ):
+            task_rel = epic_task_rel
 
         existing_anchors = self._resolve_epic_anchor_rels(exec_root)
         role_header = self._render_role_contract_brief(
@@ -6342,6 +6346,7 @@ class LifecycleRunner:
         anchors = self._resolve_epic_anchor_rels(self.root)
         anchor_text = ", ".join(anchors) if anchors else "(none)"
         criteria_list = ", ".join(HALT_CRITERIA)
+        plan_sections = _resume_context().FIX_PLANNER_SECTIONS
         if full_auto_arbiter:
             trigger_line = (
                 f"- Trigger: {circuit_breaker_trigger}\n"
@@ -6358,7 +6363,7 @@ class LifecycleRunner:
                 f"- Arbitration Rule: For soft Circuit Breakers (Debatable, Not shown, compliant SHARED_CONTRACT_CONFLICT adapter + GAP/RFC note, "
                 f"first-occurrence FIX_LOOP root-cause pivot, or post-Round-2 convergence), evaluate 2-3 concrete options, choose `selected_option`, "
                 f"provide verbatim `rationale`, and supply structural `symbol` and/or `category` (mandatory for FIX_LOOP).\n"
-                f"- Mandatory Plan Sections: Every `plan_markdown` MUST include `## Same-Family Enumeration`, `## Before/After Trace`, and `## Convergence Options`.\n"
+                f"- Mandatory Plan Sections: {plan_sections}\n"
                 f"- Boundaries: Read-only. Do NOT edit files or commit.\n"
                 f"Triage Findings:\n\n{triage_stdout}\n\n"
                 f"End your response with one fenced `json` block:\n"
@@ -6373,7 +6378,7 @@ class LifecycleRunner:
                 f"You are Role 2.1 AI Architect & Reviewer (`fix-planner`, read-only) for Cross-Model Review Round {round_num}.\n"
                 f"- Epic docs (English SSOT): {anchor_text}\n"
                 f"- Halt criteria: {criteria_list}\n"
-                f"- Mandatory Plan Sections: Every `plan_markdown` MUST include `## Same-Family Enumeration`, `## Before/After Trace`, and `## Convergence Options`.\n"
+                f"- Mandatory Plan Sections: {plan_sections}\n"
                 f"- Boundaries: Read-only. Do NOT edit files or commit.\n"
                 f"Triage Findings:\n\n{triage_stdout}\n\n"
                 f"End your response with one fenced `json` block: "

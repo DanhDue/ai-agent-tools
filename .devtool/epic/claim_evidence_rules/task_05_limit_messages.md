@@ -1,13 +1,13 @@
 ---
 id: "task_05_limit_messages"
-status: "todo"
+status: "done"
 priority: "medium"
 assignee: null
 epic: "claim_evidence_rules"
 dueDate: null
 created: "2026-12-27T00:00:00Z"
-modified: "2026-12-27T00:00:00Z"
-completedAt: null
+modified: "2026-12-27T15:43:13Z"
+completedAt: "2026-12-27T15:43:13Z"
 labels: ["feature"]
 order: "a05"
 review_tier: "standard"
@@ -94,12 +94,12 @@ Then it exits 137, and the line with "exceeded 32 MB RSS ceiling" goes on with "
 
 ## Definition of Done
 
-- [ ] Both messages keep their first sentence and name the reason, the memory and the command (V2)
-- [ ] The exit codes `124` and `137` stay (V2, V3)
-- [ ] The printed command starts the runner of this checkout (V2)
-- [ ] Each new test of a RED row failed on the code before the change, for the reason that the task describes (V1)
-- [ ] The static checks pass on the files of this task (V4)
-- [ ] The 2 assigned scenarios pass with a fresh JUnit report at `build/test-results/cer-task-05.xml` (V5)
+- [x] Both messages keep their first sentence and name the reason, the memory and the command (V2) — V2 exit 0, 2 passed; `test_cer_hp_07` and `test_cer_ec_05` match the whole `KILLED:` line: first sentence, `This is a limit of the runner, not a test failure.`, `Highest memory seen: N MB of CAP MB.` and the command
+- [x] The exit codes `124` and `137` stay (V2, V3) — V2 exit 0, 2 passed (the tests assert `124` and `137`); V3 exit 0, 62 passed
+- [x] The printed command starts the runner of this checkout (V2) — V2 exit 0, 2 passed; the line holds `python3 <full path of scripts/safe_command_runner.py>`, quoted for a copy of the runner in a folder with a space
+- [x] Each new test of a RED row failed on the code before the change, for the reason that the task describes (V1) — V1 exit 1, `AssertionError`: the old line ended at `wall timeout` with no hint; `test_cer_ec_05` failed the same way on the old line (`... exceeded 32 MB RSS ceiling`)
+- [x] The static checks pass on the files of this task (V4) — V4 exit 0: ruff check, ruff format --check, mypy on 2 files
+- [x] The 2 assigned scenarios pass with a fresh JUnit report at `build/test-results/cer-task-05.xml` (V5) — V5 exit 0, 2 tests, 0 failures in the report
 
 ## Dependencies & Blockers
 

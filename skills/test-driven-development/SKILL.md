@@ -177,7 +177,7 @@ npm test path/to/test.test.ts
 
 Confirm:
 - Test passes
-- Other tests still pass
+- Other tests still pass, including every test file that reads the changed source
 - Output pristine (no errors, warnings)
 
 **Test fails?** Fix code, not test.
@@ -220,7 +220,7 @@ When writing or changing any test, read [writing-good-tests.md](writing-good-tes
 
 ### 2. Tiered Test Execution Protocol
 - **Tier 1 — Task Implementation & Intermediate Fix Rounds:**
-  Run ONLY static checks (`ruff`, `mypy`, `lint-imports`) + explicitly scoped test files with bounded workers (`d3nexus safe-run --profile pytest -- uv run pytest <changed_test_files> -n 4 --timeout=30 -q --tb=short`, or `run_safe_node_test.py` for Node). **NEVER** pass `-n auto` / `--test-concurrency=0` or run `tests/e2e` / unfiltered repo-wide `pytest` during intermediate steps.
+  Run ONLY static checks (`ruff`, `mypy`, `lint-imports`) + explicitly scoped test files with bounded workers (`d3nexus safe-run --profile pytest -- uv run pytest <changed_test_files> -n 4 --timeout=30 -q --tb=short`, or `run_safe_node_test.py` for Node). **NEVER** pass `-n auto` / `--test-concurrency=0` or run `tests/e2e` / unfiltered repo-wide `pytest` during intermediate steps. The safe runner stops a pytest run after 300 s (600 s with `--cov`); split a longer run by file or set `--wall-timeout-secs`.
 - **Tier 2 — Pre-Review / Pre-Gate Fast Regression:**
   Run unit + integration tests with bounded host-governed concurrency (`<= 4` workers), excluding `tests/e2e`:
   `d3nexus safe-run --profile pytest -- uv run pytest --ignore=tests/e2e -m "not slow and not acceptance and not live_llm" -n 4 --dist loadscope --timeout=30 -q --tb=short`

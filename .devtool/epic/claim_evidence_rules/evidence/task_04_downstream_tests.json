@@ -1,0 +1,271 @@
+{
+  "schema": 1,
+  "task": "task_04_downstream_tests",
+  "runs": {
+    "red": {
+      "head": "7a25cef1bf07545b389778b656854141587f4868",
+      "tree": "5ec378c1150693ea44f25d045546eec518436af9",
+      "patch_id": "a5b6c4200754ef89fd0df53fc643aba4917ec532",
+      "started": "2026-12-27T15:03:34Z",
+      "finished": "2026-12-27T15:03:35Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_cer_downstream_tests_integration.py::test_cer_hp_05_a_test_file_that_git_ignores_is_no_downstream_test",
+          "expect": "exit 1; contains \"AssertionError\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T15:03:34Z",
+          "finished": "2026-12-27T15:03:34Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______ test_cer_hp_05_a_test_file_that_git_ignores_is_no_downstream_test _______",
+            "tests/test_cer_downstream_tests_integration.py:222: in test_cer_hp_05_a_test_file_that_git_ignores_is_no_downstream_test",
+            "    assert found == [\"tests/test_new_store.py\", \"tests/test_store.py\"], (",
+            "E   AssertionError: expected the tracked and the new test only, got ['old_copy/tests/test_store.py', 'tests/test_new_store.py', 'tests/test_store.py']",
+            "E   assert ['old_copy/te...est_store.py'] == ['tests/test_...est_store.py']",
+            "E     ",
+            "E     At index 0 diff: 'old_copy/tests/test_store.py' != 'tests/test_new_store.py'",
+            "E     Left contains one more item: 'tests/test_store.py'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_cer_downstream_tests_integration.py::test_cer_hp_05_a_test_file_that_git_ignores_is_no_downstream_test",
+            "1 failed in 0.28s"
+          ],
+          "output_sha256": "aedecb77a55ff2999e4abcbb879b5e7d41ac11b10590577b95de7dc3b3882d1d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "7a25cef1bf07545b389778b656854141587f4868",
+      "tree": "431436485994eec53338ad1d93ff20bb7b7716cc",
+      "patch_id": "af89a1afdbe3c977be0b885c58116d1cac6c4e4d",
+      "started": "2026-12-27T15:12:15Z",
+      "finished": "2026-12-27T15:19:07Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_cer_downstream_tests_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T15:12:15Z",
+          "finished": "2026-12-27T15:13:02Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 10.78s"
+          ],
+          "output_sha256": "8937276490518446ba238081e8842e9a8f2ae4d8cb456d22dd5868ce03497343",
+          "test_state_wait_seconds": 36.236,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/python-quality-check/resources/scripts/test_validate_python_quality.py skills/setup_quality_check/resources/scripts/test_scaffold_quality_manifest.py tests/test_tpdr_resolver_and_prereview_integration.py tests/test_gfhs_end_to_end_acceptance.py tests/test_gfhs_semaphore_and_estimator.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T15:13:02Z",
+          "finished": "2026-12-27T15:13:39Z",
+          "output_tail": [
+            "................................................................         [100%]",
+            "64 passed in 28.06s"
+          ],
+          "output_sha256": "be874bf2e8f7b95c78d9d4b727b843ffed292fd6423eb9213405fec86c49053f",
+          "test_state_wait_seconds": 6.065,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_plq_quality_contracts_and_scaffolder.py tests/test_qgcch_cache_and_contract_provenance_integration.py tests/test_slqr_registry_and_schemas.py tests/test_polyglot_gate4.py tests/test_rsdh_heartbeat_quality.py tests/test_web_quality_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T15:13:39Z",
+          "finished": "2026-12-27T15:14:23Z",
+          "output_tail": [
+            "........................................................................ [ 96%]",
+            "...                                                                      [100%]",
+            "75 passed in 42.42s"
+          ],
+          "output_sha256": "fe25209d4a16e49b3de08a39a20ee2e13b9084ebbcb2ea24012bc3a20d83e7ad",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_qgcch_polyglot_runner_integration.py tests/test_trc_worker_pool_triage.py tests/test_tpdr_provenance_and_c2_integration.py tests/test_gate_step_events.py tests/test_g4t_fail_fast_and_web_steps.py tests/test_gmt_gate_logs_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T15:14:23Z",
+          "finished": "2026-12-27T15:18:50Z",
+          "output_tail": [
+            "........................................................................ [ 67%]",
+            "..................................                                       [100%]",
+            "106 passed in 266.33s (0:04:26)"
+          ],
+          "output_sha256": "d8fe3c1a87a97b9c4e045f8c016909d2def57f36ab61f267de36bb2edc0fc1a1",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_ohk_docs_and_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T15:18:50Z",
+          "finished": "2026-12-27T15:18:51Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 0.83s"
+          ],
+          "output_sha256": "50e6f23c5821325d634f02eb3c4d66c8ef8215b62ca2e9b0916ac4f6a1311ba4",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "REGRESSION",
+          "command": "python3 skills/doc_quality_check/resources/scripts/check_document.py skills/python-quality-check/references/python-capability-contract.md skills/quality_check/references/provider-registry-contract.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T15:18:51Z",
+          "finished": "2026-12-27T15:18:51Z",
+          "output_tail": [
+            "  checked 2 documents, 0 findings"
+          ],
+          "output_sha256": "780cb1e9162bb11390ccef16375e9bcefdab9280a7547d85e8e934a240b5843d",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "TIER-B",
+          "command": "ruff check skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/python-quality-check/resources/scripts/validate_python_quality.py tests/test_cer_downstream_tests_integration.py && ruff format --check skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/python-quality-check/resources/scripts/validate_python_quality.py tests/test_cer_downstream_tests_integration.py && mypy --ignore-missing-imports --follow-imports=silent skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/python-quality-check/resources/scripts/validate_python_quality.py tests/test_cer_downstream_tests_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T15:18:51Z",
+          "finished": "2026-12-27T15:18:51Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "c5c6c08982e5f414e59975e25c54efb6a40f89b31dc568fac65ec8b686aedfd3",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V9",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/cer-task-04.xml tests/test_cer_downstream_tests_integration.py",
+          "expect": "exit 0; results build/test-results/cer-task-04.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T15:18:51Z",
+          "finished": "2026-12-27T15:19:03Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 11.56s"
+          ],
+          "output_sha256": "a47cf4be03cb93a16c827bae87a498011ed33a5a21b7ef68687e8d64312f5f3d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/cer-task-04.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 6,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_cer_hp_05_a_test_file_that_git_ignores_is_no_downstream_test",
+                  "classname": "tests.test_cer_downstream_tests_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_hp_06_an_epic_gate_says_once_which_tests_it_did_not_run",
+                  "classname": "tests.test_cer_downstream_tests_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_ec_03_no_note_when_there_is_nothing_to_say",
+                  "classname": "tests.test_cer_downstream_tests_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_ec_04_a_project_names_the_capability_that_runs_its_tests",
+                  "classname": "tests.test_cer_downstream_tests_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_fr_02_a_wrong_name_in_the_new_manifest_field_is_refused",
+                  "classname": "tests.test_cer_downstream_tests_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_fr_03_the_gate_goes_on_when_the_search_for_tests_fails",
+                  "classname": "tests.test_cer_downstream_tests_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            ".agents/quality/python-quality.json",
+            "skills/python-quality-check/references/python-capability-contract.md",
+            "skills/python-quality-check/resources/schemas/python-quality.schema.json",
+            "skills/python-quality-check/resources/scripts/validate_python_quality.py",
+            "skills/quality_check/references/provider-registry-contract.md",
+            "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+            "tests/test_cer_downstream_tests_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-27T15:03:35Z",
+      "red_seq": 1
+    }
+  }
+}

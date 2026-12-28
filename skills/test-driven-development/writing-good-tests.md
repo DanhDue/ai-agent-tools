@@ -121,6 +121,11 @@ in reality — all documented fields — not just the ones your test reads.
 Partial mocks fail silently when downstream code reads an omitted field:
 the test passes while integration breaks.
 
+**Seed what the writer leaves behind.** When a test puts a row into a
+queue or a store itself, name the code that writes such a row in the
+product and the first state that it gives the row. At least one test for
+each acceptance criterion lets the real writer make the row.
+
 **Production classes carry production methods only.** Cleanup that only
 tests need lives in test utilities, never as a `destroy()` on the
 production class. Ask: is this method called only from tests? Does this
@@ -135,6 +140,16 @@ servers (testing an isolated route handler skips auth, CORS, and body-size
 middleware). When mocking an external CLI or API, calibrate fixtures against
 at least 5 real sampled records and real exit codes. **your human partner's
 question:** "Do we need to be using a mock here?"
+
+**Show that the witness can see.** A check that something is absent from
+a log, a list or a screen needs a positive control: start the logging
+with the app's own start-up code, and assert that an ordinary line of
+the same journey is present from each path that writes. A negative
+assertion on an empty log proves nothing.
+
+**Follow the advice.** When a refusal or an error message tells the user
+what to do next, a test performs exactly those steps in every state that
+can raise the message, and asserts that the system works afterwards.
 
 ### Gate Function
 
@@ -203,7 +218,10 @@ first, restore them from the copies and compare: `git diff` does not show a
 change in a new, untracked file. The implementer runs the mutants, never the
 reviewer. Never run a mutated migration or write path against a shared
 database or a live service; if no other test reaches that code, run no
-mutant and say so in your result note.
+mutant and say so in your result note. Give a loop whose end depends on
+the code under test an upper limit, and assert that the end was reached.
+Run mutants under a time limit, so that one that never finishes fails
+instead of hanging.
 
 ## Quick Reference
 

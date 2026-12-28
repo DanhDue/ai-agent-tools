@@ -1,0 +1,260 @@
+{
+  "schema": 1,
+  "task": "task_07_design_texts",
+  "runs": {
+    "red": {
+      "head": "c42753a3bd7f5a7d73b31c0c24955baba45132bb",
+      "tree": "1eedcbf16d2e1544f959675e0e70dd4a77d47675",
+      "patch_id": "1c080224e23661197ed0103fe610c7b440bbd79f",
+      "started": "2026-12-27T17:03:36Z",
+      "finished": "2026-12-27T17:03:36Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_cer_design_texts_integration.py::test_cer_hp_11_the_texts_for_specs_and_plans_hold_the_new_rules",
+          "expect": "exit 1; contains \"AssertionError\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T17:03:36Z",
+          "finished": "2026-12-27T17:03:36Z",
+          "output_tail": [
+            "E     R5 grounding: not in '## 2. Empirical, Parser & Runtime Grounding Probes' of skills/dev-brainstorming/references/grounding-and-self-review.md: A path that production has never called is unverified until one run wi",
+            "E     R5 plan reviewer: not in '# Plan Document Reviewer Prompt Template' of skills/writing-plans/plan-document-reviewer-prompt.md: | First use | A step runs each path that production has never called w",
+            "E     R6: not in '## 2. Empirical, Parser & Runtime Grounding Probes' of skills/dev-brainstorming/references/grounding-and-self-review.md: For a batch or queue mode of a provider, read the price page for the e",
+            "E     R7 grounding: not in '## 2. Empirical, Parser & Runtime Grounding Probes' of skills/dev-brainstorming/references/grounding-and-self-review.md: 9. **Provider Settings & Manual Checks**: A decision or a manual check",
+            "E     R7 task templates: not in '## 5. HLD Document Structure & Diagram Lint Standards' of skills/dev-designer/references/task-template-examples.md: (preconditions with the [source of each one](../../dev-brainstorming/r",
+            "E     R8: not in '## 2. Empirical, Parser & Runtime Grounding Probes' of skills/dev-brainstorming/references/grounding-and-self-review.md: verify and record (a) an active navigation path from the application s",
+            "E     R9: not in '## After the Design' of skills/dev-brainstorming/SKILL.md: 4. **Ambiguity check:** Could any requirement be interpreted two diffe",
+            "E     R10 brainstorming: not in '## The Process' of skills/dev-brainstorming/SKILL.md: When `.agents/contract_map.json` exists, compare the files that the de",
+            "E     R10 writing plans: not in '## File Structure' of skills/writing-plans/SKILL.md: When `.agents/contract_map.json` exists, mark each planned file that o",
+            "E     R11 markers: not in '## 4. Hardened Spec Self-Review Checklist' of skills/dev-brainstorming/references/grounding-and-self-review.md: 5. **Markers on Mutable Records**: For each rule of the form \"a marker",
+            "E     R12 commands: not in '## 4. Hardened Spec Self-Review Checklist' of skills/dev-brainstorming/references/grounding-and-self-review.md: 6. **Commands in the Document**: Run every shell block that a person w",
+            "E     R11 R12 count in grounding: not in '## 4. Hardened Spec Self-Review Checklist' of skills/dev-brainstorming/references/grounding-and-self-review.md: Run these checks alongside the six standard self-review items",
+            "E     R11 R12 count in brainstorming: not in '## After the Design' of skills/dev-brainstorming/SKILL.md: Run the mandatory checks in [Section 4 of",
+            "E     R11 R12 list in brainstorming: not in '## After the Design' of skills/dev-brainstorming/SKILL.md: `file:line` function-body verification for every `\"already\"`/`\"existin",
+            "E     R12 checklists: not in '## 1. Step 1 Grounding & Pre-Checkpoint Probes' of skills/dev-designer/references/design-grounding-checklists.md: 10. **Commands in HLD and Task Files**: Run each command that a person",
+            "E     R13 grounding: not in '## 4. Hardened Spec Self-Review Checklist' of skills/dev-brainstorming/references/grounding-and-self-review.md: Search by effect as well as by name. `grep -rl <file name> <test roots",
+            "E     R13 writing plans: not in '## Task Structure' of skills/writing-plans/SKILL.md: - Test: `tests/exact/path/to/test.py`, plus every test file that reads",
+            "E     R14 writing plans: not in '## Task Structure' of skills/writing-plans/SKILL.md: A step that runs the whole regression suite names the limits it needs ",
+            "E   assert [\"R1: not in ... run wi', ...] == []",
+            "E     ",
+            "E     Left contains 23 more items, first extra item: \"R1: not in '## 2. Empirical, Parser & Runtime Grounding Probes' of skills/dev-brainstorming/references/grounding-and-self-review.md: 3. **Composition-Root & Queued-Task Grounding**: Before you present op\"",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_cer_design_texts_integration.py::test_cer_hp_11_the_texts_for_specs_and_plans_hold_the_new_rules",
+            "1 failed in 0.14s"
+          ],
+          "output_sha256": "3b8cba602fd8ce4c4d7364f8e236a97265a83a0b15f827ef143f2650f3f3118c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "c42753a3bd7f5a7d73b31c0c24955baba45132bb",
+      "tree": "11215b907d99db59f0f5a375aa59871b6e38a1e9",
+      "patch_id": "3a38bc035f7756c8f68a68f5f3238062e71baa17",
+      "started": "2026-12-27T17:04:41Z",
+      "finished": "2026-12-27T17:12:24Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_cer_design_texts_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T17:04:41Z",
+          "finished": "2026-12-27T17:04:41Z",
+          "output_tail": [
+            ".                                                                        [100%]",
+            "1 passed in 0.03s"
+          ],
+          "output_sha256": "35d86279d96ed65491ba8ff0748e1c8e7891711531404dc5d4b9cd6ae33de3ec",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mrtr_docs_and_stage1_pointer_integration.py tests/test_dtrp_docs_contract_integration.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_rpe_lifecycle_and_docs.py tests/test_gpr_docs_contract_integration.py tests/test_rvi_texts_integration.py tests/test_gmt_texts_integration.py tests/test_pcb_docs_contract_integration.py tests/test_fpg_governance_text.py tests/test_fpg_english_only_text.py tests/test_ghc_docs_and_rules.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T17:04:41Z",
+          "finished": "2026-12-27T17:04:43Z",
+          "output_tail": [
+            "........................................................................ [ 46%]",
+            "........................................................................ [ 93%]",
+            "..........                                                               [100%]",
+            "154 passed in 2.40s"
+          ],
+          "output_sha256": "cc4901c55bce28e7020f3cd674544ca19095e5b1cd364bad8a76f43a268b220f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short --maxfail=3 tests/test_lte_docs_and_rules.py tests/test_lte_skill_mass.py tests/test_tto_docs_and_slimming.py tests/test_token_throttling_acceptance.py tests/test_lfwh_e2e_acceptance.py tests/test_plq_end_to_end_acceptance.py tests/test_slqr_end_to_end_acceptance.py tests/test_ohk2_skill_docs.py tests/test_ohk_docs_and_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T17:04:43Z",
+          "finished": "2026-12-27T17:06:00Z",
+          "output_tail": [
+            "..............................................                           [100%]",
+            "46 passed in 76.14s (0:01:16)"
+          ],
+          "output_sha256": "1f09fc9195fb9ec2d37b4e444113853e29e8ae0c3e65c45ebc2471034390c644",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_rpcph_design_gates_and_rust_grammar_integration.py tests/test_qgcch_verify_docs_and_e2e_acceptance_integration.py tests/test_tpdr_replay_engine_integration.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_workflow_anti_rationalization.py tests/test_v142_task_contract_and_dispatch.py tests/test_v142_review_contracts_and_title.py tests/test_g4t_end_to_end_acceptance.py tests/test_erif_e2e_acceptance_integration.py tests/test_dwpc_clean_tree_and_headless_env.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T17:06:00Z",
+          "finished": "2026-12-27T17:07:48Z",
+          "output_tail": [
+            "........................................................................ [ 54%]",
+            ".............................................................            [100%]",
+            "133 passed in 107.88s (0:01:47)"
+          ],
+          "output_sha256": "c89e98fc6303eca62084eadeccd6575a936049fcdee207e6af44a496416f1463",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_runtime_sync_and_dashboard_hardening.py tests/test_phase1a_review_and_streaming.py tests/test_phase2b_cli_and_stage4.py tests/test_fam_skill_contracts.py tests/test_urc_end_to_end_acceptance.py tests/test_kfhm_e2e_acceptance_integration.py tests/test_ocl_e2e_acceptance_integration.py tests/test_observation_log_hygiene.py scripts/test_lifecycle_document_contract.py scripts/test_verifiable_handoff_text.py scripts/test_lifecycle_signals.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T17:07:48Z",
+          "finished": "2026-12-27T17:09:27Z",
+          "output_tail": [
+            "........................................................................ [ 50%]",
+            ".................................................................... [ 97%]",
+            "...                                                                      [100%]",
+            "143 passed, 4 subtests passed in 99.37s (0:01:39)"
+          ],
+          "output_sha256": "429d67adb312df52d5c5f33c80da59d9a4d4440c2c1101e8639fa92264980d9e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "REGRESSION",
+          "command": "python3 skills/doc_quality_check/resources/scripts/check_document.py skills/dev-brainstorming/references/grounding-and-self-review.md skills/dev-brainstorming/SKILL.md skills/writing-plans/SKILL.md skills/writing-plans/plan-document-reviewer-prompt.md skills/dev-designer/references/task-template-examples.md skills/dev-designer/references/design-grounding-checklists.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T17:09:27Z",
+          "finished": "2026-12-27T17:09:28Z",
+          "output_tail": [
+            "  checked 6 documents, 0 findings"
+          ],
+          "output_sha256": "e01d101e42a453424abdbc844017d5d49be7c2f4ec2389e8f5127bd230d78504",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "TIER-B",
+          "command": "ruff check tests/test_cer_design_texts_integration.py && ruff format --check tests/test_cer_design_texts_integration.py && mypy --ignore-missing-imports --follow-imports=silent tests/test_cer_design_texts_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T17:09:28Z",
+          "finished": "2026-12-27T17:09:28Z",
+          "output_tail": [
+            "All checks passed!",
+            "1 file already formatted",
+            "Success: no issues found in 1 source file"
+          ],
+          "output_sha256": "6986e87807b98a92f10599a78677f28af439969adb8cbf1d3c27a17d849c274c",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V9",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/cer-task-07.xml tests/test_cer_design_texts_integration.py",
+          "expect": "exit 0; results build/test-results/cer-task-07.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T17:09:28Z",
+          "finished": "2026-12-27T17:12:21Z",
+          "output_tail": [
+            ".                                                                        [100%]",
+            "1 passed in 0.05s"
+          ],
+          "output_sha256": "5b19689a97d618d5cdfce632de67285a8efa3c57100a80350a5bb7ca9e05ae34",
+          "test_state_wait_seconds": 173.421,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/cer-task-07.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 1,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_cer_hp_11_the_texts_for_specs_and_plans_hold_the_new_rules",
+                  "classname": "tests.test_cer_design_texts_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-brainstorming/SKILL.md",
+            "skills/dev-brainstorming/references/grounding-and-self-review.md",
+            "skills/dev-designer/references/design-grounding-checklists.md",
+            "skills/dev-designer/references/task-template-examples.md",
+            "skills/writing-plans/SKILL.md",
+            "skills/writing-plans/plan-document-reviewer-prompt.md",
+            "tests/test_cer_design_texts_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-27T17:03:36Z",
+      "red_seq": 1
+    }
+  }
+}

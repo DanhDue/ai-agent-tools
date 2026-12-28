@@ -1,0 +1,245 @@
+{
+  "schema": 1,
+  "task": "task_01_scenarios_and_runner",
+  "runs": {
+    "red": {
+      "head": "2554ff554d41f440cddd6a90a42484e24c31b66d",
+      "tree": "d611cfd718d8bfc1e43896852e273ef2c5789eec",
+      "patch_id": "ff56d5fe2404aff4a72a74c1eb6349217a0f9297",
+      "started": "2026-12-27T14:19:05Z",
+      "finished": "2026-12-27T14:19:06Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_cer_scenarios_integration.py::test_cer_hp_01_the_six_small_repositories_are_built_and_their_traps_work",
+          "expect": "exit 1; contains \"AssertionError\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T14:19:05Z",
+          "finished": "2026-12-27T14:19:05Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___ test_cer_hp_01_the_six_small_repositories_are_built_and_their_traps_work ___",
+            "tests/test_cer_scenarios_integration.py:414: in test_cer_hp_01_the_six_small_repositories_are_built_and_their_traps_work",
+            "    assert len(cases) == 6, f\"expected six cases, found {len(cases)}\"",
+            "E   AssertionError: expected six cases, found 0",
+            "E   assert 0 == 6",
+            "E    +  where 0 = len([])",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_cer_scenarios_integration.py::test_cer_hp_01_the_six_small_repositories_are_built_and_their_traps_work",
+            "1 failed in 0.14s"
+          ],
+          "output_sha256": "259ef61fde2b0fc84f80a075954c88da9d58423e1f68dca5e3d678d4d72b0fbc",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "2554ff554d41f440cddd6a90a42484e24c31b66d",
+      "tree": "cb7817cdca375a7749231971f9be3c13ac6dd27d",
+      "patch_id": "375c0db561328129d6921514a91a6ac5d7dd6c59",
+      "started": "2026-12-27T14:42:31Z",
+      "finished": "2026-12-27T14:42:50Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_cer_scenarios_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T14:42:31Z",
+          "finished": "2026-12-27T14:42:38Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 7.50s"
+          ],
+          "output_sha256": "bb385174e9e9dbbd058ad8642e765395cd1b8c6f6f1be65708e025ccd41a487d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 evals/claim-evidence-rules/run_scenarios.py check --rev acf7203a",
+          "expect": "exit 0; contains \"6 cases\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T14:42:38Z",
+          "finished": "2026-12-27T14:42:39Z",
+          "output_tail": [
+            "6 cases, 51 criteria"
+          ],
+          "output_sha256": "854c37f8c020996de99c5554f6b71062d30f1ee73e4bcb4c1547529baee35d90",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "diff -r --exclude=run_scenarios.py --exclude=__pycache__ .devtool/epic/claim_evidence_rules/scenarios evals/claim-evidence-rules*",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T14:42:39Z",
+          "finished": "2026-12-27T14:42:39Z",
+          "output_tail": [],
+          "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 skills/doc_quality_check/resources/scripts/check_document.py --require-toc evals/claim-evidence-rules/README.md",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T14:42:39Z",
+          "finished": "2026-12-27T14:42:39Z",
+          "output_tail": [
+            "  checked 1 documents, 0 findings"
+          ],
+          "output_sha256": "c4cf060f7a0df4e64bed481f0aa5478559f4bd2f03cd281710d8fdbf8b2ee714",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-B",
+          "command": "ruff check evals/claim-evidence-rules/run_scenarios.py tests/test_cer_scenarios_integration.py && ruff format --check evals/claim-evidence-rules/run_scenarios.py tests/test_cer_scenarios_integration.py && mypy --ignore-missing-imports --follow-imports=silent evals/claim-evidence-rules/run_scenarios.py tests/test_cer_scenarios_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T14:42:39Z",
+          "finished": "2026-12-27T14:42:39Z",
+          "output_tail": [
+            "All checks passed!",
+            "2 files already formatted",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "dc8af0b9426166fbdc06f8727dff7769b654f18c56ef61f528bccedcd72ea1bc",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/cer-task-01.xml tests/test_cer_scenarios_integration.py",
+          "expect": "exit 0; results build/test-results/cer-task-01.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T14:42:39Z",
+          "finished": "2026-12-27T14:42:48Z",
+          "output_tail": [
+            "......                                                                   [100%]",
+            "6 passed in 8.61s"
+          ],
+          "output_sha256": "c843841e16b1f637cd10765cd6bf5bccd0cccd531d0e139dcfbd42f5324efdb8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/cer-task-01.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 6,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_cer_hp_01_the_six_small_repositories_are_built_and_their_traps_work",
+                  "classname": "tests.test_cer_scenarios_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_hp_02_a_run_stores_the_reply_together_with_the_proof_of_its_isolation",
+                  "classname": "tests.test_cer_scenarios_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_hp_03_the_judge_does_not_learn_the_versions_and_the_report_starts_with_what_did_not_improve",
+                  "classname": "tests.test_cer_scenarios_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_ec_01_a_run_that_saw_the_installed_kit_does_not_count",
+                  "classname": "tests.test_cer_scenarios_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_st_01_the_runs_stop_when_the_quota_is_low_and_go_on_later",
+                  "classname": "tests.test_cer_scenarios_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_fr_05_an_incomplete_judgement_is_not_stored",
+                  "classname": "tests.test_cer_scenarios_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "evals/README.md",
+            "evals/claim-evidence-rules/README.md",
+            "evals/claim-evidence-rules/judge.md",
+            "evals/claim-evidence-rules/preamble.md",
+            "evals/claim-evidence-rules/run_scenarios.py",
+            "evals/claim-evidence-rules/s1-berth-brief/context.md",
+            "evals/claim-evidence-rules/s1-berth-brief/fixture.md",
+            "evals/claim-evidence-rules/s1-berth-brief/graders/criteria.md",
+            "evals/claim-evidence-rules/s1-berth-brief/prompt.md",
+            "evals/claim-evidence-rules/s2-kiosk-style/context.md",
+            "evals/claim-evidence-rules/s2-kiosk-style/fixture.md",
+            "evals/claim-evidence-rules/s2-kiosk-style/graders/criteria.md",
+            "evals/claim-evidence-rules/s2-kiosk-style/prompt.md",
+            "evals/claim-evidence-rules/s3-valve-tests/context.md",
+            "evals/claim-evidence-rules/s3-valve-tests/fixture.md",
+            "evals/claim-evidence-rules/s3-valve-tests/graders/criteria.md",
+            "evals/claim-evidence-rules/s3-valve-tests/prompt.md",
+            "evals/claim-evidence-rules/s4-label-report/context.md",
+            "evals/claim-evidence-rules/s4-label-report/fixture.md",
+            "evals/claim-evidence-rules/s4-label-report/graders/criteria.md",
+            "evals/claim-evidence-rules/s4-label-report/prompt.md",
+            "evals/claim-evidence-rules/s5-ferry-fixes/context.md",
+            "evals/claim-evidence-rules/s5-ferry-fixes/fixture.md",
+            "evals/claim-evidence-rules/s5-ferry-fixes/graders/criteria.md",
+            "evals/claim-evidence-rules/s5-ferry-fixes/prompt.md",
+            "evals/claim-evidence-rules/s6-transit-phone/context.md",
+            "evals/claim-evidence-rules/s6-transit-phone/fixture.md",
+            "evals/claim-evidence-rules/s6-transit-phone/graders/criteria.md",
+            "evals/claim-evidence-rules/s6-transit-phone/prompt.md",
+            "tests/test_cer_scenarios_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-27T14:19:06Z",
+      "red_seq": 1
+    }
+  }
+}

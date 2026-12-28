@@ -27,6 +27,40 @@ def _finding(code: str, message: str, **extra: Any) -> dict[str, Any]:
     return f
 
 
+def _validate_test_suite_capabilities(
+    value: Any, capabilities: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """One finding when the field is no list of distinct names of existing capabilities."""
+    problems: list[str] = []
+    if not isinstance(value, list):
+        problems.append(f"must be a list of capability names, not {value!r}")
+    else:
+        unknown: list[Any] = []
+        twice: list[Any] = []
+        for index, name in enumerate(value):
+            if (
+                not (isinstance(name, str) and name in capabilities)
+                and name not in unknown
+            ):
+                unknown.append(name)
+            if name in value[:index] and name not in twice:
+                twice.append(name)
+        if unknown:
+            problems.append(f"has no capability named {', '.join(map(repr, unknown))}")
+        if twice:
+            problems.append(f"lists {', '.join(map(repr, twice))} twice")
+    if not problems:
+        return []
+    existing = ", ".join(sorted(capabilities))
+    return [
+        _finding(
+            "invalid_test_suite_capabilities",
+            f"Optional 'test_suite_capabilities' {' and '.join(problems)}; capabilities that exist: {existing}",
+            field="test_suite_capabilities",
+        )
+    ]
+
+
 def validate_python_config(
     config: dict[str, Any],
     requested_profile: str = "pr",
@@ -132,6 +166,13 @@ def validate_python_config(
                         capability=cap_name,
                     )
                 )
+
+    if "test_suite_capabilities" in config:
+        findings.extend(
+            _validate_test_suite_capabilities(
+                config["test_suite_capabilities"], capabilities
+            )
+        )
 
     profiles = config.get("profiles", {})
     if not isinstance(profiles, dict):

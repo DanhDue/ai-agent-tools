@@ -3739,6 +3739,101 @@ def _saved_work_block(project_root: Path, epic_dir: str, task_id: str) -> str:
     )
 
 
+def _task_md_matches(
+    folders: Sequence[Path], task_id: str, *, exact: bool
+) -> list[Path]:
+    """The files of `folders` named `<task_id>.md` (`exact`) or `<task_id>_*.md`; no `.vi.md`."""
+    found: list[Path] = []
+    for folder in folders:
+        if not folder.is_dir():
+            continue
+        for path in sorted(folder.iterdir()):
+            named = (
+                path.name == f"{task_id}.md"
+                if exact
+                else path.name.startswith(f"{task_id}_") and path.name.endswith(".md")
+            )
+            if named and not path.name.endswith(".vi.md") and path.is_file():
+                found.append(path)
+    return found
+
+
+def _brief_task_file(
+    roots: Sequence[Path], epic_dir: str, task_id: str
+) -> tuple[Path, str] | None:
+    """The task file that `finalize-slot` reads, with its posix path below its root; no `.vi.md`.
+
+    Per root, in the order of `_resolve_slot_task_mirror`: the epic folder (`<task_id>.md`, else
+    the only `<task_id>_*.md`), then `.devtool/features/` and its `done/` (`<task_id>.md`, else
+    the only `<task_id>_*.md` of the two). Two matches in one step give None.
+    """
+    if not task_id or "/" in task_id or "\\" in task_id or task_id in (".", ".."):
+        return None
+    for root in roots:
+        epic_folder = [root / ".devtool" / "epic" / epic_dir]
+        features = root / ".devtool" / "features"
+        copies = [features, features / "done"]
+        for folders in (epic_folder, copies):
+            exact = _task_md_matches(folders, task_id, exact=True)
+            matches = exact or _task_md_matches(folders, task_id, exact=False)
+            if len(matches) > 1 and not exact:
+                return None
+            if matches:
+                return matches[0], matches[0].relative_to(root).as_posix()
+    return None
+
+
+def _task_checks_block(
+    project_root: Path, epic_dir: str, task_id: str, skills_prefix: str
+) -> str:
+    """Name the task file that `finalize-slot` reads and the commands that check it; a missing file is named."""
+    head = "\n\nTASK FILE AND CHECKS:\n"
+    folder = f".devtool/epic/{epic_dir}"
+    task_file = f"{folder}/{task_id}.md"
+    task_text = ""
+    if task_id != "<task_id>":
+        roots = [project_root, resolve_primary_repo_root(project_root)]
+        found = _brief_task_file(list(dict.fromkeys(roots)), epic_dir, task_id)
+        if found is None:
+            return (
+                f"{head}- Task file: {task_file} does not exist. "
+                "Ask the Orchestrator before you start."
+            )
+        path, task_file = found
+        try:
+            task_text = path.read_text(encoding="utf-8")
+        except OSError:
+            task_text = ""
+    checks = f"python3 {skills_prefix}/dev-implementation/resources/scripts/run_task_checks.py"
+    follows = (
+        " The copy under .devtool/features/ follows it."
+        if task_file.startswith(f"{folder}/")
+        else ""
+    )
+    steps = [
+        f"- Task file: {task_file}. `finalize-slot` reads this file, so tick the Definition "
+        f"of Done here.{follows}"
+    ]
+    if not re.search(r"^RED:\s*n/a", task_text, re.MULTILINE):
+        steps.append(f"- Before you implement: {checks} red {task_file}")
+    if re.search(r"^\s*\|\s*V\d+\s*\|\s*MEASURE\s*\|", task_text, re.MULTILINE):
+        steps.append(f"- To measure: {checks} measure {task_file}")
+    steps += [
+        f"- After the last change: {checks} verify {task_file}",
+        f'- Before you return: {checks} status {task_file} (must print "done gate: PASS")',
+    ]
+    return head + "\n".join(steps)
+
+
+FIX_PLANNER_SECTIONS = (
+    "Every `plan_markdown` MUST include `## Same-Family Enumeration` (every sibling reader, "
+    "writer, caller, or handler in the same family), `## Before/After Trace` (concrete "
+    "execution/state trace before and after the proposed fix; for a finding tagged "
+    "`[INCOMPLETE_FIX]` or `[NEW_REGRESSION]` also the behaviour at the previous round's SHA, "
+    "and a verdict on whether the tag holds), and `## Convergence Options` (ranked options "
+    "with trade-offs and selected path)."
+)
+
 _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
     "task-implementer": (
         "Implement assigned Kanban task in isolated slot worktree using strict Red-Green-Refactor TDD, "
@@ -3769,11 +3864,8 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
     "fix-planner": (
         "Perform read-only root-cause analysis and draft the fix plan for high-risk findings "
         "or halt criteria; do NOT edit files or commit — return the plan body in JSON so the "
-        "Orchestrator writes `fix_plan_round<N>.md` and commits. Every `plan_markdown` MUST "
-        "include `## Same-Family Enumeration` (every sibling reader, writer, caller, or handler "
-        "in the same family), `## Before/After Trace` (concrete execution/state trace before and "
-        "after the proposed fix), and `## Convergence Options` (ranked options with trade-offs "
-        "and selected path).",
+        "Orchestrator writes `fix_plan_round<N>.md` and commits. "
+        + FIX_PLANNER_SECTIONS,
         '{"round": 1, "status": "PLANNED|ESCALATE", "halt_criteria": [...], '
         '"plan_markdown": "..."}',
     ),
@@ -3781,7 +3873,10 @@ _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
         "Apply Cross-Model Review fixes in `fast-track` or `apply-plan` "
         "(from Orchestrator-written `fix_plan_round<N>.md`) mode with Tier 1 scoped tests only; "
         "never mint new `[PREFIX-XX-NN]` bracketed scenario IDs in added regression tests "
-        "(`bdd_scenarios.md` is frozen and `check_bdd_traceability.py` flags unregistered tags as stale reference).",
+        "(`bdd_scenarios.md` is frozen and `check_bdd_traceability.py` flags unregistered tags as stale reference). "
+        "Change only what a finding names. A related case goes into the decision text or a new "
+        "observation, unless the finding cannot be closed without it. When a fix adds a list of "
+        "names to match, one test uses each name where it means something else.",
         '{"round": 1, "mode": "fast-track|apply-plan", '
         '"status": "FIXED|BLOCKED", "fix_shas": [...], '
         '"decision_sha": "...", "changed_files": [...], "tier1": "PASS|FAIL"}',
@@ -4039,7 +4134,7 @@ def _is_satellite_project(project_root: Path) -> bool:
     )
 
 
-def emit_handoff_prompt(
+def render_handoff_prompt(
     mode: str,
     epic_slug: str,
     epic_dir: str | None = None,
@@ -4053,7 +4148,7 @@ def emit_handoff_prompt(
     blockers_file: Path | str | None = None,
     task_id: str | None = None,
     delta_base: str | None = None,
-) -> None:
+) -> str:
     if review_pass not in (1, 2):
         raise ValueError(f"review_pass must be 1 or 2, got {review_pass!r}")
     target_dir = epic_dir or epic_slug
@@ -4096,7 +4191,7 @@ def emit_handoff_prompt(
     arch_banner = _PERSONA_DISPLAY["ai_architect_reviewer"][1]
 
     if mode == "principal-review":
-        print(f"""{arch_banner}
+        return f"""{arch_banner}
 You are acting as Role 2.1 AI Architect & Reviewer (Model: {arch_binding.model_id}, Thinking/Effort: {arch_binding.effort}).
 {kit_env_header}Startup command:
 python3 {scripts_prefix}/resume_context.py --role architect --epic {epic_slug}
@@ -4104,14 +4199,14 @@ python3 {scripts_prefix}/resume_context.py --role architect --epic {epic_slug}
 MANDATORY TASKS & RULES:
 1. Review the English SSOT docs: {docs_summary} (HLD at {hld_rel}, BDD at {bdd_rel}).
 2. Run `d3nexus:principal-review` (`Claude -> Codex -> Kiro -> Argon`, max 3 rounds). Run `principal-reviser` inline in this Role 2.1 Stage 2 session or as a same-model subagent (`python3 {scripts_prefix}/dev_config.py resolve ai_architect_reviewer --format argv --mode write`), then run `check_epic_readiness.py {target_dir}` in the main session.
-3. DO NOT read/edit `src/` or `tests/` or modify production code.{prompt_note}""")
+3. DO NOT read/edit `src/` or `tests/` or modify production code.{prompt_note}"""
     elif mode == "implement":
         hb_cmd = (
             f"python3 {scripts_prefix}/estimate_heartbeat.py (kit-local: python3 scripts/estimate_heartbeat.py)"
             if is_satellite
             else "python3 scripts/estimate_heartbeat.py"
         )
-        print(f"""{orch_banner}
+        return f"""{orch_banner}
 You are acting as Role 2.2 Orchestrator (Model: {orch_binding.model_id}, Thinking/Effort: {orch_binding.effort}).
 {kit_env_header}Startup command:
 python3 {scripts_prefix}/resume_context.py --role orchestrator --epic {epic_slug}
@@ -4121,9 +4216,9 @@ MANDATORY TASKS & RULES:
 2. Read `{handoff_rel}` and English SSOT epic docs ({docs_summary}) first (author all internal orchestration, plans, code comments, and commits strictly in English).
 3. Orchestrator boundary: NEVER read/edit `src/` or `tests/`, and NEVER run test suites or `run_task_checks.py` in the main session.
 4. Compute waves via `python3 {skills_prefix}/dev-implementation/resources/scripts/compute_execution_order.py {epic_slug} --parallel`, monitor `{hb_cmd}`, and own every `manage_worker_pool.py` call (`init`, `sync --slot <1|2> --task <task_id> [--wave <k>] --status working|review`, `triage-fix`, `finalize-slot`, `merge`, `cleanup`).
-5. Dispatch Role 2.3 Programmer subagents (`task-implementer`, `gate4-verifier`) via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug} --task <task_id> --slot <n> --require-json` (resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}; a `gate4-verifier` runs without `--task` and `--slot`), dispatching a two-task wave with ONE `python3 {scripts_prefix}/dev_config.py dispatch-wave --persona programmer --mode write --jobs-file <wave.json> --epic {epic_slug} --wave <k> --require-json` so both run concurrently, and Role 2.1 AI Architect & Reviewer (`task-reviewer`) via `python3 {scripts_prefix}/dev_config.py dispatch --persona ai_architect_reviewer --mode read-only --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug} --require-json` (resolved: {arch_binding.cli}, model: {arch_binding.model_id}, effort: {arch_binding.effort}) using briefs from `python3 {scripts_prefix}/resume_context.py --emit-prompt brief --brief-role <role> --epic {epic_slug}`, verify gating/SHAs independently, then run Cross-Model Review.{prompt_note}""")
+5. Dispatch Role 2.3 Programmer subagents (`task-implementer`, `gate4-verifier`) via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug} --task <task_id> --slot <n> --require-json` (resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}; a `gate4-verifier` runs without `--task` and `--slot`), dispatching a two-task wave with ONE `python3 {scripts_prefix}/dev_config.py dispatch-wave --persona programmer --mode write --jobs-file <wave.json> --epic {epic_slug} --wave <k> --require-json` so both run concurrently, and Role 2.1 AI Architect & Reviewer (`task-reviewer`) via `python3 {scripts_prefix}/dev_config.py dispatch --persona ai_architect_reviewer --mode read-only --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug} --require-json` (resolved: {arch_binding.cli}, model: {arch_binding.model_id}, effort: {arch_binding.effort}) using briefs from `python3 {scripts_prefix}/resume_context.py --emit-prompt brief --brief-role <role> --epic {epic_slug}`, verify gating/SHAs independently, then run Cross-Model Review.{prompt_note}"""
     elif mode == "cross-review":
-        print(f"""{orch_banner}
+        return f"""{orch_banner}
 You are acting as Role 2.2 Orchestrator (Model: {orch_binding.model_id}, Thinking/Effort: {orch_binding.effort}).
 {kit_env_header}Startup command:
 python3 {scripts_prefix}/resume_context.py --role orchestrator --epic {epic_slug}
@@ -4131,9 +4226,9 @@ python3 {scripts_prefix}/resume_context.py --role orchestrator --epic {epic_slug
 MANDATORY TASKS & RULES:
 1. Gate 4 has PASSED. Activate `d3nexus:cross-model-review` following `{skills_prefix}/dev-lifecycle/references/orchestration-roles.md`.
 2. Run external review (`run_external_review.py run`, priority `Claude -> Codex -> Kiro -> Argon`, max 3 rounds) and `triage`. NEVER read/edit `src/` or `tests/` in the main session.
-3. Choose `fast-track` (Role 2.3 `review-fixer` via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug} --allowed <glob> --require-json`, resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}) or high-risk `fix-planner` (Role 2.1 AI Architect & Reviewer via `python3 {scripts_prefix}/dev_config.py dispatch --persona ai_architect_reviewer --mode read-only --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug} --require-json`, resolved: {arch_binding.cli}, model: {arch_binding.model_id}, effort: {arch_binding.effort} -> `apply-plan` via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug} --allowed <glob> --require-json`; repeat `--allowed` for each file of the findings or of the plan) using `--emit-prompt brief --brief-role <role>`, scope-check `git diff --name-only`, and dispatch a fresh `gate4-verifier` on convergence.{prompt_note}""")
+3. Choose `fast-track` (Role 2.3 `review-fixer` via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug} --allowed <glob> --require-json`, resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}) or high-risk `fix-planner` (Role 2.1 AI Architect & Reviewer via `python3 {scripts_prefix}/dev_config.py dispatch --persona ai_architect_reviewer --mode read-only --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug} --require-json`, resolved: {arch_binding.cli}, model: {arch_binding.model_id}, effort: {arch_binding.effort} -> `apply-plan` via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug} --allowed <glob> --require-json`; repeat `--allowed` for each file of the findings or of the plan) using `--emit-prompt brief --brief-role <role>`, scope-check `git diff --name-only`, and dispatch a fresh `gate4-verifier` on convergence.{prompt_note}"""
     elif mode == "finish":
-        print(f"""{orch_banner}
+        return f"""{orch_banner}
 You are acting as Role 2.2 Orchestrator (Model: {orch_binding.model_id}, Thinking/Effort: {orch_binding.effort}).
 {kit_env_header}Startup command:
 python3 {scripts_prefix}/resume_context.py --role orchestrator --epic {epic_slug}
@@ -4142,9 +4237,9 @@ MANDATORY TASKS & RULES:
 1. Activate `d3nexus:finishing-a-development-branch` for the `{epic_slug}` epic, following `{skills_prefix}/dev-lifecycle/references/orchestration-roles.md`.
 2. Execute Pre-Finish Hook: `python3 {scripts_prefix}/resume_context.py --complete {epic_slug} "<milestone_summary>"`.
 3. Dispatch Role 2.3 (`--brief-role stage4-integrator`) via `python3 {scripts_prefix}/dev_config.py dispatch --persona programmer --mode write --prompt-file <file> --cwd <worktree> --log <log> --epic {epic_slug} --require-json` (resolved: {prog_binding.cli}, model: {prog_binding.model_id}, effort: {prog_binding.effort}; `--emit-prompt brief --brief-role <role>`) if rebase/conflict resolution/`verify-tier` is needed, then land and clean up the worktree.
-4. After the integrator returns `LANDED`, run `d3nexus obs-close-epic {target_dir} --base <base_branch>` from the primary checkout and relay its output; on `READY_FOR_PR`, print that command for Role 1.0.{prompt_note}""")
+4. After the integrator returns `LANDED`, run `d3nexus obs-close-epic {target_dir} --base <base_branch>` from the primary checkout and relay its output; on `READY_FOR_PR`, print that command for Role 1.0.{prompt_note}"""
     elif mode == "assistant":
-        print(f"""{arch_banner}
+        return f"""{arch_banner}
 You are acting as Role 2.1 AI Architect & Reviewer (Model: {arch_binding.model_id}, Thinking/Effort: {arch_binding.effort}).
 {kit_env_header}Startup command:
 python3 {scripts_prefix}/resume_context.py --role architect --epic {epic_slug}
@@ -4152,12 +4247,11 @@ python3 {scripts_prefix}/resume_context.py --role architect --epic {epic_slug}
 MANDATORY TASKS & RULES:
 1. Engage in technical discussion, root cause analysis (RCA), architecture design, and solution trade-off evaluation over English SSOT docs ({docs_summary}).
 2. STRICTLY PROHIBITED from modifying production/test code or committing changes.
-3. Persist discussion takeaways anytime via `python3 {scripts_prefix}/resume_context.py --state --role architect --epic {epic_slug} --decisions "<conclusions>"`.{prompt_note}""")
+3. Persist discussion takeaways anytime via `python3 {scripts_prefix}/resume_context.py --state --role architect --epic {epic_slug} --decisions "<conclusions>"`.{prompt_note}"""
     elif mode == "brief":
         role_key = brief_role or ""
         if role_key not in _BRIEF_ROLE_CONTRACTS:
-            print(f"Unknown brief role: {role_key}")
-            return
+            return f"Unknown brief role: {role_key}"
         persona_key, dispatch_mode = _BRIEF_ROLE_PERSONA[role_key]
         binding = pc.resolve_persona(persona_key, project_root, real_home=real_home)
         headless_flags = (
@@ -4273,11 +4367,7 @@ MANDATORY TASKS & RULES:
                     "checkboxes, and changed source/test files directly to draft the fix plan for "
                     "high-risk findings or halt criteria; do NOT edit files, run shell commands, or "
                     "commit — return the plan body in JSON so the Orchestrator writes "
-                    "`fix_plan_round<N>.md` and commits. Every `plan_markdown` MUST include "
-                    "`## Same-Family Enumeration` (every sibling reader, writer, caller, or handler "
-                    "in the same family), `## Before/After Trace` (concrete execution/state trace "
-                    "before and after the proposed fix), and `## Convergence Options` (ranked options "
-                    "with trade-offs and selected path)."
+                    "`fix_plan_round<N>.md` and commits. " + FIX_PLANNER_SECTIONS
                 )
             if _load_full_auto_mode().is_full_auto_armed(project_root, epic_slug):
                 schema = (
@@ -4309,6 +4399,19 @@ MANDATORY TASKS & RULES:
 
         if role_key == "task-implementer":
             extra_block += _saved_work_block(project_root, target_dir, resolved_task_id)
+            found_epic = (
+                None
+                if epic_dir
+                else _find_epic_dir(
+                    [project_root, resolve_primary_repo_root(project_root)], epic_slug
+                )
+            )
+            extra_block += _task_checks_block(
+                project_root,
+                epic_dir or (found_epic[1] if found_epic else epic_slug),
+                resolved_task_id,
+                skills_prefix,
+            )
         elif role_key == "task-reviewer" and review_pass == 1:
             # In front: the review delta is attached right below the last line of the block.
             extra_block = _red_kind_line(project_root, evidence_rel) + extra_block
@@ -4322,7 +4425,10 @@ MANDATORY TASKS & RULES:
                 "- CLEAN-TREE HYGIENE (`.vscode/settings.json`): Before pre-gate/final verification "
                 "or returning completion, check `git status --porcelain`; if `.vscode/settings.json` "
                 "was modified as a side effect during the run, restore it via "
-                "`git checkout -- .vscode/settings.json`."
+                "`git checkout -- .vscode/settings.json`.\n"
+                "- NO SHARED MEMORY: Do not write memory files or edit `MEMORY.md`. Put a finding "
+                "that should outlive this task into the text above your JSON block; the "
+                "Orchestrator decides after the review."
             )
 
         persona_label, banner, startup_role, boundaries = _PERSONA_DISPLAY[persona_key]
@@ -4346,7 +4452,7 @@ MANDATORY TASKS & RULES:
                 else f"python3 scripts/resume_context.py --role {startup_role} --epic {epic_slug}"
             )
             startup_section = f"{kit_env_header}Startup command:\n{startup_cmd}"
-        print(f"""{banner}
+        return f"""{banner}
 You are acting as {persona_label} (`{role_key}` | Model: {binding.model_id}, Thinking/Effort: {binding.effort}).
 Dispatch argv: {dispatch_argv}
 {startup_section}
@@ -4358,9 +4464,14 @@ SUBAGENT BRIEF & BOUNDARIES:
 4. End your response with exactly one fenced `json` block matching:
 ```json
 {schema}
-```{extra_block}{prompt_note}""")
+```{extra_block}{prompt_note}"""
     else:
-        print(f"Unknown prompt mode: {mode}")
+        return f"Unknown prompt mode: {mode}"
+
+
+def emit_handoff_prompt(*args: Any, **kwargs: Any) -> None:
+    """Print the prompt of `render_handoff_prompt`."""
+    print(render_handoff_prompt(*args, **kwargs))
 
 
 def update_zshrc_env(zshrc_path: Path, r_home: Path, ws_root: Path) -> None:

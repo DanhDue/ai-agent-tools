@@ -1,13 +1,13 @@
 ---
 id: "task_03_render_keeps_cards"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "claim_evidence_rules"
 dueDate: null
 created: "2026-12-27T00:00:00Z"
-modified: "2026-12-27T00:00:00Z"
-completedAt: null
+modified: "2026-12-27T15:26:48Z"
+completedAt: "2026-12-27T15:26:48Z"
 labels: ["feature", "bugfix"]
 order: "a03"
 review_tier: "full"
@@ -117,15 +117,15 @@ Then the card stays in both cases and is named with "Kept: ", and the return val
 
 ## Definition of Done
 
-- [ ] The copy of a renamed task is removed with its commit, a card of a person stays with its content unchanged (V2)
-- [ ] A file from a merged side branch and a card under `done/` are judged right (V2)
-- [ ] Without an answer of git nothing is removed (V2)
-- [ ] Readiness names each card that it counted too much and the ways out, and passes after the labels were changed (V2)
-- [ ] The amended test commits the epic file first and keeps its assertions (V3)
-- [ ] The suites that render or check an epic pass (V3, V4)
-- [ ] Each new test of a RED row failed on the code before the change, for the reason that the task describes (V1)
-- [ ] The static checks pass on the files of this task (V5)
-- [ ] The 4 assigned scenarios pass with a fresh JUnit report at `build/test-results/cer-task-03.xml` (V6)
+- [x] The copy of a renamed task is removed with its commit, a card of a person stays with its content unchanged (V2) — V2 exit 0, 4 passed; CER-HP-04 checks the commit id, the two kept cards and a `.vi.md` card that stays unnamed
+- [x] A file from a merged side branch and a card under `done/` are judged right (V2) — V2 exit 0, 4 passed; CER-EC-02 shows that the plain `git log` prints nothing for the side-branch file, `--full-history` finds it
+- [x] Without an answer of git nothing is removed (V2) — V2 exit 0, 4 passed; CER-FR-01 runs a folder without git, a failing `git log` and a missing `git`
+- [x] Readiness names each card that it counted too much and the ways out, and passes after the labels were changed (V2) — V2 exit 0, 4 passed; CER-ST-02 also checks the cut at three names with `and 2 more`
+- [x] The amended test commits the epic file first and keeps its assertions (V3) — V3 exit 0, 90 passed, 9 subtests passed
+- [x] The suites that render or check an epic pass (V3, V4) — V3 exit 0, 90 passed; V4 exit 0, 93 passed
+- [x] Each new test of a RED row failed on the code before the change, for the reason that the task describes (V1) — V1 exit 1, `AssertionError`, 1 failed; the card of a person was deleted by the old code
+- [x] The static checks pass on the files of this task (V5) — V5 exit 0; ruff check and ruff format --check clean, mypy no issues in 4 files
+- [x] The 4 assigned scenarios pass with a fresh JUnit report at `build/test-results/cer-task-03.xml` (V6) — V6 exit 0, 4 passed; report written to `build/test-results/cer-task-03.xml`
 
 ## Dependencies & Blockers
 

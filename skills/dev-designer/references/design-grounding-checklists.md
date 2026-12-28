@@ -29,6 +29,7 @@ Read when: running `dev-designer` Step 1 (HLD, Check 1, Shared Contracts, BDD), 
 7. **Exact File Sets**: When the epic adds or removes a file, search all tests for one that compares the whole content of that folder (a sorted listing, a file count, a snapshot of names). Include suites that a marker or a tag leaves out by default. List each hit in `## Impact Analysis` and in the `Allowed files` of the task that changes the folder.
 8. **Old Values of a Changed Rule**: When the epic changes a status code or an access rule, search all tests for the route together with the *old* value. List each hit as a pre-existing test that changes (`(amend)`), not only the tests of the module.
 9. **Checkpoint Disclosures**: At the task-breakdown Checkpoint, explicitly surface (a) any `[SE-NN]` Spec Erratum that changes an approved acceptance criterion, and (b) any post-confirmation scenario edits before Gate 2.
+10. **Commands in HLD and Task Files**: Run each command that a person or a worker will copy from these files, as [Commands in the Document](../../dev-brainstorming/references/grounding-and-self-review.md#4-hardened-spec-self-review-checklist) says.
 
 ## 2. Step 2 Task Contract & Allowed-Files Checklists
 

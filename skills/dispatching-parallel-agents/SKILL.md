@@ -90,6 +90,8 @@ Good agent prompts are:
 1. **Focused** - One clear problem domain
 2. **Self-contained** - All context needed to understand the problem
 3. **Specific about output** - What should the agent return?
+4. **Checked against the tool** - Before the brief goes out, confirm every command with a side effect with `--help` or its source, and take every count from a command you ran. The brief states the result of each check, and the claim as well where the two differ.
+5. **Aware of work in flight** - A brief for an audit or a survey of the current state asks for the worktrees and branches that are not merged into the main branch, and for design documents and recorded decisions on the topic.
 
 ```markdown
 Fix the 3 failing tests in src/agents/agent-tool-abort.test.ts:

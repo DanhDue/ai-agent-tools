@@ -1,0 +1,200 @@
+{
+  "schema": 1,
+  "task": "task_03_render_keeps_cards",
+  "runs": {
+    "red": {
+      "head": "7a25cef1bf07545b389778b656854141587f4868",
+      "tree": "1f0a6490b05cf71f3dc71609c38cb77cfd8c8689",
+      "patch_id": "e6ed872c19fc5a34da1685879c45b57917054058",
+      "started": "2026-12-27T15:03:13Z",
+      "finished": "2026-12-27T15:03:15Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_cer_render_integration.py::test_cer_hp_04_render_removes_the_copy_of_a_renamed_task_and_keeps_a_card_that_a_person_wrote",
+          "expect": "exit 1; contains \"AssertionError\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T15:03:13Z",
+          "finished": "2026-12-27T15:03:14Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_ test_cer_hp_04_render_removes_the_copy_of_a_renamed_task_and_keeps_a_card_that_a_person_wrote _",
+            "tests/test_cer_render_integration.py:103: in test_cer_hp_04_render_removes_the_copy_of_a_renamed_task_and_keeps_a_card_that_a_person_wrote",
+            "    assert unchanged(repo, relative, text), f\"{relative} was removed or changed\"",
+            "E   AssertionError: .devtool/features/task_03_draft.md was removed or changed",
+            "E   assert False",
+            "E    +  where False = unchanged(PosixPath('/private/tmp/ag_lixitet01/pytest-of-danhdueexoictif/pytest-717/test_cer_hp_04_render_removes_0/repo'), '.devtool/features/task_03_draft.md', '---\\nid: \"task_03_draft\"\\nstatus: \"todo\"\\npriority: \"high\"\\nassignee: null\\nepic: \"demo\"\\nlabels: [\"demo\"]\\norder: \"a01\"\\n---\\n\\n# task_03_draft\\n\\nEpic: [demo](demo.md)\\n\\nBody of task_03_draft.\\n')",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_cer_render_integration.py::test_cer_hp_04_render_removes_the_copy_of_a_renamed_task_and_keeps_a_card_that_a_person_wrote",
+            "1 failed in 0.51s"
+          ],
+          "output_sha256": "41e4050391233799496a97623c65905ae6a14ffeca64206edad687cafede6f64",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 2
+    },
+    "verify": {
+      "head": "7a25cef1bf07545b389778b656854141587f4868",
+      "tree": "8f581a9465ae9396e7e2ab95fb95a24e07a102ee",
+      "patch_id": "70e7fdc4085e656f2f3f3693e476a8643083f0fd",
+      "started": "2026-12-27T15:09:22Z",
+      "finished": "2026-12-27T15:13:11Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_cer_render_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T15:09:22Z",
+          "finished": "2026-12-27T15:09:29Z",
+          "output_tail": [
+            "....                                                                     [100%]",
+            "4 passed in 7.07s"
+          ],
+          "output_sha256": "3192958d3d05825a654a3c71ff8d1446c4cdec8f58aedf418d5f67bedba67269",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 skills/dev-implementation/resources/scripts/test_sync_task_status.py skills/dev-implementation/resources/scripts/test_check_epic_readiness.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T15:09:29Z",
+          "finished": "2026-12-27T15:10:22Z",
+          "output_tail": [
+            "................................................................... [ 74%]",
+            ".......................                                              [100%]",
+            "90 passed, 9 subtests passed in 52.61s"
+          ],
+          "output_sha256": "56774420f37f5e976b5666fd46e4d7941de59aada7386f896b8b8fd0c64f817d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_fpg_english_only_and_ownership.py tests/test_gmt_readiness_integration.py tests/test_tpdr_revise_links_and_readiness_integration.py tests/test_tpdr_e2e_acceptance_integration.py tests/test_task_contract_ergonomics_e2e.py tests/test_dtrp_red_row_hint_integration.py tests/test_lte_lean_output.py tests/test_slqr_task_and_plan_contracts.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T15:10:22Z",
+          "finished": "2026-12-27T15:12:51Z",
+          "output_tail": [
+            "........................................................................ [ 77%]",
+            ".....................                                                    [100%]",
+            "93 passed in 148.51s (0:02:28)"
+          ],
+          "output_sha256": "53dffde5abd7582b98dfb8f7e5498983c6530adf82b0507e84e2b2ecccaacb44",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff check skills/dev-implementation/resources/scripts/sync_task_status.py skills/dev-implementation/resources/scripts/check_epic_readiness.py skills/dev-implementation/resources/scripts/test_sync_task_status.py tests/test_cer_render_integration.py && ruff format --check skills/dev-implementation/resources/scripts/sync_task_status.py skills/dev-implementation/resources/scripts/check_epic_readiness.py tests/test_cer_render_integration.py && mypy --ignore-missing-imports --follow-imports=silent skills/dev-implementation/resources/scripts/sync_task_status.py skills/dev-implementation/resources/scripts/check_epic_readiness.py skills/dev-implementation/resources/scripts/test_sync_task_status.py tests/test_cer_render_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T15:12:51Z",
+          "finished": "2026-12-27T15:12:51Z",
+          "output_tail": [
+            "All checks passed!",
+            "3 files already formatted",
+            "Success: no issues found in 4 source files"
+          ],
+          "output_sha256": "da0368434d916272e2ddfe3344f33e905d7e7fe1f44c79b917f5a3154ee98b06",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 --junitxml=build/test-results/cer-task-03.xml tests/test_cer_render_integration.py",
+          "expect": "exit 0; results build/test-results/cer-task-03.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-27T15:12:51Z",
+          "finished": "2026-12-27T15:13:08Z",
+          "output_tail": [
+            "....                                                                     [100%]",
+            "4 passed in 5.83s"
+          ],
+          "output_sha256": "4308865176b52e3f8862a6748be6cbe4089d95e5dabbcbedf2d281b381bd9b1b",
+          "test_state_wait_seconds": 10.879,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/cer-task-03.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 4,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_cer_hp_04_render_removes_the_copy_of_a_renamed_task_and_keeps_a_card_that_a_person_wrote",
+                  "classname": "tests.test_cer_render_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_ec_02_render_finds_the_history_of_a_task_on_a_merged_side_branch_and_in_done",
+                  "classname": "tests.test_cer_render_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_st_02_readiness_names_the_card_that_it_cannot_plan_and_passes_when_the_card_is_moved",
+                  "classname": "tests.test_cer_render_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_cer_fr_01_render_deletes_nothing_when_git_cannot_answer",
+                  "classname": "tests.test_cer_render_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-implementation/resources/scripts/check_epic_readiness.py",
+            "skills/dev-implementation/resources/scripts/sync_task_status.py",
+            "skills/dev-implementation/resources/scripts/test_sync_task_status.py",
+            "tests/test_cer_render_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-27T15:03:15Z",
+      "red_seq": 2
+    }
+  }
+}

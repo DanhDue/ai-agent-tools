@@ -1386,6 +1386,14 @@ Read-only context:
                 '---\nid: "task_99_obsolete"\nepic: "sample-epic"\nstatus: "todo"\n---\n# Obsolete\n',
                 encoding="utf-8",
             )
+            # Render removes a copy only when git saw its epic file: commit it there, then remove it
+            epic_file = epic_dir / "task_99_obsolete.md"
+            epic_file.write_text(orphan.read_text(encoding="utf-8"), encoding="utf-8")
+            git(root, "add", "-A")
+            git(root, "commit", "-q", "-m", "add the obsolete task")
+            epic_file.unlink()
+            git(root, "add", "-A")
+            git(root, "commit", "-q", "-m", "remove the obsolete task")
 
             # Task 01 marked done
             task_content = """---

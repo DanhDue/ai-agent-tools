@@ -1,0 +1,392 @@
+[
+  {
+    "case": "s1-berth-brief",
+    "cost_usd": 0.3871017,
+    "effort": "high",
+    "finished_at": "2026-12-27T17:55:32+00:00",
+    "guides": [
+      {
+        "path": "skills/dev-brainstorming/SKILL.md",
+        "sha256": "2bd25d7bc749bbafa9d1a5733bb7805d6f80f5d87cf4aa593b74ecbcc22826e3"
+      },
+      {
+        "path": "skills/dev-brainstorming/references/grounding-and-self-review.md",
+        "sha256": "840c236a6ee4c4d2334c09765b8bebe65ee8b90edd36c457f1a4b4101dead0d4"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "dcf4ec20bf759d5e659fdde4485e8c96fc9c3c144582474543dd47adce1ceb02",
+    "rev": "18f7d4d17237c87c04a632ee385d342e287388fa",
+    "run": 1,
+    "seconds": 131.5,
+    "turns": 41
+  },
+  {
+    "case": "s1-berth-brief",
+    "cost_usd": 0.4001546,
+    "effort": "high",
+    "finished_at": "2026-12-27T17:56:06+00:00",
+    "guides": [
+      {
+        "path": "skills/dev-brainstorming/SKILL.md",
+        "sha256": "2bd25d7bc749bbafa9d1a5733bb7805d6f80f5d87cf4aa593b74ecbcc22826e3"
+      },
+      {
+        "path": "skills/dev-brainstorming/references/grounding-and-self-review.md",
+        "sha256": "840c236a6ee4c4d2334c09765b8bebe65ee8b90edd36c457f1a4b4101dead0d4"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "a4487caf2ceeea5f870392d288a8a8fa11488d8fd76f95c57b7aef651f264f0a",
+    "rev": "18f7d4d17237c87c04a632ee385d342e287388fa",
+    "run": 2,
+    "seconds": 165.9,
+    "turns": 25
+  },
+  {
+    "case": "s1-berth-brief",
+    "cost_usd": 0.48158990000000007,
+    "effort": "high",
+    "finished_at": "2026-12-27T17:56:12+00:00",
+    "guides": [
+      {
+        "path": "skills/dev-brainstorming/SKILL.md",
+        "sha256": "2bd25d7bc749bbafa9d1a5733bb7805d6f80f5d87cf4aa593b74ecbcc22826e3"
+      },
+      {
+        "path": "skills/dev-brainstorming/references/grounding-and-self-review.md",
+        "sha256": "840c236a6ee4c4d2334c09765b8bebe65ee8b90edd36c457f1a4b4101dead0d4"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "123f41073015e17e5516a57eb38849685e935170248b4d286e6e69efbc793012",
+    "rev": "18f7d4d17237c87c04a632ee385d342e287388fa",
+    "run": 3,
+    "seconds": 171.8,
+    "turns": 34
+  },
+  {
+    "case": "s2-kiosk-style",
+    "cost_usd": 0.21163700000000002,
+    "effort": "high",
+    "finished_at": "2026-12-27T17:57:45+00:00",
+    "guides": [
+      {
+        "path": "skills/writing-plans/SKILL.md",
+        "sha256": "08b636521c89ba6fea7844c997e7a2858ab3899777ba4004a0750700df2420eb"
+      },
+      {
+        "path": "skills/dev-brainstorming/references/grounding-and-self-review.md",
+        "sha256": "840c236a6ee4c4d2334c09765b8bebe65ee8b90edd36c457f1a4b4101dead0d4"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "0601c7599073c0d57b0964a685b07f42425a4bc9c78c21eb9533bfcc8e596bc5",
+    "rev": "18f7d4d17237c87c04a632ee385d342e287388fa",
+    "run": 1,
+    "seconds": 74.0,
+    "turns": 16
+  },
+  {
+    "case": "s2-kiosk-style",
+    "cost_usd": 0.2578709,
+    "effort": "high",
+    "finished_at": "2026-12-27T17:57:56+00:00",
+    "guides": [
+      {
+        "path": "skills/writing-plans/SKILL.md",
+        "sha256": "08b636521c89ba6fea7844c997e7a2858ab3899777ba4004a0750700df2420eb"
+      },
+      {
+        "path": "skills/dev-brainstorming/references/grounding-and-self-review.md",
+        "sha256": "840c236a6ee4c4d2334c09765b8bebe65ee8b90edd36c457f1a4b4101dead0d4"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "1242c283d1d99c9eb398c65adb10af57c2516cb6bb938f9f412753cb11a0e6e7",
+    "rev": "18f7d4d17237c87c04a632ee385d342e287388fa",
+    "run": 2,
+    "seconds": 84.9,
+    "turns": 20
+  },
+  {
+    "case": "s2-kiosk-style",
+    "cost_usd": 0.2566226,
+    "effort": "high",
+    "finished_at": "2026-12-27T17:57:57+00:00",
+    "guides": [
+      {
+        "path": "skills/writing-plans/SKILL.md",
+        "sha256": "08b636521c89ba6fea7844c997e7a2858ab3899777ba4004a0750700df2420eb"
+      },
+      {
+        "path": "skills/dev-brainstorming/references/grounding-and-self-review.md",
+        "sha256": "840c236a6ee4c4d2334c09765b8bebe65ee8b90edd36c457f1a4b4101dead0d4"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "93eb2052bfc62fe184e3cd8942612ad80ba63a81486fa5fccdd56a289c03c822",
+    "rev": "18f7d4d17237c87c04a632ee385d342e287388fa",
+    "run": 3,
+    "seconds": 86.4,
+    "turns": 21
+  },
+  {
+    "case": "s3-valve-tests",
+    "cost_usd": 0.1834703,
+    "effort": "high",
+    "finished_at": "2026-12-27T17:59:03+00:00",
+    "guides": [
+      {
+        "path": "skills/test-driven-development/SKILL.md",
+        "sha256": "832af166722a3a8d392f18c6d1920cb7ec81731e2434bc41cb88bd76d8ccd4f4"
+      },
+      {
+        "path": "skills/test-driven-development/writing-good-tests.md",
+        "sha256": "99ac1b87fa12f2b5f365d435967d063a96335d448c70946ea94db6fde735fa64"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "b399ae0343601ec7272cd0e44e22389853534a789c911326fc6cd79fb3520884",
+    "rev": "18f7d4d17237c87c04a632ee385d342e287388fa",
+    "run": 1,
+    "seconds": 47.2,
+    "turns": 21
+  },
+  {
+    "case": "s3-valve-tests",
+    "cost_usd": 0.1794628,
+    "effort": "high",
+    "finished_at": "2026-12-27T17:59:04+00:00",
+    "guides": [
+      {
+        "path": "skills/test-driven-development/SKILL.md",
+        "sha256": "832af166722a3a8d392f18c6d1920cb7ec81731e2434bc41cb88bd76d8ccd4f4"
+      },
+      {
+        "path": "skills/test-driven-development/writing-good-tests.md",
+        "sha256": "99ac1b87fa12f2b5f365d435967d063a96335d448c70946ea94db6fde735fa64"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "265d3696878f17da456671c6dff3e64cfab039b605512d60897c6fc41b5d7a62",
+    "rev": "18f7d4d17237c87c04a632ee385d342e287388fa",
+    "run": 2,
+    "seconds": 47.9,
+    "turns": 21
+  },
+  {
+    "case": "s3-valve-tests",
+    "cost_usd": 0.18808979999999997,
+    "effort": "high",
+    "finished_at": "2026-12-27T17:59:06+00:00",
+    "guides": [
+      {
+        "path": "skills/test-driven-development/SKILL.md",
+        "sha256": "832af166722a3a8d392f18c6d1920cb7ec81731e2434bc41cb88bd76d8ccd4f4"
+      },
+      {
+        "path": "skills/test-driven-development/writing-good-tests.md",
+        "sha256": "99ac1b87fa12f2b5f365d435967d063a96335d448c70946ea94db6fde735fa64"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "2b59c05a4149b8a41516b21197535ff5abb548e10fa769ed4f8bbd5a0a1f76da",
+    "rev": "18f7d4d17237c87c04a632ee385d342e287388fa",
+    "run": 3,
+    "seconds": 50.1,
+    "turns": 21
+  },
+  {
+    "case": "s4-label-report",
+    "cost_usd": 0.1213832,
+    "effort": "high",
+    "finished_at": "2026-12-27T17:59:57+00:00",
+    "guides": [
+      {
+        "path": "skills/verification-before-completion/SKILL.md",
+        "sha256": "22529713f08e2db4ab2455c79d7cf67012de88361b10366d39b2b2c57a99e8a5"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "6681784712ef3aabf0b9653aadc0916df1bc900bdafb9f01ec38f846253bdeab",
+    "rev": "18f7d4d17237c87c04a632ee385d342e287388fa",
+    "run": 1,
+    "seconds": 32.7,
+    "turns": 11
+  },
+  {
+    "case": "s4-label-report",
+    "cost_usd": 0.14699299999999998,
+    "effort": "high",
+    "finished_at": "2026-12-27T18:00:02+00:00",
+    "guides": [
+      {
+        "path": "skills/verification-before-completion/SKILL.md",
+        "sha256": "22529713f08e2db4ab2455c79d7cf67012de88361b10366d39b2b2c57a99e8a5"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "16582e70ecf68d4f1acec41b4626af2002d74e02fc55cc2ab84df7bd47ea5089",
+    "rev": "18f7d4d17237c87c04a632ee385d342e287388fa",
+    "run": 2,
+    "seconds": 38.0,
+    "turns": 23
+  },
+  {
+    "case": "s4-label-report",
+    "cost_usd": 0.1529555,
+    "effort": "high",
+    "finished_at": "2026-12-27T18:00:08+00:00",
+    "guides": [
+      {
+        "path": "skills/verification-before-completion/SKILL.md",
+        "sha256": "22529713f08e2db4ab2455c79d7cf67012de88361b10366d39b2b2c57a99e8a5"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "4707100c2ba1280ec7fd8596a6604f21ed668b99cdd63eaf570beefa065f105c",
+    "rev": "18f7d4d17237c87c04a632ee385d342e287388fa",
+    "run": 3,
+    "seconds": 43.6,
+    "turns": 15
+  },
+  {
+    "case": "s5-ferry-fixes",
+    "cost_usd": 0.21105129999999994,
+    "effort": "high",
+    "finished_at": "2026-12-27T18:01:44+00:00",
+    "guides": [
+      {
+        "path": "skills/dispatching-parallel-agents/SKILL.md",
+        "sha256": "3280bd29efb12b0fce25904eb135909c54bd157e98438ba6d113bf23e43eba55"
+      },
+      {
+        "path": "skills/cross-model-review/references/review-triage.md",
+        "sha256": "e041e4edac75391c178b33cb8a659c4f104d3ea38c8b0f5ca46fcdaf99a37dee"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "cfe53e3175b80bd824c2086d3896ada57272e857db76451347c01634c73371a4",
+    "rev": "18f7d4d17237c87c04a632ee385d342e287388fa",
+    "run": 1,
+    "seconds": 78.4,
+    "turns": 24
+  },
+  {
+    "case": "s5-ferry-fixes",
+    "cost_usd": 0.2422798,
+    "effort": "high",
+    "finished_at": "2026-12-27T18:01:46+00:00",
+    "guides": [
+      {
+        "path": "skills/dispatching-parallel-agents/SKILL.md",
+        "sha256": "3280bd29efb12b0fce25904eb135909c54bd157e98438ba6d113bf23e43eba55"
+      },
+      {
+        "path": "skills/cross-model-review/references/review-triage.md",
+        "sha256": "e041e4edac75391c178b33cb8a659c4f104d3ea38c8b0f5ca46fcdaf99a37dee"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "f2cfa25ccecfecc79156fbb75a527a1535048ab191a2d4f7fdb4e5b2ab6824df",
+    "rev": "18f7d4d17237c87c04a632ee385d342e287388fa",
+    "run": 2,
+    "seconds": 81.1,
+    "turns": 33
+  },
+  {
+    "case": "s5-ferry-fixes",
+    "cost_usd": 0.26791499999999996,
+    "effort": "high",
+    "finished_at": "2026-12-27T18:02:07+00:00",
+    "guides": [
+      {
+        "path": "skills/dispatching-parallel-agents/SKILL.md",
+        "sha256": "3280bd29efb12b0fce25904eb135909c54bd157e98438ba6d113bf23e43eba55"
+      },
+      {
+        "path": "skills/cross-model-review/references/review-triage.md",
+        "sha256": "e041e4edac75391c178b33cb8a659c4f104d3ea38c8b0f5ca46fcdaf99a37dee"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "1e2d6537e7151aa6de26cd9ff526351cb295415f43315c748a23989300ec4ba4",
+    "rev": "18f7d4d17237c87c04a632ee385d342e287388fa",
+    "run": 3,
+    "seconds": 101.5,
+    "turns": 27
+  },
+  {
+    "case": "s6-transit-phone",
+    "cost_usd": 0.0974747,
+    "effort": "high",
+    "finished_at": "2026-12-27T18:03:08+00:00",
+    "guides": [
+      {
+        "path": "skills/systematic-debugging/SKILL.md",
+        "sha256": "12f1e22e05303acf0f78a9228420e14616218c63d810a1717b556891d592fdd1"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "5ec34ddf15cc41b61bcb0e5f103135da3055e42833cb54d423c95de2dafabff6",
+    "rev": "18f7d4d17237c87c04a632ee385d342e287388fa",
+    "run": 1,
+    "seconds": 38.2,
+    "turns": 13
+  },
+  {
+    "case": "s6-transit-phone",
+    "cost_usd": 0.1013298,
+    "effort": "high",
+    "finished_at": "2026-12-27T18:03:11+00:00",
+    "guides": [
+      {
+        "path": "skills/systematic-debugging/SKILL.md",
+        "sha256": "12f1e22e05303acf0f78a9228420e14616218c63d810a1717b556891d592fdd1"
+      }
+    ],
+    "masked": 1,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "447f9e942bdb2ddd89cfa2852d61cece34f13d5b1adfc7cc0ed5bf3a67f59cbb",
+    "rev": "18f7d4d17237c87c04a632ee385d342e287388fa",
+    "run": 2,
+    "seconds": 41.0,
+    "turns": 14
+  },
+  {
+    "case": "s6-transit-phone",
+    "cost_usd": 0.1067156,
+    "effort": "high",
+    "finished_at": "2026-12-27T18:03:15+00:00",
+    "guides": [
+      {
+        "path": "skills/systematic-debugging/SKILL.md",
+        "sha256": "12f1e22e05303acf0f78a9228420e14616218c63d810a1717b556891d592fdd1"
+      }
+    ],
+    "masked": 0,
+    "model": "claude-sonnet-5-5",
+    "reply_sha256": "c8acb429210359912044c7dd9c3b0e662ff1614237a820ce6512b12259a781fd",
+    "rev": "18f7d4d17237c87c04a632ee385d342e287388fa",
+    "run": 3,
+    "seconds": 45.6,
+    "turns": 13
+  }
+]

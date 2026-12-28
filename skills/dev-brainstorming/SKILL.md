@@ -141,6 +141,7 @@ To ensure this is a true creative collaboration and not just a rigid interrogati
 - **Contract check and warn only protocol:** If `shared-contracts/` exists (physical directory = Hub, symlink = Satellite), run the read-only `sync_contracts.py check --domain <domain>` and `brief` from `d3nexus:sync-shared-contracts`. Apply a strict check and warn only rule:
   - NEVER edit contract files, NEVER run `ack`, and NEVER modify application source code during brainstorming.
   - Always verify Layer 1 baseline-diff `Added Endpoints` directly against actual client transport files, even when Layer 3 heuristic scanning reports `FOUND_IN_CODE`.
+  - When `.agents/contract_map.json` exists, compare the files that the design will change with its `paths` globs as soon as you know them. Each hit is a contract warning, even when `check` reports no drift.
   - Before presenting `include` / `split` / `ignore` options for a contract warning or scope item, grep `.devtool/epic/` (English SSOT only — never Vietnamese mirrors per `CRITICAL_RULES.md` §11) for the RFC/GAP ID, field names, `"split into"`, and `"follow-up"`, and display any standing prior decisions alongside the options.
   - Present contract warnings (active drift, `MISSING_IN_CODE` items, or user ideas touching routes, DTOs, payloads, schemas, or pipeline states) in a dedicated visible message to the user before presenting the design or invoking any blocking question-card tool (see [`antigravity-tools.md`](../using-superpowers/references/antigravity-tools.md)).
   - Pause for an explicit human decision on **each** contract warning:
@@ -217,7 +218,7 @@ To ensure this is a true creative collaboration and not just a rigid interrogati
   - Read `.agents/config.json` — check `auto_commit` setting
   - If `auto_commit: true` (default when absent): stage the spec path and commit with
     `git commit -m "[<TOPIC>] Add design spec"`; see
-    [Commit Message Format](../../rules/CRITICAL_RULES.md#commit-message-format); no
+    [Commit Message Format](../../rules/CRITICAL_RULES.md#2-commit-message-format-universal-standard); no
     `Co-Authored-By` or other trailer
   - If `auto_commit: false`: skip commit and staging entirely. Print: "Skipping commit (auto_commit: false in .agents/config.json). File is ready for manual commit."
 
@@ -229,10 +230,10 @@ After writing the spec document, look at it with fresh eyes:
    feature descriptions?
 3. **Scope check:** Is this focused enough for one implementation plan, or does it need
    decomposition?
-4. **Ambiguity check:** Could any requirement be interpreted two different ways? If so, pick one and make it explicit.
+4. **Ambiguity check:** Could any requirement be interpreted two different ways? If the choice changes what the user gets, pays for or has counted, ask. Otherwise pick one and make it explicit. Mark every default and every `## Non-Goals` line that you chose yourself, so that Gate 1 shows them.
 5. **Take a Step Back (Helicopter View):** Review the entire system holistically. Are the component boundaries logical? Do any features belong in a different epic or module? Shuffle them now before implementation begins.
 6. **Markdown & Diagram lint check:** Does the document strictly pass markdown lint rules (language-tagged code fences, clean headings, no trailing whitespace)? Do all Mermaid diagrams use modern `flowchart` syntax (no legacy `graph`), with all special-character labels quoted? Do DOT diagrams follow semantic shapes and statement semicolons?
-7. **Hardened grounding & safety checks:** Run the four mandatory checks in [Section 4 of `references/grounding-and-self-review.md`](references/grounding-and-self-review.md#4-hardened-spec-self-review-checklist) (concurrency check-then-act/suspension points, pinned existing-test grep, worst-case numeric bound arithmetic, and `file:line` function-body verification for every `"already"`/`"existing"` code claim).
+7. **Hardened grounding & safety checks:** Run the mandatory checks in [Section 4 of `references/grounding-and-self-review.md`](references/grounding-and-self-review.md#4-hardened-spec-self-review-checklist) (concurrency check-then-act/suspension points, pinned existing-test grep, worst-case numeric bound arithmetic, `file:line` function-body verification for every `"already"`/`"existing"` code claim, markers on mutable records, and the commands in the document).
 
 Fix any issues inline. No need to re-review — just fix and move on.
 

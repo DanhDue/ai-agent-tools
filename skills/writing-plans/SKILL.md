@@ -79,6 +79,7 @@ Before defining tasks, map out which files will be created or modified and what 
 - You reason best about code you can hold in context at once, and your edits are more reliable when files are focused. Prefer smaller, focused files over large ones that do too much.
 - Files that change together should live together. Split by responsibility, not by technical layer.
 - In existing codebases, follow established patterns. If the codebase uses large files, don't unilaterally restructure - but if a file you're modifying has grown unwieldy, including a split in the plan is reasonable.
+- When `.agents/contract_map.json` exists, mark each planned file that one of its `paths` globs matches.
 
 This structure informs the task decomposition. Each task should produce self-contained changes that make sense independently.
 
@@ -140,7 +141,7 @@ include this section.]
 **Files:**
 - Create: `exact/path/to/file.py`
 - Modify: `exact/path/to/existing.py:123-145`
-- Test: `tests/exact/path/to/test.py`
+- Test: `tests/exact/path/to/test.py`, plus every test file that reads a changed file (`grep -rl <file name> <test roots>`)
 
 **Interfaces:**
 - Consumes: [what this task uses from earlier tasks — exact signatures]
@@ -186,7 +187,7 @@ Launch the preview/dev server and run the primary hermetic Playwright E2E gate:
 2. Assert interactive DOM states, layout geometry, and zero console exceptions
 3. Capture and save screenshot artifacts for the verified views
 4. Optional interactive supplement: pre-flight check `DevToolsActivePort` in the active Chrome user data directory; if present, dispatch `browser_subagent` for an interactive `.webp` visual pass; if absent (`ENOENT` in isolated `HOME`), record the fallback to hermetic Playwright E2E + screenshots and proceed without stalling
-5. When manual or live-cache smoke validation is required, include a 4-point manual smoke preamble (preconditions, exact launch command, observable pass signal, and cleanup/rollback step). Run final verification suites on a clean/immutable tree and inspect full log files rather than piping unfiltered runs through `| tail`.
+5. When manual or live-cache smoke validation is required, include a 4-point manual smoke preamble (preconditions, exact launch command, observable pass signal, and cleanup/rollback step). Run final verification suites on a clean/immutable tree and inspect full log files rather than piping unfiltered runs through `| tail`. A step that runs the whole regression suite names the limits it needs (`--wall-timeout-secs`, `--max-pgid-rss-mb`), measured once. A task that hardens a test names three outcomes: the changed test fails when Y is broken (the gap is closed); it cannot be made to fail (stop and report); the old test already fails (close the gap as not reproducible).
 
 - [ ] **Step 7: Commit**
 

@@ -154,7 +154,7 @@ Scan all source code, XML resources, Gradle scripts, and JSON configs for hardco
 Enforce encrypted transit with strict host verification and certificate pinning (`CertificatePinner`).
 
 ### SEC-04: Privacy & PII Leak Prevention (OWASP M6)
-Personal Identifiable Information (PII) must never appear in logs or crash reports. Use `FLAG_SECURE` on sensitive screens.
+Personal Identifiable Information (PII) must never appear in logs or crash reports. Use `FLAG_SECURE` on sensitive screens. List every call that passes a whole object to a log, in the app's own base classes as well as in library integrations: the generated text of a data class prints all its fields. Check at each output the switch that is believed to turn logging off.
 
 ### SEC-05: Secure Data Storage & Keystore (OWASP M9)
 Enforce `SecureCacheStore` backed by Tink / Android Keystore.

@@ -1,13 +1,13 @@
 ---
 id: "task_10_registration_and_acceptance"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "claim_evidence_rules"
 dueDate: null
 created: "2026-12-27T00:00:00Z"
-modified: "2026-12-27T00:00:00Z"
-completedAt: null
+modified: "2026-12-27T19:35:06Z"
+completedAt: "2026-12-27T19:35:06Z"
 labels: ["feature", "docs"]
 order: "a10"
 review_tier: "full"
@@ -112,14 +112,14 @@ Then each link leads to an existing file and heading, the count is at most 4470,
 
 ## Definition of Done
 
-- [ ] All eight suites run in section 71 of the full check (V2, V3)
-- [ ] The change log names the new field, the note, `render` and the result of the measurement (V2, V5)
-- [ ] One repository shows each changed message, and every exit code is the one of before (V2)
-- [ ] Every link of the changed skill files leads somewhere, and the size limits hold (V2)
-- [ ] The suites of the epic pass together (V4)
-- [ ] Each new test of a RED row failed on the code before the change, for the reason that the task describes (V1)
-- [ ] The static checks pass on the files of this task (V6)
-- [ ] The 3 assigned scenarios pass with a fresh JUnit report at `build/test-results/cer-task-10.xml` (V7)
+- [x] All eight suites run in section 71 of the full check (V2, V3) — V2 exit 0, 3 passed (CER-ST-04 reads the 8 entries of section 71, flag `True` for the design-texts, work-texts and end-to-end suites); V3 exit 0, 31 passed (includes `test_g4t_verify_flags.py`)
+- [x] The change log names the new field, the note, `render` and the result of the measurement (V2, V5) — V2 exit 0, 3 passed (CER-ST-04 finds `test_suite_capabilities`, `GATE_NOTE`, `render` and the report numbers: 6 cases, 3 runs, 5 better, 18 no difference, 0 worse, 4 without a case); V5 exit 0, 1 document, 0 findings
+- [x] One repository shows each changed message, and every exit code is the one of before (V2) — V2 exit 0, 3 passed; CER-ST-03: `render` exit 0 with the `Kept:` line, readiness exit 1 naming the card, brief names the file under `.devtool/epic/`, safe runner exit 124 with the command for more time, gate exit 0 with one `GATE_NOTE:` line and `GATE_VERDICT: PASS`, no agent stand-in started
+- [x] Every link of the changed skill files leads somewhere, and the size limits hold (V2) — V2 exit 0, 3 passed; CER-AR-03 checks 17 changed skill files; `skills/dev-implementation/SKILL.md` has 4460 words (limit 4470); each `SKILL.md` has exactly the keys `name` and `description`
+- [x] The suites of the epic pass together (V4) — V4 exit 0, 27 passed (the seven other `tests/test_cer_*_integration.py` files)
+- [x] Each new test of a RED row failed on the code before the change, for the reason that the task describes (V1) — V1 exit 1 at HEAD `9842f6f4` with `scripts/verify.sh` and `CHANGELOG.md` as committed: `AssertionError: section 71 of verify.sh does not hold the eight suites`
+- [x] The static checks pass on the files of this task (V6) — V6 exit 0: `ruff check` clean, `ruff format --check` 1 file formatted, `mypy` no issues in 1 source file, `bash -n scripts/verify.sh` clean
+- [x] The 3 assigned scenarios pass with a fresh JUnit report at `build/test-results/cer-task-10.xml` (V7) — V7 exit 0, 3 passed; report has 3 testcases, 0 failures, 0 errors, 0 skipped
 
 ## Dependencies & Blockers
 
