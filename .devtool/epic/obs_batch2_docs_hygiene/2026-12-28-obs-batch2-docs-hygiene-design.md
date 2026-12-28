@@ -4,7 +4,7 @@
 - **Date**: 2026-12-28
 - **Base commit**: `73ae8386` (local `main`, ahead of `348b3475` by Batch 1 backlog card commit)
 - **PIC**: role-2.1-architect (omitted host profile identifier per session privacy rules)
-- **Status**: Draft — awaiting Gate 1 approval
+- **Status**: Approved — Gate 1 passed 2026-12-28
 
 ## Table of Contents
 
@@ -167,31 +167,31 @@ Documentation and skill hygiene updates from Batch 2 are complete across the lif
 
 | Observation | Outcome | Still open |
 | --- | --- | --- |
-| 2476 | resolved | None. (Doc rule added; automated base-SHA check in runner not requested in doc-only scope.) |
-| 2477 | resolved | None. |
-| 2519 | resolved | None. |
-| 2521 | resolved | None. (Pre-release Satellite validation rule and contradiction guidance documented.) |
-| 2532 | resolved | None. |
-| 2535 | resolved | None. |
-| 2536 | resolved | None. |
+| 2476 | resolved | |
+| 2477 | resolved | |
+| 2519 | resolved | |
+| 2521 | resolved | |
+| 2532 | resolved | |
+| 2535 | resolved | |
+| 2536 | resolved | |
 | 2544 | partial | Code items moved to Batch 3: `run_task_checks.py red --hold-back` or Condition 5 rule, `resume_context.py` `fix-planner` brief questions, and `strict=False` JSON parsing in runner. |
-| 2565 | resolved | None. (Includes merged `#2567` session-close temp-folder checklist.) |
-| 2583 | resolved | None. |
-| 2588 | resolved | None. |
-| 2591 | resolved | None. |
-| 2606 | resolved | None. |
+| 2565 | resolved | |
+| 2583 | resolved | |
+| 2588 | resolved | |
+| 2591 | resolved | |
+| 2606 | resolved | |
 | 2617 | partial | Code item moved to Batch 3: cross-file `path.md#anchor` check in `scripts/verify.sh`. |
 | 2631 | partial | Code item moved to Batch 3: printing commits outside tasks in `manage_worker_pool.py sweep-observations --list`. |
-| 2448 | resolved | None. |
-| 2556 | resolved | None. |
-| 2562 | resolved | None. |
-| 2572 | resolved | None. |
-| 2597 | resolved | None. |
-| 2600 | resolved | None. |
-| 2602 | resolved | None. |
-| 2605 | resolved | None. |
-| 2608 | resolved | None. |
-| 2627 | resolved | None. |
+| 2448 | resolved | |
+| 2556 | resolved | |
+| 2562 | resolved | |
+| 2572 | resolved | |
+| 2597 | resolved | |
+| 2600 | resolved | |
+| 2602 | resolved | |
+| 2605 | resolved | |
+| 2608 | resolved | |
+| 2627 | resolved | |
 
 ## Verification Strategy
 
