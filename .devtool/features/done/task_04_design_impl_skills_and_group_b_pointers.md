@@ -1,13 +1,13 @@
 ---
 id: "task_04_design_impl_skills_and_group_b_pointers"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "obs_batch2_docs_hygiene"
 dueDate: null
 created: "2026-12-28T11:36:00+07:00"
-modified: "2026-12-28T11:36:00+07:00"
-completedAt: null
+modified: "2026-12-28T06:04:44Z"
+completedAt: "2026-12-28T06:04:44Z"
 labels: ["docs", "skills", "caps", "pointers"]
 order: "a04"
 review_tier: "full"
@@ -18,9 +18,9 @@ depends_on: ["task_01_ui_and_test_lessons_reference"]
 
 ## Epic Reference
 
-- **Epic**: [obs_batch2_docs_hygiene](../epic/obs_batch2_docs_hygiene/obs_batch2_docs_hygiene.md)
-- **Source Spec**: [2026-12-28-obs-batch2-docs-hygiene-design.md](../epic/obs_batch2_docs_hygiene/2026-12-28-obs-batch2-docs-hygiene-design.md)
-- **BDD Suite**: [bdd_scenarios.md](../epic/obs_batch2_docs_hygiene/bdd_scenarios.md)
+- **Epic**: [obs_batch2_docs_hygiene](../../epic/obs_batch2_docs_hygiene/obs_batch2_docs_hygiene.md)
+- **Source Spec**: [2026-12-28-obs-batch2-docs-hygiene-design.md](../../epic/obs_batch2_docs_hygiene/2026-12-28-obs-batch2-docs-hygiene-design.md)
+- **BDD Suite**: [bdd_scenarios.md](../../epic/obs_batch2_docs_hygiene/bdd_scenarios.md)
 
 ## Requirement Analysis
 
@@ -101,11 +101,11 @@ RED: n/a — pure documentation edit across skill files with no runtime code cha
 
 ## Definition of Done
 
-- [ ] `dev-designer/SKILL.md <= 22528` bytes and `dev-implementation/SKILL.md <= 4470` words with all pinned keywords preserved (`LCD-1`, `LCD-2`) (V1)
-- [ ] Zero bare `python3 scripts/resume_context.py` or `python3 scripts/dev_config.py` commands remain in the three skills, and `#2617` anchors are updated in `dev-designer` and `doc-brainstorming` (V2)
-- [ ] All seven files carry exact relative-depth one-line pointers to `ui-and-test-lessons.md` resolving on disk (V3)
+- [x] `dev-designer/SKILL.md <= 22528` bytes and `dev-implementation/SKILL.md <= 4470` words with all pinned keywords preserved (`LCD-1`, `LCD-2`) (V1) — exit 0, CAPS_OK designer_bytes=22391 impl_words=4453; V4 exit 0
+- [x] Zero bare `python3 scripts/resume_context.py` or `python3 scripts/dev_config.py` commands remain in the three skills, and `#2617` anchors are updated in `dev-designer` and `doc-brainstorming` (V2) — exit 0, CLI_ANCHOR_OK
+- [x] All seven files carry exact relative-depth one-line pointers to `ui-and-test-lessons.md` resolving on disk (V3) — exit 0, PTRS_OK
 - [ ] Human review of Batch 2 doc hygiene completes (Gate 5)
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 01](../epic/obs_batch2_docs_hygiene/task_01_ui_and_test_lessons_reference.md)
+- Blocked by: [Task 01](../../epic/obs_batch2_docs_hygiene/task_01_ui_and_test_lessons_reference.md)

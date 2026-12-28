@@ -204,7 +204,7 @@ Stage 0 and Gate 1 only.
   - Read `.agents/config.json` — check `auto_commit`
   - If `auto_commit: true` (default when absent): stage both language paths and commit with
     `git commit -m "[<TOPIC>] Add content spec"` —
-    see [Commit Message Format](../../rules/CRITICAL_RULES.md#commit-message-format); no
+    see [Commit Message Format](../../rules/CRITICAL_RULES.md#2-commit-message-format-universal-standard); no
     `Co-Authored-By` or other trailer
   - If `auto_commit: false`: skip commit and staging entirely. Print: "Skipping commit (auto_commit:
     false in .agents/config.json). File is ready for manual commit."

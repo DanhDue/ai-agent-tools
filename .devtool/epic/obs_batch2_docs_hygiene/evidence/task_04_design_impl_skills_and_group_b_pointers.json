@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "task": "task_04_design_impl_skills_and_group_b_pointers",
+  "runs": {
+    "verify": {
+      "head": "702cdeba8a70fceb70d8b3646e062d10f80a6944",
+      "tree": "a7db3aad404533d58210c0618dc394f426a1e896",
+      "patch_id": "d31d226a179f0e6d7069d20ae4e1430d1e8f886a",
+      "started": "2026-12-28T06:03:23Z",
+      "finished": "2026-12-28T06:03:53Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "TIER-B",
+          "command": "python3 -c 'from pathlib import Path; d = Path(\"skills/dev-designer/SKILL.md\").read_bytes(); i = Path(\"skills/dev-implementation/SKILL.md\").read_text(); assert len(d) <= 22528, len(d); assert len(i.split()) <= 4470, len(i.split()); assert \"dev_config.py resolve\" in i; print(f\"CAPS_OK designer_bytes={len(d)} impl_words={len(i.split())}\")'",
+          "expect": "exit 0; contains \"CAPS_OK\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T06:03:23Z",
+          "finished": "2026-12-28T06:03:23Z",
+          "output_tail": [
+            "CAPS_OK designer_bytes=22406 impl_words=4453"
+          ],
+          "output_sha256": "3493a315585a1525a413f64b9c4f82961f6caf52ca9a35b03fc4430dcd3cafae"
+        },
+        {
+          "id": "V2",
+          "phase": "TIER-B",
+          "command": "python3 -c 'from pathlib import Path; [(_ for _ in ()).throw(AssertionError((p, bad))) for p in (\"skills/dev-brainstorming/SKILL.md\",\"skills/dev-designer/SKILL.md\",\"skills/dev-implementation/SKILL.md\") for bad in (\"python3 scripts/resume_context.py\",\"python3 scripts/dev_config.py\") if bad in Path(p).read_text()]; assert \"#2-commit-message-format-universal-standard\" in Path(\"skills/dev-designer/SKILL.md\").read_text() and \"#commit-message-format)\" not in Path(\"skills/dev-designer/SKILL.md\").read_text(); assert \"#2-commit-message-format-universal-standard\" in Path(\"skills/doc-brainstorming/SKILL.md\").read_text() and \"#commit-message-format)\" not in Path(\"skills/doc-brainstorming/SKILL.md\").read_text(); assert \"commit before init\" in Path(\"skills/dev-implementation/SKILL.md\").read_text(); print(\"CLI_ANCHOR_OK\")'",
+          "expect": "exit 0; contains \"CLI_ANCHOR_OK\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T06:03:23Z",
+          "finished": "2026-12-28T06:03:23Z",
+          "output_tail": [
+            "CLI_ANCHOR_OK"
+          ],
+          "output_sha256": "d36f9db63af2ade84e9639be1799df1a9e14e54dc4009f774a2c3b2dda695f54"
+        },
+        {
+          "id": "V3",
+          "phase": "TIER-B",
+          "command": "python3 -c 'from pathlib import Path; expected = [(\"skills/dev-implementation/SKILL.md\",\"references/ui-and-test-lessons.md\"),(\"skills/dev-brainstorming/references/grounding-and-self-review.md\",\"../../dev-implementation/references/ui-and-test-lessons.md\"),(\"skills/dev-designer/SKILL.md\",\"../dev-implementation/references/ui-and-test-lessons.md\"),(\"skills/writing-plans/SKILL.md\",\"../dev-implementation/references/ui-and-test-lessons.md\"),(\"skills/test-driven-development/SKILL.md\",\"../dev-implementation/references/ui-and-test-lessons.md\"),(\"skills/systematic-debugging/SKILL.md\",\"../dev-implementation/references/ui-and-test-lessons.md\"),(\"skills/flutter-ui-audit/SKILL.md\",\"../dev-implementation/references/ui-and-test-lessons.md\")]; [(_ for _ in ()).throw(AssertionError((p, tok))) for p, tok in expected if f\"]({tok}\" not in Path(p).read_text() or not (Path(p).parent / tok).is_file()]; print(\"PTRS_OK\")'",
+          "expect": "exit 0; contains \"PTRS_OK\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T06:03:23Z",
+          "finished": "2026-12-28T06:03:23Z",
+          "output_tail": [
+            "PTRS_OK"
+          ],
+          "output_sha256": "04e777c6872900eaf3c05e5fb5d9c182a37f217b0d8e46d277cfde8017cd93a5"
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m unittest scripts/test_lifecycle_document_contract.py && python3 -m pytest -q --tb=short tests/test_fpg_english_only_text.py tests/test_pcb_docs_contract_integration.py tests/test_gpr_docs_contract_integration.py tests/test_trc_reviewer_briefs_and_governance.py tests/test_gmt_texts_integration.py tests/test_erif_e2e_acceptance_integration.py tests/test_tto_docs_and_slimming.py tests/test_fpg_governance_text.py tests/test_workflow_anti_rationalization.py tests/test_dtrp_design_risk_consumers_integration.py tests/test_ohk2_skill_docs.py tests/test_mrtr_docs_and_stage1_pointer_integration.py tests/test_gfhs_end_to_end_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T06:03:23Z",
+          "finished": "2026-12-28T06:03:52Z",
+          "output_tail": [
+            "......................",
+            "----------------------------------------------------------------------",
+            "Ran 22 tests in 0.008s",
+            "OK",
+            "........................................................................ [ 63%]",
+            ".........................................                                [100%]",
+            "113 passed in 28.46s"
+          ],
+          "output_sha256": "f897770baa76f7aa21422798153b037de619ed64ef23395d1bb83625d2505d10",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-brainstorming/SKILL.md",
+            "skills/dev-brainstorming/references/grounding-and-self-review.md",
+            "skills/dev-designer/SKILL.md",
+            "skills/dev-designer/references/design-grounding-checklists.md",
+            "skills/dev-implementation/SKILL.md",
+            "skills/dev-implementation/references/entry-point-and-resume.md",
+            "skills/doc-brainstorming/SKILL.md",
+            "skills/flutter-ui-audit/SKILL.md",
+            "skills/systematic-debugging/SKILL.md",
+            "skills/test-driven-development/SKILL.md",
+            "skills/writing-plans/SKILL.md"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}
