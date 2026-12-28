@@ -53,6 +53,10 @@ Skip any step = lying, not verifying
 | Agent completed | VCS diff shows changes | Agent reports "success" |
 | Requirements met | Line-by-line checklist; for each approved rule its exact wording and the name of the test that fails when it is broken | Tests passing, or a test of a narrower or wider rule |
 
+**Concurrent heavy runs:** the check for concurrent heavy processes (`cargo`, `rustc`, Playwright) must gate the command, as a separate read-first call or an `if` guard that exits before launch, never `;`-chained beside it (the command then runs whatever the check found). For the quiet wait, poll `pgrep -f '[c]argo |[r]ustc|[p]laywright'` every 20 s until it prints nothing, then launch.
+
+**Existing screens:** before claiming verification on a change to an existing screen or dialog, load [Restyling Existing Dialogs and Real-Font Widths](../dev-implementation/references/ui-and-test-lessons.md#restyling-existing-dialogs-and-real-font-widths).
+
 ## Red Flags - STOP
 
 - Using "should", "probably", "seems to"

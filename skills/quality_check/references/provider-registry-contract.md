@@ -68,3 +68,12 @@ All six stack provider manifests (`.agents/quality/<stack>-quality.json`) share 
 4. **Skill Resolution**: Every selected provider's skill must be discoverable in the active runtime. If an unresolvable skill is selected, validation returns `unresolved_skill` with status `BLOCKED`.
 5. **Deterministic Ordering**: Execution order and report aggregation sort providers by `id` ascending, ensuring reproducible verdicts across parallel runs.
 6. **Forbidden Mutable Symlink Pool Mounts**: Any `pool_mounts` entry with `"mode": "symlink"` whose path contains a mutable build, lock, or coverage segment (`.gradle`, `.build`, `build`, `.dart_tool`, `target`) is rejected as `forbidden_symlink_pool_mount` with status `BLOCKED` and recommends `"mode": "cow_copy"`.
+7. **Known Satellite Manifests Validated Before a New `BLOCKED` Rule**: see [Releasing a New `BLOCKED` Manifest Rule](#releasing-a-new-blocked-manifest-rule).
+
+## Releasing a New `BLOCKED` Manifest Rule
+
+A manifest rule that ends in `BLOCKED` (for example `non_hermetic_test_closure`, which rejects a `docs` or `.devtool` prefix in `capability_cache.test.closure`) blocks every Satellite whose manifest already breaks it, on that Satellite's next gate run. Before releasing such a rule:
+
+1. Run the validator of each affected stack (`validate_flutter_quality.py`, `validate_android_quality.py`, `validate_ios_quality.py`) against the known Satellite manifests, or read the open migration cards of the affected Satellites, and list every manifest the rule would block.
+2. For each listed Satellite, state how it resolves a rule that contradicts its own document-reading tests or closure guards. For `non_hermetic_test_closure` the options are to move the document-reading test into a capability with no `capability_cache` entry (it then runs live and the closure no longer needs `docs` or `.devtool`), to point the test at a committed fixture inside the closure, or to update the closure guard together with the manifest in one migration. Putting the prefix back into the closure is not a resolution.
+3. Release the rule only when every listed Satellite has its resolution recorded on a migration card.

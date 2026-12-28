@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "task": "task_02_lifecycle_packaging_and_review_skills",
+  "runs": {
+    "verify": {
+      "head": "73ace4e9ac2a66765ba051e9bfcc7ef0ec284d93",
+      "tree": "2ab4f4026cdbf107a95f2036a1d2a9d5043ed34f",
+      "patch_id": "18f1755c14b57cb865afa3f9de65d19649125801",
+      "started": "2026-12-28T05:09:35Z",
+      "finished": "2026-12-28T05:10:17Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "TIER-B",
+          "command": "python3 -c 'from pathlib import Path; w = len(Path(\"skills/dev-lifecycle/SKILL.md\").read_text().split()); assert w <= 2500, w; t = Path(\"skills/dev-lifecycle/SKILL.md\").read_text(); assert \"sync_task_status.py epic <epic_dir> Packaged\" not in t; assert \"R7\" in t; print(f\"LC_OK words={w}\")'",
+          "expect": "exit 0; contains \"LC_OK\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T05:09:35Z",
+          "finished": "2026-12-28T05:09:35Z",
+          "output_tail": [
+            "LC_OK words=2495"
+          ],
+          "output_sha256": "3dcdd95b25fcad7e758bfaf64c92f6475cf048ea34fd1fecb6ff6a89c7d00035"
+        },
+        {
+          "id": "V2",
+          "phase": "TIER-B",
+          "command": "python3 -c 'from pathlib import Path; checks = {\"skills/principal-review/SKILL.md\": (\"R7\", \"../dev-implementation/references/ui-and-test-lessons.md\"), \"skills/doc_quality_check/SKILL.md\": (\"PASSED at\", \"diff-only\"), \"skills/quality_check/SKILL.md\": (\"Satellite\", \"base moved during run\"), \"skills/flutter-quality-check/SKILL.md\": (\"Satellite\", \"non_hermetic_test_closure\"), \"skills/verification-before-completion/SKILL.md\": (\"../dev-implementation/references/ui-and-test-lessons.md\", \"quiet\")}; [(_ for _ in ()).throw(AssertionError((p, s))) for p, ss in checks.items() for s in ss if s not in Path(p).read_text()]; assert \"A verdict assembled from a partial re-run is not a verdict\" not in Path(\"skills/doc_quality_check/SKILL.md\").read_text(); print(\"T02_OK\")'",
+          "expect": "exit 0; contains \"T02_OK\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T05:09:35Z",
+          "finished": "2026-12-28T05:09:35Z",
+          "output_tail": [
+            "T02_OK"
+          ],
+          "output_sha256": "a431f99c02dc474ee6c85f36e25b3d43a6013363345bd3b779ff948b5e753c6f"
+        },
+        {
+          "id": "V3",
+          "phase": "TIER-B",
+          "command": "python3 -c 'import re; from pathlib import Path; [(_ for _ in ()).throw(AssertionError((p, l))) for p in (\"skills/principal-review/SKILL.md\",\"skills/verification-before-completion/SKILL.md\") for l in re.findall(r\"\\]\\((\\.\\./dev-implementation/references/ui-and-test-lessons\\.md[^)]*)\\)\", Path(p).read_text()) if not (Path(p).parent / l.split(\"#\")[0]).is_file()]; print(\"T02_LINKS_OK\")'",
+          "expect": "exit 0; contains \"T02_LINKS_OK\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T05:09:35Z",
+          "finished": "2026-12-28T05:09:35Z",
+          "output_tail": [
+            "T02_LINKS_OK"
+          ],
+          "output_sha256": "97f650f9ebb4dba68fd4041194230455b030263317ed3eaf37c444cda28d5158"
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m unittest scripts/test_lifecycle_signals.py scripts/test_lifecycle_document_contract.py && python3 -m pytest -q --tb=short tests/test_tto_docs_and_slimming.py tests/test_gfhs_end_to_end_acceptance.py tests/test_urc_end_to_end_acceptance.py tests/test_fam_skill_contracts.py tests/test_erif_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-28T05:09:35Z",
+          "finished": "2026-12-28T05:10:16Z",
+          "output_tail": [
+            "...............................",
+            "----------------------------------------------------------------------",
+            "Ran 31 tests in 1.845s",
+            "OK",
+            ".............................................                            [100%]",
+            "45 passed in 33.03s"
+          ],
+          "output_sha256": "ae0814aa614c99b05a0680fdbeb9aba799a17192eea6f66b1b7134041ed41514",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 5.347
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-lifecycle/SKILL.md",
+            "skills/doc_quality_check/SKILL.md",
+            "skills/flutter-quality-check/SKILL.md",
+            "skills/principal-review/SKILL.md",
+            "skills/quality_check/SKILL.md",
+            "skills/quality_check/references/provider-registry-contract.md",
+            "skills/verification-before-completion/SKILL.md"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V2"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=1: rerun passed after prior failure (V2); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}

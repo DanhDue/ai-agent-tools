@@ -35,6 +35,7 @@ python3 skills/flutter-quality-check/resources/scripts/validate_flutter_quality.
 - If `.agents/quality/flutter-quality.json` is missing or invalid: emit status `BLOCKED`.
 - If the requested profile is not configured: emit status `BLOCKED`.
 - For profile `epic`: if `boundaries`, `test`, or `coverage` capabilities are missing: emit status `BLOCKED`.
+- Before releasing a new `BLOCKED` manifest rule such as `non_hermetic_test_closure` (`docs` or `.devtool` in `capability_cache.test.closure`), run `validate_flutter_quality.py` against known Satellite manifests, or read the open migration cards of the affected Satellites, and state how a Satellite resolves a rule that contradicts its own document-reading tests or closure guards ([checklist](../quality_check/references/provider-registry-contract.md#releasing-a-new-blocked-manifest-rule)).
 
 ### Step 2: Read-Only Command Execution
 
