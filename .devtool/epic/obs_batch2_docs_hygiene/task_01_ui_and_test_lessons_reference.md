@@ -33,16 +33,7 @@ Allowed files:
 - `skills/dev-implementation/references/worker-execution-rules.md`
 
 Read-only context:
-- `skill-observations/observation-log/2448-plans-that-split-inline-dom-need-a-wrap-probe.md`
-- `skill-observations/observation-log/2556-green-device-build-without-optional-native-library.md`
-- `skill-observations/observation-log/2562-documented-manual-step-breaks-the-tests-that-pin-the-old-value.md`
-- `skill-observations/observation-log/2572-hung-test-cleanup-escapes-the-test-timeout.md`
-- `skill-observations/observation-log/2597-plan-restyled-an-existing-dialog-nobody-asked-to-change.md`
-- `skill-observations/observation-log/2600-frame-timing-acceptance-on-a-fast-phone-with-short-lines.md`
-- `skill-observations/observation-log/2602-modal-sheet-tests-never-see-the-navigation-bar.md`
-- `skill-observations/observation-log/2605-fake-server-accepts-what-the-real-one-refuses.md`
-- `skill-observations/observation-log/2608-design-shows-usage-of-an-action-the-client-has-switched-off.md`
-- `skill-observations/observation-log/2627-a-new-guard-on-a-stored-value-needs-a-check-of-its-readers.md`
+- `skills/dev-implementation/references/worker-execution-rules.md`
 
 ## Design Rationale & Applicable Skills
 
@@ -78,17 +69,17 @@ RED: n/a — pure documentation reference task with no runtime production code c
 
 ## Decisions Already Made
 
-- **Source (`2448`–`2627` observations)**: Write each lesson in `ui-and-test-lessons.md` with its exact observation ID, concrete failure mechanism, actionable rule, and principle (generalized, zero host profile names, zero account addresses, zero `*.vi.md` references). Keep exact headings so downstream anchors match:
-  1. `## Inline DOM Split Line-Wrap Probe` (`2448`)
-  2. `## Optional Native Library in Device Builds` (`2556`)
-  3. `## Manual Steps Mutating Tracked Files` (`2562`)
-  4. `## Flutter Widget Cleanup Hangs` (`2572`)
-  5. `## Restyling Existing Dialogs and Real-Font Widths` (`2597`)
-  6. `## Frame-Time Acceptance on Slowest Device` (`2600`)
-  7. `## Modal Sheets and System Navigation Bars` (`2602`)
-  8. `## Fake Server Wire-Value Rejection` (`2605`)
-  9. `## Client-Disabled Actions in Mockups` (`2608`)
-  10. `## Stored-Value Write Guards and Readers` (`2627`)
+- **Source (`2448`–`2627` observations, distilled inline because `skill-observations/` is git-ignored in isolated worktrees)**: Write each lesson in `ui-and-test-lessons.md` with its exact observation ID, concrete failure mechanism, actionable rule, and principle (generalized, zero host profile names, zero account addresses, zero `*.vi.md` references). Keep exact headings so downstream anchors match:
+  1. `## Inline DOM Split Line-Wrap Probe` (`2448`): Splitting/unwrapping inline-block text into sibling spans lets browsers break between edges (161 orphaned punctuation marks across 100..700 px widths). Rule: sweep container widths in a real browser when planning inline structure changes and include a negative control (rule off produces >= 1 orphan). Principle: unit tests with mock DOMs cannot see line breaks.
+  2. `## Optional Native Library in Device Builds` (`2556`): Conditional native libraries absent from git/worktrees or cached by manifest evaluation produce green signed builds missing the library at runtime. Rule: list conditional untracked native artefacts at bootstrap, name them in manual device preconditions, and inspect embedded libraries of the built app (not just build exit code). Principle: when an input is optional to the build but required by the product, check the output.
+  3. `## Manual Steps Mutating Tracked Files` (`2562`): A post-merge manual step changing tracked config broke tests pinning the inert default. Rule: specify post-step state in design, let tests accept both states or exclude stepped files, try the step in a throwaway copy, and search tests for the replaced default during review. Principle: a pre-step gate proves nothing about post-step state.
+  4. `## Flutter Widget Cleanup Hangs` (`2572`): `addTearDown(bloc.close)` awaited after the `testWidgets` fake-async zone stops hangs past `--timeout`. Rule: close inside the body or `unawaited(bloc.close())` in `addTearDown`; for hangs, trace body end and each cleanup step, write logs to a file, and bound runs with shell `timeout`. Principle: find where a hang is before asking why; cleanup is part of the test.
+  5. `## Restyling Existing Dialogs and Real-Font Widths` (`2597`): Applying new-screen tokens to an existing dialog restyled untouched steps and let dialog width shift per step. Rule: state explicitly that existing UI stays as on base except named new parts; render each state beside base with real fonts, and assert constant width with a real font (placeholder fonts fill max width). Principle: a rule for new work is not permission to alter existing screens.
+  6. `## Frame-Time Acceptance on Slowest Device` (`2600`): 60 fps measured on a flagship phone with 2–3 word lines hid 5–6 fps quadratic glow cost on older hardware with 12–14 word lines. Rule: name the slowest supported device, use longest real content, report frame time by animation quarter, and mark `not measured on the slowest device` when only fast hardware is available. Principle: performance acceptance holds only for the device and content size measured.
+  7. `## Modal Sheets and System Navigation Bars` (`2602`): Form sheets padded with `viewInsets.bottom` only hid their primary button behind the 3-button Android nav bar or floating overlay while widget tests (zero padding) stayed green. Rule: audit `showModalBottomSheet` using `viewInsets` without `SafeArea`/`useSafeArea`/`viewPadding`; test with `bottom` view padding 48 (keyboard open/closed) checking button rect vs free area, and mount any floating overlay. Principle: a test view without system bars proves existence, not reachability.
+  8. `## Fake Server Wire-Value Rejection` (`2605`): Fake servers accepting every value hid a client sending an invalid version rejected by the real batch route (while accepted by the direct route). Rule: validate allowed sets (versions, kinds, enums) in fake servers and return documented refusals; test every route accepting the same payload; ask during contract ack which values the real server refuses and which fakes match. Principle: a fake that only says yes tests the client against itself.
+  9. `## Client-Disabled Actions in Mockups` (`2608`): Designs exposed server usage quota for an action gated behind an unset client build flag. Rule: before proposing to surface a server limit, usage, or status, verify the corresponding client action is reachable in the shipped configuration (feature flags and build settings included). Principle: server data existing does not make it meaningful on the client.
+  10. `## Stored-Value Write Guards and Readers` (`2627`): Suppressing overwrite of a stored value while a condition holds leaked the old value to a session-restoring reader. Rule: before a subsequent review round when a write rule changes, tabulate every writer, every reader, and each reader's behavior after a refused write, after a resumed write, and after a kill at each step. Principle: a value that stays longer than before changes behavior for readers, not just writers.
 - **Source (`worker-execution-rules.md`)**:
   - `2476`: Add a gated host-concurrency rule (check output must gate execution via separate read-first step or `if` guard, never `;`-chained beside the run; include a short quiet-wait recipe and note recording base SHA before/after a gate).
   - `2532`: Add a single canonical rule forbidding hardcoded `sha256:` contract snapshot literals in tests (derive from `.agents/contract_sync.json`).
