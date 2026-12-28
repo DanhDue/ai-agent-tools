@@ -1,5 +1,32 @@
 {
   "schema_version": 1,
   "max_task_review_passes": 2,
-  "max_fix_passes": 1
+  "max_fix_passes": 1,
+  "models": {
+    "helium": {
+      "cli": "agy",
+      "id": "gemini-helium-{effort}",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "quota_pool": "gemini5h"
+    }
+  },
+  "overrides": {
+    "ai_architect_reviewer": {
+      "model": "neon",
+      "effort": "high"
+    },
+    "orchestrator": {
+      "model": "helium",
+      "effort": "high"
+    },
+    "programmer": {
+      "model": "helium",
+      "effort": "xhigh"
+    }
+  }
 }
