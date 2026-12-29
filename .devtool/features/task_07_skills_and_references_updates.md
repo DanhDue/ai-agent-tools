@@ -24,7 +24,7 @@ review_tier: "full"
 
 ## Requirement Analysis
 
-Update all seven skill surfaces concisely (putting bulky procedure text in `references/` so `SKILL.md` files remain lean and pass `tests/test_lte_skill_mass.py`), keeping frontmatter strictly `name` + `description`, English-only prose, modern Mermaid syntax (`flowchart`), and valid relative links:
+Update all seven skill surfaces concisely (putting bulky procedure text in `references/` so `SKILL.md` files stay within pinned caps enforced by `tests/test_ob2_docs_hygiene_integration.py` and `tests/test_tto_docs_and_slimming.py`), keeping frontmatter strictly `name` + `description`, English-only prose, modern Mermaid syntax (`flowchart`), and valid relative links:
 
 1. `skills/dev-lifecycle/SKILL.md` (+ `references/governance-checklists.md`, `references/orchestration-roles.md`): add landing-queue turn between cross-model review convergence and Stage 4 Finish; distinguish `d3nexus back-pressure` (WIP cap on starting new epics) from `d3nexus landing-queue` (turn order for finishing epics); forbid peer-chat merge-order coordination.
 2. `skills/dev-designer/SKILL.md` (+ `references/task-template-examples.md`): require `## Shared & Hot Surfaces` in HLDs; plan shared contracts, interfaces, and migrations as small **Unit 0** landed first on `develop`; ban feature-branch contract `Version:` bumps outside Unit 0.
@@ -43,7 +43,7 @@ Update all seven skill surfaces concisely (putting bulky procedure text in `refe
   - `skills/quality_check/references/gate4-speed-guide.md` (`L95-L133`: How heavy steps share the host, `L134-L222`: Host load gate and worktree tokens)
   - `skills/sync-shared-contracts/SKILL.md` (`L60-L130`: Orchestrated bridge and CLI reference)
   - `skills/finishing-a-development-branch/SKILL.md` (`L120-L200`: Pre-Finish Hook and Update onto Base)
-- Byte-cap and link-check suite: `tests/test_lte_skill_mass.py`, `skills/doc_quality_check/resources/scripts/check_document.py`, and new contract suite `tests/test_mlq_skills_contract_integration.py`.
+- Pinned cap, phrase, and link-check suites: `tests/test_ob2_docs_hygiene_integration.py`, `tests/test_tto_docs_and_slimming.py`, `tests/test_g4t_pre_review_gate.py` (`test_g4t_ar_07`), `tests/test_ohk_docs_and_acceptance.py` (`-k "not verify_sh"`), `tests/test_lte_skill_mass.py` (checks `task-observer` and `subagent-driven-development` only), `skills/doc_quality_check/resources/scripts/check_document.py`, and new contract suite `tests/test_mlq_skills_contract_integration.py`.
 
 ## Files
 
@@ -77,6 +77,12 @@ Read-only context:
 - **Source (`skills/sync-shared-contracts/SKILL.md`)**: Remove any guidance recommending `--all-rfcs` and state explicitly that `--all-rfcs` is forbidden in lifecycle workflows.
 - **Source (`skills/dev-designer/SKILL.md`)**: Require `## Shared & Hot Surfaces` and Unit 0 contract-first landing in HLDs.
 - **Source (`docs/superpowers/specs` / Gate 1 decision)**: Document the `55 min` `AWAITING_OWNER` hold window and `20.0 GiB` heavy-gate disk floor verbatim.
+- **Pinned caps & invariants (`tests/test_ob2_docs_hygiene_integration.py:76-77,191-388`, `tests/test_tto_docs_and_slimming.py:61,94,104`)**:
+  - `skills/dev-designer/SKILL.md` <= `22528` UTF-8 bytes
+  - `skills/dev-implementation/SKILL.md` <= `4470` words (stricter than `test_tto`'s `4500`)
+  - `skills/dev-lifecycle/SKILL.md` <= `2500` words
+  - Preserve pinned `test_ob2` transition phrases and directives (e.g., `dated \`Packaged (<date>)\` Status`, `R7`, `rolls back on failure`, `dev_config.py resolve` prose, `d3nexus resume-context`, `d3nexus dev-config`, `base moved during run`, `quiet`, `sha256:`, `WATERMARK_PINNING_TESTS_DETECTED`, `.agents/contract_sync.json`, `commit before init`).
+  - `tests/test_lte_skill_mass.py` checks `task-observer` and `subagent-driven-development` only; `task_07`'s caps are enforced by `test_ob2_docs_hygiene_integration.py`, `test_tto_docs_and_slimming.py`, `test_g4t_pre_review_gate.py`, and `test_ohk_docs_and_acceptance.py`.
 
 ### BDD SCENARIOS
 
@@ -94,7 +100,7 @@ Scenario: [MLQ-FR-05] [Tier A - Unit] Updated skill files satisfy markdown lint,
 | ID | Phase | Command | Expect | Needs |
 |---|---|---|---|---|
 | V1 | GREEN | `python3 skills/doc_quality_check/resources/scripts/check_document.py skills/dev-lifecycle/SKILL.md skills/dev-lifecycle/references/governance-checklists.md skills/dev-lifecycle/references/orchestration-roles.md skills/dev-designer/SKILL.md skills/dev-designer/references/task-template-examples.md skills/dev-implementation/SKILL.md skills/dev-implementation/references/worker-execution-rules.md skills/dev-implementation/references/entry-point-and-resume.md skills/quality_check/SKILL.md skills/quality_check/references/gate4-speed-guide.md skills/impact-analysis/SKILL.md skills/sync-shared-contracts/SKILL.md skills/finishing-a-development-branch/SKILL.md` | exit 0; contains "0 findings" | — |
-| V2 | REGRESSION | `python3 -m pytest -q --tb=short tests/test_lte_skill_mass.py` | exit 0; contains "passed" | — |
+| V2 | REGRESSION | `python3 -m pytest -q --tb=short tests/test_ob2_docs_hygiene_integration.py tests/test_tto_docs_and_slimming.py tests/test_lte_skill_mass.py && python3 -m pytest -q --tb=short tests/test_g4t_pre_review_gate.py -k test_g4t_ar_07 && env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short tests/test_ohk_docs_and_acceptance.py -k "not verify_sh"` | exit 0; contains "passed" | — |
 | V3 | TIER-B | `ruff format --check tests/test_mlq_skills_contract_integration.py && ruff check tests/test_mlq_skills_contract_integration.py && mypy --ignore-missing-imports tests/test_mlq_skills_contract_integration.py` | exit 0 | — |
 | V4 | TIER-C | `python3 -m pytest -q --tb=short tests/test_mlq_skills_contract_integration.py --junitxml=build/test-results/task_07_mlq.xml` | exit 0; results build/test-results/task_07_mlq.xml | — |
 
@@ -103,7 +109,7 @@ RED: n/a — documentation-only skill updates paired with a non-runtime contract
 ## Stop and Report If
 
 - Any `SKILL.md` frontmatter gains a key other than `name` or `description`.
-- `tests/test_lte_skill_mass.py` fails a size cap or link assertion.
+- `tests/test_ob2_docs_hygiene_integration.py`, `tests/test_tto_docs_and_slimming.py`, `tests/test_g4t_pre_review_gate.py`, `tests/test_ohk_docs_and_acceptance.py`, or `tests/test_lte_skill_mass.py` fails a size cap, phrase, or link assertion.
 - Any file outside `Allowed files` needs to be edited to make tests pass.
 - Any skill text weakens an existing check or recommends `--all-rfcs`.
 
@@ -115,6 +121,6 @@ RED: n/a — documentation-only skill updates paired with a non-runtime contract
 
 - [ ] All seven skills and listed reference files document Option A, `55 min` auto-park, `20.0 GiB` disk floor, Unit 0, two-phase ack, pinned Pre-Review base, and split coverage cache cleanly (V1, V4)
 - [ ] `check_document.py` reports `0 findings` across all 13 modified Markdown files (V1)
-- [ ] `tests/test_lte_skill_mass.py` and `TIER-B` checks pass cleanly (V2, V3)
+- [ ] `tests/test_ob2_docs_hygiene_integration.py`, `tests/test_tto_docs_and_slimming.py`, `test_g4t_ar_07`, `test_ohk_docs_and_acceptance.py -k "not verify_sh"`, `tests/test_lte_skill_mass.py`, and `TIER-B` checks pass cleanly (V2, V3)
 - [ ] `tests/test_mlq_skills_contract_integration.py` confirms `skills/sync-shared-contracts/SKILL.md` forbids `--all-rfcs` and `skills/dev-designer/SKILL.md` requires `## Shared & Hot Surfaces` and Unit 0 (V4)
 - [ ] Human review of `task_07` diff completes (Gate 5)

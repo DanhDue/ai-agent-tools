@@ -48,7 +48,7 @@ Read-only context:
 
 ## Decisions Already Made
 
-- **Source (`skills/impact-analysis/resources/scripts/check_code_impact.py:118-190`)**: `resolve_base_ref` returns explicit `candidate` verbatim, and `check_upstream_divergence` runs `git merge-base HEAD <resolved_base>` and `git log <merge_base>..<resolved_base> -- <file_path>`. Detect `"pinned"` via `git show-ref --verify` returning non-zero for `refs/heads/<ref>`, `refs/remotes/<ref>`, and `refs/tags/<ref>` while `git rev-parse --verify <ref>^{commit}` succeeds.
+- **Source (`skills/impact-analysis/resources/scripts/check_code_impact.py:118-190`)**: `resolve_base_ref` returns explicit `candidate` verbatim, and `check_upstream_divergence` runs `git merge-base HEAD <resolved_base>` and `git log <merge_base>..<resolved_base> -- <file_path>`. Treat symbolic `"HEAD"` and any ref matching `git show-ref --verify --quiet <ref>` (in addition to `refs/heads/<ref>`, `refs/remotes/<ref>`, and `refs/tags/<ref>`) as `"branch"`; classify as `"pinned"` only when all ref checks return non-zero while `git rev-parse --verify <ref>^{commit}` succeeds.
 - **New contract (`check_code_impact.py`)**: Additive fields `base_mode` and `classified_files` never alter `has_divergence` or exit status `1`.
 
 ### BDD SCENARIOS

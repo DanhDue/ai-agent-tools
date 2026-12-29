@@ -24,22 +24,25 @@ review_tier: "full"
 
 ## Requirement Analysis
 
-1. Update `_host_heavy_semaphore.resolve_lock_dir()` (`L138-L152`) so that when `D3NEXUS_LOCK_DIR` is unset, it strips `/antigravity_homes/<profile>` using `persona_config.get_real_home()` (matching `scripts/persona_config.py:273-284`) even when `REAL_HOME` is unset, keeping `D3NEXUS_LOCK_DIR` and explicit `REAL_HOME` precedence unchanged (`LCD-2`).
-2. Add machine-wide `acquire_heavy_gate_turn(...)` context manager in `_host_heavy_semaphore.py`:
+1. Update `_host_heavy_semaphore.resolve_lock_dir()` (`L138-L152`) using **pure stdlib only** (zero non-stdlib imports, preserving `tests/test_gfhs_semaphore_and_estimator.py:669-725` `GFHS-AR-01` AST check and `python3 -I` isolated import!) so that when `D3NEXUS_LOCK_DIR` and `REAL_HOME` are unset, it strips `/antigravity_homes/<profile>` directly from `active_env.get("HOME")` (falling back to `os.path.expanduser("~")` only when `HOME` is unset), keeping `D3NEXUS_LOCK_DIR` and explicit `active_env.get("REAL_HOME")` precedence unchanged (`LCD-2`).
+2. Add machine-wide `acquire_heavy_gate_turn(...)` context manager and a pure-stdlib `/bin/ps -o lstart= -p <pid>` (`LC_ALL=C`, `TZ=UTC0`) helper inside `_host_heavy_semaphore.py`:
    - Locks `<lock_dir>/heavy_gate_turn.lock` via `fcntl.flock(LOCK_EX | LOCK_NB)` polling up to `D3NEXUS_GATE_TURN_WAIT` (default `7200.0` s; `0` / `no_wait=True` fails immediately).
-   - Writes sanitized `<lock_dir>/heavy_gate_holder.json` (`pid`, `started` via `_worker_records.process_start_time`, `repo_name`, `repo_common_dir`, `epic_slug`, `profile`, `phase`, `started_at`, `heartbeat_at`; zero emails or account profile names) atomically **only after** `flock` succeeds, and unlinks/clears it before unlocking.
+   - Writes sanitized `<lock_dir>/heavy_gate_holder.json` (`pid`, `started`, `repo_name`, `repo_common_dir`, `epic_slug`, `profile`, `phase`, `started_at`, `heartbeat_at`; zero emails or account profile names) atomically **only after** `flock` succeeds, and unlinks/clears it before unlocking.
    - Adds `read_heavy_gate_holder(lock_dir)` helper trusting `flock(LOCK_SH | LOCK_NB)` first (never metadata alone).
    - Guarantees `SIGKILL` immediately drops the kernel lock so the next waiter acquires cleanly without waiting for TTL.
 3. Extend `preflight_low_swap_disk()` (`L1198-L1254`) without breaking existing Rule B `5.0 GiB` + memory-pressure behavior:
-   - Add optional `gate_profile: str | None = None` (and env `D3NEXUS_GATE_MIN_FREE_DISK_GB` default `20.0` GiB for `epic`/`release` profiles, `D3NEXUS_GATE_MIN_FREE_MEMORY_GB` optional floor default `0.0`, `D3NEXUS_GATE_WARN_FREE_DISK_GB` default `8.0` GiB).
+   - Add optional `gate_profile: str | None = None`, optional `registry_data: Mapping[str, Any] | None = None`, and env `D3NEXUS_GATE_MIN_FREE_DISK_GB` (default `20.0` GiB for `epic`/`release` profiles; precedence: env > `registry_data["gate_min_free_disk_gb"]` > `20.0`), `D3NEXUS_GATE_MIN_FREE_MEMORY_GB` (env > `registry_data["gate_min_free_memory_gb"]` > `0.0`), and `D3NEXUS_GATE_WARN_FREE_DISK_GB` (default `8.0` GiB).
    - Support optional `measured_peak_gib` (or `heavy_step_costs.json` `peak_disk_gib`) computing `required = max(floor, 1.25 * measured_peak_gib)`.
    - Unconditional on `epic`/`release`: blocks with `code: "host_low_swap_disk"` even when `_under_memory_pressure()` is `False`, recommending `d3nexus worktree-gc` and `target/debug/incremental`.
    - Hermetic safe (`LCD-2`): under `VERIFY_SH_ACTIVE=1` or `PYTEST_CURRENT_TEST`, the new `20.0 GiB` gate floor defaults to `0.0` unless `D3NEXUS_GATE_MIN_FREE_DISK_GB` or `D3NEXUS_LOW_SWAP_DISK_PREFLIGHT_GB` is explicitly set.
+4. Register optional non-negative numeric top-level fields `gate_min_free_disk_gb` and `gate_min_free_memory_gb` in `skills/quality_check/resources/schemas/check-quality.schema.json` and `skills/quality_check/resources/scripts/validate_quality_contract.py` (`allowed_top` at `L90-L104`) so projects can configure per-repo overrides without hitting `unknown_field` `BLOCKED`.
 
 ## Impact Analysis & Blast Radius
 
 - `skills/quality_check/resources/scripts/_host_heavy_semaphore.py` (`L63`, `L83`, `L138-L152`: `resolve_lock_dir`, `L1198-L1254`: `preflight_low_swap_disk`, new `acquire_heavy_gate_turn`, `read_heavy_gate_holder`).
+- `skills/quality_check/resources/schemas/check-quality.schema.json` (`L5`: `additionalProperties: false`, top-level `properties`) and `skills/quality_check/resources/scripts/validate_quality_contract.py` (`L90-L104`: `allowed_top`).
 - Downstream callers verified via Check 1:
+  - `skills/quality_check/resources/scripts/test_validate_quality_contract.py`
   - `tests/test_gfhs_semaphore_and_estimator.py`
   - `tests/test_gfhs_fast_path_and_runner.py`
   - `tests/test_heavy_step_budget.py`
@@ -50,6 +53,8 @@ review_tier: "full"
 
 Allowed files:
 - `skills/quality_check/resources/scripts/_host_heavy_semaphore.py`
+- `skills/quality_check/resources/schemas/check-quality.schema.json`
+- `skills/quality_check/resources/scripts/validate_quality_contract.py`
 - `tests/test_mlq_gate_turn_and_preflight_integration.py` (new)
 
 Read-only context:
@@ -61,14 +66,15 @@ Read-only context:
 
 ## Decisions Already Made
 
-- **Source (`skills/quality_check/resources/scripts/_host_heavy_semaphore.py:138-152`)**: Currently checks `D3NEXUS_LOCK_DIR`, `REAL_HOME`, then `HOME`/`Path.home()` without stripping `/antigravity_homes/`. Keep `D3NEXUS_LOCK_DIR` and explicit `REAL_HOME` first, then strip `/antigravity_homes/` before falling back to `Path.home()`.
+- **Source (`skills/quality_check/resources/scripts/_host_heavy_semaphore.py:138-152`, `tests/test_gfhs_semaphore_and_estimator.py:669-725`)**: `_host_heavy_semaphore.py` must import **stdlib modules only** (`GFHS-AR-01` AST check + `python3 -I` isolated import). Strip `/antigravity_homes/<profile>` directly from `active_env.get("HOME")` after checking `D3NEXUS_LOCK_DIR` and `active_env.get("REAL_HOME")`, and implement `/bin/ps -o lstart= -p <pid>` locally via stdlib `subprocess`.
+- **Source (`skills/quality_check/resources/schemas/check-quality.schema.json:5`, `validate_quality_contract.py:90-104`)**: Add optional non-negative finite number fields `gate_min_free_disk_gb` and `gate_min_free_memory_gb` (rejecting booleans and negatives).
 - **Source (`skills/quality_check/resources/scripts/_host_heavy_semaphore.py:83,1198-1254`)**: Existing `preflight_low_swap_disk()` preserves `DEFAULT_LOW_SWAP_DISK_CRITICAL_GB = 5.0` gated by `_under_memory_pressure()` when called with default arguments, keeping `test_qgcch_host_pressure_bench_and_harnesses_integration.py:281-323` unchanged (`LCD-2`).
 - **New contract (`_host_heavy_semaphore.py`)**: `DEFAULT_GATE_MIN_FREE_DISK_GB = 20.0`, `DEFAULT_GATE_WARN_FREE_DISK_GB = 8.0`, `DEFAULT_GATE_TURN_WAIT_SECONDS = 7200.0`. `heavy_gate_turn.lock` uses kernel `fcntl.flock` independently of the 4-slot capability semaphore (`heavy_quality_slot_*.lock`).
 - **New contract (`_host_heavy_semaphore.py`)**: `read_heavy_gate_holder(lock_dir)` attempts `flock(LOCK_SH | LOCK_NB)`; if lock succeeds, it reports `held=False` even if a stale `heavy_gate_holder.json` exists on disk.
 
 ### BDD SCENARIOS
 
-Covers: MLQ-HP-04, MLQ-EC-03, MLQ-ST-03, MLQ-FR-02
+Covers: MLQ-HP-04, MLQ-EC-03, MLQ-FR-02
 
 ```gherkin
 Scenario: [MLQ-HP-04] [Tier C - Integration] Machine heavy-gate turn lock serializes concurrent epic gates across profiles
@@ -80,11 +86,6 @@ Scenario: [MLQ-EC-03] [Tier C - Integration] Unconditional 20.0 GiB disk preflig
   Given D3NEXUS_SIMULATE_FREE_DISK_GB=19.5 and normal macOS memory pressure (level=1)
   When preflight_low_swap_disk() runs with epic gate defaults (D3NEXUS_GATE_MIN_FREE_DISK_GB=20.0)
   Then it returns BLOCKED code host_low_swap_disk recommending d3nexus worktree-gc and target/debug/incremental, while calling preflight_low_swap_disk() without the gate floor preserves the existing Rule B 5.0 GiB + memory-pressure contract
-
-Scenario: [MLQ-ST-03] [Tier C - Integration] VERIFYING lease does not expire while matching heavy_gate_turn.lock is live, and expires 15m after lock exit
-  Given epic-1 holds VERIFYING with matching (pid, started) in heavy_gate_holder.json while heavy_gate_turn.lock is held
-  When status runs after 90 minutes with the lock still held, and then runs again 16 minutes after the lock closes without state transition
-  Then at 90 minutes active_turn stays VERIFYING with no expiry, and at 16 minutes post-exit it releases cleanly to PARKED_READY (if receipt exists) or QUEUED
 
 Scenario: [MLQ-FR-02] [Tier C - Integration] Killed heavy-gate process releases kernel flock immediately for the next waiter
   Given child process A acquires heavy_gate_turn.lock and child process B waits to acquire it
@@ -99,8 +100,8 @@ Scenario: [MLQ-FR-02] [Tier C - Integration] Killed heavy-gate process releases 
 | V1 | RED | `python3 -m pytest -q --tb=short tests/test_mlq_gate_turn_and_preflight_integration.py::test_mlq_hp_04_cross_profile_gate_turn_serialization` | exit 1; contains "FAILED" | — |
 | V2 | RED | `python3 -m pytest -q --tb=short tests/test_mlq_gate_turn_and_preflight_integration.py::test_mlq_ec_03_unconditional_20gib_disk_preflight` | exit 1; contains "FAILED" | — |
 | V3 | GREEN | `python3 -m pytest -q --tb=short tests/test_mlq_gate_turn_and_preflight_integration.py` | exit 0; contains "passed" | — |
-| V4 | REGRESSION | `python3 -m pytest -q --tb=short tests/test_gfhs_semaphore_and_estimator.py tests/test_heavy_step_budget.py tests/test_qgcch_host_pressure_bench_and_harnesses_integration.py tests/test_gfhs_fast_path_and_runner.py` | exit 0; contains "passed" | — |
-| V5 | TIER-B | `ruff format --check skills/quality_check/resources/scripts/_host_heavy_semaphore.py tests/test_mlq_gate_turn_and_preflight_integration.py && ruff check skills/quality_check/resources/scripts/_host_heavy_semaphore.py tests/test_mlq_gate_turn_and_preflight_integration.py && mypy --ignore-missing-imports skills/quality_check/resources/scripts/_host_heavy_semaphore.py tests/test_mlq_gate_turn_and_preflight_integration.py` | exit 0 | — |
+| V4 | REGRESSION | `python3 -m pytest -q --tb=short tests/test_gfhs_semaphore_and_estimator.py tests/test_heavy_step_budget.py tests/test_qgcch_host_pressure_bench_and_harnesses_integration.py tests/test_gfhs_fast_path_and_runner.py skills/quality_check/resources/scripts/test_validate_quality_contract.py` | exit 0; contains "passed" | — |
+| V5 | TIER-B | `ruff format --check skills/quality_check/resources/scripts/_host_heavy_semaphore.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_mlq_gate_turn_and_preflight_integration.py && ruff check skills/quality_check/resources/scripts/_host_heavy_semaphore.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_mlq_gate_turn_and_preflight_integration.py && mypy --ignore-missing-imports skills/quality_check/resources/scripts/_host_heavy_semaphore.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_mlq_gate_turn_and_preflight_integration.py` | exit 0 | — |
 | V6 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_mlq_gate_turn_and_preflight_integration.py --junitxml=build/test-results/task_02_mlq.xml` | exit 0; results build/test-results/task_02_mlq.xml | — |
 
 ## Stop and Report If

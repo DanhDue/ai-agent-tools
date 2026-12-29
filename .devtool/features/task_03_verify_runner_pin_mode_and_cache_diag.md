@@ -20,25 +20,26 @@ review_tier: "full"
 - **HLD**: [multi_epic_landing_queue.md](../epic/multi_epic_landing_queue/multi_epic_landing_queue.md)
 - **Source Spec**: [2026-12-29-multi-epic-landing-queue-design.md](../epic/multi_epic_landing_queue/2026-12-29-multi-epic-landing-queue-design.md)
 - **BDD Suite**: [bdd_scenarios.md](../epic/multi_epic_landing_queue/bdd_scenarios.md)
-- **LCD**: `LCD-2`, `LCD-3`
+- **LCD**: `LCD-1`, `LCD-2`, `LCD-3`
 
 ## Requirement Analysis
 
 1. In `verify_polyglot_registry.py` (`_execute_all`, `L4555+`):
-   - Acquire `acquire_heavy_gate_turn()` around `epic` and `release` `--execute` runs (never holding `queue.lock` while waiting!). Nested capability slots inside keep using `_host_heavy_semaphore` as today.
-   - Call `preflight_low_swap_disk(repo_root, gate_profile=requested_profile)` before starting any heavy provider command; on block, return `BLOCKED` with `host_low_swap_disk` without executing sentinel/provider commands and without deleting unrelated valid `pr` receipts.
+   - When `<git-common-dir>/d3nexus/landing-queue/state.json` holds an `active_turn` for the current branch/epic, atomically transition `SYNCING -> VERIFYING`, record `(pid, started)`, and refresh `active_turn.heartbeat_at` while waiting for and holding `heavy_gate_turn.lock` (never holding `queue.lock` across the wait or run; `LCD-1`). Clear the runner PID heartbeat link cleanly on exit.
+   - Acquire `acquire_heavy_gate_turn()` around `epic` and `release` `--execute` runs. Nested capability slots inside keep using `_host_heavy_semaphore` as today.
+   - Call `preflight_low_swap_disk(repo_root, gate_profile=requested_profile, registry_data=registry_data)` before starting any heavy provider command; on block, return `BLOCKED` with `host_low_swap_disk` without executing sentinel/provider commands. In `_unlink_receipt()` (`L4238-L4244`), preserve an existing `profile == "pr"` receipt when an `epic`/`release` run exits `BLOCKED` before executing providers (`MLQ-FR-03`).
 2. Mid-run base movement detection (Obs `2538`):
    - Record `start_base_sha` before running providers and re-read `end_base_sha` after providers finish.
-   - If `base_mode == "branch"` and `end_base_sha != start_base_sha`, compute overlapping files between `<start_base_sha>..<end_base_sha>` and `<start_base_sha>...HEAD`, print `BASE_MOVED_DURING_RUN: <files>` (or `no overlap`), and refuse to stamp `landing_certified: true` (`base_moved_during_run`).
+   - If `base_mode == "branch"` and `end_base_sha != start_base_sha`, compute overlapping files between `<start_base_sha>..<end_base_sha>` and `<start_base_sha>...HEAD`, print `BASE_MOVED_DURING_RUN: <files>` (or `no overlap`), and stamp `"base_moved_during_run": True` and `"landing_certified": False` on `gate4_receipt.json` (never certifying a mid-run moved base!).
 3. Explicit pinned-base mode (`base_pin_sha`, `LCD-3`):
-   - Detect when `--base-ref` resolves as a commit SHA rather than a branch/tag ref (`git show-ref --verify` fails for `refs/heads/`, `refs/remotes/`, `refs/tags/`), or accept `--base-mode {auto,pinned,branch}`.
-   - Stamp `"base_mode": "pinned" | "branch"`, `"base_branch": "<branch>"`, and `"landing_certified": bool` onto `gate4_receipt.json` (`L4663-L4676`).
+   - Detect `"pinned"` by checking symbolic `"HEAD"` and `git show-ref --verify --quiet <ref>` (plus `refs/heads/`, `refs/remotes/`, `refs/tags/`) so `"HEAD"` and full refnames (`refs/heads/develop`) classify as `"branch"`, while raw commit SHAs classify as `"pinned"` (or accept `--base-mode {auto,pinned,branch}`).
+   - Resolve `base_branch` via `resolve_default_base_ref(repo_root, registry_data, None)` and stamp `"base_mode": "pinned" | "branch"`, `"base_branch": "<branch>"`, `"base_moved_during_run": bool`, and `"landing_certified": bool` onto `gate4_receipt.json` (`L4663-L4676`).
    - Allow `--mark-pre-review-complete` on `pinned` receipts.
-   - In `mark_gate4_complete_on_receipt()` (`L1772-L1892`), refuse `base_mode == "pinned"` with `reason: "pinned_base_not_landing_certified"`.
-   - In `finalize_pre_review_receipt()` (`L2255+`) / `_rebind_receipt()` (`L1962-L2172`), refuse `pinned` receipts with `pinned_base_not_landing_certified` whenever `rev(base_branch) != receipt["base_sha"]` or `merge_base(base_branch, HEAD) != receipt["merge_base_sha"]`; only when both match exactly may it upgrade the receipt in place to `base_mode: "branch"`, `base_ref: base_branch`, and `landing_certified: true` (`LCD-3`).
+   - In `mark_gate4_complete_on_receipt(pre_review=False)` (`L1772-L1892`) and `receipt_reuse_failure()` (`L1895-L1959`, for `branch` mode), refuse any receipt with `base_mode == "pinned"`, `landing_certified is False`, or `base_moved_during_run is True` with `reason: "pinned_base_not_landing_certified"` / `"base_moved_during_run"`.
+   - In `main()` (`L5122-L5155`) and `finalize_pre_review_receipt()` (`L2255+`) / `_rebind_receipt()` (`L1962-L2172`): resolve pinned-receipt upgrades strictly against a **live branch ref** (`args.base_ref` if it is a branch ref, else `receipt["base_branch"]` / `resolve_default_base_ref(..., None)` — never defaulting `rebind_base` to a raw `<pin_sha>`!). Permit `rec_base != req_base` at `L2005` **only** for `pinned -> branch` upgrades when `rev(base_branch) == receipt["base_sha"]` and `merge_base(base_branch, HEAD) == receipt["merge_base_sha"]`, upgrading in place to `base_mode: "branch"`, `base_ref: base_branch`, and `landing_certified: true` (`LCD-3`).
 4. Cache diagnostics (`_capability_cache.py` + `verify_polyglot_registry.py`):
-   - Store `base_sha` (when `uses_base_ref` is `True`) inside the cache record metadata (`store`, `L522+`) and report `reason: "base_ref_moved"` (instead of opaque `key_mismatch`) inside `_serve` (`L305+`) and `_peek_locked` (`L347+`) when only `base_sha` changed, without weakening cache key hashing.
-   - Emit a `--plan` advisory warning line whenever a heavy capability command embeds `{base_ref}` (`L3816,4430`).
+   - Store both `base_sha` and an additive `base_independent_key` (hashing closure + command template + `key_commands` without `base_sha`) inside the cache record metadata (`store`, `L522+`). Report `reason: "base_ref_moved"` inside `_serve` (`L305+`) and `_peek_locked` (`L347+`) **iff** `base_independent_key` matches and `base_sha` differs (zero cache-key weakening; closure edits + base moves still report `key_mismatch`).
+   - Emit a `--plan` advisory warning line whenever a heavy capability command embeds `{base_ref}` (`L3816,4430`), and render `PLAN_WARN:` lines from `res["warnings"]` inside `format_plan_compact_output()` (`L4795-L4810`).
 
 ## Impact Analysis & Blast Radius
 
@@ -68,7 +69,7 @@ Read-only context:
 
 ### BDD SCENARIOS
 
-Covers: MLQ-HP-05, MLQ-EC-04, MLQ-ST-04, MLQ-AR-03, MLQ-FR-03
+Covers: MLQ-HP-05, MLQ-EC-04, MLQ-ST-03, MLQ-ST-04, MLQ-AR-03, MLQ-FR-03
 
 ```gherkin
 Scenario: [MLQ-HP-05] [Tier C - Integration] Pinned Pre-Review Gate passes with pinned metadata and upgrades only when live base matches
@@ -80,6 +81,11 @@ Scenario: [MLQ-EC-04] [Tier C - Integration] Heavy capability embedding base_ref
   Given a manifest whose heavy coverage capability command contains {base_ref} and a warm cache stored against base_sha_1
   When develop advances to base_sha_2 and verify_polyglot_registry.py --plan plus _capability_cache.lookup() execute
   Then --plan emits a cache-invalidation warning naming the heavy capability and _capability_cache.lookup() returns hit: False with reason: "base_ref_moved"
+
+Scenario: [MLQ-ST-03] [Tier C - Integration] VERIFYING lease does not expire while matching heavy_gate_turn.lock is live, and expires 15m after lock exit
+  Given epic-1 holds VERIFYING with matching (pid, started) in heavy_gate_holder.json while heavy_gate_turn.lock is held
+  When status runs after 90 minutes with the lock still held, and then runs again 16 minutes after the lock closes without state transition
+  Then at 90 minutes active_turn stays VERIFYING with no expiry, and at 16 minutes post-exit it releases cleanly to PARKED_READY (if receipt exists) or QUEUED
 
 Scenario: [MLQ-ST-04] [Tier C - Integration] Base branch moving mid-run emits BASE_MOVED_DURING_RUN and prevents landing_certified
   Given a verify_polyglot_registry.py --profile epic --base-ref develop --execute run where develop receives a commit touching a branch-modified file between gate start and gate finish
@@ -118,7 +124,7 @@ Scenario: [MLQ-FR-03] [Tier C - Integration] Preflight disk/memory failure unlin
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 02](../epic/multi_epic_landing_queue/task_02_heavy_gate_turn_and_disk_preflight.md)
+- Blocked by: [Task 01](../epic/multi_epic_landing_queue/task_01_landing_queue_core_cli_and_hooks.md), [Task 02](../epic/multi_epic_landing_queue/task_02_heavy_gate_turn_and_disk_preflight.md)
 
 ## Definition of Done
 

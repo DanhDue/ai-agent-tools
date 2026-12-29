@@ -24,21 +24,22 @@ review_tier: "full"
 
 ## Requirement Analysis
 
-1. Update `integrate_branch.py` (`cmd_land`, `L867-L955`, and `build_parser`, `L1228+`) to add optional `--break-turn` and `--confirm-text` flags (owner emergency override only, logged to `history`).
+1. Update `integrate_branch.py` (`cmd_land`, `L890-L955`, and `build_parser`, `L1250-L1254`) to add optional `--epic`, `--break-turn`, and `--confirm-text` flags (`--break-turn --confirm-text` is owner emergency override only, logged to `history`).
 2. Before checking `is_ancestor(old_base, sha)` and merging into `args.base`, acquire `queue.lock` via `scripts/landing_queue.py` (never waiting on `heavy_gate_turn.lock`; deadlock-free order):
    - Evaluate lazy TTLs (`LCD-1`).
+   - Match `active_turn` by `active_turn.branch == branch` or normalized slug (`replace("_", "-")`, honoring explicit `--epic` when provided), so non-`epic/*` branches (e.g., `test_rbc_land_drops_target.py:229`) and `<epic_dir>` underscores vs `epic/<epic_slug>` hyphens both match accurately.
    - Refuse with exit `3` (`EXIT_PRECONDITION`) if `active_turn` belongs to a different epic (naming holder epic, sub-state, `since`, and remaining TTL), unless `--break-turn --confirm-text` is explicitly supplied.
    - If `active_turn` is empty and no epics wait ahead in the queue, create an ephemeral `LANDING` turn for the duration of the merge and release it on exit so single-epic repos need zero manual enqueue/claim steps.
    - If `active_turn` is empty while other epics wait in the queue, refuse with exit `3` prompting `d3nexus landing-queue claim`.
-3. Enforce receipt certification before merging (when `build/quality/gate4_receipt.json` is present):
-   - Refuse with exit `3` if `receipt.get("base_mode") == "pinned"` or `receipt.get("landing_certified") is False` or (when `base_sha` is recorded) `receipt["base_sha"] != rev(args.base)`.
+3. Enforce receipt certification before merging (when `build/quality/gate4_receipt.json` is present) AND in `_has_valid_post_rebase_receipt()` (`L752-L775`):
+   - Refuse with exit `3` (and return `False` from `_has_valid_post_rebase_receipt()`) if `receipt.get("base_mode") == "pinned"`, `receipt.get("landing_certified") is False`, `receipt.get("base_moved_during_run") is True`, or (when `base_sha` is recorded on `cmd_land`) `receipt["base_sha"] != rev(args.base)`. Legacy receipts lacking `landing_certified` / `base_moved_during_run` remain backward-compatible.
    - Never weaken existing `cmd_land` checks (`.gate4_active.lease`, clean tree, closure guard, ledger set-aside, `check_landed` rollback).
-4. Export `D3NEXUS_LANDING_TOKEN=<active_turn.token>` strictly into the `git merge` subprocess environment (never logged or echoed) so opt-in local hooks accept the authorized merge.
+4. Add an optional `extra_env: Mapping[str, str] | None = None` parameter to `git()` (`L148-L162`) and pass `extra_env={"D3NEXUS_LANDING_TOKEN": active_turn.token}` strictly to the `git merge` subprocess (keeping the token out of `os.environ` and `store_base_gate`, never logged or echoed) so opt-in local hooks accept the authorized merge. When `checkout_of(args.base)` is `None` (`L919-L923`), `cmd_land` executes `git commit-tree` + `git update-ref` (no hook runs on that path; turn ownership is still enforced under `queue.lock`).
 5. On merge/hook failure or `check_landed` rollback: revert `active_turn.state` from `LANDING` back to `AWAITING_OWNER` (or clear ephemeral turn). On success: mark the epic `LANDED`, increment `pass_over_count` on eligible unparked waiting epics with earlier `review_done_at`, remove `pins/<epic>.json`, and release `active_turn`.
 
 ## Impact Analysis & Blast Radius
 
-- `skills/finishing-a-development-branch/resources/scripts/integrate_branch.py` (`L867-L955`: `cmd_land`, `L1228+`: `build_parser`)
+- `skills/finishing-a-development-branch/resources/scripts/integrate_branch.py` (`L148-L162`: `git`, `L752-L775`: `_has_valid_post_rebase_receipt`, `L890-L955`: `cmd_land`, `L1250-L1254`: `build_parser`)
 - Downstream regression suites: `skills/finishing-a-development-branch/resources/scripts/test_integrate_branch.py`, `tests/test_gpr_readiness_and_landing_integration.py`, `tests/test_rbc_land_drops_target.py`.
 
 ## Files
@@ -55,9 +56,9 @@ Read-only context:
 
 ## Decisions Already Made
 
-- **Source (`skills/finishing-a-development-branch/resources/scripts/integrate_branch.py:867-955`)**: `cmd_land` already raises `Refusal(..., EXIT_PRECONDITION)` (exit `3`) for lease/ancestry/closure preconditions and invokes `git(..., cwd=checkout, check=False)` for `--no-ff` merges.
-- **New contract (`cmd_land`, `LCD-1`)**: Acquire `queue.lock` for check+transition only, release `queue.lock` during `git merge` (keeping `active_turn.state="LANDING"` with `10 min` TTL and random `token`), and re-acquire `queue.lock` in `finally:` to mark `LANDED` or roll back to `AWAITING_OWNER` (or clear ephemeral turn).
-- **New contract (`cmd_land`)**: Existing repositories/tests that run `integrate_branch.py land` with no `gate4_receipt.json` on disk keep passing via the empty-queue ephemeral turn path, while any existing `gate4_receipt.json` declaring `base_mode: "pinned"` or `landing_certified: false` is refused exit `3`.
+- **Source (`skills/finishing-a-development-branch/resources/scripts/integrate_branch.py:148-162,752-775,890-955,1250-1254`)**: `cmd_land` already raises `Refusal(..., EXIT_PRECONDITION)` (exit `3`) for lease/ancestry/closure preconditions and invokes `git(..., cwd=checkout, check=False)` for `--no-ff` merges (`commit-tree` + `update-ref` when `checkout_of(args.base)` is `None`). Add `extra_env: Mapping[str, str] | None = None` to `git()` solely for passing `D3NEXUS_LANDING_TOKEN` to `git merge` without mutating `os.environ` or `store_base_gate`.
+- **New contract (`cmd_land`, `LCD-1`)**: Acquire `queue.lock` for check+transition only, release `queue.lock` during `git merge` / `update-ref` (keeping `active_turn.state="LANDING"` with `10 min` TTL and random `token`), and re-acquire `queue.lock` in `finally:` to mark `LANDED` or roll back to `AWAITING_OWNER` (or clear ephemeral turn). Match `active_turn` by `active_turn.branch == branch`, normalized slug (`replace("_", "-")`), or optional `--epic` flag.
+- **New contract (`cmd_land` & `_has_valid_post_rebase_receipt`)**: Existing repositories/tests that run `integrate_branch.py land` with no `gate4_receipt.json` on disk keep passing via the empty-queue ephemeral turn path, while any existing `gate4_receipt.json` declaring `base_mode == "pinned"`, `landing_certified is False`, or `base_moved_during_run is True` is refused (exit `3` in `cmd_land`, `False` in `_has_valid_post_rebase_receipt`); legacy receipts lacking `landing_certified` / `base_moved_during_run` remain accepted.
 
 ### BDD SCENARIOS
 
@@ -110,8 +111,8 @@ Scenario: [MLQ-FR-04] [Tier C - Integration] Failed git merge in cmd_land rolls 
 ## Definition of Done
 
 - [ ] `cmd_land` enforces `active_turn` ownership, supports ephemeral empty-queue landings, and logs owner `--break-turn --confirm-text` overrides (V1, V3, V4, V6)
-- [ ] `cmd_land` refuses `base_mode: "pinned"` and `landing_certified: false` receipts with exit `3` (V1, V3, V6)
-- [ ] `D3NEXUS_LANDING_TOKEN` passes cleanly to `git merge` without leaking to logs; failed merges roll `LANDING` back to `AWAITING_OWNER` (V2, V3, V6)
+- [ ] `cmd_land` and `_has_valid_post_rebase_receipt()` refuse `base_mode: "pinned"`, `landing_certified: false`, and `base_moved_during_run: true` receipts (exit `3` / `False`) while staying backward-compatible with legacy receipts (V1, V3, V6)
+- [ ] `git(..., extra_env=...)` passes `D3NEXUS_LANDING_TOKEN` cleanly to `git merge` without mutating `os.environ` or leaking to logs; failed merges roll `LANDING` back to `AWAITING_OWNER` (V2, V3, V6)
 - [ ] Successful landings mark `LANDED`, update `pass_over_count`, prune `pins/<epic>.json`, and clear `active_turn` (V3, V6)
 - [ ] Regression suites and `TIER-B` checks pass cleanly (V4, V5)
 - [ ] Human review of `task_04` diff completes (Gate 5)

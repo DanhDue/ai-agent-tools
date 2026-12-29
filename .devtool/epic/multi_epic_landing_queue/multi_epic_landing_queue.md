@@ -99,9 +99,11 @@ sequenceDiagram
     E->>LQ: "claim --epic E -> SYNCING"
     E->>E: "Merge latest develop, inspect contract delta"
     E->>VPR: "Gate 4 --profile epic --base-ref develop"
+    VPR->>LQ: "Transition SYNCING -> VERIFYING & heartbeat (pid, started)"
     VPR->>GL: "Acquire flock + 20.0 GiB disk and memory preflight"
     VPR-->>E: "Receipt base_mode=branch, landing_certified=true"
     VPR->>GL: "Release flock"
+    VPR->>LQ: "Heartbeat / clear runner PID"
     E->>LQ: "set-state AWAITING_OWNER (55 min TTL)"
     alt "Owner approves within 55 min"
         O->>E: "Explicit yes (scoped ack + merge)"
@@ -138,7 +140,7 @@ None — `ai-agent-tools` has no `shared-contracts/` directory. This epic update
 | Surface | Owning Module | Planned Task |
 |---|---|---|
 | Repo queue, lease TTLs, `PARKED_READY`, `pins/`, `status`, `advise`, opt-in hooks | `scripts/landing_queue.py`, `bin/d3nexus` | `task_01_landing_queue_core_cli_and_hooks.md` |
-| Cross-profile `resolve_lock_dir()`, `heavy_gate_turn.lock`, `20.0 GiB` disk preflight | `skills/quality_check/resources/scripts/_host_heavy_semaphore.py` | `task_02_heavy_gate_turn_and_disk_preflight.md` |
+| Cross-profile `resolve_lock_dir()`, `heavy_gate_turn.lock`, `20.0 GiB` disk preflight, schema keys | `skills/quality_check/resources/scripts/_host_heavy_semaphore.py`, `validate_quality_contract.py`, `check-quality.schema.json` | `task_02_heavy_gate_turn_and_disk_preflight.md` |
 | Gate runner lock integration, `BASE_MOVED_DURING_RUN`, `pinned` receipts, `base_ref_moved` | `skills/quality_check/resources/scripts/verify_polyglot_registry.py`, `_capability_cache.py` | `task_03_verify_runner_pin_mode_and_cache_diag.md` |
 | `cmd_land` turn check, pinned refusal, `D3NEXUS_LANDING_TOKEN`, `LANDED` + `pass_over_count` | `skills/finishing-a-development-branch/resources/scripts/integrate_branch.py` | `task_04_integrate_branch_turn_enforcement.md` |
 | Obs `2533`, `2534`, `2629`, and base-branch `ack` guard | `skills/sync-shared-contracts/resources/scripts/sync_contracts.py` | `task_05_sync_contracts_two_phase_and_guards.md` |
@@ -157,7 +159,7 @@ Check 1 (`check_code_impact.py --base-ref main`) reported **CLEAN** (zero upstre
 - `integrate_branch.py`: `skills/finishing-a-development-branch/resources/scripts/test_integrate_branch.py`, `tests/test_gpr_readiness_and_landing_integration.py`, `tests/test_rbc_land_drops_target.py`.
 - `sync_contracts.py` (Contract Diff-Check Gate Suites — routed to `task_05` and final `task_08` `REGRESSION`): `skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py`, `tests/test_asdl_sync_contracts_integration.py`, `tests/test_ohk_cmr_and_contracts.py`, `tests/test_ohk_docs_and_acceptance.py`, `tests/test_v142_review_contracts_and_title.py`, `tests/test_phase2a_validator_parity.py`, and stack validator suites.
 - `check_code_impact.py`: `skills/impact-analysis/resources/scripts/test_check_code_impact.py`, `tests/test_asdl_check_code_impact_integration.py`.
-- `skills/**/*.md` byte caps: `tests/test_lte_skill_mass.py`.
+- `tests/test_ob2_docs_hygiene_integration.py`, `tests/test_tto_docs_and_slimming.py`, `tests/test_g4t_pre_review_gate.py`, `tests/test_ohk_docs_and_acceptance.py` (pinned caps: `dev-designer/SKILL.md <= 22528` bytes, `dev-implementation/SKILL.md <= 4470` words, `dev-lifecycle/SKILL.md <= 2500` words); `tests/test_lte_skill_mass.py` guards `task-observer` and `subagent-driven-development`.
 
 ### Pinned-Literal & Exact-File-Set Check
 
@@ -174,7 +176,7 @@ Check 1 (`check_code_impact.py --base-ref main`) reported **CLEAN** (zero upstre
 
 Integration test roots: `tests/`
 Protected paths: `.agents/quality/**`, `.devtool/epic/multi_epic_landing_queue/bdd_scenarios.md`
-Integration results: pytest tests/test_mlq_landing_queue_unit.py tests/test_mlq_landing_queue_integration.py tests/test_mlq_gate_turn_and_preflight_integration.py tests/test_mlq_pinned_base_and_cache_integration.py tests/test_mlq_land_turn_integration.py tests/test_mlq_sync_contracts_integration.py tests/test_mlq_impact_hot_docs_integration.py tests/test_mlq_skills_contract_integration.py tests/test_mlq_end_to_end_acceptance_integration.py --junitxml=build/test-results/mlq_integration.xml -> build/test-results/mlq_integration.xml
+Integration results: pytest tests/test_mlq_landing_queue_integration.py tests/test_mlq_gate_turn_and_preflight_integration.py tests/test_mlq_pinned_base_and_cache_integration.py tests/test_mlq_land_turn_integration.py tests/test_mlq_sync_contracts_integration.py tests/test_mlq_impact_hot_docs_integration.py tests/test_mlq_skills_contract_integration.py tests/test_mlq_end_to_end_acceptance_integration.py --junitxml=build/test-results/mlq_integration.xml -> build/test-results/mlq_integration.xml
 
 ## Least-Confident Decisions
 
@@ -210,7 +212,7 @@ Integration results: pytest tests/test_mlq_landing_queue_unit.py tests/test_mlq_
 ## Rollout Strategy
 
 1. **Wave 1 (Independent Foundation):** `task_01` (`landing_queue.py` + `bin/d3nexus`), `task_02` (`_host_heavy_semaphore.py`), `task_05` (`sync_contracts.py`), `task_06` (`check_code_impact.py`) — disjoint files, safe in parallel slots.
-2. **Wave 2 (Gate Runner Integration):** `task_03` (`verify_polyglot_registry.py` + `_capability_cache.py`) after `task_02`.
+2. **Wave 2 (Gate Runner Integration):** `task_03` (`verify_polyglot_registry.py` + `_capability_cache.py` + `VERIFYING` heartbeat & `MLQ-ST-03`) after `task_01` and `task_02`.
 3. **Wave 3 (Landing Enforcement):** `task_04` (`integrate_branch.py`) after `task_01` and `task_03`.
 4. **Wave 4 (Skills Documentation):** `task_07` (all 7 skills + references) after `task_01`–`task_06`.
 5. **Wave 5 (Verification Registration & E2E Acceptance):** `task_08` (`scripts/verify.sh` + `tests/test_mlq_end_to_end_acceptance_integration.py`) after `task_01`–`task_07`.

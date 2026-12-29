@@ -254,9 +254,9 @@ A warning alone proved insufficient on 2026-12-28: two sessions held opposite me
   - `"landing_certified": false` whenever `base_mode == "pinned"` (else `true` only after Gate 4 passes on a branch ref).
   - `"base_branch": "<configured branch>"` (from `check_quality.json` / `contract_map.json` / pin record).
 - **Hard refusal (no check weakening):**
-  - `mark_gate4_complete_on_receipt()` refuses any receipt with `base_mode == "pinned"` with reason `pinned_base_not_landing_certified` (note: `--mark-pre-review-complete` *is* allowed on `pinned` so `/cross-model-review` can proceed cleanly).
-  - `finalize_pre_review_receipt()` refuses a `pinned` receipt with `pinned_base_not_landing_certified` whenever the live base branch tip moved (`rev(base_branch) != receipt["base_sha"]`) or `base_branch` is unresolved; only when `rev(base_branch) == receipt["base_sha"]` and `merge_base(base_branch, HEAD) == receipt["merge_base_sha"]` may it upgrade the receipt in place to `base_mode: "branch"`, `base_ref: base_branch`, and `landing_certified: true` after running all review and proof checks.
-  - `integrate_branch.py land` refuses any receipt with `base_mode == "pinned"`, `landing_certified is not True`, or `base_sha != rev(args.base)`.
+  - `mark_gate4_complete_on_receipt()` refuses any receipt with `base_mode == "pinned"`, `landing_certified is False`, or `base_moved_during_run is True` with reason `pinned_base_not_landing_certified` (note: `--mark-pre-review-complete` *is* allowed on `pinned` so `/cross-model-review` can proceed cleanly).
+  - `finalize_pre_review_receipt()` resolves pinned-receipt upgrades strictly against a live branch ref (never defaulting `rebind_base` to `<pin_sha>`) and refuses a `pinned` receipt with `pinned_base_not_landing_certified` whenever `rev(base_branch) != receipt["base_sha"]` or `merge_base(base_branch, HEAD) != receipt["merge_base_sha"]`; only when both match exactly may it upgrade the receipt in place to `base_mode: "branch"`, `base_ref: base_branch`, and `landing_certified: true`.
+  - `integrate_branch.py land` and `_has_valid_post_rebase_receipt()` refuse any receipt with `base_mode == "pinned"`, `landing_certified is False`, `base_moved_during_run is True`, or `base_sha != rev(args.base)` (preserving compatibility with legacy receipts lacking `landing_certified`).
 
 ### 2. Eliminating the 1-Hour Rust Coverage Rebuild
 
@@ -351,7 +351,7 @@ When any epic `X` finishes landing (`LANDED`) while waiting epic `Y` was depende
 
 - `advise` prints a Markdown or JSON table showing every epic's rank, exact facts (`deps`, `pass_over_count`, `owner_priority`, `shared_files`, `domains`, `migrations`, `review_done_at`), and one-line reason per swap relative to FIFO.
 - **Hard prohibitions:** `advise` is strictly read-only. It never mutates `state.json`, never calls `sync_contracts.py ack`, never stamps a gate, and never calls `integrate_branch.py land`. To adopt the proposal, the owner runs `d3nexus landing-queue reorder --order <list> --confirm-text "<words>"`.
-- **Optional `--explain-llm`:** After the deterministic engine produces facts, optionally dispatches a read-only Role 2.1 prompt (`dev_config.py resolve ai_architect_reviewer --mode read-only`) strictly to narrate semantic conflicts between overlapping diffs. It cannot override dependency or starvation rules, fails open to the deterministic table if quota is exhausted, and never runs automatically.
+- **Optional `--explain-llm`:** After the deterministic engine produces facts, optionally dispatches a read-only Role 2.1 prompt via `scripts/dev_config.py dispatch --persona ai_architect_reviewer --mode read-only` (never raw `agy`) strictly to narrate semantic conflicts between overlapping diffs. It cannot override dependency or starvation rules, fails open to the deterministic table if quota is exhausted, and never runs automatically.
 
 ## Affected Skills, Scripts, and Pinned Tests
 
@@ -364,7 +364,7 @@ When any epic `X` finishes landing (`LANDED`) while waiting epic `Y` was depende
 | `skills/quality_check/resources/scripts/_host_heavy_semaphore.py` | Unify `resolve_lock_dir()` with `persona_config.get_real_home()` `/antigravity_homes/` stripping; add `acquire_heavy_gate_turn()` + holder metadata; extend `preflight_low_swap_disk()` with unconditional `D3NEXUS_GATE_MIN_FREE_DISK_GB` (`20.0` GiB default for `epic`/`release`) and optional `D3NEXUS_GATE_MIN_FREE_MEMORY_GB` |
 | `skills/quality_check/resources/scripts/verify_polyglot_registry.py` | Acquire `heavy_gate_turn.lock` for `epic`/`release` `--execute`; call `preflight_low_swap_disk()`; track `start_base_sha` vs `end_base_sha` and emit `BASE_MOVED_DURING_RUN` (Obs `2538`); stamp `base_mode` and `landing_certified` on `gate4_receipt.json`; enforce `pinned_base_not_landing_certified` in `mark_gate4_complete` and `finalize_pre_review` (allowing upgrade in place only when `rev(base_branch) == base_sha`); warn on `--plan` when a heavy capability embeds `{base_ref}` (`L3816,4430`) |
 | `skills/quality_check/resources/scripts/_capability_cache.py` | Store `base_sha` in record metadata and report `base_ref_moved` distinctly on miss (zero cache-key weakening) |
-| `skills/finishing-a-development-branch/resources/scripts/integrate_branch.py` | In `cmd_land`: acquire `queue.lock`, enforce `active_turn` ownership (exit `3` on collision unless owner `--break-turn --confirm-text`), refuse `base_mode == "pinned"` or `landing_certified is not True`, export `D3NEXUS_LANDING_TOKEN`, mark `LANDED` and update `pass_over_count` post-merge |
+| `skills/finishing-a-development-branch/resources/scripts/integrate_branch.py` | In `cmd_land`: acquire `queue.lock`, enforce `active_turn` ownership (exit `3` on collision unless owner `--break-turn --confirm-text`), refuse `base_mode == "pinned"`, `landing_certified is False`, or `base_moved_during_run is True`, export `D3NEXUS_LANDING_TOKEN` to `git merge` via `extra_env`, mark `LANDED` and update `pass_over_count` post-merge |
 | `skills/sync-shared-contracts/resources/scripts/sync_contracts.py` | Fix Obs `2533` (`pre_acknowledged_live_snapshot` in `cmd_diff_check`), Obs `2534` (trunk fallback matching `resolve_default_base_ref`), Obs `2629` (stale-snapshot tracked-file warning in `cmd_ack`), and base-branch guard (`--allow-on-base` for Unit 0) |
 | `skills/impact-analysis/resources/scripts/check_code_impact.py` | Add `base_mode` field to JSON/Markdown output; classify divergent files into `code` vs `hot_shared_doc` without suppressing divergence or changing exit code |
 
@@ -391,7 +391,7 @@ Grep of `tests/` and skill test suites confirms these suites assert adjacent con
 - `skills/finishing-a-development-branch/resources/scripts/test_integrate_branch.py` & `tests/test_rbc_land_drops_target.py` — exercise `cmd_land`.
 - `skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py` & `tests/test_ohk_cmr_and_contracts.py` — exercise `cmd_diff_check` and `cmd_ack`.
 - `skills/impact-analysis/resources/scripts/test_check_code_impact.py` & `tests/test_asdl_check_code_impact_integration.py` — assert `check_code_impact.py` report format and exit code.
-- `tests/test_lte_skill_mass.py` — byte-cap check on selected `SKILL.md` files (note `skills/dev-implementation/SKILL.md` is currently `38,394` bytes, `dev-lifecycle/SKILL.md` is `19,884` bytes; put detailed procedures in `references/`).
+- `tests/test_ob2_docs_hygiene_integration.py` & `tests/test_tto_docs_and_slimming.py` — enforce `dev-designer/SKILL.md <= 22528` bytes, `dev-implementation/SKILL.md <= 4470` words, and `dev-lifecycle/SKILL.md <= 2500` words (`tests/test_lte_skill_mass.py` guards `task-observer` and `subagent-driven-development`).
 
 ## Concurrency Audit and Worst-Case Numeric Bounds
 

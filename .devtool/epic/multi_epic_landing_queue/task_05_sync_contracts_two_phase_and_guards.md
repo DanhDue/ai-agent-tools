@@ -27,12 +27,12 @@ review_tier: "full"
 1. **Obs `2533` — Accept unchanged pre-acknowledged live snapshot in `cmd_diff_check`:**
    - Inside Satellite mode evaluation (`sync_contracts.py:3060-3075`), when mapped source files changed and `base_d_info` exists with `base_d_info.get("snapshot_id") == live_snapshot_id` and `head_d_info == base_d_info`, mark `domain_covered = True` with `domain_proof = "pre_acknowledged_live_snapshot"`.
    - Keep strict failure whenever `base_d_info["snapshot_id"] != live_snapshot_id` (zero check weakening).
-2. **Obs `2534` — Trunk fallback when configured `base_ref` is missing locally:**
-   - In `cmd_diff_check` (`L2525-L2545`), when the caller did not pass an explicit `--base-ref` and `head_map_data["base_ref"]` does not resolve locally, probe trunk refs using the same fallback chain as `verify_polyglot_registry.resolve_default_base_ref` (`origin/HEAD` ancestor-aware, then sole local `develop` or `main`, or the trunk `HEAD` forked from). Still fail closed `BLOCKED` (exit `2`) when ambiguous or absent, and fail closed when an explicit `--base-ref` does not resolve.
+2. **Obs `2534` — Trunk fallback when configured standard trunk `base_ref` is missing locally:**
+   - In `cmd_diff_check` (`L2525-L2545`), when the caller did not pass an explicit `--base-ref` and `head_map_data["base_ref"]` is a standard trunk name (`{"develop", "main", "master"}` or `origin/<trunk>`) that does not resolve locally, probe trunk refs using the same fallback chain as `verify_polyglot_registry.resolve_default_base_ref` (`origin/HEAD` ancestor-aware, then sole local `develop` or `main`, or the trunk `HEAD` forked from). Still fail closed `BLOCKED` (exit `2`) when ambiguous, absent, when an explicit `--base-ref` does not resolve, or when a non-trunk configured `base_ref` (e.g., `"nonexistent_branch_12345"` in `test_sync_contracts.py:1505-1531` `test_cdg_fr_02_unresolvable_base_ref_unlinked_domain_or_broken_topology`) fails to resolve.
 3. **Obs `2629` — Stale tracked snapshot warning after `cmd_ack`:**
    - After `save_sync_state_atomic`, when `prev_snapshot_id` existed and differs from `current_snapshot_id`, scan tracked files (`git ls-files -z`, excluding `.devtool/archive/`, `*.log`, and `.agents/contract_sync.json`) for the literal `prev_snapshot_id` string and emit `WARNING: STALE_SNAPSHOT_REFERENCES:` on `stderr` listing each path (e.g., stale committed briefs).
 4. **Base-branch guard on `cmd_ack` (Obs `2533`):**
-   - Refuse running `cmd_ack` directly while `HEAD` is on a base branch (`develop`, `main`, or configured `base_ref`) with exit `1`, unless `--allow-on-base` is explicitly passed (for Unit 0 contract landings).
+   - Refuse running `cmd_ack` directly while `HEAD` is on a base branch (`develop`, `main`, or configured `base_ref`) with exit `1`, unless `--allow-on-base` is explicitly passed (for Unit 0 contract landings). Non-git fixtures or detached `HEAD` (where `git symbolic-ref --quiet --short HEAD` returns non-zero) are unaffected.
    - Never add or recommend `--all-rfcs`.
 
 ## Impact Analysis & Blast Radius
@@ -47,18 +47,20 @@ review_tier: "full"
 
 Allowed files:
 - `skills/sync-shared-contracts/resources/scripts/sync_contracts.py`
+- `skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py`
+- `tests/test_asdl_sync_contracts_integration.py`
+- `tests/test_ohk_cmr_and_contracts.py`
 - `tests/test_mlq_sync_contracts_integration.py` (new)
 
 Read-only context:
 - `skills/quality_check/resources/scripts/verify_polyglot_registry.py`
-- `skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py`
-- `tests/test_ohk_cmr_and_contracts.py`
 
 ## Decisions Already Made
 
 - **Source (`skills/sync-shared-contracts/resources/scripts/sync_contracts.py:3064-3070`)**: Currently `was_added_or_updated = (base_d_info is None) or (head_d_info != base_d_info)` and `snapshot_matched = head_d_info.get("snapshot_id") == live_snapshot_id`. Add the exact `elif` branch for `base_d_info is not None and head_d_info == base_d_info and base_d_info.get("snapshot_id") == live_snapshot_id` -> `domain_proof = "pre_acknowledged_live_snapshot"`.
-- **Source (`skills/quality_check/resources/scripts/verify_polyglot_registry.py:1465-1538`)**: Reuse `resolve_default_base_ref` semantics (via import or clean shared helper without upward lifecycle deps) only when `--base-ref` is omitted and configured `base_ref` is missing locally.
+- **Source (`skills/quality_check/resources/scripts/verify_polyglot_registry.py:1465-1538`)**: Reuse `resolve_default_base_ref` semantics (via import or clean shared helper without upward lifecycle deps) only when `--base-ref` is omitted and a configured standard trunk `base_ref` (`{"develop", "main", "master"}` or `origin/<trunk>`) is missing locally; non-trunk unresolvable values stay `BLOCKED` (exit `2`, preserving `test_sync_contracts.py:1505-1531` `test_cdg_fr_02`).
 - **New contract (`sync_contracts.py cmd_ack`)**: Add `--allow-on-base` CLI flag (default `False`). Check `git symbolic-ref --quiet --short HEAD` against `{"develop", "main"}` plus configured `contract_map.json` `base_ref` when present. Emit `WARNING: STALE_SNAPSHOT_REFERENCES:` to `stderr` after writing the updated watermark whenever tracked files still embed `prev_snapshot_id`.
+- **Fixture amendment policy**: Only pass `--allow-on-base` on intentional base-branch fixture setup `ack` calls before branching — `skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py` (`L704, L1004, L1190, L1374`; keep `test_cdg_fr_02` and non-git tests unchanged), `tests/test_asdl_sync_contracts_integration.py` (`L206, L401, L436, L553, L575, L661, L676, L804, L828, L873, L884, L950, L972, L982`), and `tests/test_ohk_cmr_and_contracts.py` (`L444, L566`). No assertion is weakened or deleted.
 
 ### BDD SCENARIOS
 
@@ -89,7 +91,7 @@ Scenario: [MLQ-AR-05] [Tier C - Integration] sync_contracts ack warns on stale t
 | V2 | RED | `python3 -m pytest -q --tb=short tests/test_mlq_sync_contracts_integration.py::test_mlq_ar_05_ack_base_guard_and_stale_ref_warning` | exit 1; contains "FAILED" | — |
 | V3 | GREEN | `python3 -m pytest -q --tb=short tests/test_mlq_sync_contracts_integration.py` | exit 0; contains "passed" | — |
 | V4 | REGRESSION | `python3 -m pytest -q --tb=short skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py tests/test_ohk_cmr_and_contracts.py tests/test_asdl_sync_contracts_integration.py` | exit 0; contains "passed" | — |
-| V5 | TIER-B | `ruff format --check skills/sync-shared-contracts/resources/scripts/sync_contracts.py tests/test_mlq_sync_contracts_integration.py && ruff check skills/sync-shared-contracts/resources/scripts/sync_contracts.py tests/test_mlq_sync_contracts_integration.py && mypy --ignore-missing-imports skills/sync-shared-contracts/resources/scripts/sync_contracts.py tests/test_mlq_sync_contracts_integration.py` | exit 0 | — |
+| V5 | TIER-B | `ruff format --check skills/sync-shared-contracts/resources/scripts/sync_contracts.py skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py tests/test_asdl_sync_contracts_integration.py tests/test_ohk_cmr_and_contracts.py tests/test_mlq_sync_contracts_integration.py && ruff check skills/sync-shared-contracts/resources/scripts/sync_contracts.py skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py tests/test_asdl_sync_contracts_integration.py tests/test_ohk_cmr_and_contracts.py tests/test_mlq_sync_contracts_integration.py && mypy --ignore-missing-imports skills/sync-shared-contracts/resources/scripts/sync_contracts.py skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py tests/test_asdl_sync_contracts_integration.py tests/test_ohk_cmr_and_contracts.py tests/test_mlq_sync_contracts_integration.py` | exit 0 | — |
 | V6 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_mlq_sync_contracts_integration.py --junitxml=build/test-results/task_05_mlq.xml` | exit 0; results build/test-results/task_05_mlq.xml | — |
 
 ## Stop and Report If
