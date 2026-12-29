@@ -123,7 +123,7 @@ Rows 4 and 5 only. **MANDATORY: read [references/entry-point-and-resume.md](refe
 
 5. Bootstrap worktree via `bootstrap_worktree.sh` (installs Python extras/dev groups via `uv sync --all-extras`, Gradle/Tuist/npm/cargo check; CoW-seeds `.venv`, `node_modules`/`.dart_tool`, `target`/`.gradle`/`secureFiles` via `_worktree_storage.py bootstrap-seed`, exit 3 below disk floor; `verify_polyglot_registry.py` injects `UV_NO_SYNC=1`; `run_task_checks.py`, `verify_polyglot_registry.py`, and `agy_dispatch.py` inject `build_isolated_python_env()`). Run manual commands via `python3 "$D3NEXUS_KIT"/scripts/_worktree_storage.py exec --worktree "$WORKTREE_ROOT" -- <cmd>` (raw `UV_NO_SYNC=1 PYTHONPATH="$WORKTREE_ROOT/src"` loads no isolation shim).
 6. Never copy build caches by hand ([notes](references/entry-point-and-resume.md#worktree-bootstrap-notes)).
-7. **Init 2-Slot Pool** (symlinks `node_modules`/`.venv`/`Pods`, CoW `target`/`.gradle`/`.build`/`.astro`/`.dart_tool`; reclaim via `d3nexus worktree-gc`):
+7. **Init 2-Slot Pool** (`PoolWorkspaceStrategy`: symlinks `node_modules`/`.venv`/`Pods`, CoW `target`/`.gradle`/`.build`/`.astro`/`.dart_tool`; reclaim via `d3nexus worktree-gc`):
    ```bash
    python3 "$SKILL_DIR"/resources/scripts/manage_worker_pool.py init --epic-dir <epic_dir> --epic-slug <epic_slug>
    ```
@@ -270,7 +270,7 @@ Resolve candidate SHA (`git rev-parse HEAD`) on a clean tree:
    Must exit 0: every scenario in `bdd_scenarios.md` (legacy `bdd_scenarios.en.md`) is covered by at least one passing integration test. `--roots` and `--ids` accept space- or comma-separated values.
 5. **Quality check.** Run `@quality_check` on the same SHA:
    - **Inputs**: `profile`: `"epic"`, `base_ref`: `<base_pin_sha>` (Pre-Review) or live `develop` (Gate 4), `repository_sha`: `HEAD`.
-   - Only `PASS` on that exact SHA qualifies for Gate 4 `🟢 LGTM`. Review round 1 requires an `epic` receipt for `HEAD` (`--no-receipt-check` bypasses). Mark Pre-Review via `--mark-pre-review-complete` (`base_mode: "pinned"`, `landing_certified: false`); mark live-base Gate 4 via:
+   - Only an aggregated verdict of **PASS** on that exact SHA qualifies for Gate 4 `🟢 LGTM`. Review round 1 requires an `epic` receipt for `HEAD` (`--no-receipt-check` bypasses). Mark Pre-Review via `--mark-pre-review-complete` (`base_mode: "pinned"`, `landing_certified: false`); mark live-base Gate 4 via:
      ```bash
      python3 skills/quality_check/resources/scripts/verify_polyglot_registry.py --mark-gate4-complete --base-ref <base_ref>
      ```

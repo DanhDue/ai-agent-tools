@@ -122,7 +122,7 @@ When the Pre-Review Gate (`audit_epic.py`, traceability, `--profile epic`) passe
 **Gate 4 Machine Acceptance Criteria:**
 Gate 4 grants `🟢 LGTM` only when:
 1. `audit_epic.py --require-proof` exits 0 (committed evidence matches Verification tables, DoD checkboxes ticked, graders disclosed, no unauthorised existing-test change) beside a passing `d3nexus prove-tests` receipt ([proof, lock, flag](../dev-implementation/references/gate4-semantic-integrity.md)).
-2. `check_bdd_traceability.py tests --results` exits 0.
+2. `check_bdd_traceability.py tests --results` (result-based traceability) exits 0.
 3. `@quality_check` returns aggregated verdict of **PASS** with `profile: "epic"` against `<base_ref>` bound to candidate `repository_sha`, certified via `--mark-gate4-complete`, or `--finalize-pre-review` when only metadata changed.
 
 Gate 4 conditions:

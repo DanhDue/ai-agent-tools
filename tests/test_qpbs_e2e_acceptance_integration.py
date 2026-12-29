@@ -563,6 +563,7 @@ def test_qpbs_hp_05_verify_section58_and_e2e_acceptance(tmp_path: Path) -> None:
             str(sat_dir),
             "--domain",
             "nexus",
+            "--allow-on-base",
             "--rfc",
             "RFC-001",
             "RFC-002",

@@ -51,6 +51,8 @@ Allowed files:
 - `tests/test_asdl_sync_contracts_integration.py` (amend) — pass --allow-on-base on intentional base-branch fixture setup ack calls
 - `tests/test_ohk_cmr_and_contracts.py` (amend) — pass --allow-on-base on intentional base-branch fixture setup ack calls
 - `tests/test_mlq_sync_contracts_integration.py` (new)
+- `tests/test_qpbs_storage_bootstrap_and_rfc_cli_integration.py` (amend) — pass --allow-on-base on intentional base-branch fixture setup ack calls
+- `tests/test_qpbs_e2e_acceptance_integration.py` (amend) — pass --allow-on-base on intentional base-branch fixture setup ack calls
 
 Read-only context:
 - `skills/quality_check/resources/scripts/verify_polyglot_registry.py`
