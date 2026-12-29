@@ -1,13 +1,13 @@
 ---
 id: "task_04_integrate_branch_turn_enforcement"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "multi-epic-landing-queue"
 dueDate: null
 created: "2026-12-29T15:45:00+07:00"
-modified: "2026-12-29T15:45:00+07:00"
-completedAt: null
+modified: "2026-12-29T12:41:58Z"
+completedAt: "2026-12-29T12:41:58Z"
 labels: ["concurrency", "architecture", "safety"]
 order: "04"
 review_tier: "full"
@@ -17,9 +17,9 @@ review_tier: "full"
 
 ## Epic Reference
 
-- **HLD**: [multi_epic_landing_queue.md](../epic/multi_epic_landing_queue/multi_epic_landing_queue.md)
-- **Source Spec**: [2026-12-29-multi-epic-landing-queue-design.md](../epic/multi_epic_landing_queue/2026-12-29-multi-epic-landing-queue-design.md)
-- **BDD Suite**: [bdd_scenarios.md](../epic/multi_epic_landing_queue/bdd_scenarios.md)
+- **HLD**: [multi_epic_landing_queue.md](../../epic/multi_epic_landing_queue/multi_epic_landing_queue.md)
+- **Source Spec**: [2026-12-29-multi-epic-landing-queue-design.md](../../epic/multi_epic_landing_queue/2026-12-29-multi-epic-landing-queue-design.md)
+- **BDD Suite**: [bdd_scenarios.md](../../epic/multi_epic_landing_queue/bdd_scenarios.md)
 - **LCD**: `LCD-1`
 
 ## Requirement Analysis
@@ -106,13 +106,13 @@ Scenario: [MLQ-FR-04] [Tier C - Integration] Failed git merge in cmd_land rolls 
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 01](../epic/multi_epic_landing_queue/task_01_landing_queue_core_cli_and_hooks.md), [Task 03](../epic/multi_epic_landing_queue/task_03_verify_runner_pin_mode_and_cache_diag.md)
+- Blocked by: [Task 01](../../epic/multi_epic_landing_queue/task_01_landing_queue_core_cli_and_hooks.md), [Task 03](../../epic/multi_epic_landing_queue/task_03_verify_runner_pin_mode_and_cache_diag.md)
 
 ## Definition of Done
 
-- [ ] `cmd_land` enforces `active_turn` ownership, supports ephemeral empty-queue landings, and logs owner `--break-turn --confirm-text` overrides (V1, V3, V4, V6)
-- [ ] `cmd_land` and `_has_valid_post_rebase_receipt()` refuse `base_mode: "pinned"`, `landing_certified: false`, and `base_moved_during_run: true` receipts (exit `3` / `False`) while staying backward-compatible with legacy receipts (V1, V3, V6)
-- [ ] `git(..., extra_env=...)` passes `D3NEXUS_LANDING_TOKEN` cleanly to `git merge` without mutating `os.environ` or leaking to logs; failed merges roll `LANDING` back to `AWAITING_OWNER` (V2, V3, V6)
-- [ ] Successful landings mark `LANDED`, update `pass_over_count`, prune `pins/<epic>.json`, and clear `active_turn` (V3, V6)
-- [ ] Regression suites and `TIER-B` checks pass cleanly (V4, V5)
+- [x] `cmd_land` enforces `active_turn` ownership, supports ephemeral empty-queue landings, and logs owner `--break-turn --confirm-text` overrides (V1, V3, V4, V6) — V1 RED exit 1; V3 exit 0, 7 passed; V4 exit 0, 58 passed; V6 exit 0, 7 passed
+- [x] `cmd_land` and `_has_valid_post_rebase_receipt()` refuse `base_mode: "pinned"`, `landing_certified: false`, and `base_moved_during_run: true` receipts (exit `3` / `False`) while staying backward-compatible with legacy receipts (V1, V3, V6) — V1 RED exit 1; V3 exit 0, 7 passed; V6 exit 0, 7 passed
+- [x] `git(..., extra_env=...)` passes `D3NEXUS_LANDING_TOKEN` cleanly to `git merge` without mutating `os.environ` or leaking to logs; failed merges roll `LANDING` back to `AWAITING_OWNER` (V2, V3, V6) — V2 RED exit 1; V3 exit 0, 7 passed; V6 exit 0, 7 passed
+- [x] Successful landings mark `LANDED`, update `pass_over_count`, prune `pins/<epic>.json`, and clear `active_turn` (V3, V6) — V3 exit 0, 7 passed; V6 exit 0, 7 passed
+- [x] Regression suites and `TIER-B` checks pass cleanly (V4, V5) — V4 exit 0, 58 passed; V5 exit 0, ruff format/check + mypy clean
 - [ ] Human review of `task_04` diff completes (Gate 5)
