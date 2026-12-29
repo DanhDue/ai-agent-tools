@@ -178,6 +178,24 @@ def unavailable_reason() -> str | None:
     return reason
 
 
+def _quote_node_option(token: str) -> str:
+    """Format a `NODE_OPTIONS` token using Node-compatible double quotes when needed."""
+
+    def _escape(value: str) -> str:
+        escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{escaped}"'
+
+    if not token:
+        return '""'
+    if not any(ch.isspace() or ch in ('"', "\\", "'") for ch in token):
+        return token
+    if token.startswith("-") and "=" in token:
+        flag, value = token.split("=", 1)
+        if flag and not any(ch.isspace() or ch in ('"', "\\", "'") for ch in flag):
+            return f"{flag}={_escape(value)}"
+    return _escape(token)
+
+
 def _strip_node_preload_options(raw: str) -> str | None:
     """Remove preload/loader flags from `NODE_OPTIONS`; return None when empty or malformed."""
     try:
@@ -196,7 +214,7 @@ def _strip_node_preload_options(raw: str) -> str | None:
             continue
         kept.append(tok)
         idx += 1
-    return shlex.join(kept) if kept else None
+    return " ".join(_quote_node_option(tok) for tok in kept) if kept else None
 
 
 def clean_environment(env: Mapping[str, str], cli: str) -> dict[str, str]:

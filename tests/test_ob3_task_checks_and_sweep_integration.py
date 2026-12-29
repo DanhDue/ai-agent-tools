@@ -729,6 +729,8 @@ def test_ob3_load_module_from_path_missing_file_raises_module_not_found(
             ("audit_epic", "skills/dev-implementation/resources/scripts/audit_epic.py"),
             ("run_task_checks", "skills/dev-implementation/resources/scripts/run_task_checks.py"),
             ("prove_epic_tests", "skills/dev-implementation/resources/scripts/prove_epic_tests.py"),
+            ("manage_worker_pool", "skills/dev-implementation/resources/scripts/manage_worker_pool.py"),
+            ("task_contract", "skills/dev-implementation/resources/scripts/task_contract.py"),
             ("run_scenarios", "evals/claim-evidence-rules/run_scenarios.py"),
         ]
         for label, rel in targets:
@@ -764,6 +766,70 @@ def test_ob3_load_module_from_path_missing_file_raises_module_not_found(
             str(missing_dir),
             str(missing_search),
         ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr + proc.stdout
+
+
+def test_resolve_prerequisite_epic_dirs_without_sys_path(tmp_path: Path) -> None:
+    """resolve_prerequisite_epic_dirs loads co-located sync_task_status without relying on sys.path."""
+    wt_a = tmp_path / "wt_a"
+    wt_b = tmp_path / "wt_b"
+    _copy_kit_tree(wt_a)
+    _copy_kit_tree(wt_b)
+
+    repo = tmp_path / "repo"
+    prereq_dir = repo / ".devtool" / "epic" / "prereq_dir_name"
+    prereq_dir.mkdir(parents=True)
+    (prereq_dir / "prereq_dir_name.md").write_text(
+        "# Prereq Epic\n\n- **Epic**: `custom-prereq-slug`\n",
+        encoding="utf-8",
+    )
+    current_dir = repo / ".devtool" / "epic" / "current_epic"
+    current_dir.mkdir(parents=True)
+    hld_text = "# Current Epic\n\n- **Depends on epic**: custom-prereq-slug\n"
+    (current_dir / "current_epic.md").write_text(hld_text, encoding="utf-8")
+
+    driver = textwrap.dedent(
+        """\
+        import importlib.util
+        import sys
+        from pathlib import Path
+
+        wt_a = Path(sys.argv[1]).resolve()
+        wt_b = Path(sys.argv[2]).resolve()
+        repo = Path(sys.argv[3]).resolve()
+        rel = Path("skills/dev-implementation/resources/scripts")
+
+        def load(name: str, path: Path):
+            spec = importlib.util.spec_from_file_location(name, path)
+            assert spec is not None and spec.loader is not None
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[name] = mod
+            spec.loader.exec_module(mod)
+            return mod
+
+        # Seed a stale sync_task_status from wt_a.
+        load("sync_task_status", wt_a / rel / "sync_task_status.py")
+        # Load task_contract from wt_b and drop wt_b's scripts dir from sys.path.
+        tc_b = load("task_contract_b", wt_b / rel / "task_contract.py")
+        scripts_b = str((wt_b / rel).resolve())
+        sys.path[:] = [p for p in sys.path if p != scripts_b and str(wt_a) not in p]
+        before_path = list(sys.path)
+
+        hld_text = (repo / ".devtool" / "epic" / "current_epic" / "current_epic.md").read_text(encoding="utf-8")
+        dirs, errors = tc_b.resolve_prerequisite_epic_dirs(repo, hld_text, "current_epic")
+        assert errors == [], errors
+        assert dirs == ["prereq_dir_name"], dirs
+        assert sys.path == before_path, f"sys.path leaked: {sys.path}"
+        loaded_sync = sys.modules["sync_task_status"]
+        assert Path(loaded_sync.__file__).resolve().is_relative_to(wt_b), loaded_sync.__file__
+        """
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", driver, str(wt_a), str(wt_b), str(repo)],
         capture_output=True,
         text=True,
         check=False,

@@ -8,6 +8,7 @@ task identically. Python 3 standard library only.
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -19,7 +20,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
@@ -29,6 +30,57 @@ import _stack_lifecycle_registry as registry
 from _epic_docs import is_task_markdown, iter_task_files, resolve_epic_doc
 from check_bdd_traceability import covers_of, extract_covers_ids, iter_unfenced_lines
 from result_reports import Case, belongs, duplicate_cases, verdicts
+
+
+def _module_origin_matches(mod: Any, target: Path) -> bool:
+    mod_file = getattr(mod, "__file__", None)
+    if not isinstance(mod_file, str) or not mod_file:
+        return False
+    try:
+        return Path(mod_file).resolve() == target.resolve()
+    except OSError:
+        return False
+
+
+def _load_module_from_path(
+    name: str,
+    module_path: Path,
+    *,
+    search_dirs: Sequence[Path] = (),
+) -> Any:
+    resolved = module_path.resolve()
+    if not resolved.is_file():
+        raise ModuleNotFoundError(f"No module named {name!r}", name=name)
+    existing = sys.modules.get(name)
+    if existing is not None and _module_origin_matches(existing, resolved):
+        return existing
+    added_dirs: list[str] = []
+    for candidate_dir in (resolved.parent, *search_dirs):
+        dir_str = str(candidate_dir.resolve())
+        if dir_str not in sys.path:
+            sys.path.insert(0, dir_str)
+            added_dirs.append(dir_str)
+    try:
+        spec = importlib.util.spec_from_file_location(name, resolved)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"cannot load module {name!r} from {resolved}")
+        mod = importlib.util.module_from_spec(spec)
+        prev = sys.modules.get(name)
+        sys.modules[name] = mod
+        try:
+            spec.loader.exec_module(mod)
+        except Exception:
+            if prev is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = prev
+            raise
+        return mod
+    finally:
+        for dir_str in reversed(added_dirs):
+            while dir_str in sys.path:
+                sys.path.remove(dir_str)
+
 
 PHASES = ("RED", "MEASURE", "GREEN", "REGRESSION", "TIER-B", "TIER-C")
 HEADER = ["ID", "Phase", "Command", "Expect", "Needs"]
@@ -1930,7 +1982,9 @@ def resolve_prerequisite_epic_dirs(
     root: Path, hld_text: str, current_epic_dir: str | None = None
 ) -> tuple[list[str], list[str]]:
     """Perform depth-first topological resolution of prerequisite epics across .devtool/epic/."""
-    import sync_task_status
+    sync_task_status: Any = _load_module_from_path(
+        "sync_task_status", _SCRIPTS_DIR / "sync_task_status.py"
+    )
 
     ordered_dirs: list[str] = []
     errors: list[str] = []

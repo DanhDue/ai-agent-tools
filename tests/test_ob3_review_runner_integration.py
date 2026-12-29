@@ -248,6 +248,32 @@ def test_ob3_ec_02_sandbox_strips_node_options_preload() -> None:
     assert "NODE_OPTIONS" not in cleaned_malformed
 
 
+def test_sandbox_strips_node_options_preserves_double_quoted_spaces() -> None:
+    """Kept NODE_OPTIONS tokens with spaces use Node-compatible double quotes, never POSIX single quotes."""
+    spaced_env = {
+        "NODE_OPTIONS": (
+            '--require /tmp/a.cjs --title="my app" --max-old-space-size=4096'
+        )
+    }
+    cleaned = reviewer_sandbox.clean_environment(spaced_env, "claude")
+    assert cleaned["NODE_OPTIONS"] == '--title="my app" --max-old-space-size=4096'
+    assert "'" not in cleaned["NODE_OPTIONS"]
+
+    escaped_env = {
+        "NODE_OPTIONS": '--import=/tmp/b.mjs --title="say \\"hi\\"" "extra arg"'
+    }
+    cleaned_escaped = reviewer_sandbox.clean_environment(escaped_env, "kiro")
+    assert cleaned_escaped["NODE_OPTIONS"] == '--title="say \\"hi\\"" "extra arg"'
+
+    apostrophe_env = {"NODE_OPTIONS": '--loader /tmp/c.mjs --title="O\'Brien"'}
+    cleaned_apostrophe = reviewer_sandbox.clean_environment(apostrophe_env, "kiro")
+    assert cleaned_apostrophe["NODE_OPTIONS"] == '--title="O\'Brien"'
+
+    backslash_env = {"NODE_OPTIONS": '--require /tmp/d.cjs --title="a\\\\b"'}
+    cleaned_backslash = reviewer_sandbox.clean_environment(backslash_env, "claude")
+    assert cleaned_backslash["NODE_OPTIONS"] == '--title="a\\\\b"'
+
+
 def test_ob3_st_01_dirty_checkout_linked_worktree_hint(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

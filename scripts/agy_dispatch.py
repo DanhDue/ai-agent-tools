@@ -356,12 +356,28 @@ class _AttemptLogStream:
         self._fh: Any = None
         self._at_line_start = True
         self._last_stream = ""
+        self._pending: dict[str, str] = {}
         self._profile_re: re.Pattern[str] | None = _exposure.profile_pattern()
 
     def _redact(self, text: str) -> str:
         if self._profile_re is None or not text:
             return text
         return self._profile_re.sub("<profile>", text)
+
+    def _flush_pending_locked(self) -> None:
+        if self._fh is None:
+            return
+        for sid, partial in list(self._pending.items()):
+            if not partial:
+                continue
+            if not self._at_line_start and self._last_stream != sid:
+                self._fh.write("\n")
+            self._fh.write(self._redact(partial))
+            if not partial.endswith("\n"):
+                self._fh.write("\n")
+            self._at_line_start = True
+            self._last_stream = sid
+        self._pending.clear()
 
     def open_file(self) -> None:
         self._log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -383,11 +399,22 @@ class _AttemptLogStream:
         if not text or self._fh is None:
             return
         with self._lock:
+            buffered = self._pending.get(stream_id, "") + text
+            if "\n" not in buffered:
+                self._pending[stream_id] = buffered
+                return
+            cut = buffered.rfind("\n") + 1
+            complete = buffered[:cut]
+            remainder = buffered[cut:]
+            if remainder:
+                self._pending[stream_id] = remainder
+            else:
+                self._pending.pop(stream_id, None)
             if not self._at_line_start and self._last_stream != stream_id:
                 self._fh.write("\n")
-            self._fh.write(self._redact(text))
+            self._fh.write(self._redact(complete))
             self._fh.flush()
-            self._at_line_start = text.endswith("\n")
+            self._at_line_start = True
             self._last_stream = stream_id
 
     def finish(
@@ -401,6 +428,7 @@ class _AttemptLogStream:
         if self._fh is None:
             return
         with self._lock:
+            self._flush_pending_locked()
             if not self._at_line_start:
                 self._fh.write("\n")
             self._fh.write(self._redact(f"agy-profile={self._profile_label}\n"))
@@ -415,10 +443,14 @@ class _AttemptLogStream:
             self._at_line_start = True
 
     def close(self) -> None:
-        if self._fh is not None:
-            with contextlib.suppress(OSError):
-                self._fh.close()
-            self._fh = None
+        with self._lock:
+            if self._fh is not None:
+                with contextlib.suppress(OSError):
+                    self._flush_pending_locked()
+                    self._fh.flush()
+                with contextlib.suppress(OSError):
+                    self._fh.close()
+                self._fh = None
 
 
 @contextlib.contextmanager
@@ -1762,6 +1794,33 @@ def read_only_box(
     return contextlib.nullcontext((argv, env))
 
 
+def _attempt_abort_flags(
+    rc: int, err: str, abort_reasons: Sequence[str]
+) -> tuple[bool, bool, bool, bool]:
+    """Return `(is_low_disk, is_idle_stall, is_timeout, is_signal_or_abort)` with strict precedence."""
+    is_low_disk = (
+        "low_disk" in abort_reasons
+        or "disk_check_failed" in abort_reasons
+        or (rc == 1 and "agy-low-disk-abort=1" in err)
+    )
+    is_idle_stall = "idle_stall_timeout" in abort_reasons or (
+        rc == 124 and err.startswith("idle_stall_timeout:")
+    )
+    is_timeout = "timeout" in abort_reasons or (
+        rc == 124 and err.startswith("Process timeout:")
+    )
+    is_signal_or_abort = (
+        is_low_disk
+        or is_idle_stall
+        or is_timeout
+        or bool(abort_reasons)
+        or rc == 124
+        or rc in _SIGNAL_EXIT_CODES
+        or rc < 0
+    )
+    return is_low_disk, is_idle_stall, is_timeout, is_signal_or_abort
+
+
 def _dispatch_direct_non_pool(
     binding: PersonaBinding,
     mode: str,
@@ -1846,16 +1905,17 @@ def _dispatch_direct_non_pool(
             _restore_worker_signal_handlers(installed_sig, prev_sig)
 
         exec_ivs: tuple[tuple[str, str], ...] = ((attempt_start_iso, attempt_end_iso),)
-        is_low_disk = (
-            "low_disk" in abort_reasons
-            or "disk_check_failed" in abort_reasons
-            or (rc == 1 and "agy-low-disk-abort=1" in err)
+        is_low_disk, is_idle_stall, is_timeout, is_signal_or_abort = (
+            _attempt_abort_flags(rc, err, abort_reasons)
         )
         failure_kind = (
-            None if is_low_disk else _pc.classify_dispatch_failure(rc, out, err)
-        )
-        is_idle_stall = "idle_stall_timeout" in abort_reasons or (
-            rc == 124 and err.startswith("idle_stall_timeout:")
+            None
+            if (is_low_disk or rc == 0)
+            else (
+                "task_failure"
+                if is_signal_or_abort
+                else _pc.classify_dispatch_failure(rc, out, err)
+            )
         )
         log_stream.finish(
             exit_code=rc,
@@ -1903,13 +1963,8 @@ def _dispatch_direct_non_pool(
         status = "model_unavailable"
     else:
         status = "task_failure"
-    is_timeout = status == "task_failure" and (
-        "timeout" in abort_reasons or (rc == 124 and err.startswith("Process timeout:"))
-    )
-    is_stall = status == "task_failure" and (
-        "idle_stall_timeout" in abort_reasons
-        or (rc == 124 and err.startswith("idle_stall_timeout:"))
-    )
+    is_timeout = status == "task_failure" and is_timeout
+    is_stall = status == "task_failure" and is_idle_stall
     is_self_kill = status == "task_failure" and _detect_self_kill_suspected(
         rc,
         out=out,
@@ -2064,24 +2119,22 @@ def _run_leased_attempt(
                 _restore_worker_signal_handlers(installed_sig, prev_sig)
 
             interval = (attempt_start_iso, attempt_end_iso)
-            is_low_disk = (
-                "low_disk" in abort_reasons
-                or "disk_check_failed" in abort_reasons
-                or (rc == 1 and "agy-low-disk-abort=1" in err)
+            is_low_disk, is_idle_stall, is_timeout, is_signal_or_abort = (
+                _attempt_abort_flags(rc, err, abort_reasons)
             )
             failure_kind = (
-                None if is_low_disk else _pc.classify_dispatch_failure(rc, out, err)
+                None
+                if (is_low_disk or rc == 0)
+                else (
+                    "task_failure"
+                    if is_signal_or_abort
+                    else _pc.classify_dispatch_failure(rc, out, err)
+                )
             )
             is_quota = (
                 not is_low_disk
                 and failure_kind == "model_unavailable"
                 and _is_quota_stderr(err)
-            )
-            is_idle_stall = "idle_stall_timeout" in abort_reasons or (
-                rc == 124 and err.startswith("idle_stall_timeout:")
-            )
-            is_timeout = "timeout" in abort_reasons or (
-                rc == 124 and err.startswith("Process timeout:")
             )
             combined_out = f"{out}\n{err}"
             is_unrecognized_model = (

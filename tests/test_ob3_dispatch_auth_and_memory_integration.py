@@ -308,3 +308,261 @@ def test_ob3_auth_patterns_separated_from_model_failure_patterns(
     model_hit = any(p.search(text) for p in pc._MODEL_FAILURE_PATTERNS)
     assert auth_hit is (expected == "auth_expired")
     assert not (auth_hit and model_hit)
+
+
+def test_classify_dispatch_failure_stdout_envelope_and_abort_precedence(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Stdout auth matching checks only the CLI error envelope and supervisor aborts beat auth_expired."""
+    pc, dispatch = _mods()
+
+    early_app_log = "\n".join(
+        [
+            "Booting login screen",
+            "Please log in to continue",
+            "401 Unauthorized from mock fixture",
+            "not authenticated in preview state",
+            *[f"test output line {i}" for i in range(1, 26)],
+        ]
+    )
+    assert pc.classify_dispatch_failure(1, early_app_log, "") == "task_failure"
+
+    late_auth_stdout = "\n".join(
+        [
+            *[f"line {i}" for i in range(1, 15)],
+            "Please log in to continue",
+            "tail line",
+        ]
+    )
+    assert pc.classify_dispatch_failure(1, late_auth_stdout, "") == "auth_expired"
+
+    long_stderr_auth = "\n".join(
+        [
+            "Please log in to continue",
+            *[f"stderr detail {i}" for i in range(1, 30)],
+        ]
+    )
+    assert pc.classify_dispatch_failure(1, "", long_stderr_auth) == "auth_expired"
+
+    assert (
+        pc.classify_dispatch_failure(
+            1,
+            json.dumps({"is_error": True, "result": "OAuth session expired"}),
+            "",
+        )
+        == "auth_expired"
+    )
+    assert (
+        pc.classify_dispatch_failure(
+            1,
+            json.dumps({"error": {"message": "401 Unauthorized"}}),
+            "",
+        )
+        == "auth_expired"
+    )
+    assert (
+        pc.classify_dispatch_failure(
+            1,
+            json.dumps({"is_error": False, "result": "Please log in"}),
+            "",
+        )
+        == "task_failure"
+    )
+    assert (
+        pc.classify_dispatch_failure(
+            1,
+            json.dumps(
+                {
+                    "is_error": True,
+                    "result": "AssertionError: login form validation failed",
+                    "log": "Please log in",
+                }
+            ),
+            "",
+        )
+        == "task_failure"
+    )
+
+    for abort_rc, abort_err in (
+        (124, "Process timeout: exceeded 5s"),
+        (124, "idle_stall_timeout: stalled"),
+        (124, ""),
+        (137, "401 Unauthorized"),
+        (143, "OAuth session expired"),
+        (-15, "Please log in"),
+        (-9, "401 Unauthorized"),
+        (1, "Process timeout: exceeded 5s"),
+        (1, "idle_stall_timeout: stalled"),
+        (1, "disk_check_failed: unavailable"),
+        (1, "agy-low-disk-abort=1"),
+    ):
+        assert (
+            pc.classify_dispatch_failure(
+                abort_rc, "Please log in\n401 Unauthorized", abort_err
+            )
+            == "task_failure"
+        ), (abort_rc, abort_err)
+
+    fake_home = tmp_path / "home"
+    _seed_pool(fake_home, [("synth_a", 1)])
+    monkeypatch.setenv("REAL_HOME", str(fake_home))
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    binding = _claude_binding(pc)
+
+    app_log_result = dispatch._dispatch_direct_non_pool(
+        binding,
+        "write",
+        prompt_text="check\n",
+        cwd_path=repo,
+        log_path=tmp_path / "app_log.log",
+        extra_env=None,
+        extra_agy_args=[],
+        profile_label=_SYNTH_PROFILE,
+        launcher=lambda *_a, **_kw: (1, early_app_log, ""),
+        real_home=fake_home,
+    )
+    assert app_log_result.status == "task_failure"
+    assert app_log_result.exit_code == 1
+
+    timeout_direct = dispatch._dispatch_direct_non_pool(
+        binding,
+        "write",
+        prompt_text="check\n",
+        cwd_path=repo,
+        log_path=tmp_path / "timeout_direct.log",
+        extra_env=None,
+        extra_agy_args=[],
+        profile_label=_SYNTH_PROFILE,
+        launcher=lambda *_a, **_kw: (
+            124,
+            "Please log in to the app",
+            "Process timeout: exceeded 1s",
+        ),
+        real_home=fake_home,
+    )
+    assert timeout_direct.status == "task_failure"
+    assert timeout_direct.reason == "timeout"
+
+    orig_execute_launch = dispatch._execute_launch
+
+    def _abort_with_rc1(
+        *_a: Any, abort_reason_out: list[str] | None = None, **_kw: Any
+    ) -> tuple[int, str, str]:
+        if abort_reason_out is not None:
+            abort_reason_out.append("timeout")
+        return (1, "Please log in", "401 Unauthorized")
+
+    monkeypatch.setattr(dispatch, "_execute_launch", _abort_with_rc1)
+    try:
+        abort_direct = dispatch._dispatch_direct_non_pool(
+            binding,
+            "write",
+            prompt_text="check\n",
+            cwd_path=repo,
+            log_path=tmp_path / "abort_direct.log",
+            extra_env=None,
+            extra_agy_args=[],
+            profile_label=_SYNTH_PROFILE,
+            launcher=None,
+            real_home=fake_home,
+        )
+    finally:
+        monkeypatch.setattr(dispatch, "_execute_launch", orig_execute_launch)
+    assert abort_direct.status == "task_failure"
+    assert abort_direct.reason == "timeout"
+
+    signal_direct = dispatch._dispatch_direct_non_pool(
+        binding,
+        "write",
+        prompt_text="check\n",
+        cwd_path=repo,
+        log_path=tmp_path / "signal_direct.log",
+        extra_env=None,
+        extra_agy_args=[],
+        profile_label=_SYNTH_PROFILE,
+        launcher=lambda *_a, **_kw: (137, "Please log in", "401 Unauthorized"),
+        real_home=fake_home,
+    )
+    assert signal_direct.status == "task_failure"
+    assert signal_direct.exit_code == 137
+
+    prompt_file = tmp_path / "prompt.txt"
+    prompt_file.write_text("run\n", encoding="utf-8")
+    agy_binding = pc.PersonaBinding(
+        persona="programmer",
+        alias="hydrogen",
+        cli="agy",
+        model_id="gemini-4-hydrogen-xhigh",
+        effort="xhigh",
+        quota_pool="gemini5h",
+        fallback_alias=None,
+        sources={"alias": "test"},
+    )
+    leased_timeout = dispatch.run_on_pool(
+        agy_binding,
+        "write",
+        prompt_file=prompt_file,
+        cwd=repo,
+        log=tmp_path / "leased_timeout.log",
+        owner="test-timeout",
+        real_home=fake_home,
+        host_profile=None,
+        fetcher=_healthy_fetcher,
+        resident_probe=lambda _p: False,
+        launcher=lambda *_a, **_kw: (
+            124,
+            "Please log in to the app",
+            "Process timeout: exceeded 1s",
+        ),
+        preflight=lambda: 0,
+    )
+    assert leased_timeout.status == "task_failure"
+    assert leased_timeout.reason == "timeout"
+
+
+def test_attempt_log_stream_redacts_profile_split_across_chunks(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Partial trailing lines are buffered per stream so split profile names are redacted."""
+    _pc, dispatch = _mods()
+    fake_home = tmp_path / "home"
+    (fake_home / "antigravity_homes" / _SYNTH_PROFILE).mkdir(parents=True)
+    monkeypatch.setenv("REAL_HOME", str(fake_home))
+
+    log_path = tmp_path / "split.log"
+    first_half = _SYNTH_PROFILE[:5]
+    second_half = _SYNTH_PROFILE[5:]
+
+    with dispatch._open_attempt_log(
+        log_path,
+        first_attempt=True,
+        profile_label="worker",
+        launch_mode="direct",
+    ) as stream:
+        stream.write_chunk("stdout", f"seen {first_half}")
+        mid_text = log_path.read_text(encoding="utf-8")
+        assert first_half not in mid_text
+        assert _SYNTH_PROFILE not in mid_text
+
+        stream.write_chunk("stderr", "interleaved warning\n")
+        inter_text = log_path.read_text(encoding="utf-8")
+        assert "interleaved warning\n" in inter_text
+        assert first_half not in inter_text
+
+        stream.write_chunk("stdout", f"{second_half}/file\n")
+        completed_text = log_path.read_text(encoding="utf-8")
+        assert "seen <profile>/file\n" in completed_text
+        assert _SYNTH_PROFILE not in completed_text
+
+        stream.write_chunk("stdout", f"tail {first_half}")
+        stream.write_chunk("stdout", second_half)
+        assert first_half not in log_path.read_text(encoding="utf-8")
+        stream.finish(exit_code=0, quota_exhausted=False)
+
+    final_text = log_path.read_text(encoding="utf-8")
+    assert _SYNTH_PROFILE not in final_text
+    assert "tail <profile>\n" in final_text
+    assert "agy-exit=0\n" in final_text
