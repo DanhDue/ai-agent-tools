@@ -1,0 +1,201 @@
+{
+  "schema": 1,
+  "task": "task_02_heavy_gate_turn_and_disk_preflight",
+  "runs": {
+    "red": {
+      "head": "cf3257e653ef3d29d2ff171b0feada5bc15f8366",
+      "tree": "e46067edfc5596a42406243a36c1e17051697b65",
+      "patch_id": "f9df7cc5c797d3b387a09f4d53abf0f60c139871",
+      "started": "2026-12-29T11:49:17Z",
+      "finished": "2026-12-29T11:49:23Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_gate_turn_and_preflight_integration.py::test_mlq_hp_04_cross_profile_gate_turn_serialization",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T11:49:17Z",
+          "finished": "2026-12-29T11:49:22Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____________ test_mlq_hp_04_cross_profile_gate_turn_serialization _____________",
+            "tests/test_mlq_gate_turn_and_preflight_integration.py:164: in test_mlq_hp_04_cross_profile_gate_turn_serialization",
+            "    assert _wait_for_file(p1_ready), \"p1 did not acquire heavy_gate_turn.lock\"",
+            "E   AssertionError: p1 did not acquire heavy_gate_turn.lock",
+            "E   assert False",
+            "E    +  where False = _wait_for_file(PosixPath('/private/tmp/ag_duvthinh403/pytest-of-danhdueexoictif/pytest-1213/test_mlq_hp_04_cross_profile_g0/p1_ready'))",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mlq_gate_turn_and_preflight_integration.py::test_mlq_hp_04_cross_profile_gate_turn_serialization",
+            "1 failed in 5.09s"
+          ],
+          "output_sha256": "290fcd4d9930bddf6e494281808b5a0fac4c328c68ef6ed9b5973664b2f9a8f7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V2",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_gate_turn_and_preflight_integration.py::test_mlq_ec_03_unconditional_20gib_disk_preflight",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T11:49:22Z",
+          "finished": "2026-12-29T11:49:23Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______________ test_mlq_ec_03_unconditional_20gib_disk_preflight _______________",
+            "tests/test_mlq_gate_turn_and_preflight_integration.py:234: in test_mlq_ec_03_unconditional_20gib_disk_preflight",
+            "    blocked = sem.preflight_low_swap_disk(",
+            "E   TypeError: preflight_low_swap_disk() got an unexpected keyword argument 'gate_profile'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mlq_gate_turn_and_preflight_integration.py::test_mlq_ec_03_unconditional_20gib_disk_preflight",
+            "1 failed in 0.20s"
+          ],
+          "output_sha256": "af9626090b0b14538cfdb642b12a4a4d074ce46778f21afce73ee614f8364543",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "cf3257e653ef3d29d2ff171b0feada5bc15f8366",
+      "tree": "b14f88fda79b957e2c1b72af5737ebd66840e08b",
+      "patch_id": "1a25b8d2f1e20c5dfe523e02de1f1af39caed266",
+      "started": "2026-12-29T11:51:44Z",
+      "finished": "2026-12-29T11:52:26Z",
+      "rows": [
+        {
+          "id": "V3",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_gate_turn_and_preflight_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T11:51:44Z",
+          "finished": "2026-12-29T11:51:45Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 0.79s"
+          ],
+          "output_sha256": "b113dae2d14be4bc5bdc12a61ce44a1bf5882998a2a55d21b46bd14e16f72170",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short tests/test_gfhs_semaphore_and_estimator.py tests/test_heavy_step_budget.py tests/test_qgcch_host_pressure_bench_and_harnesses_integration.py tests/test_gfhs_fast_path_and_runner.py skills/quality_check/resources/scripts/test_validate_quality_contract.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T11:51:45Z",
+          "finished": "2026-12-29T11:52:23Z",
+          "output_tail": [
+            "........................................................................ [ 57%]",
+            "......................................................         [100%]",
+            "126 passed, 10 subtests passed in 38.62s"
+          ],
+          "output_sha256": "ddfaf9f5eeeae29000d99287c63fed4e0d7d8d6432fcd4d24b8db8ab7bc58ea6",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff format --check skills/quality_check/resources/scripts/_host_heavy_semaphore.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_mlq_gate_turn_and_preflight_integration.py && ruff check skills/quality_check/resources/scripts/_host_heavy_semaphore.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_mlq_gate_turn_and_preflight_integration.py && mypy --ignore-missing-imports skills/quality_check/resources/scripts/_host_heavy_semaphore.py skills/quality_check/resources/scripts/validate_quality_contract.py tests/test_mlq_gate_turn_and_preflight_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T11:52:23Z",
+          "finished": "2026-12-29T11:52:24Z",
+          "output_tail": [
+            "3 files already formatted",
+            "All checks passed!",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "3c72064a6a8ff7ee3d11f04b775f7bb23738bbb6b25d92837fa5c637773fe4a3",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mlq_gate_turn_and_preflight_integration.py --junitxml=build/test-results/task_02_mlq.xml",
+          "expect": "exit 0; results build/test-results/task_02_mlq.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T11:52:24Z",
+          "finished": "2026-12-29T11:52:25Z",
+          "output_tail": [
+            ".......                                                                  [100%]",
+            "7 passed in 0.88s"
+          ],
+          "output_sha256": "a3f3508bc9164111f39999bba941874f272407a0210feb4f3762e2cf7fb9f5b4",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/task_02_mlq.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 3,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_mlq_hp_04_cross_profile_gate_turn_serialization",
+                  "classname": "tests.test_mlq_gate_turn_and_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_ec_03_unconditional_20gib_disk_preflight",
+                  "classname": "tests.test_mlq_gate_turn_and_preflight_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_fr_02_sigkill_releases_gate_turn_immediately",
+                  "classname": "tests.test_mlq_gate_turn_and_preflight_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/quality_check/resources/schemas/check-quality.schema.json",
+            "skills/quality_check/resources/scripts/_host_heavy_semaphore.py",
+            "skills/quality_check/resources/scripts/validate_quality_contract.py",
+            "tests/test_mlq_gate_turn_and_preflight_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-29T11:49:23Z",
+      "red_seq": 1
+    }
+  }
+}
