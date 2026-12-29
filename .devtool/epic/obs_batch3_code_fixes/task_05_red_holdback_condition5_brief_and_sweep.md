@@ -63,6 +63,8 @@ Allowed files:
 - `evals/claim-evidence-rules/run_scenarios.py`
 - `skills/dev-designer/references/verification-row-grammar.md`
 - `tests/test_ob3_task_checks_and_sweep_integration.py` (new)
+- `tests/test_tpdr_done_gate_and_scope_integration.py` (amend) — #2544 relaxes Condition 5 to exempt intervening commits touching only non-Allowed files; include src/extra.py in the test task's Allowed files so the src-to-.devtool --no-renames guard holds under the new contract
+- `tests/test_gpr_evidence_rules_integration.py` (amend) — #2544 relaxes Condition 5 to exempt intervening commits touching only non-Allowed files; update with_source case to touch Allowed file src/app.py alongside .agents/contract_sync.json so mixed-commit rejection holds under the new contract
 
 Read-only context:
 - `skills/dev-implementation/resources/scripts/test_run_task_checks.py`
