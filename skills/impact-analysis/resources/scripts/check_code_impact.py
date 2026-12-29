@@ -4,16 +4,18 @@
 Analyzes potential blast radius, upstream git divergence, cross-platform bridge
 contracts, and test coverage before source code modifications occur.
 """
+
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import os
 import re
 import subprocess
 import sys
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 _IGNORED_DIRS: frozenset[str] = frozenset(
@@ -95,15 +97,25 @@ _GENERIC_CONTAINER_DIRS: frozenset[str] = frozenset(
 _CONTENT_FALLBACK_EXCLUDED_STEMS: frozenset[str] = frozenset(
     {"__init__", "main", "index", "utils", "common"}
 )
+_HOT_SHARED_DOC_EXACT_PATHS: frozenset[str] = frozenset(
+    {
+        "CHANGELOG.md",
+        ".devtool/GATE_LEDGER.md",
+        ".devtool/PROJECT_LEDGER.md",
+        ".agents/contract_sync.json",
+    }
+)
 
 
 @dataclass
 class DivergenceResult:
     has_divergence: bool = False
     base_ref: str = ""
+    base_mode: str = "branch"
     merge_base: str = ""
     divergent_commits: list[dict[str, str]] = field(default_factory=list)
     dirty_files: list[str] = field(default_factory=list)
+    classified_files: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -134,12 +146,56 @@ def resolve_base_ref(repo: Path, candidate: str | None = None) -> str:
     return "HEAD"
 
 
+def _resolve_base_mode(repo: Path, resolved_base: str) -> str:
+    """Classify resolved_base as 'pinned' (raw commit SHA) or 'branch' (ref/HEAD)."""
+    if not resolved_base or resolved_base == "HEAD":
+        return "branch"
+    for ref in (
+        resolved_base,
+        f"refs/heads/{resolved_base}",
+        f"refs/remotes/{resolved_base}",
+        f"refs/tags/{resolved_base}",
+    ):
+        ref_res = subprocess.run(
+            ["git", "show-ref", "--verify", "--quiet", ref],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+        )
+        if ref_res.returncode == 0:
+            return "branch"
+    commit_res = subprocess.run(
+        ["git", "rev-parse", "--verify", f"{resolved_base}^{{commit}}"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+    )
+    if commit_res.returncode == 0:
+        return "pinned"
+    return "branch"
+
+
+def _classify_divergent_file(file_path: str) -> str:
+    """Classify a divergent file path as 'hot_shared_doc' or 'code'."""
+    norm = PurePosixPath(file_path.replace("\\", "/")).as_posix()
+    if (
+        norm.startswith("docs/planning/")
+        or norm in _HOT_SHARED_DOC_EXACT_PATHS
+        or fnmatch.fnmatchcase(PurePosixPath(norm).name, "*contract_brief*.md")
+    ):
+        return "hot_shared_doc"
+    return "code"
+
+
 def check_upstream_divergence(
     repo: Path, files: list[str], base_ref: str | None = None
 ) -> DivergenceResult:
     """Check if upstream base_ref has unmerged commits touching target files."""
     resolved_base = resolve_base_ref(repo, base_ref)
-    result = DivergenceResult(base_ref=resolved_base)
+    result = DivergenceResult(
+        base_ref=resolved_base,
+        base_mode=_resolve_base_mode(repo, resolved_base),
+    )
 
     mb_res = subprocess.run(
         ["git", "merge-base", "HEAD", resolved_base],
@@ -169,9 +225,11 @@ def check_upstream_divergence(
             text=True,
         )
         if log_res.returncode == 0 and log_res.stdout.strip():
+            file_diverged = False
             for line in log_res.stdout.strip().splitlines():
                 parts = line.split("|", 3)
                 if len(parts) == 4:
+                    file_diverged = True
                     result.divergent_commits.append(
                         {
                             "hash": parts[0][:8],
@@ -181,6 +239,8 @@ def check_upstream_divergence(
                             "file": file_path,
                         }
                     )
+            if file_diverged:
+                result.classified_files[file_path] = _classify_divergent_file(file_path)
 
         # Check dirty worktree status
         status_res = subprocess.run(
@@ -605,7 +665,9 @@ def find_paired_test(root: Path, src_file: Path) -> Path | None:
             tf_rel_parts = tf.relative_to(root).parts
             if tf_stem.startswith(f"test_{stem}"):
                 return tf
-            if stem in tf_stem and ("test" in tf_stem.lower() or "spec" in tf_stem.lower()):
+            if stem in tf_stem and (
+                "test" in tf_stem.lower() or "spec" in tf_stem.lower()
+            ):
                 return tf
             if stem in tf.name and _is_in_test_dir(tf_rel_parts):
                 return tf
@@ -631,7 +693,9 @@ def find_paired_test(root: Path, src_file: Path) -> Path | None:
     return None
 
 
-def parse_coverage_json_for_file(cov_json_path: Path, src_file: Path, root: Path) -> float | None:
+def parse_coverage_json_for_file(
+    cov_json_path: Path, src_file: Path, root: Path
+) -> float | None:
     """Parse Python coverage.json to find coverage percentage for a specific source file."""
     if not cov_json_path.is_file():
         return None
@@ -791,7 +855,11 @@ def run_impact_analysis(
     for mf in manifest_paths:
         rel_key = mf.relative_to(root).as_posix()
         matched_tests = manifest_by_name.get(mf.name, [])
-        if rel_key in coverage and matched_tests and not coverage[rel_key]["has_test_file"]:
+        if (
+            rel_key in coverage
+            and matched_tests
+            and not coverage[rel_key]["has_test_file"]
+        ):
             coverage[rel_key]["has_test_file"] = True
             coverage[rel_key]["test_file"] = matched_tests[0]
             if coverage[rel_key].get("coverage_state") == "NO_PAIRED_TEST_NO_REPORT":
@@ -826,24 +894,28 @@ def format_markdown_report(report: ImpactReport) -> str:
     div = report.divergence
     if div and div.has_divergence:
         lines.append(
-            f"**Status**: 🔴 **DIVERGENCE DETECTED** (against `{div.base_ref}`)"
+            f"**Status**: 🔴 **DIVERGENCE DETECTED** (against `{div.base_ref}`, `base_mode`: `{div.base_mode}`)"
         )
         lines.append("")
-        lines.append("| Commit | Author | Date | Subject | File |")
-        lines.append("|---|---|---|---|---|")
+        lines.append("| Commit | Author | Date | Subject | File | Class |")
+        lines.append("|---|---|---|---|---|---|")
         for c in div.divergent_commits:
+            file_class = div.classified_files.get(
+                c["file"], _classify_divergent_file(c["file"])
+            )
             lines.append(
-                f"| `{c['hash']}` | {c['author']} | {c['date']} | {c['subject']} | `{c['file']}` |"
+                f"| `{c['hash']}` | {c['author']} | {c['date']} | {c['subject']} | `{c['file']}` | `{file_class}` |"
             )
         lines.append("")
         lines.append(
             "> [!CAUTION]\n> Upstream unmerged commits detected. Rebase branch before modifying target files."
         )
-    else:
-        ref_name = div.base_ref if div else "base"
+    elif div:
         lines.append(
-            f"**Status**: 🟢 **CLEAN** (Zero unmerged commits against `{ref_name}`)"
+            f"**Status**: 🟢 **CLEAN** (Zero unmerged commits against `{div.base_ref}`, `base_mode`: `{div.base_mode}`)"
         )
+    else:
+        lines.append("**Status**: 🟢 **CLEAN** (Zero unmerged commits against `base`)")
 
     if div and div.dirty_files:
         lines.append("")
