@@ -188,6 +188,39 @@ def _static_key_parts(
     return parts
 
 
+def _compute_key_bundle(
+    repo_root: Path,
+    entry: Mapping[str, Any],
+    command: Sequence[str],
+    base_ref: str,
+    *,
+    uses_base_ref: bool,
+) -> tuple[str, str, str | None] | None:
+    """Return (key, base_independent_key, base_sha), or None when inputs are unavailable."""
+    parts = _static_key_parts(
+        repo_root, entry, command, base_ref, uses_base_ref=uses_base_ref
+    )
+    if parts is None:
+        return None
+    if uses_base_ref:
+        base_sha: str | None = str(parts[-1])
+        base_independent_parts = list(parts[:-1])
+    else:
+        base_sha = None
+        base_independent_parts = list(parts)
+    for argv in _paths(entry, "key_commands"):
+        output = _key_command_output(repo_root, argv)
+        if output is None:
+            return None
+        parts.append(output)
+        base_independent_parts.append(output)
+    full_key = hashlib.sha256(json.dumps(parts).encode("utf-8")).hexdigest()
+    base_ind_key = hashlib.sha256(
+        json.dumps(base_independent_parts).encode("utf-8")
+    ).hexdigest()
+    return full_key, base_ind_key, base_sha
+
+
 def compute_key(
     repo_root: Path,
     entry: Mapping[str, Any],
@@ -197,17 +230,10 @@ def compute_key(
     uses_base_ref: bool,
 ) -> str | None:
     """Return the SHA-256 key of a capability run, or None when an input cannot be determined."""
-    parts = _static_key_parts(
+    bundle = _compute_key_bundle(
         repo_root, entry, command, base_ref, uses_base_ref=uses_base_ref
     )
-    if parts is None:
-        return None
-    for argv in _paths(entry, "key_commands"):
-        output = _key_command_output(repo_root, argv)
-        if output is None:
-            return None
-        parts.append(output)
-    return hashlib.sha256(json.dumps(parts).encode("utf-8")).hexdigest()
+    return bundle[0] if bundle is not None else None
 
 
 def _closure_status(repo_root: Path, entry: Mapping[str, Any]) -> str | None:
@@ -236,7 +262,7 @@ def _is_safe_name(name: str) -> bool:
     return _SAFE_NAME.fullmatch(name) is not None and name not in (".", "..")
 
 
-def _prepare(
+def _prepare_bundle(
     repo_root: Path,
     provider_id: str,
     capability: str,
@@ -244,8 +270,8 @@ def _prepare(
     command: Sequence[str],
     base_ref: str,
     uses_base_ref: bool,
-) -> tuple[Path, str] | str:
-    """Run the checks lookup and store share; return (cache root, key) or the reason to refuse."""
+) -> tuple[Path, str, str, str | None] | str:
+    """Run shared checks and return (root, key, base_independent_key, base_sha) or refusal."""
     if (
         not (_is_safe_name(provider_id) and _is_safe_name(capability))
         or _has_unsafe_artifact(repo_root, _paths(entry, "artifacts"))
@@ -260,8 +286,31 @@ def _prepare(
         return "no_git"
     if status:
         return "dirty_closure"
-    key = compute_key(repo_root, entry, command, base_ref, uses_base_ref=uses_base_ref)
-    return (root, key) if key is not None else "key_unavailable"
+    bundle = _compute_key_bundle(
+        repo_root, entry, command, base_ref, uses_base_ref=uses_base_ref
+    )
+    if bundle is None:
+        return "key_unavailable"
+    full_key, base_ind_key, base_sha = bundle
+    return (root, full_key, base_ind_key, base_sha)
+
+
+def _prepare(
+    repo_root: Path,
+    provider_id: str,
+    capability: str,
+    entry: Mapping[str, Any],
+    command: Sequence[str],
+    base_ref: str,
+    uses_base_ref: bool,
+) -> tuple[Path, str] | str:
+    """Run the checks lookup and store share; return (cache root, key) or the reason to refuse."""
+    prepared = _prepare_bundle(
+        repo_root, provider_id, capability, entry, command, base_ref, uses_base_ref
+    )
+    if isinstance(prepared, str):
+        return prepared
+    return (prepared[0], prepared[1])
 
 
 @contextlib.contextmanager
@@ -302,6 +351,25 @@ def _read_record(path: Path) -> dict[str, Any] | None:
     return data if well_formed else None
 
 
+def _is_base_ref_moved(
+    record: Mapping[str, Any],
+    *,
+    base_independent_key: str | None,
+    base_sha: str | None,
+) -> bool:
+    """Return True iff closure/command/key_commands match and only base_sha changed."""
+    if base_independent_key is None or base_sha is None:
+        return False
+    rec_ind = record.get("base_independent_key")
+    rec_base = record.get("base_sha")
+    return (
+        isinstance(rec_ind, str)
+        and isinstance(rec_base, str)
+        and rec_ind == base_independent_key
+        and rec_base != base_sha
+    )
+
+
 def _serve(
     repo_root: Path,
     root: Path,
@@ -309,6 +377,9 @@ def _serve(
     key: str,
     artifacts: Sequence[str],
     required_outputs: Sequence[str] = (),
+    *,
+    base_independent_key: str | None = None,
+    base_sha: str | None = None,
 ) -> dict[str, Any]:
     record_path = root / f"{name}.json"
     if not record_path.is_file():
@@ -317,6 +388,10 @@ def _serve(
     if record is None:
         return _miss("corrupt_record")
     if record["key"] != key:
+        if _is_base_ref_moved(
+            record, base_independent_key=base_independent_key, base_sha=base_sha
+        ):
+            return _miss("base_ref_moved")
         return _miss("key_mismatch")
     if not set(artifacts) <= set(record["artifacts"]):
         return _miss("artifact_missing")
@@ -352,6 +427,9 @@ def _peek_locked(
     command: Sequence[str],
     artifacts: Sequence[str],
     required_outputs: Sequence[str],
+    *,
+    base_independent_key: str | None = None,
+    base_sha: str | None = None,
 ) -> dict[str, Any]:
     record_path = root / f"{name}.json"
     if not record_path.is_file():
@@ -361,6 +439,10 @@ def _peek_locked(
         return _peek_result(False, "corrupt_record")
     if exact_key is not None:
         if record["key"] != exact_key:
+            if _is_base_ref_moved(
+                record, base_independent_key=base_independent_key, base_sha=base_sha
+            ):
+                return _peek_result(False, "base_ref_moved")
             return _peek_result(False, "key_mismatch")
     elif isinstance(record.get("command"), list) and record["command"] != list(command):
         return _peek_result(False, "key_mismatch")
@@ -424,11 +506,19 @@ def peek(
     )
     if parts is None:
         return _peek_result(False, "key_unavailable")
+    has_key_commands = bool(_paths(entry, "key_commands"))
     exact_key = (
         None
-        if _paths(entry, "key_commands")
+        if has_key_commands
         else hashlib.sha256(json.dumps(parts).encode("utf-8")).hexdigest()
     )
+    base_ind_key: str | None = None
+    base_sha: str | None = None
+    if uses_base_ref and not has_key_commands:
+        base_sha = str(parts[-1])
+        base_ind_key = hashlib.sha256(
+            json.dumps(list(parts[:-1])).encode("utf-8")
+        ).hexdigest()
     try:
         with _locked(root, exclusive=False):
             return _peek_locked(
@@ -439,6 +529,8 @@ def peek(
                 command,
                 artifacts,
                 required_outputs,
+                base_independent_key=base_ind_key,
+                base_sha=base_sha,
             )
     except OSError:
         return _peek_result(False, "no_record")
@@ -462,12 +554,12 @@ def lookup(
     """
     if profile not in CACHE_READ_PROFILES:
         return _miss("profile_bypass")
-    prepared = _prepare(
+    prepared = _prepare_bundle(
         repo_root, provider_id, capability, entry, command, base_ref, uses_base_ref
     )
     if isinstance(prepared, str):
         return _miss(prepared)
-    root, key = prepared
+    root, key, base_ind_key, base_sha = prepared
     try:
         with _locked(root, exclusive=False):
             return _serve(
@@ -477,6 +569,8 @@ def lookup(
                 key,
                 _paths(entry, "artifacts"),
                 _paths(entry, "required_outputs"),
+                base_independent_key=base_ind_key if uses_base_ref else None,
+                base_sha=base_sha if uses_base_ref else None,
             )
     except OSError:
         return _miss("no_record")
@@ -536,12 +630,12 @@ def store(
     expected_key is the key compute_key returned before the run started; when given, a run whose
     key inputs changed while it executed is refused with reason key_changed.
     """
-    prepared = _prepare(
+    prepared = _prepare_bundle(
         repo_root, provider_id, capability, entry, command, base_ref, uses_base_ref
     )
     if isinstance(prepared, str):
         return {"stored": False, "reason": prepared}
-    root, key = prepared
+    root, key, base_ind_key, base_sha = prepared
     if expected_key is not None and key != expected_key:
         return {"stored": False, "reason": "key_changed"}
     artifacts = _paths(entry, "artifacts")
@@ -558,9 +652,10 @@ def store(
         return {"stored": False, "reason": "required_output_unreadable"}
     name = f"{provider_id}__{capability}"
     generation = uuid.uuid4().hex
-    record = {
+    record: dict[str, Any] = {
         "schema_version": CACHE_SCHEMA_VERSION,
         "key": key,
+        "base_independent_key": base_ind_key,
         "head_sha": head_sha,
         "recorded_at": datetime.now(timezone.utc).isoformat(),
         "duration": duration,
@@ -569,6 +664,8 @@ def store(
         "required_outputs": digests,
         "generation": generation,
     }
+    if base_sha is not None:
+        record["base_sha"] = base_sha
     stored_dir = root / "artifacts" / name
     try:
         root.mkdir(parents=True, exist_ok=True)
