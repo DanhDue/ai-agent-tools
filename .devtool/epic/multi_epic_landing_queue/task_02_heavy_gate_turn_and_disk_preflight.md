@@ -56,6 +56,8 @@ Allowed files:
 - `skills/quality_check/resources/schemas/check-quality.schema.json`
 - `skills/quality_check/resources/scripts/validate_quality_contract.py`
 - `tests/test_mlq_gate_turn_and_preflight_integration.py` (new)
+- `tests/test_qgcch_polyglot_runner_integration.py` (amend) — zero D3NEXUS_GATE_MIN_FREE_DISK_GB and D3NEXUS_GATE_MIN_FREE_MEMORY_GB in _base_env alongside pre-MLQ host gates since it strips PYTEST_CURRENT_TEST and VERIFY_SH_ACTIVE
+- `tests/test_dtf_receipt_reuse_integration.py` (amend) — zero D3NEXUS_GATE_MIN_FREE_DISK_GB and D3NEXUS_GATE_MIN_FREE_MEMORY_GB in _quality_env alongside pre-MLQ host gates since it strips PYTEST_CURRENT_TEST and VERIFY_SH_ACTIVE
 
 Read-only context:
 - `scripts/persona_config.py`

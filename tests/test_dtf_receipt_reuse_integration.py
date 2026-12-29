@@ -228,6 +228,8 @@ def _quality_env() -> dict[str, str]:
     env["D3NEXUS_HOST_LOAD_MAX"] = "0"
     env["D3NEXUS_HOST_MEMORY_GATE"] = "0"
     env["D3NEXUS_HEAVY_QUALITY_SLOTS"] = "0"
+    env["D3NEXUS_GATE_MIN_FREE_DISK_GB"] = "0"
+    env["D3NEXUS_GATE_MIN_FREE_MEMORY_GB"] = "0"
     return env
 
 
