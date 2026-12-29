@@ -4,7 +4,7 @@
 - **Date**: 2026-12-28
 - **Base commit**: `68e12014` (local `main`, post Batch 2 merge)
 - **PIC**: role-2.1-architect (host profile identifier omitted per session privacy rules)
-- **Status**: Draft — awaiting Gate 1 approval
+- **Status**: Approved — Gate 1 passed 2026-12-29
 
 ## Table of Contents
 

@@ -271,3 +271,4 @@
 | 2026-12-28T04:52:03.627169+00:00 | obs_batch2_docs_hygiene | 3 | c91de0c9 | Wave 1: task_01; Wave 2: task_02+task_03; Wave 3: task_04; Wave 4: task_05 |  | developer |
 | 2026-12-28T09:57:34.803563+00:00 | obs_batch2_docs_hygiene | 4 | 42243728 | Gate 4 PASS (4224372819be5166cd58dd2720ab92e99b4f8144) |  | developer |
 | 2026-12-28T09:58:35.005898+00:00 | obs_batch2_docs_hygiene | 5 | f306e433 | Gate 5 Option 1 local merge to main |  | developer |
+| 2026-12-29T01:28:07.445314+00:00 | obs_batch3_code_fixes | 1 | 1a690c9d | Gate 1 approved for obs_batch3_code_fixes design spec |  | developer |
