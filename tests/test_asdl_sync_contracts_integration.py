@@ -203,7 +203,16 @@ def test_asdl_hp_03_pending_rfcs_separated_from_drift_detected(
     # Acknowledge only RFC-001 so canonical hashes match watermark while RFC-042 stays pending
     rc_ack, _, err_ack = _run_cli_inproc(
         sc,
-        ["ack", "--repo-root", str(sat_dir), "--domain", "nexus", "--rfc", "RFC-001"],
+        [
+            "ack",
+            "--repo-root",
+            str(sat_dir),
+            "--domain",
+            "nexus",
+            "--rfc",
+            "RFC-001",
+            "--allow-on-base",
+        ],
     )
     assert rc_ack == 0, err_ack
 
@@ -398,7 +407,16 @@ def test_asdl_ec_03_bounded_git_ls_files_scan_and_2437_unknown_to_concrete_parit
     os.symlink(os.path.relpath(hub_dom, sat_2437), sat_2437 / "shared-contracts")
     rc_ack0, _, err_ack0 = _run_cli_inproc(
         sc,
-        ["ack", "--repo-root", str(sat_2437), "--domain", "nexus", "--rfc", "RFC-001"],
+        [
+            "ack",
+            "--repo-root",
+            str(sat_2437),
+            "--domain",
+            "nexus",
+            "--rfc",
+            "RFC-001",
+            "--allow-on-base",
+        ],
     )
     assert rc_ack0 == 0, err_ack0
 
@@ -433,7 +451,16 @@ def test_asdl_ec_03_bounded_git_ls_files_scan_and_2437_unknown_to_concrete_parit
     # Concrete breaking wire-type change (string -> integer) still fails closed
     rc_ack1, _, err_ack1 = _run_cli_inproc(
         sc,
-        ["ack", "--repo-root", str(sat_2437), "--domain", "nexus", "--rfc", "RFC-001"],
+        [
+            "ack",
+            "--repo-root",
+            str(sat_2437),
+            "--domain",
+            "nexus",
+            "--rfc",
+            "RFC-001",
+            "--allow-on-base",
+        ],
     )
     assert rc_ack1 == 0, err_ack1
     _scaffold_contracts(
@@ -550,7 +577,15 @@ def test_asdl_st_03_symlink_topologies_committed_hub_ack_and_reproducibility_war
 
     proc_dirty = _run_cli_subprocess(
         sat_container,
-        ["ack", "--repo-root", str(sat_container), "--domain", "nexus", "--all-rfcs"],
+        [
+            "ack",
+            "--repo-root",
+            str(sat_container),
+            "--domain",
+            "nexus",
+            "--all-rfcs",
+            "--allow-on-base",
+        ],
     )
     assert proc_dirty.returncode == 1
     assert "ERROR: UNCOMMITTED_HUB_CONTRACTS" in proc_dirty.stderr
@@ -578,6 +613,7 @@ def test_asdl_st_03_symlink_topologies_committed_hub_ack_and_reproducibility_war
                 "--domain",
                 "nexus",
                 "--all-rfcs",
+                "--allow-on-base",
             ],
         )
     assert rc_race == 1
@@ -658,7 +694,15 @@ def test_asdl_st_03_symlink_topologies_committed_hub_ack_and_reproducibility_war
     # 3a. Container root (clean ack)
     rc_ack_c, _, err_ack_c = _run_cli_inproc(
         sc,
-        ["ack", "--repo-root", str(sat_container), "--domain", "nexus", "--all-rfcs"],
+        [
+            "ack",
+            "--repo-root",
+            str(sat_container),
+            "--domain",
+            "nexus",
+            "--all-rfcs",
+            "--allow-on-base",
+        ],
     )
     assert rc_ack_c == 0, err_ack_c
     state_c = json.loads(sync_json_container.read_text(encoding="utf-8"))
@@ -673,7 +717,15 @@ def test_asdl_st_03_symlink_topologies_committed_hub_ack_and_reproducibility_war
     (wt_container / "src" / "api" / "dto.py").write_text("V = 3\n", encoding="utf-8")
     rc_ack_wt, _, err_ack_wt = _run_cli_inproc(
         sc,
-        ["ack", "--repo-root", str(wt_container), "--domain", "nexus", "--all-rfcs"],
+        [
+            "ack",
+            "--repo-root",
+            str(wt_container),
+            "--domain",
+            "nexus",
+            "--all-rfcs",
+            "--allow-on-base",
+        ],
     )
     assert rc_ack_wt == 0, err_ack_wt
     state_wt = json.loads(
@@ -801,7 +853,16 @@ def test_asdl_ar_03_watermark_pinning_test_detection_and_fail_flag(
 
     # Initial ack at hub_sha_1
     rc_init, _, err_init = _run_cli_inproc(
-        sc, ["ack", "--repo-root", str(sat_dir), "--domain", "nexus", "--all-rfcs"]
+        sc,
+        [
+            "ack",
+            "--repo-root",
+            str(sat_dir),
+            "--domain",
+            "nexus",
+            "--all-rfcs",
+            "--allow-on-base",
+        ],
     )
     assert rc_init == 0, err_init
 
@@ -832,6 +893,7 @@ def test_asdl_ar_03_watermark_pinning_test_detection_and_fail_flag(
             "nexus",
             "--all-rfcs",
             "--fail-on-pinned-tests",
+            "--allow-on-base",
         ],
     )
     assert rc_fail_12 == 0, err_fail_12
@@ -870,7 +932,16 @@ def test_asdl_ar_03_watermark_pinning_test_detection_and_fail_flag(
 
     # Default ack (without --fail-on-pinned-tests) exits 0 with warning
     rc_default_3, _, err_default_3 = _run_cli_inproc(
-        sc, ["ack", "--repo-root", str(sat_dir), "--domain", "nexus", "--all-rfcs"]
+        sc,
+        [
+            "ack",
+            "--repo-root",
+            str(sat_dir),
+            "--domain",
+            "nexus",
+            "--all-rfcs",
+            "--allow-on-base",
+        ],
     )
     assert rc_default_3 == 0
     assert "WARNING: WATERMARK_PINNING_TESTS_DETECTED" in err_default_3
@@ -888,6 +959,7 @@ def test_asdl_ar_03_watermark_pinning_test_detection_and_fail_flag(
             "nexus",
             "--all-rfcs",
             "--fail-on-pinned-tests",
+            "--allow-on-base",
         ],
     )
     assert rc_fail_3 == 1
@@ -947,7 +1019,16 @@ def test_asdl_fr_03_nongit_bypass_and_unborn_head_fail_closed(
     assert git_state_a["dirty_files"] == []
 
     rc_a, _, err_a = _run_cli_inproc(
-        sc, ["ack", "--repo-root", str(ws_a), "--domain", "demo", "--all-rfcs"]
+        sc,
+        [
+            "ack",
+            "--repo-root",
+            str(ws_a),
+            "--domain",
+            "demo",
+            "--all-rfcs",
+            "--allow-on-base",
+        ],
     )
     assert rc_a == 0, err_a
     sync_a = json.loads(
@@ -969,7 +1050,16 @@ def test_asdl_fr_03_nongit_bypass_and_unborn_head_fail_closed(
 
     # Without --allow-uncommitted-hub -> fails closed with exit 1, leaving watermark unwritten
     rc_b_fail, _, err_b_fail = _run_cli_inproc(
-        sc, ["ack", "--repo-root", str(ws_b), "--domain", "demo", "--all-rfcs"]
+        sc,
+        [
+            "ack",
+            "--repo-root",
+            str(ws_b),
+            "--domain",
+            "demo",
+            "--all-rfcs",
+            "--allow-on-base",
+        ],
     )
     assert rc_b_fail == 1
     assert "ERROR: UNCOMMITTED_HUB_CONTRACTS" in err_b_fail
@@ -986,6 +1076,7 @@ def test_asdl_fr_03_nongit_bypass_and_unborn_head_fail_closed(
             "demo",
             "--all-rfcs",
             "--allow-uncommitted-hub",
+            "--allow-on-base",
         ],
     )
     assert rc_b_allow == 0, err_b_allow

@@ -21,7 +21,7 @@
 
 - **Epic Name**: `multi_epic_landing_queue`
 - **Epic Slug**: `multi-epic-landing-queue`
-- **Status**: Packaged (2026-12-29)
+- **Status**: Done
 - **PIC**: role-2.1-architect (host profile identifier omitted per exposure rules)
 - **Change kind**: feature
 - **Design model**: gemini-helium-xhigh

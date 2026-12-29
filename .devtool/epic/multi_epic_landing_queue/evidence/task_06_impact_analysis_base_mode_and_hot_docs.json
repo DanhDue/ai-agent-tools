@@ -1,0 +1,171 @@
+{
+  "schema": 1,
+  "task": "task_06_impact_analysis_base_mode_and_hot_docs",
+  "runs": {
+    "red": {
+      "head": "f085b3a367fc053107f27cf77c930c93428c7734",
+      "tree": "3390a8908869e90a4dd8ae3bafb868787e820e10",
+      "patch_id": "bb4488eba1fee609dde90f820377633f8e2f70b5",
+      "started": "2026-12-29T11:59:13Z",
+      "finished": "2026-12-29T11:59:14Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_impact_hot_docs_integration.py::test_mlq_hp_08_hot_doc_classification_keeps_exit_1",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T11:59:13Z",
+          "finished": "2026-12-29T11:59:14Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______________ test_mlq_hp_08_hot_doc_classification_keeps_exit_1 ______________",
+            "tests/test_mlq_impact_hot_docs_integration.py:190: in test_mlq_hp_08_hot_doc_classification_keeps_exit_1",
+            "    assert div[\"base_mode\"] == \"branch\"",
+            "           ^^^^^^^^^^^^^^^^",
+            "E   KeyError: 'base_mode'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mlq_impact_hot_docs_integration.py::test_mlq_hp_08_hot_doc_classification_keeps_exit_1",
+            "1 failed in 0.45s"
+          ],
+          "output_sha256": "83379091adb39cef1661776b953da602e2bd77514e22338903bd6722e7a6743d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "f085b3a367fc053107f27cf77c930c93428c7734",
+      "tree": "699b6d1089ff3b0abbffe7ec46d675af6ffabf84",
+      "patch_id": "9b1ec0c87ca68d3b301e166427b51762d1aceead",
+      "started": "2026-12-29T11:59:50Z",
+      "finished": "2026-12-29T11:59:58Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_impact_hot_docs_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T11:59:50Z",
+          "finished": "2026-12-29T11:59:52Z",
+          "output_tail": [
+            ".........................                                                [100%]",
+            "25 passed in 2.59s"
+          ],
+          "output_sha256": "8333d95d9f3bc931a0e53ccd707de22ead293f9977025a265a857e1f6ea7a94a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short skills/impact-analysis/resources/scripts/test_check_code_impact.py tests/test_asdl_check_code_impact_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T11:59:52Z",
+          "finished": "2026-12-29T11:59:54Z",
+          "output_tail": [
+            "...............                                                          [100%]",
+            "15 passed in 1.47s"
+          ],
+          "output_sha256": "be672a5bf21a5a462c921d57858ca2c2ec3c66a87d1771e3575893d9c43be7ef",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff format --check skills/impact-analysis/resources/scripts/check_code_impact.py tests/test_mlq_impact_hot_docs_integration.py && ruff check skills/impact-analysis/resources/scripts/check_code_impact.py tests/test_mlq_impact_hot_docs_integration.py && mypy --ignore-missing-imports skills/impact-analysis/resources/scripts/check_code_impact.py tests/test_mlq_impact_hot_docs_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T11:59:54Z",
+          "finished": "2026-12-29T11:59:54Z",
+          "output_tail": [
+            "2 files already formatted",
+            "All checks passed!",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "3a673f499efa61c384e8de1027ea1901fc2220098dc24c3c97eda99ac524db90",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mlq_impact_hot_docs_integration.py --junitxml=build/test-results/task_06_mlq.xml",
+          "expect": "exit 0; results build/test-results/task_06_mlq.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T11:59:54Z",
+          "finished": "2026-12-29T11:59:57Z",
+          "output_tail": [
+            ".........................                                                [100%]",
+            "25 passed in 2.58s"
+          ],
+          "output_sha256": "88a16d001e9b94bf64becb159ba46070c6fd5d046484ff8b5bb5804a3077c58e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/task_06_mlq.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 2,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_mlq_hp_08_hot_doc_classification_keeps_exit_1",
+                  "classname": "tests.test_mlq_impact_hot_docs_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_ec_07_pinned_sha_reports_base_mode_pinned_and_ignores_later_base_commits",
+                  "classname": "tests.test_mlq_impact_hot_docs_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/impact-analysis/resources/scripts/check_code_impact.py",
+            "tests/test_mlq_impact_hot_docs_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-29T11:59:14Z",
+      "red_seq": 1,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V4"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=2: rerun passed after prior failure (V4); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}

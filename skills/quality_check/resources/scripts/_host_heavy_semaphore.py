@@ -81,6 +81,16 @@ _host_capacity_confirmed = False
 # pressure: macOS keeps swap allocated long after pressure ends.
 DEFAULT_LOW_SWAP_DISK_GB = 8.0
 DEFAULT_LOW_SWAP_DISK_CRITICAL_GB = 5.0
+DEFAULT_GATE_MIN_FREE_DISK_GB = 20.0
+DEFAULT_GATE_WARN_FREE_DISK_GB = 8.0
+DEFAULT_GATE_TURN_WAIT_SECONDS = 7200.0
+HEAVY_GATE_TURN_LOCK_FILE = "heavy_gate_turn.lock"
+HEAVY_GATE_HOLDER_FILE = "heavy_gate_holder.json"
+_HEAVY_GATE_PROFILES: frozenset[str] = frozenset({"epic", "release"})
+_PS_TIMEOUT_SECONDS = 5
+_ANTIGRAVITY_HOME_MARKER = "/antigravity_homes/"
+_ANTIGRAVITY_HOME_RE = re.compile(r"(/antigravity_homes/)[^/\s]+")
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 PRESSURE_MEM_LEVEL = 25
 PRESSURE_RECLAIMABLE_PCT = 15.0
 _OOM_GUARD_TAIL_BYTES = 65536
@@ -135,6 +145,15 @@ class HostLoadGate:
     poll_seconds: float = HOST_LOAD_POLL_SECONDS
 
 
+def _strip_antigravity_home(path_str: str) -> Path:
+    if _ANTIGRAVITY_HOME_MARKER in path_str:
+        return Path(path_str.split(_ANTIGRAVITY_HOME_MARKER, 1)[0] or "/")
+    suffix = _ANTIGRAVITY_HOME_MARKER.rstrip("/")
+    if path_str.endswith(suffix):
+        return Path(path_str[: -len(suffix)] or "/")
+    return Path(path_str)
+
+
 def resolve_lock_dir(env: Mapping[str, str] | None = None) -> Path:
     """Resolve the host heavy-capability lock directory from environment."""
     active_env = os.environ if env is None else env
@@ -147,8 +166,8 @@ def resolve_lock_dir(env: Mapping[str, str] | None = None) -> Path:
         return Path(real_home) / ".d3nexus" / "locks"
 
     home_env = (active_env.get("HOME") or "").strip()
-    base_home = Path(home_env) if home_env else Path.home()
-    return base_home / ".d3nexus" / "locks"
+    raw_home = home_env if home_env else os.path.expanduser("~")
+    return _strip_antigravity_home(raw_home) / ".d3nexus" / "locks"
 
 
 def is_lock_dir_already_held(
@@ -1195,8 +1214,398 @@ def classify_host_pressure_sigkill(
     return None
 
 
+def process_start_time(pid: int) -> str:
+    """Return the start time of `pid` from `/bin/ps` under C/UTC0 locale, or `""`."""
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+        return ""
+    try:
+        proc = subprocess.run(
+            ["/bin/ps", "-o", "lstart=", "-p", str(pid)],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=_PS_TIMEOUT_SECONDS,
+            env={**os.environ, "LC_ALL": "C", "TZ": "UTC0"},
+        )
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return ""
+    if proc.returncode != 0:
+        return ""
+    return " ".join(proc.stdout.split())
+
+
+def _utc_now_iso() -> str:
+    return (
+        datetime.datetime.now(datetime.timezone.utc)
+        .replace(microsecond=0)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+
+
+def _sanitize_holder_text(value: Any) -> str:
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    text = _ANTIGRAVITY_HOME_RE.sub(r"\1<redacted>", text)
+    text = _EMAIL_RE.sub("<redacted>", text)
+    return text
+
+
+def _write_atomic_json(path: Path, payload: Mapping[str, Any]) -> None:
+    tmp_path = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    raw = (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    try:
+        fd = os.open(tmp_path, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
+        try:
+            os.write(fd, raw)
+        finally:
+            os.close(fd)
+        os.replace(tmp_path, path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            tmp_path.unlink()
+
+
+def read_heavy_gate_holder(
+    lock_dir: Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Read heavy gate turn status, trusting flock(LOCK_SH|LOCK_NB) over metadata."""
+    target_dir = lock_dir if lock_dir is not None else resolve_lock_dir(env)
+    lock_path = target_dir / HEAVY_GATE_TURN_LOCK_FILE
+    holder_path = target_dir / HEAVY_GATE_HOLDER_FILE
+    idle = {"held": False, "holder": None, "lock_dir": str(target_dir)}
+    if not lock_path.exists():
+        return idle
+    try:
+        fd = os.open(lock_path, os.O_RDONLY)
+    except OSError:
+        return idle
+    try:
+        if _try_flock(fd, fcntl.LOCK_SH):
+            with contextlib.suppress(OSError):
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            return idle
+    except OSError:
+        return idle
+    finally:
+        with contextlib.suppress(OSError):
+            os.close(fd)
+    holder: dict[str, Any] | None = None
+    with contextlib.suppress(OSError, ValueError):
+        parsed = json.loads(holder_path.read_text(encoding="utf-8"))
+        if isinstance(parsed, dict):
+            holder = parsed
+    return {"held": True, "holder": holder, "lock_dir": str(target_dir)}
+
+
+def _resolve_gate_wait_seconds(
+    active_env: Mapping[str, str],
+    wait_seconds: float | None,
+    no_wait: bool,
+) -> float:
+    if no_wait:
+        return 0.0
+    if wait_seconds is not None:
+        parsed = float(wait_seconds)
+        if math.isfinite(parsed) and parsed >= 0.0:
+            return parsed
+    return _env_non_negative_float(
+        active_env, "D3NEXUS_GATE_TURN_WAIT", DEFAULT_GATE_TURN_WAIT_SECONDS
+    )
+
+
+def _build_gate_holder(
+    *,
+    repo_name: str,
+    repo_common_dir: str | Path,
+    epic_slug: str,
+    profile: str,
+    phase: str,
+) -> dict[str, Any]:
+    now_iso = _utc_now_iso()
+    pid = os.getpid()
+    raw_common = str(repo_common_dir) if repo_common_dir else ""
+    derived_repo = repo_name
+    if not derived_repo and raw_common:
+        common_path = Path(raw_common)
+        derived_repo = (
+            common_path.parent.name if common_path.name == ".git" else common_path.name
+        )
+    return {
+        "pid": pid,
+        "started": process_start_time(pid),
+        "repo_name": _sanitize_holder_text(derived_repo),
+        "repo_common_dir": _sanitize_holder_text(raw_common),
+        "epic_slug": _sanitize_holder_text(epic_slug),
+        "profile": _sanitize_holder_text(profile),
+        "phase": _sanitize_holder_text(phase),
+        "started_at": now_iso,
+        "heartbeat_at": now_iso,
+    }
+
+
+@contextlib.contextmanager
+def acquire_heavy_gate_turn(
+    *,
+    lock_dir: Path | None = None,
+    env: Mapping[str, str] | None = None,
+    repo_name: str = "",
+    repo_common_dir: str | Path = "",
+    epic_slug: str = "",
+    profile: str = "",
+    phase: str = "VERIFYING",
+    wait_seconds: float | None = None,
+    poll_interval: float = 0.25,
+    heartbeat_interval: float = 15.0,
+    no_wait: bool = False,
+    is_aborted: Callable[[], bool] | None = None,
+    on_wait_tick: Callable[[], None] | None = None,
+    wait_stats: MutableMapping[str, float] | None = None,
+) -> Iterator[dict[str, Any]]:
+    """Serialize heavy epic/release gates machine-wide via kernel flock."""
+    active_env = os.environ if env is None else env
+    target_dir = lock_dir if lock_dir is not None else resolve_lock_dir(active_env)
+    max_wait = _resolve_gate_wait_seconds(active_env, wait_seconds, no_wait)
+    poll_slice = max(0.01, float(poll_interval))
+    hb_interval = max(0.01, float(heartbeat_interval))
+    lock_path = target_dir / HEAVY_GATE_TURN_LOCK_FILE
+    holder_path = target_dir / HEAVY_GATE_HOLDER_FILE
+
+    fd: int | None = None
+    try:
+        target_dir.mkdir(parents=True, exist_ok=True)
+        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o644)
+    except OSError as exc:
+        if fd is not None:
+            with contextlib.suppress(OSError):
+                os.close(fd)
+        _warn_unlocked(exc)
+        yield {}
+        return
+
+    waited = False
+    last_hb = wait_start = time.monotonic()
+    try:
+        while True:
+            if is_aborted is not None and is_aborted():
+                _record_wait(
+                    wait_stats, gate_turn_wait_seconds=time.monotonic() - wait_start
+                )
+                raise HeavySlotAbortedError("aborted while waiting for heavy gate turn")
+            try:
+                acquired = _try_flock(fd, fcntl.LOCK_EX)
+            except OSError as exc:
+                if exc.errno not in _UNSUPPORTED_FLOCK_ERRNOS:
+                    raise
+                _warn_unlocked(exc)
+                yield {}
+                return
+            if acquired:
+                break
+            elapsed = time.monotonic() - wait_start
+            if no_wait or max_wait <= 0.0 or elapsed >= max_wait:
+                _record_wait(wait_stats, gate_turn_wait_seconds=elapsed)
+                raise HostBusyError(
+                    "heavy gate turn is held by another process",
+                    elapsed,
+                    kind="heavy_gate_turn",
+                )
+            waited = True
+            now = time.monotonic()
+            if on_wait_tick is not None and (now - last_hb) >= hb_interval:
+                on_wait_tick()
+                last_hb = now
+            sleep_for = min(poll_slice, max(0.005, max_wait - elapsed))
+            if on_wait_tick is not None:
+                until_hb = hb_interval - (time.monotonic() - last_hb)
+                sleep_for = max(0.005, min(sleep_for, until_hb))
+            time.sleep(sleep_for)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.close(fd)
+        raise
+
+    _record_wait(
+        wait_stats,
+        gate_turn_wait_seconds=(time.monotonic() - wait_start) if waited else 0.0,
+    )
+    try:
+        holder = _build_gate_holder(
+            repo_name=repo_name,
+            repo_common_dir=repo_common_dir,
+            epic_slug=epic_slug,
+            profile=profile,
+            phase=phase,
+        )
+        _write_atomic_json(holder_path, holder)
+        yield holder
+    finally:
+        with contextlib.suppress(OSError):
+            holder_path.unlink()
+        with contextlib.suppress(OSError):
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        with contextlib.suppress(OSError):
+            os.close(fd)
+
+
+def resolve_gate_warn_free_disk_gib(env: Mapping[str, str] | None = None) -> float:
+    """Resolve the heavy-gate free-disk warning threshold in GiB."""
+    active_env = os.environ if env is None else env
+    return _env_non_negative_float(
+        active_env, "D3NEXUS_GATE_WARN_FREE_DISK_GB", DEFAULT_GATE_WARN_FREE_DISK_GB
+    )
+
+
+def _registry_non_negative_float(
+    registry_data: Mapping[str, Any] | None, key: str
+) -> float | None:
+    if not isinstance(registry_data, Mapping) or key not in registry_data:
+        return None
+    raw = registry_data[key]
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return None
+    try:
+        val = float(raw)
+    except OverflowError:
+        return None
+    if not math.isfinite(val) or val < 0.0:
+        return None
+    return val
+
+
+def _resolve_measured_peak_disk_gib(
+    measured_peak_gib: float | None,
+    lock_dir: Path | None,
+    env: Mapping[str, str],
+    hermetic: bool,
+) -> float | None:
+    if (
+        measured_peak_gib is not None
+        and not isinstance(measured_peak_gib, bool)
+        and math.isfinite(measured_peak_gib)
+        and measured_peak_gib > 0.0
+    ):
+        return float(measured_peak_gib)
+    target_dir: Path | None = lock_dir
+    if target_dir is None and (
+        (env.get("D3NEXUS_LOCK_DIR") or "").strip() or not hermetic
+    ):
+        target_dir = resolve_lock_dir(env)
+    if target_dir is None:
+        return None
+    with contextlib.suppress(OSError, ValueError):
+        data = json.loads((target_dir / _STEP_COSTS_FILE).read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            peak = data.get("peak_disk_gib")
+            if (
+                not isinstance(peak, bool)
+                and isinstance(peak, (int, float))
+                and math.isfinite(float(peak))
+                and float(peak) > 0.0
+            ):
+                return float(peak)
+    return None
+
+
+def _check_gate_resource_floors(
+    repo_root: Path,
+    eff_env: Mapping[str, str],
+    *,
+    gate_profile: str | None,
+    registry_data: Mapping[str, Any] | None,
+    measured_peak_gib: float | None,
+    lock_dir: Path | None,
+    hermetic: bool,
+) -> dict[str, Any] | None:
+    is_heavy_gate = (gate_profile or "").strip().lower() in _HEAVY_GATE_PROFILES
+    raw_gate_disk = (eff_env.get("D3NEXUS_GATE_MIN_FREE_DISK_GB") or "").strip()
+    env_gate_disk = (
+        _parse_optional_non_negative_float(raw_gate_disk) if raw_gate_disk else None
+    )
+    reg_gate_disk = _registry_non_negative_float(registry_data, "gate_min_free_disk_gb")
+    if raw_gate_disk and env_gate_disk is not None:
+        disk_floor = env_gate_disk
+    elif is_heavy_gate and not hermetic:
+        disk_floor = (
+            reg_gate_disk
+            if reg_gate_disk is not None
+            else DEFAULT_GATE_MIN_FREE_DISK_GB
+        )
+    else:
+        disk_floor = 0.0
+
+    if disk_floor > 0.0:
+        peak_gib = _resolve_measured_peak_disk_gib(
+            measured_peak_gib, lock_dir, eff_env, hermetic
+        )
+        required_disk = (
+            max(disk_floor, 1.25 * peak_gib) if peak_gib is not None else disk_floor
+        )
+        free_gib = _read_free_disk_gib(repo_root, eff_env)
+        if free_gib is not None and free_gib < required_disk:
+            return {
+                "code": "host_low_swap_disk",
+                "free_disk_gib": round(free_gib, 2),
+                "threshold_gib": round(required_disk, 2),
+                "oom_rule": "preflight_gate_min_disk",
+                "message": (
+                    f"host_low_swap_disk: free disk ({free_gib:.2f} GiB) is below "
+                    f"heavy gate floor ({required_disk:.1f} GiB); run "
+                    "`d3nexus worktree-gc` or prune `target/debug/incremental` "
+                    "before running heavy gates"
+                ),
+            }
+
+    raw_gate_mem = (eff_env.get("D3NEXUS_GATE_MIN_FREE_MEMORY_GB") or "").strip()
+    env_gate_mem = (
+        _parse_optional_non_negative_float(raw_gate_mem) if raw_gate_mem else None
+    )
+    reg_gate_mem = _registry_non_negative_float(
+        registry_data, "gate_min_free_memory_gb"
+    )
+    if raw_gate_mem and env_gate_mem is not None:
+        mem_floor = env_gate_mem
+    elif is_heavy_gate and not hermetic:
+        mem_floor = reg_gate_mem if reg_gate_mem is not None else 0.0
+    else:
+        mem_floor = 0.0
+
+    if mem_floor > 0.0:
+        free_mem = _parse_optional_non_negative_float(
+            eff_env.get("D3NEXUS_SIMULATE_FREE_MEMORY_GB")
+        )
+        if free_mem is None and not hermetic:
+            free_mem = _read_free_memory_gb()
+        if free_mem is not None and free_mem < mem_floor:
+            top_rss = sample_top_rss_processes(limit=5)
+            detail = (
+                f"free memory ({free_mem:.2f} GiB) is below "
+                f"heavy gate floor ({mem_floor:.1f} GiB)"
+            )
+            if top_rss:
+                detail = f"{detail} [top RSS: {', '.join(top_rss)}]"
+            return {
+                "code": "host_busy",
+                "kind": "memory_pressure",
+                "free_memory_gib": round(free_mem, 2),
+                "threshold_gib": round(mem_floor, 2),
+                "top_rss": top_rss,
+                "message": f"host_busy: {detail}",
+            }
+    return None
+
+
 def preflight_low_swap_disk(
-    repo_root: Path, env: Mapping[str, str] | None = None
+    repo_root: Path,
+    env: Mapping[str, str] | None = None,
+    *,
+    gate_profile: str | None = None,
+    registry_data: Mapping[str, Any] | None = None,
+    measured_peak_gib: float | None = None,
+    lock_dir: Path | None = None,
 ) -> dict[str, Any] | None:
     """Fast-block heavy capabilities when free swap disk falls below threshold."""
     eff_env = os.environ if env is None else env
@@ -1224,6 +1633,18 @@ def preflight_low_swap_disk(
     hermetic = eff_env.get("VERIFY_SH_ACTIVE") == "1" or bool(
         eff_env.get("PYTEST_CURRENT_TEST")
     )
+    gate_block = _check_gate_resource_floors(
+        repo_root,
+        eff_env,
+        gate_profile=gate_profile,
+        registry_data=registry_data,
+        measured_peak_gib=measured_peak_gib,
+        lock_dir=lock_dir,
+        hermetic=hermetic,
+    )
+    if gate_block is not None:
+        return gate_block
+
     if hermetic or (eff_env.get("D3NEXUS_HEAVY_SLOT_HELD_DIR") or "").strip():
         return None
     if sys.platform != "darwin":

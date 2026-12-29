@@ -8,6 +8,7 @@ version 1 quality contracts.
 from __future__ import annotations
 
 import copy
+import math
 import re
 import sys
 from pathlib import Path
@@ -96,6 +97,8 @@ def validate_registry(
         "base_ref",
         "pool_mounts",
         "host_heavy_concurrency",
+        "gate_min_free_disk_gb",
+        "gate_min_free_memory_gb",
         "test_state_isolation",
         "verification_integrity",
     }
@@ -132,6 +135,24 @@ def validate_registry(
                     field="host_heavy_concurrency",
                 )
             )
+
+    for numeric_key in ("gate_min_free_disk_gb", "gate_min_free_memory_gb"):
+        if numeric_key in registry_data:
+            raw_val = registry_data[numeric_key]
+            valid_num = (
+                not isinstance(raw_val, bool)
+                and isinstance(raw_val, (int, float))
+                and math.isfinite(float(raw_val))
+                and float(raw_val) >= 0.0
+            )
+            if not valid_num:
+                findings.append(
+                    _finding(
+                        f"invalid_{numeric_key}",
+                        f"Optional '{numeric_key}' must be a non-negative finite number",
+                        field=numeric_key,
+                    )
+                )
 
     if "test_state_isolation" in registry_data:
         if registry_data["test_state_isolation"] not in ("slot", "shared"):

@@ -148,3 +148,16 @@ Reject rationalizations that cut testing corners:
 
 **Doubt-Driven Verification Protocol**:
 Before claiming done on any task: `CLAIM` Tier C coverage -> `EXTRACT` test reports -> `DOUBT` mock isolation -> `RECONCILE` real headless/subcutaneous tests.
+
+## Landing-Turn Loop & Sibling-Worktree Boundary
+
+- **Pinned parallel work**: Pin `base_pin_sha` at Phase 1 (`d3nexus landing-queue pin-base --epic <epic_slug>`). Intermediate checks and the Pre-Review Gate run against `--base-ref <base_pin_sha>` (`base_mode: "pinned"`, `landing_certified: false`) so parallel merges on `develop` do not invalidate in-flight reviews.
+- **Landing-turn loop (after cross-model review convergence)**:
+  1. `d3nexus landing-queue enqueue --epic <epic_slug> --branch epic/<epic_slug>`
+  2. `d3nexus landing-queue claim --epic <epic_slug>` -> `SYNCING` (`30 min` TTL)
+  3. Merge latest `develop` into the epic branch and inspect contract delta (two-phase ack: scoped `check` during parallel work; single owner-approved scoped `ack` + read-diff + regenerated brief if `snapshot_id` moved)
+  4. Run Gate 4 `--profile epic --base-ref develop` (`VERIFYING`, never expires while matching `heavy_gate_turn.lock` is live; `15 min` grace post-exit), or `--finalize-pre-review` when live `develop` still matches `base_pin_sha`
+  5. `d3nexus landing-queue set-state --epic <epic_slug> --state AWAITING_OWNER` (`55 min` auto-park to `PARKED_READY` without merging, acknowledging, or discarding; resumes ahead of new arrivals)
+  6. On explicit owner yes, run `integrate_branch.py land` (`LANDING`, `10 min` TTL, rolls back to `AWAITING_OWNER` on merge failure -> `LANDED`)
+- **No peer-chat merge-order coordination**: Read order from `d3nexus landing-queue status [--all-repos] [--json]` and `d3nexus landing-queue advise [--json]`.
+- **Sibling-worktree boundary (`Obs 2619`)**: Never mutate sibling epics' worktree task copies (do not run `sync_task_status.py` or edit `.devtool/features/` inside another epic's `.worktrees/<other_epic>/`).

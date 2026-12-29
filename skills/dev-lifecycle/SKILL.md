@@ -23,7 +23,7 @@ Lifecycle diagrams: [lifecycles.en.md](../../docs/lifecycles.en.md). Runtime seq
 1. **Stage 1 (Inception & Spec)**: `dev-brainstorming` -> Gate 1 approval -> Route to `dev-designer` (epic) or `writing-plans` (non-epic).
 2. **Stage 2 (Architecture & Tasks)**: `dev-designer` (Role 2.1) -> Gate 2 Unified Confirmation (`--checkpoint gate2_tasks_locked`, provider priority + **Triển khai (tự động)** vs **Dừng lại**) -> `/principal-review` (max 2 rounds, cross-family Red-Team, zero-pause on `Valid`) -> `package_epic.py` & implement prompt -> auto-enter Stage 3 if **Triển khai (tự động)** (else stop).
 3. **Stage 3 (Automated Execution & Audit)**: Role 2.2 Orchestrator coordinates only -> `dev-implementation` -> Automated Gate 3 (wave order & 2-slot pool) -> dispatches Role 2.3 Programmer subagents (`dev_config.py dispatch`; default `gemini-4-hydrogen-xhigh`) for `task-implementer`, `review-fixer` and fresh `gate4-verifier`, plus Role 2.1 `task-reviewer` and `fix-planner` -> Pre-Review Gate (`--profile epic`) -> `/cross-model-review` (max 2 rounds, cross-family Red-Team) -> Gate 4 (`--finalize-pre-review`, or a full run after a code change).
-4. **Stage 4 (Finish Decision, Integration & Archival)**: Prompt Human Architect for Gate 5 Sign-off & Finish -> `finishing-a-development-branch` -> Archive tasks into `.devtool/epic/<slug>/`, rebase, verify by tier (`noop` reuses receipt in `0s`; `clean`/`conflicts` verify), `--no-ff`/squash merge, explicit push confirmation.
+4. **Stage 4 (Finish & Archival)**: Landing turn (`d3nexus landing-queue`, finishing turn order — distinct from `d3nexus back-pressure` WIP cap; no peer-chat merge ordering) -> Gate 5 Sign-off & Finish -> `finishing-a-development-branch` (archive, rebase, verify-tier, `--no-ff` merge, explicit push confirmation).
 
 <HARD-GATE>
 - **Orchestrator boundary (Role 2.2, Stage 3)**: never read/edit `src/` or `tests/`, never edit task Verification tables / DoD / `Allowed files`, never run tests, linters, `run_task_checks.py` or `verify-tier` in the main session. Delegate TDD/fixes/Gate 4 to Role 2.3 and reviews/fix plans to Role 2.1 via `dev_config.py resolve` (never `Model="flash"`), verifying claims independently. Matrix: [orchestration-roles.md](references/orchestration-roles.md).
@@ -102,8 +102,8 @@ Follow [references/principal-review.md](references/principal-review.md) across S
 
 ### Stage 3 — Isolated Execution → `dev-implementation`
 
-**Entry:** Gate 2 passed, `/principal-review` converged and packaged (`handoff.md`), and **Triển khai (tự động)** chosen (or resuming packaged/interrupted epic).
-**Exit (Gate 5):** Gate 4 is 🟢 LGTM and user approves Kanban completion.
+**Entry:** Gate 2 passed, `/principal-review` packaged (`handoff.md`), **Triển khai (tự động)** or resume.
+**Exit (Gate 5):** Gate 4 🟢 LGTM, user approves Kanban.
 
 - **Prerequisites & Concurrency**: If `Depends on epic:` is declared, run `sync_task_status.py check-prereqs <epic_dir>`. If queued behind another epic, run `sync_task_status.py check-conflicts <epic_dir>` and `sync_task_status.py promote <epic_dir> [--force]`.
 - **Gate 3 (Automated)**: Orchestrator runs `compute_execution_order.py --parallel`, bootstraps worktree + 2-slot pool, and records `--gate 3` (halting ONLY on cyclic DAG or unresolvable prerequisites).
@@ -122,7 +122,7 @@ When the Pre-Review Gate (`audit_epic.py`, traceability, `--profile epic`) passe
 **Gate 4 Machine Acceptance Criteria:**
 Gate 4 grants `🟢 LGTM` only when:
 1. `audit_epic.py --require-proof` exits 0 (committed evidence matches Verification tables, DoD checkboxes ticked, graders disclosed, no unauthorised existing-test change) beside a passing `d3nexus prove-tests` receipt ([proof, lock, flag](../dev-implementation/references/gate4-semantic-integrity.md)).
-2. Enforce result-based traceability: `check_bdd_traceability.py tests --results` exits 0.
+2. `check_bdd_traceability.py tests --results` (result-based traceability) exits 0.
 3. `@quality_check` returns aggregated verdict of **PASS** with `profile: "epic"` against `<base_ref>` bound to candidate `repository_sha`, certified via `--mark-gate4-complete`, or `--finalize-pre-review` when only metadata changed.
 
 Gate 4 conditions:
@@ -138,7 +138,7 @@ Completed tasks stay in `.devtool/features/done/`. Stop calling tools and presen
 
 ### Stage 4 — Finish Branch → `finishing-a-development-branch`
 
-**Entry:** Gate 5 passed. **Exit:** Rebased onto `develop`, verified by tier, merged `--no-ff`, and tasks archived in `.devtool/epic/<epic_dir>/`.
+**Entry:** Gate 5 passed, landing turn claimed. **Exit:** Rebased, verified, merged `--no-ff`, archived in `.devtool/epic/<epic_dir>/`. Rules: [landing queue](references/governance-checklists.md#24-landing-queue-heavy-gate-turn--two-phase-coordination).
 
 ## When a Gate Fails
 

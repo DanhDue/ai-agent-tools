@@ -62,6 +62,14 @@
       "type": "integer",
       "minimum": 0
     },
+    "gate_min_free_disk_gb": {
+      "type": "number",
+      "minimum": 0
+    },
+    "gate_min_free_memory_gb": {
+      "type": "number",
+      "minimum": 0
+    },
     "test_state_isolation": {
       "type": "string",
       "enum": [

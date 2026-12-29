@@ -72,6 +72,7 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
     A directory that holds a linked folder, or anything that cannot be read, is never cached
     (`required_output_unreadable`), so do not list `node_modules` or similar dependency folders.
   - `key_commands`: argv lists whose output joins the key, for toolchain versions the runner cannot see.
+  - **Split `coverage` vs `diff_coverage` & `base_ref_moved`**: Keep full-suite `coverage` free of `{base_ref}` and isolate `{base_ref}` inside `diff_coverage`. `verify_polyglot_registry.py --plan` warns whenever a heavy capability embeds `{base_ref}`, and `_capability_cache.lookup()` / `peek()` miss with reason `base_ref_moved` when `base_sha` or `merge_base_sha` changes.
   - **3-run verification protocol**: before adopting any new `capability_cache` entry, prove it in
     3 runs — (1) cold run populates cache and passes, (2) clean warm repeat hits cache (`cache_hit`)
     with valid restored artifacts, and (3) mutating one closure input misses cache and re-executes.
@@ -93,6 +94,15 @@ the 2026-12-01 telemetry of the `gate4_throughput` epic.
 ```
 
 ## How heavy steps share the host
+
+### Machine-Wide Heavy-Gate Turn (`heavy_gate_turn.lock`)
+
+In addition to per-step heavy slots, every `epic` and `release` gate run acquires the exclusive
+machine-wide lock `$REAL_HOME/.d3nexus/locks/heavy_gate_turn.lock` (resolving past
+`antigravity_homes/<profile>`) and records sanitized holder metadata (repo, epic, phase, pid,
+started — no emails or profile names) in `heavy_gate_holder.json`. Kernel `flock` releases
+immediately on `SIGKILL`. Configure the wait limit with `D3NEXUS_GATE_TURN_WAIT` (default `7200` s).
+Inspect the live holder via `d3nexus landing-queue status`.
 
 All repositories on a host share one set of slots under `$REAL_HOME/.d3nexus/locks/`. A slot also
 says how many cores its step uses. A heavy step starts at once when no other one runs; beside others
@@ -170,6 +180,24 @@ product `FAIL` in three cases, which use the Rule B limits of `scripts/macos_oom
 - The guard recorded any other kill: `host_oom_guard_kill`.
 - The guard recorded nothing, free disk is below 5 GB and the host is under memory pressure now
   (`kern.memorystatus_level` at most 25, or reclaimable RAM below 15%): `host_low_swap_disk`.
+
+### Unconditional `20.0 GiB` Heavy-Gate Disk Floor & Mid-Run Base Checks
+
+Before any `epic`/`release` command executes, `preflight_low_swap_disk()` enforces
+`D3NEXUS_GATE_MIN_FREE_DISK_GB` (default `20.0` GiB, unconditional even without memory pressure,
+scaled to `max(floor, 1.25 * peak_disk_gib)` when measured peak disk usage is available), plus the
+optional memory floor (`D3NEXUS_GATE_MIN_FREE_MEMORY_GB` or registry `gate_min_free_memory_gb`);
+`GATE_WARN` is emitted separately by `_QualityRunCoordinator.warn_if_host_is_short()`. Below the
+effective disk floor, the gate exits `BLOCKED` with `host_low_swap_disk` recommending
+`d3nexus worktree-gc` and `target/debug/incremental` without deleting a valid prior PR receipt.
+Non-gate callers retain the Rule B `5.0 GiB` + memory-pressure floor below.
+
+Whenever the live base branch moves mid-run (`end_base_sha != start_base_sha`), the runner emits
+`BASE_MOVED_DURING_RUN:` (listing overlapping branch-modified files, or `no overlap`) (Obs `2538`)
+and always leaves `landing_certified: false`. Pre-Review runs invoked
+with `--base-ref <base_pin_sha>` record `base_mode: "pinned"` and `landing_certified: false`; they
+upgrade to `base_mode: "branch"` / `landing_certified: true` during `--finalize-pre-review` only
+when live base and merge-base still match (otherwise `pinned_base_not_landing_certified`).
 
 Swap in use is reported but never decides, because macOS keeps swap allocated long after memory
 pressure ends.

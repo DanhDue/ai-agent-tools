@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-from __future__ import annotations
-
 """Integrate a development branch with its base: rebase it, measure the result, land it.
 
 `finishing-a-development-branch` and `dev-implementation` both rebase a branch onto
@@ -21,17 +19,24 @@ after merging (rolled back).
 
 Standard library only, like the kit's other scripts.
 """
+
+from __future__ import annotations
+
 import argparse
 import contextlib
 import fnmatch
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 _DEV_IMPL_SCRIPTS = (
     Path(__file__).resolve().parents[3] / "dev-implementation" / "resources" / "scripts"
@@ -41,19 +46,20 @@ for _scripts in (_DEV_IMPL_SCRIPTS, _KIT_SCRIPTS, Path(__file__).resolve().paren
     if str(_scripts) not in sys.path:
         sys.path.insert(0, str(_scripts))
 
-import _ledger_set_aside
-import _worker_records as _wr
-import _worktree_storage as _ws
-import _worktree_usage as _wu
-from _epic_closure import (
+import _ledger_set_aside  # noqa: E402
+import _worker_records as _wr  # noqa: E402
+import _worktree_storage as _ws  # noqa: E402
+import _worktree_usage as _wu  # noqa: E402
+import landing_queue  # noqa: E402
+from _epic_closure import (  # noqa: E402
     closing_steps,
     newly_open_epics,
     normalize_slug,
     recording_step,
     unrecorded_designs,
 )
-from _epic_docs import resolve_epic_doc_at
-from _stack_lifecycle_registry import test_file_rule
+from _epic_docs import resolve_epic_doc_at  # noqa: E402
+from _stack_lifecycle_registry import test_file_rule  # noqa: E402
 
 EXIT_OK, EXIT_GIT, EXIT_CONFLICT, EXIT_PRECONDITION, EXIT_POSTCONDITION = 0, 1, 2, 3, 4
 MIN_GIT = (2, 38)  # git merge-tree --write-tree
@@ -146,11 +152,16 @@ class Refusal(Exception):
 
 
 def git(
-    *args: str, cwd: Path | None = None, check: bool = True
+    *args: str,
+    cwd: Path | None = None,
+    check: bool = True,
+    extra_env: Mapping[str, str] | None = None,
 ) -> subprocess.CompletedProcess:
     env = dict(
         os.environ, GIT_EDITOR="true"
     )  # rebase --continue must never open an editor
+    if extra_env:
+        env.update(extra_env)
     result = subprocess.run(
         ["git", "-c", "core.quotePath=false", *args],
         cwd=cwd,
@@ -749,6 +760,54 @@ def _is_archival_only_diff(a: str, b: str) -> bool:
     )
 
 
+def _receipt_certification_error(
+    receipt: Mapping[str, Any], *, base_sha: str | None = None
+) -> str | None:
+    """Return a refusal reason if a receipt is pinned, uncertified, moved, or stale; None if acceptable."""
+    if receipt.get("base_mode") == "pinned":
+        return (
+            "pinned_base_not_landing_certified: receipt has base_mode='pinned'; "
+            "re-run Gate 4 against live base branch before landing"
+        )
+    if receipt.get("landing_certified") is False:
+        return (
+            "pinned_base_not_landing_certified: receipt has landing_certified=false; "
+            "re-run Gate 4 against live base branch before landing"
+        )
+    if receipt.get("base_moved_during_run") is True:
+        return (
+            "base_moved_during_run: base branch moved during Gate 4 run; "
+            "re-verify on the current base tip before landing"
+        )
+    if base_sha is not None:
+        rec_base = receipt.get("base_sha")
+        if (
+            isinstance(rec_base, str)
+            and rec_base.strip()
+            and rec_base.strip() != base_sha
+        ):
+            return (
+                f"receipt base_sha {rec_base.strip()[:12]} does not match live base "
+                f"{base_sha[:12]}; re-verify before landing"
+            )
+    return None
+
+
+def _guard_receipt_for_land(base_sha: str) -> None:
+    receipt_path = Path("build/quality/gate4_receipt.json")
+    if not receipt_path.is_file():
+        return
+    try:
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise Refusal(f"cannot read {receipt_path}: {exc}") from exc
+    if not isinstance(receipt, dict):
+        raise Refusal(f"invalid receipt payload in {receipt_path}: expected object")
+    err = _receipt_certification_error(receipt, base_sha=base_sha)
+    if err is not None:
+        raise Refusal(err)
+
+
 def _has_valid_post_rebase_receipt(onto: str, head: str) -> bool:
     """Return True when a certified Gate 4 receipt covers HEAD or HEAD~1 (parent of archival commit) after rebasing onto `onto`."""
     receipt_path = Path("build/quality/gate4_receipt.json")
@@ -761,6 +820,8 @@ def _has_valid_post_rebase_receipt(onto: str, head: str) -> bool:
     if not isinstance(receipt, dict):
         return False
     if receipt.get("status") != "PASS" or receipt.get("gate4_complete") is not True:
+        return False
+    if _receipt_certification_error(receipt) is not None:
         return False
     rec_sha_raw = receipt.get("repository_sha")
     if not isinstance(rec_sha_raw, str) or not rec_sha_raw.strip():
@@ -865,6 +926,430 @@ def store_base_gate(base: str) -> str:
     return f"warning: not stored: {lines[-1] if lines else f'exit {proc.returncode}'}"
 
 
+@dataclass
+class _LandingTurnLease:
+    common_dir: Path
+    base: str
+    epic: str
+    branch: str
+    token: str
+    ephemeral: bool
+    override_applied: bool
+    previous_turn: dict[str, Any] | None
+    landed_entry: dict[str, Any]
+
+
+def _resolve_landing_epic(branch: str, explicit_epic: str | None) -> tuple[str, bool]:
+    """Return (validated_slug, is_explicit) for turn matching and ephemeral records."""
+    if explicit_epic is not None and explicit_epic.strip():
+        try:
+            return landing_queue.validate_slug(explicit_epic), True
+        except ValueError as exc:
+            raise Refusal(str(exc)) from exc
+    raw = branch.removeprefix("epic/").strip("/")
+    sanitized = re.sub(r"[^A-Za-z0-9._-]+", "-", raw).strip("-.") or "branch"
+    return landing_queue.validate_slug(sanitized), False
+
+
+def _turn_matches_branch(
+    active: Mapping[str, Any], branch: str, epic_slug: str, explicit_epic: bool
+) -> bool:
+    active_norm = landing_queue.normalize_slug(str(active.get("epic") or ""))
+    target_norm = landing_queue.normalize_slug(epic_slug)
+    if explicit_epic:
+        return bool(active_norm and active_norm == target_norm)
+    return active.get("branch") == branch or bool(
+        active_norm and active_norm == target_norm
+    )
+
+
+def _format_remaining_ttl(remaining_sec: int | None) -> str:
+    if remaining_sec is None:
+        return "no-expiry"
+    if remaining_sec < 60:
+        return f"{remaining_sec}s"
+    return f"{remaining_sec // 60}m"
+
+
+def _check_turn_state(
+    bstate: Mapping[str, Any],
+    base: str,
+    branch: str,
+    epic_slug: str,
+    explicit_epic: bool,
+    break_turn: bool,
+    confirm_text: str,
+    now: datetime,
+    lock_dir: Path,
+) -> tuple[str, dict[str, Any] | None]:
+    """Classify turn eligibility: ('owned'|'ephemeral'|'override_turn'|'override_queue', active_copy)."""
+    active = bstate.get("active_turn")
+    if isinstance(active, dict):
+        if _turn_matches_branch(active, branch, epic_slug, explicit_epic):
+            return "owned", dict(active)
+        if not break_turn:
+            rem = landing_queue._ttl_remaining_seconds(active, now, lock_dir)
+            raise Refusal(
+                f"landing turn on '{base}' is held by {active.get('epic')} "
+                f"(state={active.get('state')}, since={active.get('since')}, "
+                f"remaining_ttl={_format_remaining_ttl(rem)}); "
+                "wait for release or use --break-turn --confirm-text '<reason>'"
+            )
+        if not confirm_text:
+            raise Refusal("--break-turn requires non-empty --confirm-text")
+        return "override_turn", dict(active)
+    queued = bstate.get("queue")
+    if isinstance(queued, list) and queued:
+        if not break_turn:
+            waiting = ", ".join(
+                str(item.get("epic", "?"))
+                for item in queued
+                if isinstance(item, Mapping)
+            )
+            raise Refusal(
+                f"no active_turn on '{base}' while epic(s) wait in queue ({waiting}); "
+                "run `d3nexus landing-queue claim` first"
+            )
+        if not confirm_text:
+            raise Refusal("--break-turn requires non-empty --confirm-text")
+        return "override_queue", None
+    return "ephemeral", None
+
+
+def _verify_turn_before_land(
+    repo_root: Path,
+    base: str,
+    branch: str,
+    epic_slug: str,
+    explicit_epic: bool,
+    break_turn: bool,
+    confirm_text: str,
+) -> None:
+    """Evaluate lazy TTLs and reject out-of-turn landings before ancestry/merge checks."""
+    common_dir = landing_queue.get_git_common_dir(repo_root)
+    lock_dir = landing_queue.resolve_lock_dir()
+    now = landing_queue._utc_now()
+    with landing_queue.queue_lock(common_dir):
+        state = landing_queue.load_state(common_dir)
+        changed = landing_queue.evaluate_lazy_ttls(
+            state, repo_root, base, now=now, lock_dir=lock_dir, common_dir=common_dir
+        )
+        if changed:
+            landing_queue.save_state(common_dir, state)
+        _check_turn_state(
+            landing_queue._branch_state(state, base),
+            base,
+            branch,
+            epic_slug,
+            explicit_epic,
+            break_turn,
+            confirm_text,
+            now,
+            lock_dir,
+        )
+
+
+def _find_queued_review_done_at(
+    bstate: Mapping[str, Any], epic_slug: str
+) -> str | None:
+    target_norm = landing_queue.normalize_slug(epic_slug)
+    for section in ("queue", "parked"):
+        for item in bstate.get(section) or ():
+            if (
+                isinstance(item, Mapping)
+                and landing_queue.normalize_slug(str(item.get("epic") or ""))
+                == target_norm
+            ):
+                raw = item.get("review_done_at")
+                if isinstance(raw, str) and raw.strip():
+                    return raw
+    return None
+
+
+def _acquire_landing_lease(
+    repo_root: Path,
+    base: str,
+    branch: str,
+    epic_slug: str,
+    explicit_epic: bool,
+    break_turn: bool,
+    confirm_text: str,
+    old_base: str,
+    sha: str,
+) -> _LandingTurnLease:
+    """Re-verify turn ownership under queue.lock and transition active_turn to LANDING."""
+    common_dir = landing_queue.get_git_common_dir(repo_root)
+    lock_dir = landing_queue.resolve_lock_dir()
+    now = landing_queue._utc_now()
+    now_iso = landing_queue._format_iso(now)
+    with landing_queue.queue_lock(common_dir):
+        current_base = rev(base, cwd=repo_root)
+        if current_base != old_base:
+            raise Refusal(
+                f"{base} moved from {old_base[:12]} to {current_base[:12]} before "
+                "landing lease acquisition; run preflight and rebase again",
+                EXIT_PRECONDITION,
+            )
+        state = landing_queue.load_state(common_dir)
+        landing_queue.evaluate_lazy_ttls(
+            state, repo_root, base, now=now, lock_dir=lock_dir, common_dir=common_dir
+        )
+        bstate = landing_queue._branch_state(state, base)
+        mode, prev_turn = _check_turn_state(
+            bstate,
+            base,
+            branch,
+            epic_slug,
+            explicit_epic,
+            break_turn,
+            confirm_text,
+            now,
+            lock_dir,
+        )
+        if mode == "owned" and prev_turn is not None:
+            active = bstate["active_turn"]
+            token = str(active.get("token") or "") or secrets.token_hex(16)
+            active["token"] = token
+            active["state"] = "LANDING"
+            active["state_since"] = now_iso
+            active["heartbeat_at"] = now_iso
+            active["verified_base_sha"] = old_base
+            active["verified_head_sha"] = sha
+            active["runner_pid"] = None
+            active["runner_started"] = None
+            active["last_lock_held_at"] = None
+            active["runner_lock_exited_at"] = None
+            landing_queue.append_history(
+                state, base, "SET_STATE", str(active["epic"]), "state=LANDING", now=now
+            )
+            landing_queue.save_state(common_dir, state)
+            return _LandingTurnLease(
+                common_dir=common_dir,
+                base=base,
+                epic=str(active["epic"]),
+                branch=branch,
+                token=token,
+                ephemeral=bool(active.get("ephemeral", False)),
+                override_applied=False,
+                previous_turn=prev_turn,
+                landed_entry=dict(active),
+            )
+
+        override_applied = mode in ("override_turn", "override_queue")
+        token = secrets.token_hex(16)
+        review_done = (
+            _find_queued_review_done_at(bstate, epic_slug) if override_applied else None
+        ) or now_iso
+        turn: dict[str, Any] = {
+            "epic": epic_slug,
+            "branch": branch,
+            "state": "LANDING",
+            "token": token,
+            "since": now_iso,
+            "state_since": now_iso,
+            "heartbeat_at": now_iso,
+            "enqueued_at": review_done,
+            "review_done_at": review_done,
+            "owner_priority": 0,
+            "pass_over_count": 0,
+            "depends_on": [],
+            "changed_files": [],
+            "contract_domains": [],
+            "migration_files": [],
+            "is_unit0_shared_only": False,
+            "owner_pid": None,
+            "owner_started": None,
+            "runner_pid": None,
+            "runner_started": None,
+            "last_lock_held_at": None,
+            "runner_lock_exited_at": None,
+            "verified_base_sha": old_base,
+            "verified_head_sha": sha,
+            "receipt_path": None,
+            "ephemeral": True,
+        }
+        if override_applied:
+            overrode = (
+                str(prev_turn.get("epic"))
+                if isinstance(prev_turn, dict) and prev_turn.get("epic")
+                else "queue"
+            )
+            bstate.setdefault("owner_overrides", []).append(
+                {
+                    "ts": now_iso,
+                    "epic": epic_slug,
+                    "overrode": overrode,
+                    "confirm_text": confirm_text,
+                }
+            )
+            landing_queue.append_history(
+                state,
+                base,
+                "BREAK_TURN",
+                epic_slug,
+                f"overrode={overrode}; confirm={confirm_text}",
+                now=now,
+            )
+        bstate["active_turn"] = turn
+        landing_queue.save_state(common_dir, state)
+        return _LandingTurnLease(
+            common_dir=common_dir,
+            base=base,
+            epic=epic_slug,
+            branch=branch,
+            token=token,
+            ephemeral=True,
+            override_applied=override_applied,
+            previous_turn=prev_turn,
+            landed_entry=dict(turn),
+        )
+
+
+def _refresh_landing_heartbeat(lease: _LandingTurnLease) -> None:
+    """Refresh active_turn.heartbeat_at under queue.lock before running git merge."""
+    now_iso = landing_queue._format_iso(landing_queue._utc_now())
+    with landing_queue.queue_lock(lease.common_dir):
+        state = landing_queue.load_state(lease.common_dir)
+        bstate = landing_queue._branch_state(state, lease.base)
+        active = bstate.get("active_turn")
+        if isinstance(active, dict) and active.get("token") == lease.token:
+            active["heartbeat_at"] = now_iso
+            landing_queue.save_state(lease.common_dir, state)
+
+
+def _release_landing_lease(
+    lease: _LandingTurnLease,
+    repo_root: Path,
+    *,
+    succeeded: bool,
+    merge_commit: str = "",
+) -> None:
+    """Finalize LANDED state on success or roll LANDING back safely on failure."""
+    now = landing_queue._utc_now()
+    now_iso = landing_queue._format_iso(now)
+    with landing_queue.queue_lock(lease.common_dir):
+        state = landing_queue.load_state(lease.common_dir)
+        bstate = landing_queue._branch_state(state, lease.base)
+        active = bstate.get("active_turn")
+        if not isinstance(active, dict) or active.get("token") != lease.token:
+            if succeeded:
+                epic_norm = landing_queue.normalize_slug(lease.epic)
+                is_pending = epic_norm in landing_queue._pending_slug_norms(bstate)
+                since_raw = lease.landed_entry.get("since") or lease.landed_entry.get(
+                    "state_since"
+                )
+                since_dt = (
+                    landing_queue._parse_iso(since_raw)
+                    if isinstance(since_raw, str)
+                    else None
+                )
+                already_landed = since_dt is not None and any(
+                    isinstance(ev, Mapping)
+                    and ev.get("base") == lease.base
+                    and ev.get("event") == "LANDED"
+                    and landing_queue.normalize_slug(str(ev.get("epic", "")))
+                    == epic_norm
+                    and isinstance(ev.get("ts"), str)
+                    and (ev_dt := landing_queue._parse_iso(ev["ts"])) is not None
+                    and ev_dt >= since_dt
+                    for ev in state.get("history") or ()
+                )
+                if is_pending and not already_landed:
+                    detail = f"merge={merge_commit[:12]}" if merge_commit else "landed"
+                    landing_queue.apply_landed_side_effects(
+                        lease.common_dir,
+                        state,
+                        lease.base,
+                        lease.landed_entry,
+                        now=now,
+                        detail=detail,
+                    )
+                    landing_queue.save_state(lease.common_dir, state)
+                    print(
+                        f"warning: landing turn token for '{lease.epic}' changed or expired during merge; "
+                        "recorded LANDED side effects by epic slug",
+                        file=sys.stderr,
+                    )
+                else:
+                    print(
+                        f"warning: landing turn token for '{lease.epic}' changed or expired during merge; "
+                        "LANDED side effects already recorded or epic no longer pending",
+                        file=sys.stderr,
+                    )
+            return
+        if succeeded:
+            prev = lease.previous_turn
+            if (
+                lease.override_applied
+                and isinstance(prev, dict)
+                and not prev.get("ephemeral", False)
+            ):
+                park = prev.get("state") == "AWAITING_OWNER" or (
+                    landing_queue._receipt_exists(repo_root, prev)
+                )
+                bstate["parked" if park else "queue"].append(
+                    landing_queue._entry_from_turn(
+                        prev,
+                        state_label="PARKED_READY" if park else "QUEUED",
+                        now_iso=now_iso,
+                        parked_reason=f"overridden_by:{lease.epic}" if park else None,
+                        resume_priority=park,
+                    )
+                )
+            detail = f"merge={merge_commit[:12]}" if merge_commit else "landed"
+            landing_queue.apply_landed_side_effects(
+                lease.common_dir,
+                state,
+                lease.base,
+                lease.landed_entry,
+                now=now,
+                detail=detail,
+            )
+            landing_queue.save_state(lease.common_dir, state)
+            return
+
+        if lease.override_applied:
+            bstate["active_turn"] = lease.previous_turn
+            landing_queue.append_history(
+                state,
+                lease.base,
+                "BREAK_TURN_ROLLBACK",
+                lease.epic,
+                "merge failed or rolled back; restored previous turn",
+                now=now,
+            )
+        elif lease.ephemeral:
+            bstate["active_turn"] = None
+            landing_queue.append_history(
+                state,
+                lease.base,
+                "LANDING_ROLLBACK",
+                lease.epic,
+                "ephemeral merge failed or rolled back",
+                now=now,
+            )
+        else:
+            prev = lease.previous_turn or {}
+            active["state"] = "AWAITING_OWNER"
+            active["state_since"] = now_iso
+            active["heartbeat_at"] = now_iso
+            active["verified_base_sha"] = prev.get("verified_base_sha")
+            active["verified_head_sha"] = prev.get("verified_head_sha")
+            active["runner_pid"] = None
+            active["runner_started"] = None
+            active["last_lock_held_at"] = None
+            active["runner_lock_exited_at"] = None
+            landing_queue.append_history(
+                state,
+                lease.base,
+                "LANDING_ROLLBACK",
+                lease.epic,
+                "merge failed or rolled back; reverted to AWAITING_OWNER",
+                now=now,
+            )
+        landing_queue.save_state(lease.common_dir, state)
+
+
 def cmd_land(args) -> tuple[int, dict]:
     if not TITLE_RE.match(args.title):
         raise Refusal("title must look like '[SCOPE] Title', with no trailing period")
@@ -874,6 +1359,11 @@ def cmd_land(args) -> tuple[int, dict]:
             "a Gate 4 quality verification lease is currently active (build/quality/.gate4_active.lease); wait for it to finish before landing"
         )
     branch = integrating_branch(args.base)
+    epic_slug, explicit_epic = _resolve_landing_epic(
+        branch, getattr(args, "epic", None)
+    )
+    break_turn = bool(getattr(args, "break_turn", False))
+    confirm_text = str(getattr(args, "confirm_text", None) or "").strip()
     if rebase_in_progress():
         raise Refusal("a rebase is in progress; finish or abort it first")
     if merge_in_progress():
@@ -898,11 +1388,16 @@ def cmd_land(args) -> tuple[int, dict]:
         raise Refusal(
             f"{branch} has no commits that {args.base} lacks; nothing to land"
         )
+    repo_root = Path.cwd()
+    _verify_turn_before_land(
+        repo_root, args.base, branch, epic_slug, explicit_epic, break_turn, confirm_text
+    )
     if not is_ancestor(old_base, sha):
         raise Refusal(
             f"{args.base} has moved since the rebase; run preflight and rebase again"
         )
     warnings = guard_epic_closure(args.base, sha, args.allow_open_epic)
+    _guard_receipt_for_land(old_base)
     message = [
         "-m",
         args.title,
@@ -916,52 +1411,76 @@ def cmd_land(args) -> tuple[int, dict]:
         ),
     ]
     checkout = checkout_of(args.base)
-    aside: Path | None = None
-    if checkout is None:
-        merge = out(
-            "commit-tree", f"{sha}^{{tree}}", "-p", old_base, "-p", sha, *message
-        )
-        git("update-ref", f"refs/heads/{args.base}", merge, old_base)
-    else:
+    ledgers: list[str] = []
+    if checkout is not None:
         ledgers = guard_checkout(checkout, changed_files(old_base, sha), old_base, sha)
-        if ledgers:
-            aside = _ledger_set_aside.set_aside(checkout, ledgers, old_base, sha)
-        result = git(
-            "merge",
-            "--no-ff",
-            "--no-edit",
-            "--no-log",
-            *message,
-            branch,
-            cwd=checkout,
-            check=False,
-        )
-        if (
-            result.returncode != 0
-        ):  # a hook can reject the merge after git has staged it
-            aborted = git("merge", "--abort", cwd=checkout, check=False)
-            if aborted.returncode == 0:
-                outcome = "was aborted"
-            else:
-                why = " ".join(aborted.stderr.split())
-                outcome = (
-                    f"could not be aborted ({why}); check git status there "
-                    "and run git merge --abort or git reset --merge yourself"
-                )
-            raise GitError(
-                with_note(
-                    f"git merge failed in {checkout} and {outcome}: {result.stderr.strip()}",
-                    return_ledger_rows(aside),
-                )
-            )
+    lease = _acquire_landing_lease(
+        repo_root,
+        args.base,
+        branch,
+        epic_slug,
+        explicit_epic,
+        break_turn,
+        confirm_text,
+        old_base,
+        sha,
+    )
+    aside: Path | None = None
+    succeeded = False
+    merge_commit = ""
     try:
-        check_landed(args.base, old_base, sha, checkout)
-    except Refusal as refusal:  # check_landed has put the base back
-        raise Refusal(
-            with_note(str(refusal), return_ledger_rows(aside)), refusal.code
-        ) from None
-    except GitError as error:
-        raise GitError(with_note(str(error), return_ledger_rows(aside))) from None
+        if checkout is None:
+            merge = out(
+                "commit-tree", f"{sha}^{{tree}}", "-p", old_base, "-p", sha, *message
+            )
+            git("update-ref", f"refs/heads/{args.base}", merge, old_base)
+        else:
+            if ledgers:
+                aside = _ledger_set_aside.set_aside(checkout, ledgers, old_base, sha)
+            _refresh_landing_heartbeat(lease)
+            result = git(
+                "merge",
+                "--no-ff",
+                "--no-edit",
+                "--no-log",
+                *message,
+                branch,
+                cwd=checkout,
+                check=False,
+                extra_env={"D3NEXUS_LANDING_TOKEN": lease.token},
+            )
+            if (
+                result.returncode != 0
+            ):  # a hook can reject the merge after git has staged it
+                aborted = git("merge", "--abort", cwd=checkout, check=False)
+                if aborted.returncode == 0:
+                    outcome = "was aborted"
+                else:
+                    why = " ".join(aborted.stderr.split())
+                    outcome = (
+                        f"could not be aborted ({why}); check git status there "
+                        "and run git merge --abort or git reset --merge yourself"
+                    )
+                raise GitError(
+                    with_note(
+                        f"git merge failed in {checkout} and {outcome}: {result.stderr.strip()}",
+                        return_ledger_rows(aside),
+                    )
+                )
+        try:
+            check_landed(args.base, old_base, sha, checkout)
+        except Refusal as refusal:  # check_landed has put the base back
+            raise Refusal(
+                with_note(str(refusal), return_ledger_rows(aside)), refusal.code
+            ) from None
+        except GitError as error:
+            raise GitError(with_note(str(error), return_ledger_rows(aside))) from None
+        merge_commit = rev(args.base)
+        succeeded = True
+    finally:
+        _release_landing_lease(
+            lease, repo_root, succeeded=succeeded, merge_commit=merge_commit
+        )
     note = return_ledger_rows(aside)
     if note:
         warnings.append(note)
@@ -973,7 +1492,7 @@ def cmd_land(args) -> tuple[int, dict]:
         "command": "land",
         "branch": branch,
         "base": args.base,
-        "merge_commit": rev(args.base),
+        "merge_commit": merge_commit,
         "verified_sha": sha,
         "checkout": str(checkout) if checkout else None,
         "pool_cleanup": pool_cleanup,
@@ -1251,6 +1770,9 @@ def build_parser() -> argparse.ArgumentParser:
     land.add_argument("--verified", required=True)
     land.add_argument("--title", required=True)
     land.add_argument("--allow-open-epic", action="append", default=[], metavar="SLUG")
+    land.add_argument("--epic", default=None)
+    land.add_argument("--break-turn", action="store_true")
+    land.add_argument("--confirm-text", default=None)
     add("restore-ledgers", fetch=False)
     return parser
 

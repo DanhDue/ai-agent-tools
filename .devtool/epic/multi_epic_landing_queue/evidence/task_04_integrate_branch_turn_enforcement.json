@@ -1,0 +1,211 @@
+{
+  "schema": 1,
+  "task": "task_04_integrate_branch_turn_enforcement",
+  "runs": {
+    "red": {
+      "head": "62901910ebf898951008a8447a1d8983618eb183",
+      "tree": "155ed1ee41d95faebb42b221f182524d156c3de1",
+      "patch_id": "c87752295b2c524112b8a53dae969cfb5fde7efa",
+      "started": "2026-12-29T12:22:51Z",
+      "finished": "2026-12-29T12:22:56Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_land_turn_integration.py::test_mlq_ar_04_refuse_out_of_turn_and_pinned_receipt",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:22:51Z",
+          "finished": "2026-12-29T12:22:53Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____________ test_mlq_ar_04_refuse_out_of_turn_and_pinned_receipt _____________",
+            "tests/test_mlq_land_turn_integration.py:391: in test_mlq_ar_04_refuse_out_of_turn_and_pinned_receipt",
+            "    assert refused_turn.returncode == 3, refused_turn.stderr",
+            "E   AssertionError: ",
+            "E   assert 0 == 3",
+            "E    +  where 0 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/<profile>/ai-agent-to..._gate\": \"BASE_GATE: NOT_CONFIGURED (.agents/quality/check_quality.json not found)\",\\n  \"warnings\": []\\n}\\n', stderr='').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mlq_land_turn_integration.py::test_mlq_ar_04_refuse_out_of_turn_and_pinned_receipt",
+            "1 failed in 2.25s"
+          ],
+          "output_sha256": "46756e51c189d6adc135858920efe082c3366a67bd1774f24e69793fe139d5ba",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V2",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_land_turn_integration.py::test_mlq_fr_04_rollback_landing_state_on_hook_failure",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:22:53Z",
+          "finished": "2026-12-29T12:22:55Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "____________ test_mlq_fr_04_rollback_landing_state_on_hook_failure _____________",
+            "tests/test_mlq_land_turn_integration.py:605: in test_mlq_fr_04_rollback_landing_state_on_hook_failure",
+            "    assert \"hook rejected merge\" in proc.stderr",
+            "E   assert 'hook rejected merge' in \"error: git merge failed in /private/tmp/ag_duvthinh403/pytest-of-danhdueexoictif/pytest-1253/test_mlq_fr_04_rollback_... '}' does not match opening parenthesis '(' on line 5\\nNot committing merge; use 'git commit' to complete the merge.\\n\"",
+            "E    +  where \"error: git merge failed in /private/tmp/ag_duvthinh403/pytest-of-danhdueexoictif/pytest-1253/test_mlq_fr_04_rollback_... '}' does not match opening parenthesis '(' on line 5\\nNot committing merge; use 'git commit' to complete the merge.\\n\" = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/<profile>/ai-agent-to...does not match opening parenthesis \\'(\\' on line 5\\nNot committing merge; use \\'git commit\\' to complete the merge.\\n').stderr",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mlq_land_turn_integration.py::test_mlq_fr_04_rollback_landing_state_on_hook_failure",
+            "1 failed in 1.39s"
+          ],
+          "output_sha256": "bb414bc11d55998b0fd02cb606bc589f6d6d2f69a66515243a43955f10d8bf0c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "62901910ebf898951008a8447a1d8983618eb183",
+      "tree": "299ee0cbdc52173db52c09ee8a9aef61844c6847",
+      "patch_id": "6667b81a316f2160f04c40c306d1735fa365dad2",
+      "started": "2026-12-29T12:35:07Z",
+      "finished": "2026-12-29T12:41:22Z",
+      "rows": [
+        {
+          "id": "V3",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_land_turn_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:35:07Z",
+          "finished": "2026-12-29T12:35:23Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 15.71s"
+          ],
+          "output_sha256": "39a139b7646580e72037f6df201a9dda89a342b9ce52e32a6187dd37c6673a31",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short skills/finishing-a-development-branch/resources/scripts/test_integrate_branch.py tests/test_gpr_readiness_and_landing_integration.py tests/test_rbc_land_drops_target.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:35:23Z",
+          "finished": "2026-12-29T12:36:32Z",
+          "output_tail": [
+            "..........................................................               [100%]",
+            "58 passed in 68.43s (0:01:08)"
+          ],
+          "output_sha256": "22cae2f0a1b82ab803b1933b3658fbcb28900a383d12a64d9b67c981b3ebcaf7",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff format --check skills/finishing-a-development-branch/resources/scripts/integrate_branch.py tests/test_mlq_land_turn_integration.py && ruff check skills/finishing-a-development-branch/resources/scripts/integrate_branch.py tests/test_mlq_land_turn_integration.py && mypy --ignore-missing-imports skills/finishing-a-development-branch/resources/scripts/integrate_branch.py tests/test_mlq_land_turn_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:36:32Z",
+          "finished": "2026-12-29T12:36:32Z",
+          "output_tail": [
+            "2 files already formatted",
+            "All checks passed!",
+            "Success: no issues found in 2 source files"
+          ],
+          "output_sha256": "3a673f499efa61c384e8de1027ea1901fc2220098dc24c3c97eda99ac524db90",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mlq_land_turn_integration.py --junitxml=build/test-results/task_04_mlq.xml",
+          "expect": "exit 0; results build/test-results/task_04_mlq.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:36:32Z",
+          "finished": "2026-12-29T12:41:20Z",
+          "output_tail": [
+            "........                                                                 [100%]",
+            "8 passed in 29.36s"
+          ],
+          "output_sha256": "f52cd59955ee459797314e5b0b3ee6fe2184b5891b25cfe8af940ad78b89d104",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 257.62,
+          "results": {
+            "path": "build/test-results/task_04_mlq.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 4,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_mlq_hp_06_authorized_turn_holder_lands_and_updates_pass_over_and_pin",
+                  "classname": "tests.test_mlq_land_turn_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_ec_05_empty_queue_single_epic_land_ephemeral_turn",
+                  "classname": "tests.test_mlq_land_turn_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_ar_04_refuse_out_of_turn_and_pinned_receipt",
+                  "classname": "tests.test_mlq_land_turn_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_fr_04_rollback_landing_state_on_hook_failure",
+                  "classname": "tests.test_mlq_land_turn_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/finishing-a-development-branch/resources/scripts/integrate_branch.py",
+            "tests/test_mlq_land_turn_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-29T12:22:56Z",
+      "red_seq": 1,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V3",
+        "V5",
+        "V6"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=2: rerun passed after prior failure (V3, V5, V6); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}

@@ -2093,6 +2093,190 @@ def cmd_brief(args: argparse.Namespace) -> int:
     return 0
 
 
+_STANDARD_TRUNK_REFS: frozenset[str] = frozenset(
+    {
+        "develop",
+        "main",
+        "master",
+        "origin/develop",
+        "origin/main",
+        "origin/master",
+    }
+)
+
+
+def _git_stdout_sync(repo_root: Path, *args: str) -> str | None:
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(repo_root), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except (subprocess.SubprocessError, OSError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip()
+
+
+def _git_ref_commit_sync(repo_root: Path, ref: str) -> str | None:
+    out = _git_stdout_sync(
+        repo_root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"
+    )
+    return out if out else None
+
+
+def _git_is_ancestor_sync(repo_root: Path, ancestor: str, descendant: str) -> bool:
+    try:
+        proc = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo_root),
+                "merge-base",
+                "--is-ancestor",
+                ancestor,
+                descendant,
+            ],
+            capture_output=True,
+            check=False,
+        )
+    except (subprocess.SubprocessError, OSError):
+        return False
+    return proc.returncode == 0
+
+
+def _nearest_trunk_sync(repo_root: Path) -> str | None:
+    """Return the local trunk HEAD forked from most recently, or None when ambiguous."""
+    head = _git_ref_commit_sync(repo_root, "HEAD")
+    from_develop = _git_stdout_sync(
+        repo_root, "merge-base", "refs/heads/develop", "HEAD"
+    )
+    from_main = _git_stdout_sync(repo_root, "merge-base", "refs/heads/main", "HEAD")
+    if not from_develop or not from_main or head in (from_develop, from_main):
+        return None
+    if _git_is_ancestor_sync(repo_root, from_main, from_develop):
+        return "develop"
+    if _git_is_ancestor_sync(repo_root, from_develop, from_main):
+        return "main"
+    return None
+
+
+def _resolve_trunk_fallback_base_ref(
+    repo_root: Path,
+) -> tuple[str | None, str | None]:
+    """Mirror verify_polyglot_registry.resolve_default_base_ref steps 4-5."""
+    sym_ref = _git_stdout_sync(
+        repo_root, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"
+    )
+    prefix = "refs/remotes/origin/"
+    if sym_ref and sym_ref.startswith(prefix):
+        branch = sym_ref[len(prefix) :].strip()
+        if branch:
+            remote_sha = _git_ref_commit_sync(
+                repo_root, f"refs/remotes/origin/{branch}"
+            )
+            local_sha = _git_ref_commit_sync(repo_root, f"refs/heads/{branch}")
+            if remote_sha and local_sha:
+                if local_sha != remote_sha and _git_is_ancestor_sync(
+                    repo_root, local_sha, remote_sha
+                ):
+                    return f"origin/{branch}", None
+                return branch, None
+            if remote_sha:
+                return f"origin/{branch}", None
+            if local_sha:
+                return branch, None
+
+    has_develop = _git_ref_commit_sync(repo_root, "refs/heads/develop") is not None
+    has_main = _git_ref_commit_sync(repo_root, "refs/heads/main") is not None
+    if has_develop and not has_main:
+        return "develop", None
+    if has_main and not has_develop:
+        return "main", None
+    if has_develop and has_main:
+        nearest = _nearest_trunk_sync(repo_root)
+        if nearest is not None:
+            return nearest, None
+        return (
+            None,
+            "Ambiguous default base_ref: both local 'develop' and 'main' branches exist "
+            "without resolvable configured base_ref or origin/HEAD, and HEAD history "
+            "does not show which trunk it forked from",
+        )
+    return (
+        None,
+        "Unable to resolve default base_ref: neither local 'develop' nor 'main' exists "
+        "without resolvable configured base_ref or origin/HEAD",
+    )
+
+
+def _current_git_branch(repo_root: Path) -> str | None:
+    """Return current short branch name, or None for non-git repos and detached HEAD."""
+    return _git_stdout_sync(repo_root, "symbolic-ref", "--quiet", "--short", "HEAD")
+
+
+def _get_protected_base_branches(repo_root: Path) -> set[str]:
+    """Return base branch names guarded against unflagged ack execution."""
+    bases = {"develop", "main"}
+    map_file = repo_root / ".agents" / "contract_map.json"
+    if map_file.is_file():
+        try:
+            map_data = json.loads(map_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            map_data = None
+        if isinstance(map_data, dict):
+            cfg_base = map_data.get("base_ref")
+            if isinstance(cfg_base, str) and cfg_base.strip():
+                bases.add(cfg_base.strip())
+    return bases
+
+
+def _find_stale_snapshot_references(
+    repo_root: Path,
+    prev_snapshot_id: str | None,
+    new_snapshot_id: str,
+) -> list[str]:
+    """Scan tracked files for lingering references to prev_snapshot_id."""
+    if not prev_snapshot_id or prev_snapshot_id == new_snapshot_id:
+        return []
+    try:
+        proc = subprocess.run(
+            ["git", "ls-files", "-z"],
+            check=False,
+            cwd=repo_root,
+            capture_output=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if proc.returncode != 0:
+        return []
+    stale_paths: list[str] = []
+    for raw in proc.stdout.decode("utf-8", errors="surrogateescape").split("\0"):
+        if not raw:
+            continue
+        norm = raw.replace("\\", "/")
+        if (
+            norm == ".agents/contract_sync.json"
+            or norm.startswith(".devtool/archive/")
+            or norm.endswith(".log")
+        ):
+            continue
+        full_path = repo_root / raw
+        if not full_path.is_file():
+            continue
+        try:
+            if full_path.stat().st_size > MAX_SCAN_FILE_BYTES:
+                continue
+            content = full_path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if prev_snapshot_id in content:
+            stale_paths.append(norm)
+    return sorted(stale_paths)
+
+
 def cmd_ack(args: argparse.Namespace) -> int:
     """Execute ack subcommand recording snapshot-and-scope-bound synchronization state."""
     repo_root = Path(args.repo_root or os.getcwd()).resolve()
@@ -2100,7 +2284,22 @@ def cmd_ack(args: argparse.Namespace) -> int:
     explicit_rfcs = set(getattr(args, "rfc", None) or [])
     all_rfcs = getattr(args, "all_rfcs", False)
     allow_uncommitted_hub = bool(getattr(args, "allow_uncommitted_hub", False))
+    allow_on_base = bool(getattr(args, "allow_on_base", False))
     fail_on_pinned_tests = bool(getattr(args, "fail_on_pinned_tests", False))
+
+    if not allow_on_base:
+        current_branch = _current_git_branch(repo_root)
+        if (
+            current_branch is not None
+            and current_branch in _get_protected_base_branches(repo_root)
+        ):
+            print(
+                f"ERROR: BASE_BRANCH_ACK_REFUSED: Refusing to run 'ack' directly on base branch "
+                f"'{current_branch}'. Acknowledge on a feature/landing branch, or pass "
+                "--allow-on-base explicitly for Unit 0 contract landings.",
+                file=sys.stderr,
+            )
+            return 1
 
     try:
         domain = resolve_default_domain(repo_root, args.domain)
@@ -2262,6 +2461,18 @@ def cmd_ack(args: argparse.Namespace) -> int:
 
     save_sync_state_atomic(repo_root, sync_state)
     print(f"Watermark acknowledged for domain '{domain}' -> {current_snapshot_id}")
+
+    stale_refs = _find_stale_snapshot_references(
+        repo_root, prev_snapshot_id, current_snapshot_id
+    )
+    if stale_refs:
+        print(
+            "WARNING: STALE_SNAPSHOT_REFERENCES: "
+            f"Tracked file(s) still reference replaced snapshot '{prev_snapshot_id}':",
+            file=sys.stderr,
+        )
+        for rel_path in stale_refs:
+            print(f"  - {rel_path}", file=sys.stderr)
 
     pinned_matches = detect_watermark_pinning_tests(
         repo_root,
@@ -2539,9 +2750,8 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
             )
 
     # 4. Preconditions: Determine effective_base_ref and resolve merge-base
-    effective_base_ref: str = (
-        args.base_ref if args.base_ref else head_map_data["base_ref"]
-    )
+    configured_base_ref: str = head_map_data["base_ref"]
+    effective_base_ref: str = args.base_ref if args.base_ref else configured_base_ref
 
     proc_mb = subprocess.run(
         ["git", "merge-base", effective_base_ref, "HEAD"],
@@ -2549,6 +2759,22 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
         cwd=repo_root,
         capture_output=True,
     )
+    if (
+        proc_mb.returncode != 0
+        and not args.base_ref
+        and configured_base_ref in _STANDARD_TRUNK_REFS
+    ):
+        fallback_ref, fallback_err = _resolve_trunk_fallback_base_ref(repo_root)
+        if fallback_ref is not None:
+            effective_base_ref = fallback_ref
+            proc_mb = subprocess.run(
+                ["git", "merge-base", effective_base_ref, "HEAD"],
+                check=False,
+                cwd=repo_root,
+                capture_output=True,
+            )
+        elif fallback_err:
+            return emit_blocked([fallback_err], base_ref=configured_base_ref)
     if proc_mb.returncode != 0:
         return emit_blocked(
             [
@@ -3070,6 +3296,13 @@ def cmd_diff_check(args: argparse.Namespace) -> int:
                     if was_added_or_updated and snapshot_matched:
                         domain_covered = True
                         domain_proof = "ack"
+                    elif (
+                        base_d_info is not None
+                        and head_d_info == base_d_info
+                        and base_d_info.get("snapshot_id") == live_snapshot_id
+                    ):
+                        domain_covered = True
+                        domain_proof = "pre_acknowledged_live_snapshot"
 
         if domain_covered:
             domains_report.append(
@@ -3230,6 +3463,11 @@ def main(argv: list[str] | None = None) -> int:
         "--allow-uncommitted-hub",
         action="store_true",
         help="Allow acknowledging uncommitted Hub contracts (records hub_commit_sha='uncommitted')",
+    )
+    p_ack.add_argument(
+        "--allow-on-base",
+        action="store_true",
+        help="Allow acknowledging contracts directly on a base branch (for Unit 0 contract landings)",
     )
     p_ack.add_argument(
         "--fail-on-pinned-tests",

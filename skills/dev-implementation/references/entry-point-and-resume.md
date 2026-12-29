@@ -47,6 +47,8 @@ Quote a `warn` line verbatim to Role 1.0 and continue. On exit code `2`, record 
 
 Run `check-conflicts <epic_dir>` as in row 2 too, and quote its lines to Role 1.0; here they inform and stop nothing.
 
+Distinguish **`d3nexus back-pressure`** (WIP cap on *starting* new epics) from **`d3nexus landing-queue`** (turn order for *finishing* epics on `develop`). Pin `base_pin_sha` when creating the epic worktree (`d3nexus landing-queue pin-base --epic <epic_slug>`), and on resume (rows 4–6) run `d3nexus landing-queue status --json` to surface any `active_turn`, `PARKED_READY` entry, or stored pin. Never mutate sibling epics' worktree task copies (Obs `2619`).
+
 ## Base Gate
 
 After the bootstrap of the new epic worktree and before Wave 1, run in that worktree:

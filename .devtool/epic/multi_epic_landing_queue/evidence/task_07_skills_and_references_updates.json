@@ -1,0 +1,135 @@
+{
+  "schema": 1,
+  "task": "task_07_skills_and_references_updates",
+  "runs": {
+    "verify": {
+      "head": "360108825f82aed19491cb96096fe3e969822d12",
+      "tree": "fbda2f70705307a6380afdb60dd0e21e6abfbe8c",
+      "patch_id": "f2130324c1447e07752dbe792392c10f5cd3136d",
+      "started": "2026-12-29T12:50:49Z",
+      "finished": "2026-12-29T12:50:56Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "GREEN",
+          "command": "python3 skills/doc_quality_check/resources/scripts/check_document.py skills/dev-lifecycle/SKILL.md skills/dev-lifecycle/references/governance-checklists.md skills/dev-lifecycle/references/orchestration-roles.md skills/dev-designer/SKILL.md skills/dev-designer/references/task-template-examples.md skills/dev-implementation/SKILL.md skills/dev-implementation/references/worker-execution-rules.md skills/dev-implementation/references/entry-point-and-resume.md skills/quality_check/SKILL.md skills/quality_check/references/gate4-speed-guide.md skills/impact-analysis/SKILL.md skills/sync-shared-contracts/SKILL.md skills/finishing-a-development-branch/SKILL.md",
+          "expect": "exit 0; contains \"0 findings\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:50:49Z",
+          "finished": "2026-12-29T12:50:49Z",
+          "output_tail": [
+            "  checked 13 documents, 0 findings"
+          ],
+          "output_sha256": "43a70c2cbaaa3c02813c6e7f9f0147b99d76a48fd1aef0a6e15dcc5475307291",
+          "test_state_wait_seconds": 0.0
+        },
+        {
+          "id": "V2",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob2_docs_hygiene_integration.py tests/test_tto_docs_and_slimming.py tests/test_lte_skill_mass.py && python3 -m pytest -q --tb=short tests/test_g4t_pre_review_gate.py -k test_g4t_ar_07 && env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short tests/test_ohk_docs_and_acceptance.py -k \"not verify_sh\"",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:50:49Z",
+          "finished": "2026-12-29T12:50:54Z",
+          "output_tail": [
+            "................                                                         [100%]",
+            "16 passed in 4.02s",
+            "..                                                                       [100%]",
+            "2 passed, 20 deselected in 0.03s",
+            ".....                                                                    [100%]",
+            "5 passed, 1 deselected in 0.21s"
+          ],
+          "output_sha256": "6aec72b87dc9841d0bc0072060a4cd32c7d7a562ce27855c1ea65479192d3cd5",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "TIER-B",
+          "command": "ruff format --check tests/test_mlq_skills_contract_integration.py && ruff check tests/test_mlq_skills_contract_integration.py && mypy --ignore-missing-imports tests/test_mlq_skills_contract_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:50:54Z",
+          "finished": "2026-12-29T12:50:54Z",
+          "output_tail": [
+            "1 file already formatted",
+            "All checks passed!",
+            "Success: no issues found in 1 source file"
+          ],
+          "output_sha256": "1c90b6dfa7e4444ebdf9f451fe74207007b2104b04fafa1d6fcf063695b4197a",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_skills_contract_integration.py --junitxml=build/test-results/task_07_mlq.xml",
+          "expect": "exit 0; results build/test-results/task_07_mlq.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:50:54Z",
+          "finished": "2026-12-29T12:50:54Z",
+          "output_tail": [
+            "..............                                                           [100%]",
+            "14 passed in 0.09s"
+          ],
+          "output_sha256": "9dba01232013cdce61d4d9070a28005597cfcbbaaa3277fea41ab0f5a93f37d9",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/task_07_mlq.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 1,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_mlq_fr_05_skills_lint_caps_and_policy_clauses",
+                  "classname": "tests.test_mlq_skills_contract_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/dev-designer/SKILL.md",
+            "skills/dev-designer/references/task-template-examples.md",
+            "skills/dev-implementation/SKILL.md",
+            "skills/dev-implementation/references/entry-point-and-resume.md",
+            "skills/dev-implementation/references/worker-execution-rules.md",
+            "skills/dev-lifecycle/SKILL.md",
+            "skills/dev-lifecycle/references/governance-checklists.md",
+            "skills/dev-lifecycle/references/orchestration-roles.md",
+            "skills/finishing-a-development-branch/SKILL.md",
+            "skills/impact-analysis/SKILL.md",
+            "skills/quality_check/SKILL.md",
+            "skills/quality_check/references/gate4-speed-guide.md",
+            "skills/sync-shared-contracts/SKILL.md",
+            "tests/test_mlq_skills_contract_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true
+    }
+  }
+}

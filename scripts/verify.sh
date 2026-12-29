@@ -525,6 +525,7 @@ else
       note "== 11–16. Running Python test suites in parallel (Longest-Job-First) =="
     fi
   fi
+  unset D3NEXUS_GATE_MIN_FREE_DISK_GB D3NEXUS_GATE_MIN_FREE_MEMORY_GB || true
   VerifyRunMode="$RUN_MODE" VerifyQuiet="$QUIET_MODE" python3 - <<'PY' || FAILED=1
 import atexit
 import concurrent.futures
@@ -1046,6 +1047,17 @@ SUITES = [
     ("73", "pytest", "tests/test_ob3_lifecycle_and_companion_integration.py", 20, False),
     ("73", "pytest", "tests/test_ob3_task_checks_and_sweep_integration.py", 20, False),
     ("73", "pytest", "tests/test_ob3_quality_and_changelog_integration.py", 20, True),
+
+    # 74. Multi-Epic Verification Turn and Landing Queue suites
+    ("74", "pytest", "tests/test_mlq_landing_queue_unit.py", 15, False),
+    ("74", "pytest", "tests/test_mlq_landing_queue_integration.py", 25, False),
+    ("74", "pytest", "tests/test_mlq_gate_turn_and_preflight_integration.py", 20, False),
+    ("74", "pytest", "tests/test_mlq_pinned_base_and_cache_integration.py", 25, False),
+    ("74", "pytest", "tests/test_mlq_land_turn_integration.py", 25, False),
+    ("74", "pytest", "tests/test_mlq_sync_contracts_integration.py", 20, False),
+    ("74", "pytest", "tests/test_mlq_impact_hot_docs_integration.py", 15, False),
+    ("74", "pytest", "tests/test_mlq_skills_contract_integration.py", 15, True),
+    ("74", "pytest", "tests/test_mlq_end_to_end_acceptance_integration.py", 25, False),
 ]
 
 active_suites = [

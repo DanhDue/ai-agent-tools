@@ -1,13 +1,13 @@
 ---
 id: "task_08_verify_sh_registration_and_e2e_acceptance"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "multi-epic-landing-queue"
 dueDate: null
 created: "2026-12-29T15:45:00+07:00"
-modified: "2026-12-29T15:45:00+07:00"
-completedAt: null
+modified: "2026-12-29T12:58:49Z"
+completedAt: "2026-12-29T12:58:49Z"
 labels: ["integration", "acceptance", "ci"]
 order: "08"
 review_tier: "full"
@@ -90,7 +90,7 @@ Scenario: [MLQ-HP-09] [Tier C - Integration] End-to-end multi-epic lifecycle run
 
 ## Definition of Done
 
-- [ ] All 9 `tests/test_mlq_*.py` suites are registered in `scripts/verify.sh` section `# 74` (V4)
-- [ ] `MLQ-HP-09` end-to-end multi-epic test passes cleanly with pinned Pre-Review, 55m auto-park, live Gate 4, and exclusive landing (V1, V2, V5)
-- [ ] Contract-gate regression suites, `test_lte_skill_mass.py`, `ruff`, `mypy`, `bash -n scripts/verify.sh`, and BDD plan check pass cleanly (V3, V4)
+- [x] All 9 `tests/test_mlq_*.py` suites are registered in `scripts/verify.sh` section `# 74` (V4) — exit 0, `test_verify_sh_section_74_registers_all_mlq_suites` passed (9/9 matched on disk, `test_mlq_skills_contract_integration.py` marked doc-only `True`)
+- [x] `MLQ-HP-09` end-to-end multi-epic test passes cleanly with pinned Pre-Review, 55m auto-park, live Gate 4, and exclusive landing (V1, V2, V5) — V1 RED exit 1, V2 exit 0 (2 passed in 8.22s), V5 exit 0 (2 passed in 9.45s, `build/test-results/task_08_mlq.xml` fresh), BDD `tests` 1/1 covered
+- [x] Contract-gate regression suites, `test_lte_skill_mass.py`, `ruff`, `mypy`, `bash -n scripts/verify.sh`, and BDD plan check pass cleanly (V3, V4) — V3 exit 0 (19 + 6 passed), V4 exit 0 (`30/30 covered — PASS`, `check-exposure: ok (58 files)`)
 - [ ] Human review of `task_08` diff completes (Gate 5)

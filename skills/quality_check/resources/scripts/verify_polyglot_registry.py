@@ -55,12 +55,15 @@ from _host_heavy_semaphore import (  # type: ignore[import-not-found]  # noqa: E
     DEFAULT_STEP_CORES,
     HostLoadGate,
     acquire_heavy_capability_slot,
+    acquire_heavy_gate_turn,
     cargo_jobs,
     classify_host_pressure_sigkill,
     contention_note,
     is_heavy_capability,
     is_lock_dir_already_held,
     other_heavy_steps,
+    preflight_low_swap_disk,
+    process_start_time,
     record_step_cores,
     resolve_heavy_slot_count,
     resolve_host_load_gate,
@@ -236,6 +239,19 @@ def _load_state_envelope() -> Any | None:
         sys.path.insert(0, str(scripts_dir))
     try:
         return importlib.import_module("_state_envelope")
+    except ImportError:
+        return None
+
+
+def _load_landing_queue() -> Any | None:
+    """Import scripts/landing_queue lazily when present in KIT_ROOT."""
+    scripts_dir = KIT_ROOT / "scripts"
+    if not (scripts_dir / "landing_queue.py").is_file():
+        return None
+    if str(scripts_dir) not in sys.path:
+        sys.path.insert(0, str(scripts_dir))
+    try:
+        return importlib.import_module("landing_queue")
     except ImportError:
         return None
 
@@ -1419,6 +1435,279 @@ def _is_git_repo(repo_root: Path) -> bool:
     return _git_stdout(repo_root, "rev-parse", "--is-inside-work-tree") == "true"
 
 
+def _is_branch_or_named_ref(repo_root: Path, ref: str) -> bool:
+    """Return True when ref is symbolic HEAD or a branch/remote ref (never a tag)."""
+    ref_clean = (ref or "").strip()
+    if not ref_clean:
+        return False
+    if ref_clean == "HEAD":
+        return True
+    if ref_clean.startswith("refs/"):
+        if not ref_clean.startswith(("refs/heads/", "refs/remotes/")):
+            return False
+        candidates: tuple[str, ...] = (ref_clean,)
+    else:
+        candidates = (
+            f"refs/heads/{ref_clean}",
+            f"refs/remotes/{ref_clean}",
+        )
+    for candidate in candidates:
+        try:
+            proc = subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(repo_root),
+                    "show-ref",
+                    "--verify",
+                    "--quiet",
+                    candidate,
+                ],
+                capture_output=True,
+                check=False,
+            )
+        except (subprocess.SubprocessError, OSError):
+            return False
+        if proc.returncode == 0:
+            return True
+    return False
+
+
+def _classify_base_mode(
+    repo_root: Path, base_ref: str, explicit_mode: str = "auto"
+) -> str:
+    """Classify base_ref as 'branch' or 'pinned' (raw commit SHA)."""
+    if explicit_mode in ("pinned", "branch"):
+        return explicit_mode
+    return "branch" if _is_branch_or_named_ref(repo_root, base_ref) else "pinned"
+
+
+def _resolve_receipt_base_branch(
+    repo_root: Path,
+    registry_data: Mapping[str, Any] | None,
+    effective_base_ref: str,
+    base_mode: str,
+) -> str:
+    """Resolve the live base branch associated with a receipt."""
+    if base_mode == "branch" and effective_base_ref and effective_base_ref != "HEAD":
+        return effective_base_ref
+    resolved, _ = resolve_default_base_ref(repo_root, registry_data, None)
+    if resolved:
+        return resolved
+    return effective_base_ref if base_mode == "branch" else ""
+
+
+def _compute_base_moved_overlap(
+    repo_root: Path, start_base_sha: str, end_base_sha: str
+) -> list[str]:
+    """Return sorted files touched by both the base advance and the current branch."""
+    base_diff = _git_stdout(
+        repo_root, "diff", "--name-only", f"{start_base_sha}..{end_base_sha}"
+    )
+    branch_diff = _git_stdout(
+        repo_root, "diff", "--name-only", f"{start_base_sha}...HEAD"
+    )
+    base_files = {ln.strip() for ln in (base_diff or "").splitlines() if ln.strip()}
+    branch_files = {ln.strip() for ln in (branch_diff or "").splitlines() if ln.strip()}
+    return sorted(base_files & branch_files)
+
+
+def _should_acquire_heavy_gate_turn(
+    requested_profile: str,
+    *,
+    execute: bool,
+    repo_root: Path | None,
+    lock_dir: Path,
+    env: Mapping[str, str] | None = None,
+) -> bool:
+    """Return True when this run must hold machine-wide heavy_gate_turn.lock."""
+    if not execute or repo_root is None or requested_profile not in ("epic", "release"):
+        return False
+    active_env = os.environ if env is None else env
+    if is_lock_dir_already_held(lock_dir, env=active_env):
+        return False
+    has_explicit_lock = bool((active_env.get("D3NEXUS_LOCK_DIR") or "").strip())
+    if (
+        active_env.get("VERIFY_SH_ACTIVE") == "1"
+        or bool(active_env.get("PYTEST_CURRENT_TEST"))
+    ) and not has_explicit_lock:
+        return False
+    return True
+
+
+class _LandingQueueGateLink:
+    """Brief-lock helper transitioning a matching active_turn SYNCING -> VERIFYING with heartbeats."""
+
+    def __init__(
+        self,
+        repo_root: Path | None,
+        *,
+        base_branch: str,
+        epic_slug: str | None,
+    ) -> None:
+        self._lq = _load_landing_queue()
+        self._repo_root = repo_root
+        self._common_dir: Path | None = None
+        self._base_key = base_branch.removeprefix("refs/heads/").strip()
+        self._raw_base = base_branch.strip()
+        self._branch = ""
+        self._epic_norm = ""
+        self._pid = os.getpid()
+        self._started = process_start_time(self._pid)
+        self._active = False
+        self._matched_base_key = ""
+        if self._lq is None or repo_root is None or not _is_git_repo(repo_root):
+            return
+        with contextlib.suppress(Exception):
+            common_dir = self._lq.get_git_common_dir(repo_root)
+            if self._lq.state_path(common_dir).is_file():
+                self._common_dir = common_dir
+                self._branch = (
+                    _git_stdout(repo_root, "symbolic-ref", "--quiet", "--short", "HEAD")
+                    or ""
+                )
+                eff_epic = (
+                    epic_slug
+                    if epic_slug is not None
+                    else _auto_resolve_epic_slug(repo_root)
+                )
+                if eff_epic:
+                    self._epic_norm = self._lq.normalize_slug(eff_epic)
+
+    @property
+    def common_dir(self) -> Path | None:
+        return self._common_dir
+
+    def _find_matching_turn(
+        self, state: dict[str, Any]
+    ) -> tuple[str, dict[str, Any]] | tuple[None, None]:
+        branches = state.get("branches")
+        if self._lq is None or not isinstance(branches, dict):
+            return None, None
+        candidates = [k for k in (self._base_key, self._raw_base) if k]
+        for key in candidates:
+            bstate = branches.get(key)
+            turn = bstate.get("active_turn") if isinstance(bstate, dict) else None
+            if not isinstance(turn, dict):
+                continue
+            if turn.get("state") not in ("SYNCING", "VERIFYING"):
+                continue
+            branch_match = bool(self._branch and turn.get("branch") == self._branch)
+            epic_match = bool(
+                self._epic_norm
+                and self._lq.normalize_slug(str(turn.get("epic", "")))
+                == self._epic_norm
+            )
+            if branch_match or epic_match:
+                return key, turn
+        return None, None
+
+    def enter_verifying(self) -> None:
+        if self._lq is None or self._common_dir is None:
+            return
+        with contextlib.suppress(Exception):
+            now = self._lq._utc_now()
+            now_iso = self._lq._format_iso(now)
+            with self._lq.queue_lock(self._common_dir):
+                state = self._lq.load_state(self._common_dir)
+                bkey, turn = self._find_matching_turn(state)
+                if bkey is None or turn is None:
+                    return
+                prev_state = str(turn.get("state", ""))
+                turn["state"] = "VERIFYING"
+                if prev_state != "VERIFYING":
+                    turn["state_since"] = now_iso
+                    self._lq.append_history(
+                        state,
+                        bkey,
+                        "SET_STATE",
+                        str(turn.get("epic", "")),
+                        "state=VERIFYING (runner)",
+                        now=now,
+                    )
+                turn["heartbeat_at"] = now_iso
+                turn["runner_pid"] = self._pid
+                turn["runner_started"] = self._started
+                turn["runner_lock_exited_at"] = None
+                self._lq.save_state(self._common_dir, state)
+                self._matched_base_key = bkey
+                self._active = True
+
+    def heartbeat(self, *, lock_held: bool = False) -> None:
+        if self._lq is None or self._common_dir is None or not self._active:
+            return
+        with contextlib.suppress(Exception):
+            now_iso = self._lq._format_iso(self._lq._utc_now())
+            with self._lq.queue_lock(self._common_dir):
+                state = self._lq.load_state(self._common_dir)
+                bstate = state.get("branches", {}).get(self._matched_base_key)
+                turn = bstate.get("active_turn") if isinstance(bstate, dict) else None
+                if (
+                    not isinstance(turn, dict)
+                    or turn.get("state") != "VERIFYING"
+                    or turn.get("runner_pid") != self._pid
+                ):
+                    return
+                if self._started and turn.get("runner_started") not in (
+                    None,
+                    "",
+                    self._started,
+                ):
+                    return
+                turn["heartbeat_at"] = now_iso
+                if lock_held:
+                    turn["last_lock_held_at"] = now_iso
+                    turn["runner_lock_exited_at"] = None
+                self._lq.save_state(self._common_dir, state)
+
+    def exit_verifying(self) -> None:
+        if self._lq is None or self._common_dir is None or not self._active:
+            return
+        with contextlib.suppress(Exception):
+            now_iso = self._lq._format_iso(self._lq._utc_now())
+            with self._lq.queue_lock(self._common_dir):
+                state = self._lq.load_state(self._common_dir)
+                bstate = state.get("branches", {}).get(self._matched_base_key)
+                turn = bstate.get("active_turn") if isinstance(bstate, dict) else None
+                if (
+                    not isinstance(turn, dict)
+                    or turn.get("state") != "VERIFYING"
+                    or turn.get("runner_pid") != self._pid
+                ):
+                    return
+                if self._started and turn.get("runner_started") not in (
+                    None,
+                    "",
+                    self._started,
+                ):
+                    return
+                turn["heartbeat_at"] = now_iso
+                turn["runner_pid"] = None
+                turn["runner_started"] = None
+                turn["runner_lock_exited_at"] = now_iso
+                self._lq.save_state(self._common_dir, state)
+        self._active = False
+
+
+@contextlib.contextmanager
+def _queue_heartbeat_loop(queue_link: _LandingQueueGateLink, interval: float) -> Any:
+    """Refresh active_turn heartbeat periodically while providers run."""
+    stop = threading.Event()
+    tick = min(15.0, max(0.05, float(interval)))
+
+    def _run() -> None:
+        while not stop.wait(tick):
+            queue_link.heartbeat(lock_held=True)
+
+    thread = threading.Thread(target=_run, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join(timeout=2.0)
+
+
 def _git_ref_commit(repo_root: Path, ref: str) -> str | None:
     out = _git_stdout(
         repo_root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"
@@ -1800,6 +2089,13 @@ def mark_gate4_complete_on_receipt(
         return _fail("receipt_status_not_pass")
     if receipt.get("profile") != "epic":
         return _fail("receipt_profile_not_epic")
+    if receipt.get("base_moved_during_run") is True:
+        return _fail("base_moved_during_run")
+    if not pre_review and (
+        receipt.get("base_mode") == "pinned"
+        or receipt.get("landing_certified") is False
+    ):
+        return _fail("pinned_base_not_landing_certified")
     if (
         not pre_review
         and receipt.get("pre_review_complete") is True
@@ -1874,12 +2170,14 @@ def mark_gate4_complete_on_receipt(
     else:
         updated["gate4_complete"] = True
         updated["gate4_completed_at"] = time.time()
+        if updated.get("base_mode") == "branch":
+            updated["landing_certified"] = True
     try:
         _atomic_write_json(receipt_file, updated)
     except OSError as exc:
         return _fail(f"write_failed: {exc}")
 
-    return {
+    out: dict[str, Any] = {
         "status": "PASS",
         "gate4_complete": updated.get("gate4_complete") is True,
         "repository_sha": head_sha,
@@ -1890,6 +2188,10 @@ def mark_gate4_complete_on_receipt(
         "merge_base_sha": updated.get("merge_base_sha", ""),
         "receipt_path": str(receipt_file),
     }
+    for key in ("base_mode", "base_branch", "landing_certified"):
+        if key in updated:
+            out[key] = updated[key]
+    return out
 
 
 def receipt_reuse_failure(
@@ -1923,6 +2225,15 @@ def receipt_reuse_failure(
         return "receipt_older_than_requested"
     if receipt.get("profile") != profile:
         return "receipt_profile_mismatch"
+    if receipt.get("base_moved_during_run") is True:
+        return "base_moved_during_run"
+    req_base_mode = _classify_base_mode(root, base_ref)
+    if profile in ("epic", "release") and req_base_mode == "branch":
+        if (
+            receipt.get("base_mode") == "pinned"
+            or receipt.get("landing_certified") is False
+        ):
+            return "pinned_base_not_landing_certified"
 
     head_sha = _get_git_head(root)
     req_sha = (sha or "").strip()
@@ -1992,6 +2303,35 @@ def _rebind_receipt(
 
     if receipt.get("status") != "PASS":
         return _ineligible("receipt_status_not_pass")
+    if receipt.get("base_moved_during_run") is True:
+        return _ineligible("base_moved_during_run")
+    pinned_upgrade = receipt.get("base_mode") == "pinned" and bool(epic_dir)
+    req_base = (base_ref or "").strip()
+    rec_base = str(receipt.get("base_ref") or "").strip()
+    if receipt.get("base_mode") == "pinned":
+        if not pinned_upgrade:
+            return _ineligible("pinned_base_not_landing_certified")
+        if not req_base or not _is_branch_or_named_ref(root, req_base):
+            return _ineligible("pinned_base_not_landing_certified")
+    elif receipt.get("landing_certified") is False:
+        return _ineligible("pinned_base_not_landing_certified")
+
+    head_sha = _get_git_head(root)
+    if pinned_upgrade:
+        rec_base_sha_pre = str(receipt.get("base_sha") or "").strip()
+        rec_mb_sha_pre = str(receipt.get("merge_base_sha") or "").strip()
+        if not rec_base_sha_pre or not rec_mb_sha_pre:
+            return _ineligible("missing_base_binding")
+        if not head_sha:
+            return _ineligible("git_head_unavailable")
+        cur_base_pre, cur_mb_pre = _resolve_base_and_merge_base(
+            root, req_base, head_sha
+        )
+        if not cur_base_pre or not cur_mb_pre:
+            return _ineligible(f"base_ref_unresolvable: {req_base}")
+        if cur_base_pre != rec_base_sha_pre or cur_mb_pre != rec_mb_sha_pre:
+            return _ineligible("pinned_base_not_landing_certified")
+
     marked_before_review = bool(epic_dir) and receipt.get("pre_review_complete") is True
     if receipt.get("gate4_complete") is not True and not marked_before_review:
         return _ineligible("gate4_incomplete")
@@ -2000,9 +2340,7 @@ def _rebind_receipt(
             f"profile_mismatch: receipt={receipt.get('profile')} requested={profile}"
         )
 
-    req_base = (base_ref or "").strip()
-    rec_base = str(receipt.get("base_ref") or "").strip()
-    if not req_base or rec_base != req_base:
+    if not pinned_upgrade and (not req_base or rec_base != req_base):
         return _ineligible(
             f"base_ref_mismatch: receipt={rec_base} requested={req_base}"
         )
@@ -2016,7 +2354,6 @@ def _rebind_receipt(
     verified_code_sha = raw_verified.strip()
     receipt_code_tree_sha = raw_code_tree.strip()
 
-    head_sha = _get_git_head(root)
     if not head_sha:
         return _ineligible("git_head_unavailable")
     req_target = (target_sha or "").strip()
@@ -2033,6 +2370,8 @@ def _rebind_receipt(
     if not cur_base_sha or not cur_mb_sha:
         return _ineligible(f"base_ref_unresolvable: {req_base}")
     if cur_base_sha != rec_base_sha or cur_mb_sha != rec_mb_sha:
+        if pinned_upgrade:
+            return _ineligible("pinned_base_not_landing_certified")
         return _ineligible(
             f"base_ref_moved: expected=({rec_base_sha},{rec_mb_sha}) actual=({cur_base_sha},{cur_mb_sha})"
         )
@@ -2142,6 +2481,12 @@ def _rebind_receipt(
     updated["repository_sha"] = head_sha
     updated["rebound_from_sha"] = prev_repo_sha
     updated["rebound_at"] = time.time()
+    if pinned_upgrade:
+        updated["base_mode"] = "branch"
+        updated["base_ref"] = req_base
+        updated["base_branch"] = req_base
+        updated["base_moved_during_run"] = False
+        updated["landing_certified"] = True
     if epic_dir and receipt.get("gate4_complete") is not True:
         updated["gate4_complete"] = True
         updated["gate4_completed_at"] = time.time()
@@ -2155,7 +2500,7 @@ def _rebind_receipt(
     except OSError as exc:
         return _ineligible(f"write_failed: {exc}")
 
-    return {
+    out: dict[str, Any] = {
         "status": "PASS",
         "rebound": True,
         "profile": profile,
@@ -2170,6 +2515,10 @@ def _rebind_receipt(
         "changed_metadata_files": changed_files,
         "receipt_path": str(receipt_file),
     }
+    for key in ("base_mode", "base_branch", "landing_certified"):
+        if key in updated:
+            out[key] = updated[key]
+    return out
 
 
 def rebind_gate4_receipt_if_code_unchanged(
@@ -2260,10 +2609,22 @@ def finalize_pre_review_receipt(
     target_sha: str = "",
 ) -> dict[str, Any]:
     """Turn the `pre_review_complete` mark into `gate4_complete` once a decided review of the same code exists."""
+    eff_base = (base_ref or "").strip()
+    if not eff_base:
+        root = repo_root.resolve()
+        receipt_data = _read_receipt(root / "build" / "quality" / "gate4_receipt.json")
+        if receipt_data.get("base_mode") == "pinned":
+            eff_base = str(receipt_data.get("base_branch") or "").strip()
+            if not eff_base:
+                reg_data = _read_json_safe(
+                    root / ".agents" / "quality" / "check_quality.json", {}
+                )
+                resolved_base, _ = resolve_default_base_ref(root, reg_data, None)
+                eff_base = resolved_base or ""
     return _rebind_receipt(
         repo_root,
         profile="epic",
-        base_ref=base_ref,
+        base_ref=eff_base,
         target_sha=target_sha,
         require_negative_proof=True,
         epic_dir=epic_dir,
@@ -4235,10 +4596,18 @@ def _read_receipt(receipt_file: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def _unlink_receipt(repo_root: Path, requested_profile: str) -> None:
-    """Drop the receipt a non-passing run invalidates; a pr run drops only a pr receipt."""
+def _unlink_receipt(
+    repo_root: Path,
+    requested_profile: str,
+    *,
+    pre_provider_blocked: bool = False,
+) -> None:
+    """Drop the receipt a non-passing run invalidates; preserve pr receipts on pr or pre-provider BLOCKED."""
     receipt_file = repo_root / "build" / "quality" / "gate4_receipt.json"
-    if requested_profile == "pr" and _read_receipt(receipt_file).get("profile") != "pr":
+    existing_profile = _read_receipt(receipt_file).get("profile")
+    if requested_profile == "pr" and existing_profile != "pr":
+        return
+    if pre_provider_blocked and existing_profile == "pr":
         return
     with contextlib.suppress(OSError):
         receipt_file.unlink(missing_ok=True)
@@ -4412,6 +4781,13 @@ def plan_polyglot_execution(
                 for arg in cmd
             ]
             heavy = is_heavy_capability(cap_name, manifest_data)
+            uses_base_ref = any("{base_ref}" in arg for arg in cmd)
+            if heavy and uses_base_ref:
+                warnings.append(
+                    f"Heavy capability '{p_id}:{cap_name}' embeds {{base_ref}} in its command; "
+                    "base branch advances invalidate its cache — consider splitting "
+                    "'coverage' (no {base_ref}) from 'diff_coverage' ({base_ref})."
+                )
             cache_entry = cache_entries.get(cap_name)
             cache_peek: dict[str, Any] | None = None
             if not isinstance(cache_entry, dict):
@@ -4427,7 +4803,6 @@ def plan_polyglot_execution(
             elif cache_mod is None:
                 cache_status = "uncached"
             else:
-                uses_base_ref = any("{base_ref}" in arg for arg in cmd)
                 cache_peek = cache_mod.peek(
                     repo_root,
                     p_id,
@@ -4500,6 +4875,7 @@ def verify_polyglot_execution(
     host_load_max: float | None = None,
     include_fast_epic_static: bool = True,
     stall_after: float = DEFAULT_STALL_SECONDS,
+    base_mode: str = "auto",
 ) -> dict[str, Any]:
     """Verify multiple providers concurrently with live heartbeats and signal-safe cleanup."""
     results = list(provider_results) if provider_results is not None else []
@@ -4507,6 +4883,13 @@ def verify_polyglot_execution(
     effective_base_ref = (
         base_ref.strip() if isinstance(base_ref, str) and base_ref.strip() else "main"
     )
+    resolved_base_mode = "branch"
+    resolved_base_branch = effective_base_ref
+    start_base_sha = ""
+    start_merge_base_sha = ""
+    base_moved_during_run = False
+    base_moved_overlap: list[str] = []
+    base_moved_line = ""
 
     if execute or (provider_results is None):
         if repo_root is not None:
@@ -4519,29 +4902,39 @@ def verify_polyglot_execution(
                 "release",
                 "pr",
             ):
-                _unlink_receipt(repo_root, requested_profile)
+                _unlink_receipt(repo_root, requested_profile, pre_provider_blocked=True)
             return {
                 "status": "BLOCKED",
                 "findings": val["findings"],
                 "kit_provenance": read_kit_provenance(),
                 "aggregated": None,
             }
-        if repo_root is not None and _is_git_repo(repo_root):
+        is_git = repo_root is not None and _is_git_repo(repo_root)
+        if repo_root is not None and is_git:
             resolved_base, base_err = _resolve_and_verify_base_ref(
                 repo_root, registry_data, base_ref
             )
             if resolved_base is None:
                 if requested_profile in ("epic", "release", "pr"):
-                    _unlink_receipt(repo_root, requested_profile)
+                    _unlink_receipt(
+                        repo_root, requested_profile, pre_provider_blocked=True
+                    )
                 return _blocked_unresolved_base_ref(
                     base_err or "Unable to resolve base_ref"
                 )
             effective_base_ref = resolved_base
+            resolved_base_mode = _classify_base_mode(
+                repo_root, effective_base_ref, base_mode
+            )
+            resolved_base_branch = _resolve_receipt_base_branch(
+                repo_root, registry_data, effective_base_ref, resolved_base_mode
+            )
         elif repo_root is not None:
             resolved_base, _ = resolve_default_base_ref(
                 repo_root, registry_data, base_ref
             )
             effective_base_ref = resolved_base or effective_base_ref
+            resolved_base_branch = effective_base_ref
 
         plan_providers = val.get("providers", [])
         workers = max(1, len(plan_providers))
@@ -4620,24 +5013,175 @@ def verify_polyglot_execution(
                 repo_root=fanout_root,
             )
 
-        out_res = _execute_with_coordinator(
-            repo_root=repo_root,
-            profile=requested_profile,
-            epic_slug=epic_slug,
-            heartbeat_interval=heartbeat_interval,
-            step_total=step_total,
-            has_e2e=has_e2e,
-            run_id=None,
-            planned_steps=_collect_planned_steps(
-                plan_providers,
-                requested_profile,
-                repo_root,
-                include_fast_epic_static=include_fast_epic_static,
-            ),
-            stall_after=stall_after,
-            fn=_execute_all,
+        is_heavy_gate_run = (
+            execute
+            and repo_root is not None
+            and requested_profile in ("epic", "release")
         )
+        queue_link = (
+            _LandingQueueGateLink(
+                repo_root,
+                base_branch=resolved_base_branch or effective_base_ref,
+                epic_slug=epic_slug,
+            )
+            if is_heavy_gate_run
+            else None
+        )
+        if queue_link is not None:
+            queue_link.enter_verifying()
+        lock_dir = resolve_lock_dir()
+        take_gate_turn = is_heavy_gate_run and _should_acquire_heavy_gate_turn(
+            requested_profile,
+            execute=execute,
+            repo_root=repo_root,
+            lock_dir=lock_dir,
+        )
+        eff_epic = (
+            epic_slug if epic_slug is not None else _auto_resolve_epic_slug(repo_root)
+        )
+        gate_turn_cm: contextlib.AbstractContextManager[dict[str, Any]] = (
+            acquire_heavy_gate_turn(
+                lock_dir=lock_dir,
+                repo_name=repo_root.name if repo_root is not None else "",
+                repo_common_dir=str(queue_link.common_dir)
+                if queue_link is not None and queue_link.common_dir is not None
+                else "",
+                epic_slug=eff_epic or "",
+                profile=requested_profile,
+                phase="VERIFYING",
+                heartbeat_interval=heartbeat_interval,
+                on_wait_tick=queue_link.heartbeat if queue_link is not None else None,
+            )
+            if take_gate_turn
+            else contextlib.nullcontext({})
+        )
+        try:
+            try:
+                with gate_turn_cm:
+                    if queue_link is not None:
+                        queue_link.heartbeat(lock_held=True)
+                    if is_heavy_gate_run and repo_root is not None:
+                        preflight_block = preflight_low_swap_disk(
+                            repo_root,
+                            gate_profile=requested_profile,
+                            registry_data=registry_data,
+                        )
+                        if preflight_block is not None:
+                            _unlink_receipt(
+                                repo_root, requested_profile, pre_provider_blocked=True
+                            )
+                            return {
+                                "status": "BLOCKED",
+                                "findings": [preflight_block],
+                                "kit_provenance": read_kit_provenance(),
+                                "aggregated": None,
+                            }
+                    if repo_root is not None and is_git:
+                        start_base_sha, start_merge_base_sha = (
+                            _resolve_base_and_merge_base(
+                                repo_root, effective_base_ref, repository_sha or "HEAD"
+                            )
+                        )
+                    hb_cm: contextlib.AbstractContextManager[Any] = (
+                        _queue_heartbeat_loop(queue_link, heartbeat_interval)
+                        if queue_link is not None
+                        else contextlib.nullcontext()
+                    )
+                    with hb_cm:
+                        out_res = _execute_with_coordinator(
+                            repo_root=repo_root,
+                            profile=requested_profile,
+                            epic_slug=epic_slug,
+                            heartbeat_interval=heartbeat_interval,
+                            step_total=step_total,
+                            has_e2e=has_e2e,
+                            run_id=None,
+                            planned_steps=_collect_planned_steps(
+                                plan_providers,
+                                requested_profile,
+                                repo_root,
+                                include_fast_epic_static=include_fast_epic_static,
+                            ),
+                            stall_after=stall_after,
+                            fn=_execute_all,
+                        )
+            except HostBusyError as exc:
+                if repo_root is not None and requested_profile in (
+                    "epic",
+                    "release",
+                    "pr",
+                ):
+                    _unlink_receipt(
+                        repo_root, requested_profile, pre_provider_blocked=True
+                    )
+                return {
+                    "status": "BLOCKED",
+                    "findings": [
+                        {
+                            "code": "host_busy",
+                            "kind": exc.kind,
+                            "message": str(exc),
+                        }
+                    ],
+                    "kit_provenance": read_kit_provenance(),
+                    "aggregated": None,
+                }
+            except HeavySlotAbortedError as exc:
+                if repo_root is not None and requested_profile in (
+                    "epic",
+                    "release",
+                    "pr",
+                ):
+                    _unlink_receipt(
+                        repo_root, requested_profile, pre_provider_blocked=True
+                    )
+                return {
+                    "status": "BLOCKED",
+                    "findings": [
+                        {
+                            "code": "aborted_by_signal",
+                            "message": str(exc),
+                        }
+                    ],
+                    "kit_provenance": read_kit_provenance(),
+                    "aggregated": None,
+                }
+        finally:
+            if queue_link is not None:
+                queue_link.exit_verifying()
+
+        if (
+            repo_root is not None
+            and is_git
+            and resolved_base_mode == "branch"
+            and start_base_sha
+        ):
+            end_base_sha, _ = _resolve_base_and_merge_base(
+                repo_root, effective_base_ref, repository_sha or "HEAD"
+            )
+            if end_base_sha and end_base_sha != start_base_sha:
+                base_moved_during_run = True
+                base_moved_overlap = _compute_base_moved_overlap(
+                    repo_root, start_base_sha, end_base_sha
+                )
+                base_moved_line = (
+                    f"BASE_MOVED_DURING_RUN: {', '.join(base_moved_overlap)}"
+                    if base_moved_overlap
+                    else "BASE_MOVED_DURING_RUN: no overlap"
+                )
+                sys.stderr.write(f"{base_moved_line}\n")
+                sys.stderr.flush()
+                out_res["base_moved_during_run"] = True
+                out_res["base_moved_overlap"] = base_moved_overlap
+                out_res["base_moved_line"] = base_moved_line
     else:
+        if repo_root is not None and _is_git_repo(repo_root):
+            resolved_base_mode = _classify_base_mode(
+                repo_root, effective_base_ref, base_mode
+            )
+            resolved_base_branch = _resolve_receipt_base_branch(
+                repo_root, registry_data, effective_base_ref, resolved_base_mode
+            )
         out_res = fanout_and_aggregate(
             registry_data=registry_data,
             requested_profile=requested_profile,
@@ -4660,8 +5204,16 @@ def verify_polyglot_execution(
                     code_tree_sha = compute_code_tree_fingerprint(
                         repo_root, repository_sha
                     )
-            base_sha, merge_base_sha = _resolve_base_and_merge_base(
-                repo_root, effective_base_ref, repository_sha or "HEAD"
+            if base_moved_during_run and start_base_sha:
+                base_sha, merge_base_sha = start_base_sha, start_merge_base_sha
+            else:
+                base_sha, merge_base_sha = _resolve_base_and_merge_base(
+                    repo_root, effective_base_ref, repository_sha or "HEAD"
+                )
+            landing_certified = bool(
+                requested_profile in ("epic", "release")
+                and resolved_base_mode == "branch"
+                and not base_moved_during_run
             )
             receipt_payload: dict[str, Any] = {
                 "status": "PASS",
@@ -4672,9 +5224,15 @@ def verify_polyglot_execution(
                 "base_ref": effective_base_ref,
                 "base_sha": base_sha,
                 "merge_base_sha": merge_base_sha,
+                "base_mode": resolved_base_mode,
+                "base_branch": resolved_base_branch,
+                "base_moved_during_run": base_moved_during_run,
+                "landing_certified": landing_certified,
                 "gate4_complete": False,
                 "timestamp": time.time(),
             }
+            if base_moved_during_run:
+                receipt_payload["base_moved_overlap"] = base_moved_overlap
             with contextlib.suppress(OSError):
                 _atomic_write_json(receipt_file, receipt_payload)
         else:
@@ -4785,6 +5343,8 @@ def format_plan_compact_output(res: dict[str, Any]) -> str:
         for f in res.get("findings", [])[:25]:
             msg = f.get("message", str(f)) if isinstance(f, dict) else str(f)
             lines.append(f"  {msg}")
+        for warn in res.get("warnings", []):
+            lines.append(f"PLAN_WARN: {warn}")
         prov = res.get("kit_provenance")
         if isinstance(prov, dict):
             lines.append(
@@ -4802,6 +5362,8 @@ def format_plan_compact_output(res: dict[str, Any]) -> str:
         heavy_label = "heavy" if step.get("heavy") else "light"
         cache_st = str(step.get("cache_status", "uncached"))
         lines.append(f"PLAN: {p_id}:{cap} [{heavy_label}] cache={cache_st}")
+    for warn in res.get("warnings", []):
+        lines.append(f"PLAN_WARN: {warn}")
     lines.append(f"PLAN_VERDICT: {status}")
     return "\n".join(lines)
 
@@ -4917,6 +5479,9 @@ def format_compact_output(
         msg = b.get("message", str(b)) if isinstance(b, dict) else str(b)
         if not any(msg in existing for existing in lines):
             lines.append(f"GATE_BLOCKER: {msg}")
+    base_moved_line = res.get("base_moved_line")
+    if isinstance(base_moved_line, str) and base_moved_line:
+        lines.append(base_moved_line)
     lines.append(f"GATE_VERDICT: {overall}")
     return "\n".join(lines)
 
@@ -4978,6 +5543,12 @@ def main(argv: list[str] | None = None) -> int:
         "--base-ref",
         default=None,
         help="Base reference for diffs (auto-resolved from check_quality.json, contract_map.json, origin/HEAD, or the local trunk HEAD forked from when omitted)",
+    )
+    parser.add_argument(
+        "--base-mode",
+        choices=["auto", "pinned", "branch"],
+        default="auto",
+        help="Explicitly classify --base-ref as pinned SHA or live branch (default: auto)",
     )
     parser.add_argument(
         "--execute",
@@ -5127,8 +5698,24 @@ def main(argv: list[str] | None = None) -> int:
             receipt_data = _read_receipt(
                 repo_root / "build" / "quality" / "gate4_receipt.json"
             )
+            rec_mode = str(receipt_data.get("base_mode") or "").strip()
+            rec_base_branch = str(receipt_data.get("base_branch") or "").strip()
             rec_base = str(receipt_data.get("base_ref") or "").strip()
-            if rec_base:
+            if rec_mode == "pinned":
+                if rec_base_branch:
+                    rebind_base = rec_base_branch
+                else:
+                    reg_candidate = Path(args.registry_file)
+                    if not reg_candidate.is_file():
+                        reg_candidate = (
+                            repo_root / ".agents" / "quality" / "check_quality.json"
+                        )
+                    reg_data = _read_json_safe(reg_candidate, {})
+                    resolved_base, _ = resolve_default_base_ref(
+                        repo_root, reg_data, None
+                    )
+                    rebind_base = resolved_base or ""
+            elif rec_base:
                 rebind_base = rec_base
             else:
                 reg_candidate = Path(args.registry_file)
@@ -5268,6 +5855,7 @@ def main(argv: list[str] | None = None) -> int:
                 host_load_max=args.host_load_max,
                 include_fast_epic_static=not args.no_fast_epic_static,
                 stall_after=args.stall_after,
+                base_mode=args.base_mode,
             )
     except _SignalAbort as exc:
         sys.stderr.write(f"[quality_check] aborted by signal {exc.signum}\n")

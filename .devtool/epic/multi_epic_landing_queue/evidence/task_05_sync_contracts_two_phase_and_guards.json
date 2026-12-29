@@ -1,0 +1,221 @@
+{
+  "schema": 1,
+  "task": "task_05_sync_contracts_two_phase_and_guards",
+  "runs": {
+    "red": {
+      "head": "1d0e33ec9d0fa7d82c1e7bd4769db978fa4dfd66",
+      "tree": "8ae6d5c2f256f142c8c8c198e8becca97b1234ab",
+      "patch_id": "dc16757e1a00c97b54c2d16c042ef2678b8d38c6",
+      "started": "2026-12-29T12:04:08Z",
+      "finished": "2026-12-29T12:04:10Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_sync_contracts_integration.py::test_mlq_hp_07_pre_acknowledged_live_snapshot",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:04:08Z",
+          "finished": "2026-12-29T12:04:09Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "________________ test_mlq_hp_07_pre_acknowledged_live_snapshot _________________",
+            "tests/test_mlq_sync_contracts_integration.py:140: in test_mlq_hp_07_pre_acknowledged_live_snapshot",
+            "    hub_dir, hub_domain, sat_dir = _setup_satellite(tmp_path)",
+            "                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/test_mlq_sync_contracts_integration.py:132: in _setup_satellite",
+            "    assert ack_res.returncode == 0, ack_res.stderr",
+            "E   AssertionError: usage: sync_contracts.py [-h] {check,brief,ack,diff-check} ...",
+            "E     sync_contracts.py: error: unrecognized arguments: --allow-on-base",
+            "E     ",
+            "E   assert 2 == 0",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/<profile>/ai-agent-to...ntracts.py [-h] {check,brief,ack,diff-check} ...\\nsync_contracts.py: error: unrecognized arguments: --allow-on-base\\n').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mlq_sync_contracts_integration.py::test_mlq_hp_07_pre_acknowledged_live_snapshot",
+            "1 failed in 0.26s"
+          ],
+          "output_sha256": "815e08c733239724d8c352094b38e8a21fd7d8ffdbc18ceb7b496695c5d21fb4",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V2",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_sync_contracts_integration.py::test_mlq_ar_05_ack_base_guard_and_stale_ref_warning",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:04:09Z",
+          "finished": "2026-12-29T12:04:09Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____________ test_mlq_ar_05_ack_base_guard_and_stale_ref_warning ______________",
+            "tests/test_mlq_sync_contracts_integration.py:323: in test_mlq_ar_05_ack_base_guard_and_stale_ref_warning",
+            "    hub_dir, hub_domain, sat_dir = _setup_satellite(tmp_path)",
+            "                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            "tests/test_mlq_sync_contracts_integration.py:132: in _setup_satellite",
+            "    assert ack_res.returncode == 0, ack_res.stderr",
+            "E   AssertionError: usage: sync_contracts.py [-h] {check,brief,ack,diff-check} ...",
+            "E     sync_contracts.py: error: unrecognized arguments: --allow-on-base",
+            "E     ",
+            "E   assert 2 == 0",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/<profile>/ai-agent-to...ntracts.py [-h] {check,brief,ack,diff-check} ...\\nsync_contracts.py: error: unrecognized arguments: --allow-on-base\\n').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mlq_sync_contracts_integration.py::test_mlq_ar_05_ack_base_guard_and_stale_ref_warning",
+            "1 failed in 0.25s"
+          ],
+          "output_sha256": "d04999966434a9cbe0d0b1f21d4cc4818b7c9e292747f2913a2412cd2339a9e0",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "1f826869e7013afa498bb66f32d6cff5dabc230a",
+      "tree": "621737a2254c0c143ca433d67755eed03c3c5c35",
+      "patch_id": "852bd399b94fa7c0caa1559f36e4f6c199c28afc",
+      "started": "2026-12-29T12:18:23Z",
+      "finished": "2026-12-29T12:18:49Z",
+      "rows": [
+        {
+          "id": "V3",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_sync_contracts_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:18:23Z",
+          "finished": "2026-12-29T12:18:27Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 3.68s"
+          ],
+          "output_sha256": "8f42fc7fff382d3d10049078e7c40a0123b6cde5e0b27f64241007a737c791b3",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py tests/test_ohk_cmr_and_contracts.py tests/test_asdl_sync_contracts_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:18:27Z",
+          "finished": "2026-12-29T12:18:43Z",
+          "output_tail": [
+            "..............................................                           [100%]",
+            "46 passed in 15.91s"
+          ],
+          "output_sha256": "71fa8951c0b1c9d56ef16ec1b94d472df35a5e53a67b35a567becb798003f049",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff format --check skills/sync-shared-contracts/resources/scripts/sync_contracts.py tests/test_asdl_sync_contracts_integration.py tests/test_ohk_cmr_and_contracts.py tests/test_mlq_sync_contracts_integration.py && ruff check skills/sync-shared-contracts/resources/scripts/sync_contracts.py skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py tests/test_asdl_sync_contracts_integration.py tests/test_ohk_cmr_and_contracts.py tests/test_mlq_sync_contracts_integration.py && mypy --ignore-missing-imports skills/sync-shared-contracts/resources/scripts/sync_contracts.py skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py tests/test_asdl_sync_contracts_integration.py tests/test_ohk_cmr_and_contracts.py tests/test_mlq_sync_contracts_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:18:43Z",
+          "finished": "2026-12-29T12:18:43Z",
+          "output_tail": [
+            "4 files already formatted",
+            "All checks passed!",
+            "Success: no issues found in 5 source files"
+          ],
+          "output_sha256": "91c7cab1813d61cc4df47c4990ef2f1eb04cf5a4b3f40fc72c6283a35f8fe44f",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mlq_sync_contracts_integration.py --junitxml=build/test-results/task_05_mlq.xml",
+          "expect": "exit 0; results build/test-results/task_05_mlq.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:18:43Z",
+          "finished": "2026-12-29T12:18:48Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 3.90s"
+          ],
+          "output_sha256": "c8b756bcd35f03b586421fe7fc7d95d32b08144dd0c469fe050b90b08adaa6c2",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/task_05_mlq.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 3,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_mlq_hp_07_pre_acknowledged_live_snapshot",
+                  "classname": "tests.test_mlq_sync_contracts_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_ec_06_diff_check_trunk_fallback",
+                  "classname": "tests.test_mlq_sync_contracts_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_ar_05_ack_base_guard_and_stale_ref_warning",
+                  "classname": "tests.test_mlq_sync_contracts_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/sync-shared-contracts/resources/scripts/sync_contracts.py",
+            "skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py",
+            "tests/test_asdl_sync_contracts_integration.py",
+            "tests/test_mlq_sync_contracts_integration.py",
+            "tests/test_ohk_cmr_and_contracts.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-29T12:04:10Z",
+      "red_seq": 1,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V3",
+        "V4",
+        "V5",
+        "V6"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=1: rerun passed after prior failure (V3, V4, V5, V6); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}
