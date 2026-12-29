@@ -59,6 +59,7 @@ Verdict: CHANGES REQUIRED
 - **Position**: concerns
 - **Strongest-Objection**: The new token-mismatch success branch in `_release_landing_lease` can record LANDED side effects a second time after a concurrent LANDING-TTL ancestry check already recorded them, double-incrementing `pass_over_count`.
 - **Raw log**: `build/reviews/multi_epic_landing_queue_code_round2_5136a32.raw.log`
+- **Post-Sweep-SHA**: b8863cec
 
 ### Red-Team Top-3 Risks
 
@@ -68,7 +69,7 @@ Verdict: CHANGES REQUIRED
 
 | # | Severity | Location | Problem | Decision |
 |---|----------|----------|---------|----------|
-| 1 | Minor | skills/finishing-a-development-branch/resources/scripts/integrate_branch.py:1235-1252 | on token mismatch after a successful merge, `apply_landed_side_effects` runs even when a concurrent `evaluate_lazy_ttls` LANDING-TTL path already recorded LANDED for the epic (merged by ancestry), so `pass_over_count` is incremented twice and a duplicate LANDED history event is written (a probe gives pass_over_count 2 and events ['LANDED','LANDED']). Proposed: apply side effects only when the epic slug still appears in active_turn, queue, or parked, or when no LANDED history event for it exists since the lease's `since`; otherwise only print the warning. |  |
+| 1 | Minor | skills/finishing-a-development-branch/resources/scripts/integrate_branch.py:1235-1252 | on token mismatch after a successful merge, `apply_landed_side_effects` runs even when a concurrent `evaluate_lazy_ttls` LANDING-TTL path already recorded LANDED for the epic (merged by ancestry), so `pass_over_count` is incremented twice and a duplicate LANDED history event is written (a probe gives pass_over_count 2 and events ['LANDED','LANDED']). Proposed: apply side effects only when the epic slug still appears in active_turn, queue, or parked, or when no LANDED history event for it exists since the lease's `since`; otherwise only print the warning. | fixed in b8863cec |
 
 Raw output:
 
