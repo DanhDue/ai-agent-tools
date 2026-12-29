@@ -7,9 +7,9 @@ description: Use when an epic already has an approved HLD and Kanban task files 
 
 ## Overview
 
-Runs an approved epic's Kanban tasks end-to-end: reload context, detect platform, compute parallel waves, bootstrap worktree and 2-slot APFS-cloned worker pool, and orchestrate subagents.
+Runs approved epic tasks: reload context, detect platform, compute waves, bootstrap worktree/pool, orchestrate subagents.
 
-**Core principle:** Role 2.2 Orchestrator runs Stage 3; Role 2.3 Programmer subagents execute tasks in a 2-slot ephemeral worker pool + shared cache, Role 2.1 subagents review and plan fixes; one commit per task, docs stay truthful.
+**Core principle:** Role 2.2 orchestrates Stage 3; Role 2.3 executes tasks in a 2-slot pool; Role 2.1 reviews and plans fixes; one commit per task.
 
 **Announce at start:** "I'm using the dev-implementation skill to implement the `<epic_slug>` epic."
 
@@ -112,17 +112,18 @@ Rows 4 and 5 only. **MANDATORY: read [references/entry-point-and-resume.md](refe
 
 #### Phase 1 (continued) — Worktree Bootstrap (Automated Gate 3)
 
-4. Bring local `develop` up to date with upstream, then create one worktree for whole epic (`d3nexus:using-git-worktrees`):
+4. Sync `develop`, create epic worktree, and pin `base_pin_sha` (`d3nexus:using-git-worktrees`):
    ```bash
    python3 "$INTEGRATE" sync-base --base develop
    git worktree add .worktrees/<epic_dir> -b epic/<epic_slug> develop
+   d3nexus landing-queue pin-base --epic <epic_slug>
    ```
    If `sync-base` exits 3 (diverged or dirty file), stop and ask.
    If overview Status begins with `Packaged`, run `python3 "$SKILL_DIR"/resources/scripts/sync_task_status.py epic <epic_dir> "In Progress"` and commit before init.
 
 5. Bootstrap worktree via `bootstrap_worktree.sh` (installs Python extras/dev groups via `uv sync --all-extras`, Gradle/Tuist/npm/cargo check; CoW-seeds `.venv`, `node_modules`/`.dart_tool`, `target`/`.gradle`/`secureFiles` via `_worktree_storage.py bootstrap-seed`, exit 3 below disk floor; `verify_polyglot_registry.py` injects `UV_NO_SYNC=1`; `run_task_checks.py`, `verify_polyglot_registry.py`, and `agy_dispatch.py` inject `build_isolated_python_env()`). Run manual commands via `python3 "$D3NEXUS_KIT"/scripts/_worktree_storage.py exec --worktree "$WORKTREE_ROOT" -- <cmd>` (raw `UV_NO_SYNC=1 PYTHONPATH="$WORKTREE_ROOT/src"` loads no isolation shim).
 6. Never copy build caches by hand ([notes](references/entry-point-and-resume.md#worktree-bootstrap-notes)).
-7. **Initialize 2-Slot Ephemeral Worker Pool** (`PoolWorkspaceStrategy` in `_stack_lifecycle_registry.py`: symlinks for `node_modules`/`.venv`/`Pods`, APFS `cow_copy` for `target`/`.gradle`/`.build`/`.astro`/`.dart_tool`/caches/secrets — never symlinking `.dart_tool`; reclaim space with `d3nexus worktree-gc`):
+7. **Init 2-Slot Pool** (symlinks `node_modules`/`.venv`/`Pods`, CoW `target`/`.gradle`/`.build`/`.astro`/`.dart_tool`; reclaim via `d3nexus worktree-gc`):
    ```bash
    python3 "$SKILL_DIR"/resources/scripts/manage_worker_pool.py init --epic-dir <epic_dir> --epic-slug <epic_slug>
    ```
@@ -268,11 +269,8 @@ Resolve candidate SHA (`git rev-parse HEAD`) on a clean tree:
    ```
    Must exit 0: every scenario in `bdd_scenarios.md` (legacy `bdd_scenarios.en.md`) is covered by at least one passing integration test. `--roots` and `--ids` accept space- or comma-separated values.
 5. **Quality check.** Run `@quality_check` on the same SHA:
-   - Inputs:
-     - `profile`: `"epic"`, for the Pre-Review Gate and for Gate 4
-     - `base_ref`: `<base_ref>`
-     - `repository_sha`: Candidate commit SHA from `git rev-parse HEAD`
-   - Only an aggregated verdict of **PASS** bound to that exact SHA qualifies for Gate 4 `🟢 LGTM`. Review round 1 requires an `epic` receipt for `HEAD` (`--no-receipt-check` bypasses). Once steps 1–5 all pass on the clean candidate SHA, mark `build/quality/gate4_receipt.json`: the Pre-Review Gate with `--mark-pre-review-complete` (`gate4_complete` stays false until `--finalize-pre-review`), Gate 4 with:
+   - **Inputs**: `profile`: `"epic"`, `base_ref`: `<base_pin_sha>` (Pre-Review) or live `develop` (Gate 4), `repository_sha`: `HEAD`.
+   - Only `PASS` on that exact SHA qualifies for Gate 4 `🟢 LGTM`. Review round 1 requires an `epic` receipt for `HEAD` (`--no-receipt-check` bypasses). Mark Pre-Review via `--mark-pre-review-complete` (`base_mode: "pinned"`, `landing_certified: false`); mark live-base Gate 4 via:
      ```bash
      python3 skills/quality_check/resources/scripts/verify_polyglot_registry.py --mark-gate4-complete --base-ref <base_ref>
      ```
@@ -303,12 +301,11 @@ python3 "$SKILL_DIR"/resources/scripts/run_external_review.py run \
      - **Code-Tree Equivalence Fast-Path**: When **only** `REBIND_ALLOWED_METADATA_PATTERNS` commits (`review_results.md`, ledgers, `docs/`) follow `verified_code_sha` and `git status --porcelain -uall` is clean, complete the `pre_review_complete` receipt with `python3 skills/quality_check/resources/scripts/verify_polyglot_registry.py --finalize-pre-review --epic-dir <epic_dir> --base-ref <base_ref>`; it runs `run_external_review.py check` and `audit_epic.py --require-proof` itself (at most 600 s each, so the finalization takes as long as these two checks) and refuses a missing or undecided review. For a receipt that is already `gate4_complete`, run these two checks and then `--rebind-if-code-unchanged --profile epic --base-ref <base_ref>` (`< 2s`).
      - **Full Gate 4**: With no marked `epic` receipt, any code, test, or epic BDD/task contract change, or `REBIND_INELIGIBLE`, a fresh `gate4-verifier` runs **Gate 4 in full** (`--profile epic`) and stamps `--mark-gate4-complete` ([orchestration-roles.md](../dev-lifecycle/references/orchestration-roles.md#4-independent-verification)).
    - **`CIRCUIT_BREAKER_HALT`**: Halts via `--pending-decision` on `CRITICAL_CONFLICT`, `SHARED_CONTRACT_CONFLICT`, `FIX_LOOP`, `MAX_ROUNDS_CRITICAL_REMAINING`/`MAX_ROUNDS_BLOCKERS_REMAINING` (Round 2), or `REVIEW_OPPOSE_CRITICAL`.
-4. Once `/cross-model-review` converges (0 Critical/Important) and Gate 4 passes on the latest candidate SHA, record it via `d3nexus resume-context --gate 4 --epic <epic_slug> --approved "Gate 4 PASS (<candidate_sha>)"`:
-   - Advance directly to **Phase 4.1 (Stage 4: Developer Kanban Review & Finish Decision — Gate 5)**.
+4. **Landing-Turn Loop**: After review converges, `d3nexus landing-queue enqueue --epic <epic_slug> --branch epic/<epic_slug>`, then `claim` -> merge `develop` -> inspect contract delta -> Gate 4 on live `develop` -> `AWAITING_OWNER` (`55 min` auto-park) -> owner yes -> `land` ([rules](references/worker-execution-rules.md#landing-turn-loop--sibling-worktree-boundary)). Never mutate sibling epics' worktree task copies (Obs `2619`). Record `--gate 4 --epic <epic_slug> --approved "Gate 4 PASS (<candidate_sha>)"`, then enter **Phase 4.1**.
 
 ### Phase 4.1 — Unified Gate 5 Sign-Off & Stage 4 Finish Choice (🛑 SINGLE FINAL STOP & WAIT)
 
-Once `/cross-model-review` converges, `@quality_check` is 🟢 LGTM on candidate SHA, and all tasks are done:
+Once review converges, `@quality_check` passes, and tasks finish:
 1. **Preserve Kanban Visibility**: Keep completed `task_*.md` files in `.devtool/features/done/` until Merge or Push & PR.
 2. **Present Executive Summary**: The prompt's first line is the Gate 4 audit's `HUMAN_READ_REQUIRED:` line, quoted verbatim, then the output of `run_external_review.py review-report --epic-dir <epic_dir> --base <base_ref>` (`critic-report` alias), then one plain-words sentence per non-review code ([codes](references/gate4-semantic-integrity.md#audit-and-the-human-read-flag)); then epic slug, worktree path, completed tasks, `@quality_check` verdict, `Device tier (Tier C2): last run <date|not run>` disclosure, BDD matrix, audit disclosures (Evidence, Protected paths, `RED by load failure`, Commits outside tasks, Gate 5 items, the `OBSERVATIONS_ADDRESSED:` line), and `## Top 3 Highest-Risk Findings (Executive Report)`.
 3. 🛑 **SINGLE FINAL STOP & WAIT (Gate 5 + `/finishing-a-development-branch` Menu Combined)**: Record `--pending-decision "Gate 5 Kanban review and Stage 4 finish option" --decision-kind gate_5 --epic <epic_slug>` and stop calling tools immediately — present Gate 5 status **with** Stage 4 integration options in **one** prompt (never ask a separate "reply to proceed" prompt first):
@@ -316,7 +313,7 @@ Once `/cross-model-review` converges, `@quality_check` is 🟢 LGTM on candidate
    > 1. Merge back to `<base-branch>` locally
    > 2. Push and create a Pull Request
    > 3. Keep the branch as-is (I'll handle it later)"
-4. **Execute Chosen Option**: Once the user picks Option 1, 2, or 3, record `--gate 5` (clears the pending decision automatically) and proceed directly to Phase 5 **without re-presenting Step 4 of `finishing-a-development-branch`**.
+4. **Execute Chosen Option**: Record `--gate 5` (clears pending decision) and enter Phase 5 without re-presenting Step 4 of `finishing-a-development-branch`.
 
 ### Phase 5 — Branch Finishing
 

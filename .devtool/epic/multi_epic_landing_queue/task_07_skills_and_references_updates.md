@@ -1,13 +1,13 @@
 ---
 id: "task_07_skills_and_references_updates"
-status: "todo"
+status: "done"
 priority: "medium"
 assignee: null
 epic: "multi-epic-landing-queue"
 dueDate: null
 created: "2026-12-29T15:45:00+07:00"
-modified: "2026-12-29T15:45:00+07:00"
-completedAt: null
+modified: "2026-12-29T12:51:21Z"
+completedAt: "2026-12-29T12:51:21Z"
 labels: ["documentation", "workflow", "governance"]
 order: "07"
 review_tier: "full"
@@ -119,8 +119,8 @@ RED: n/a — documentation-only skill updates paired with a non-runtime contract
 
 ## Definition of Done
 
-- [ ] All seven skills and listed reference files document Option A, `55 min` auto-park, `20.0 GiB` disk floor, Unit 0, two-phase ack, pinned Pre-Review base, and split coverage cache cleanly (V1, V4)
-- [ ] `check_document.py` reports `0 findings` across all 13 modified Markdown files (V1)
-- [ ] `tests/test_ob2_docs_hygiene_integration.py`, `tests/test_tto_docs_and_slimming.py`, `test_g4t_ar_07`, `test_ohk_docs_and_acceptance.py -k "not verify_sh"`, `tests/test_lte_skill_mass.py`, and `TIER-B` checks pass cleanly (V2, V3)
-- [ ] `tests/test_mlq_skills_contract_integration.py` confirms `skills/sync-shared-contracts/SKILL.md` forbids `--all-rfcs` and `skills/dev-designer/SKILL.md` requires `## Shared & Hot Surfaces` and Unit 0 (V4)
+- [x] All seven skills and listed reference files document Option A, `55 min` auto-park, `20.0 GiB` disk floor, Unit 0, two-phase ack, pinned Pre-Review base, and split coverage cache cleanly (V1, V4) — exit 0, 13 documents 0 findings, 14 passed
+- [x] `check_document.py` reports `0 findings` across all 13 modified Markdown files (V1) — exit 0, checked 13 documents, 0 findings
+- [x] `tests/test_ob2_docs_hygiene_integration.py`, `tests/test_tto_docs_and_slimming.py`, `test_g4t_ar_07`, `test_ohk_docs_and_acceptance.py -k "not verify_sh"`, `tests/test_lte_skill_mass.py`, and `TIER-B` checks pass cleanly (V2, V3) — exit 0, 16 passed; 2 passed; 5 passed; ruff/mypy clean
+- [x] `tests/test_mlq_skills_contract_integration.py` confirms `skills/sync-shared-contracts/SKILL.md` forbids `--all-rfcs` and `skills/dev-designer/SKILL.md` requires `## Shared & Hot Surfaces` and Unit 0 (V4) — exit 0, 14 passed, build/test-results/task_07_mlq.xml fresh
 - [ ] Human review of `task_07` diff completes (Gate 5)

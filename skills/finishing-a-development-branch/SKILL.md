@@ -230,6 +230,13 @@ Run `land` inside a subshell rooted at `$WORKTREE_PATH` (so the outer shell neve
   --title "[<SCOPE>] Merge <feature-branch>")
 ```
 
+**Landing-queue turn enforcement (`cmd_land`), `park`, and opt-in hooks:**
+- **Exclusive turn guard**: With an empty queue and no `active_turn`, `cmd_land` creates an ephemeral turn automatically. When another epic holds `active_turn`, `cmd_land` refuses with exit `3` naming the holder. Only explicit owner override `--break-turn --confirm-text "<reason>"` bypasses the turn, logging an auditable entry in queue history.
+- **Receipt certification**: `cmd_land` refuses `base_mode: "pinned"` or `landing_certified: false` receipts with exit `3` (`pinned_base_not_landing_certified`).
+- **Lease & rollback**: Under `queue.lock`, `cmd_land` transitions `active_turn` to `LANDING` and exports `D3NEXUS_LANDING_TOKEN`. If the merge fails, `LANDING` rolls back to `AWAITING_OWNER`. On success, it marks `LANDED`, deletes `pins/<epic>.json`, clears `active_turn`, and increments `pass_over_count` for eligible skipped `QUEUED` epics.
+- **Parking (`55 min` auto-park)**: Manually yield a turn via `d3nexus landing-queue park --epic <epic_slug>`. Leaving `active_turn` in `AWAITING_OWNER` past `55 min` auto-parks it to `PARKED_READY` without merging, acknowledging, or discarding work; it resumes ahead of new arrivals.
+- **Opt-in local git hooks**: `d3nexus landing-queue install-hook [--base <branch>] [--uninstall]` installs chained `pre-commit` / `pre-merge-commit` wrappers that block direct commits/merges on the base branch without a matching `D3NEXUS_LANDING_TOKEN` during another epic's active turn; `--uninstall` removes only the wrapper and restores the original hook.
+
 | Exit | Meaning | Next |
 |------|---------|------|
 | `0` | Landed; `build cache` in the report lists each Cargo `target/` that was deleted or kept ([rules](../rust-quality-check/references/rust-build-cache.md#after-a-merge)) | Clean up |

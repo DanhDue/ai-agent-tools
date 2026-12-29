@@ -112,6 +112,8 @@ python3 skills/impact-analysis/resources/scripts/check_code_impact.py \
 When `check_code_impact.py` produces output, the agent MUST follow these decision rules:
 
 ### 1. Handling `🔴 DIVERGENCE DETECTED` (Layer 1)
+- **Pinned vs Live Base (`base_mode`)**: During parallel epic work, pass `--base-ref <base_pin_sha>` (`base_mode: "pinned"`, ignores later commits on `develop`) for Check 1/2 so unrelated landings do not disrupt in-flight tasks. During the landing turn before Gate 4 and merge, pass `--base-ref develop` (`base_mode: "branch"`) to catch real upstream divergence on the live base.
+- **`hot_shared_doc` vs `code` Classification**: `check_code_impact.py` classifies each divergent file as `hot_shared_doc` (`docs/planning/**`, `CHANGELOG.md`, `.devtool/GATE_LEDGER.md`, `.devtool/PROJECT_LEDGER.md`, `.agents/contract_sync.json`, `*contract_brief*.md`) or `code` (all other paths). Classification never hides divergence: `has_divergence` remains `true` and exit code remains `1`.
 - **Symptom**: Upstream base ref (`develop` or `main`) contains unmerged commits that touched the target file.
 - **Action**: **HALT IMMEDIATELY**. Do not edit the file.
 - **Resolution**: Alert the engineer or run `git fetch && git rebase origin/<base_ref>`. Verify that the local branch contains upstream commits before proceeding.

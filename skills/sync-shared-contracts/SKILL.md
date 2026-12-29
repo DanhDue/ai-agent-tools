@@ -66,15 +66,16 @@ Run `sync_contracts.py check` and `sync_contracts.py brief --domain <domain>`.
 ### Step 2: Scope Confirmation
 Present the generated **Contract Requirements Brief** to the developer:
 - Record the target `snapshot_id`.
-- Confirm the implementation scope: either a selected subset of RFCs (`--rfc <ID1> [<ID2> ...]` or repeated `--rfc <ID>`) or all active RFCs (`--all-rfcs`).
+- Confirm the explicit implementation scope using `--rfc <ID1> [<ID2> ...]` (or repeated `--rfc <ID>`). **`--all-rfcs` is forbidden in lifecycle workflows** — never recommend or invoke `--all-rfcs` inside an epic because it over-acknowledges unrelated domain RFCs.
 
 ### Step 3: Inception (Stage 1 & Stage 2)
 Enter `d3nexus:dev-lifecycle` using the brief as grounding context:
+- **Unit 0 Contract-First Landing**: Land shared contracts, public interfaces, and DB migrations first on `develop` as a small **Unit 0**. Feature branches MUST NOT bump contract `Version:` headers outside Unit 0. Pass `--allow-on-base` to `sync_contracts.py ack` only for Unit 0 contract landings directly on the base branch; unflagged `ack` on a base branch exits `1` (`ERROR: BASE_BRANCH_ACK_REFUSED`).
 - **Stage 1 (`dev-brainstorming`)**: Draft the English spec without re-opening settled wire contracts.
 - **Stage 2 (`dev-designer`)**:
   - **Hub Mode**: Enforce `task_01` as the contract update task. At the end of `task_01`, run `sync_contracts.py brief` to record the refreshed `snapshot_id`. The final Hub task binds `ack --snapshot <refreshed_id>` to that refreshed snapshot.
   - **Satellite Mode**: Enforce `task_01` as consumer DTO/client update. The tracked symlink `shared-contracts` remains strictly read-only (never added to `Allowed files`). When the Hub producing epic is already `Done`, verify the live producer handler/DTO code against `api_contract.md` and `architecture_and_flow.md` (recording `Code-Verified Contract Facts` in the HLD/task) before freezing consumer fixtures.
-  - **Both Modes**: Intermediate tasks between Wave 0 contract freeze and final-wave `ack` verify earlier scoped RFCs via `sync_contracts.py check --strict --rfc <ID1> [<ID2> ...] --ignore-unacked-out-of-scope`. Assert only this epic's own RFC/GAP delta (never hardcoding unrelated global backlog counts), verify per-item code/test evidence before marking any `GAP`/`RFC` `IMPLEMENTED` or running `ack`, and in the final task include `.agents/contract_sync.json` in `Allowed files` to run `sync_contracts.py ack --snapshot <id> [--rfc <ID1> [<ID2> ...] | --all-rfcs]` followed by `sync_contracts.py check --strict` (or `--rfc <ID1> [<ID2> ...]`).
+  - **Both Modes (Two-Phase Ack)**: During parallel work, intermediate tasks run scoped `sync_contracts.py check --strict --rfc <ID1> [<ID2> ...] --ignore-unacked-out-of-scope` (never early `ack`). Assert only this epic's own RFC/GAP delta (never hardcoding unrelated global backlog counts), verify per-item code/test evidence before marking any `GAP`/`RFC` `IMPLEMENTED` or running `ack`. At the landing turn, perform a **single owner-approved scoped `ack`** (`--snapshot <id> --rfc <ID1> [<ID2> ...]`, with `.agents/contract_sync.json` in `Allowed files`; `--all-rfcs` is forbidden), read the contract delta diff, and regenerate any stale brief flagged by `WARNING: STALE_SNAPSHOT_REFERENCES:` (Obs `2629`), followed by `sync_contracts.py check --strict --rfc <ID1> [<ID2> ...]`.
 
 ### Step 4: Implementation (Stage 3)
 Execute tasks inside an isolated worktree (`.worktrees/<epic_dir>`) through `d3nexus:dev-implementation`:
@@ -95,14 +96,15 @@ python3 sync_contracts.py check [--repo-root <path>] [--domain <name>] [--json] 
 # Generate Contract Requirements Brief
 python3 sync_contracts.py brief [--repo-root <path>] [--domain <name>] [--output <path>]
 
-# Acknowledge watermark state and update baseline snapshot atomically
-python3 sync_contracts.py ack [--repo-root <path>] [--domain <name>] [--snapshot <id>] [--rfc <ID1> [<ID2> ...]] [--all-rfcs] [--fail-on-pinned-tests]
+# Acknowledge watermark state and update baseline snapshot atomically (always scope with --rfc;
+# pass --allow-on-base only for Unit 0 contract landings on the base branch; --all-rfcs is forbidden in lifecycle workflows)
+python3 sync_contracts.py ack [--repo-root <path>] [--domain <name>] [--snapshot <id>] --rfc <ID1> [<ID2> ...] [--allow-on-base] [--fail-on-pinned-tests]
 
 # Verify branch diff against shared contract mappings and waivers
 python3 sync_contracts.py diff-check [--repo-root <path>] [--base-ref <ref>] [--domain <name>] [--allow-dirty] [--json]
 ```
 
-After `ack`, a test that hardcodes a `sha256:` snapshot literal prints `WARNING: WATERMARK_PINNING_TESTS_DETECTED` on stderr. `--fail-on-pinned-tests` makes a high-confidence match exit `1`. The rule behind it is in `worker-execution-rules.md` (No Hardcoded Contract Snapshot Literals).
+After `ack`, a test that hardcodes a `sha256:` snapshot literal prints `WARNING: WATERMARK_PINNING_TESTS_DETECTED` on stderr. `--fail-on-pinned-tests` makes a high-confidence match exit `1`. Tracked files still referencing the replaced `snapshot_id` print `WARNING: STALE_SNAPSHOT_REFERENCES:` (Obs `2629`) so briefs are regenerated and diffs inspected at the landing turn. Unflagged `ack` on a base branch exits `1` (`ERROR: BASE_BRANCH_ACK_REFUSED`); pass `--allow-on-base` only for Unit 0. The rule behind snapshot literals is in `worker-execution-rules.md` (No Hardcoded Contract Snapshot Literals).
 
 When acknowledging contracts or writing fake servers for journey tests, read [Fake Server Wire-Value Rejection](../dev-implementation/references/ui-and-test-lessons.md#fake-server-wire-value-rejection).
 
@@ -112,11 +114,11 @@ The `diff-check` subcommand enforces contract governance during pull requests an
 
 1. **Gate Invariant**: Any source file change within a domain's mapped surface area (`.agents/contract_map.json`) must be accompanied by:
    - Hub Mode: A matching canonical contract change under `shared-contracts/<domain>/`.
-   - Satellite Mode: A fresh watermark acknowledgment (`ack`) in `.agents/contract_sync.json` matching the live `snapshot_id`.
+   - Satellite Mode: A fresh watermark acknowledgment (`ack`) in `.agents/contract_sync.json` matching the live `snapshot_id`, or `pre_acknowledged_live_snapshot` (Obs `2533`: merge-base `.agents/contract_sync.json` already matches the live `snapshot_id`).
    - Both Modes: Or an active path-scoped waiver newly introduced in this diff.
 2. **CLI Arguments & Options**:
    - `--repo-root <path>`: Path to repository root (defaults to current working directory).
-   - `--base-ref <ref>`: Git reference for merge-base calculation (e.g. `main`, `develop`, `{base_ref}`). If omitted, falls back to the `base_ref` declared in `.agents/contract_map.json`.
+   - `--base-ref <ref>`: Git reference for merge-base calculation (e.g. `main`, `develop`, `{base_ref}`). If omitted, falls back to the `base_ref` declared in `.agents/contract_map.json`, then trunk fallback (`develop`/`main`) when missing locally (Obs `2534`), failing closed `BLOCKED` if neither exists.
    - `--domain <name>`: Optional repeatable filter to verify only specific domains. Passing an unknown domain exits `2` (`BLOCKED`).
    - `--allow-dirty`: Permitted only for uncommitted `review_tier: "full"` Tier C task tests running inside worker slots; audits committed `merge_base..HEAD` while STILL returning `BLOCKED` (exit `2`) whenever `shared-contracts`, `.agents/contract_map.json`, or `.agents/contract_sync.json` (tracked or untracked) is dirty. Omit `--allow-dirty` at Gate 4 and release to preserve strict clean-tree enforcement.
    - `--json`: Emits machine-readable verification summary including per-domain `domains` proof records and `active_waivers`.
