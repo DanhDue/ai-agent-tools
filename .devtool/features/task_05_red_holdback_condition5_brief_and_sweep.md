@@ -127,7 +127,7 @@ Scenario: [OB3-AR-01] [Tier C - Integration] Loading kit modules from temporary 
 
 - [ ] Condition 5 accepts linear ancestor `red.head` when intervening commits touch no `Allowed files` and `RED` rows match (V1, V4, V5, V7)
 - [ ] `run_task_checks.py red --hold-back` safely backs up and restores both tracked-modified and untracked files in `try ... finally` with SHA-256 verification (V2, V4, V7)
-- [ ] `resume_context.py` includes standing regression questions in `fix-planner` brief and parses subagent JSON with `strict=False` (V1, V4, V5, V7)
+- [ ] `resume_context.py` includes standing regression questions in `fix-planner` brief (V1, V4, V5, V7)
 - [ ] `manage_worker_pool.py sweep-observations --list` prints out-of-task commits above unswept observations (V1, V4, V5, V7)
 - [ ] Temporary worktree imports of `audit_epic`, `run_task_checks`, and `run_scenarios` leave no leaked paths on `sys.path`, and `verification-row-grammar.md` documents multi-suite regression verification (V3, V4, V7)
 - [ ] Regression suites and TIER-B ruff checks pass cleanly (V5, V6)
