@@ -48,3 +48,39 @@ Position: concerns
 Strongest-Objection: The prescribed hold-back procedure can destroy staged content while its byte-restoration check reports success.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-29T01:47:40Z
+- **SHA**: 5b0d4bab5247861e446aa1ff045c45e365b70113
+- **Base**: main
+- **CLI**: codex
+- **Profile**: default
+- **Model**: gpt-6.1-sol
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: openai
+- **Sandbox**: provider limits
+- **Secrets**: none copied
+- **Kind**: principal
+- **Scope**: delta from round 1 (abcdb49)
+- **Position**: concerns
+- **Strongest-Objection**: Round 1 finding #9 remains unresolved in Task 05’s completion contract.
+- **Raw log**: `build/reviews/obs_batch3_code_fixes_principal_round2_5b0d4ba.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. Task 05 cannot satisfy its Definition of Done without implementing JSON parsing in the wrong module.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | .devtool/epic/obs_batch3_code_fixes/task_05_red_holdback_condition5_brief_and_sweep.md:130 | [INCOMPLETE_FIX] Definition of Done still requires `resume_context.py` to parse subagent JSON, although revised line 33 assigns that responsibility exclusively to Task 04. Source confirms `scripts/resume_context.py:621` parses ledger JSONL; the fenced extractor is `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:623`. Proposed: remove the JSON-parsing clause from Task 05’s DoD, retaining its standing-questions requirement and Task 04’s extractor obligation. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: Round 1 finding #9 remains unresolved in Task 05’s completion contract.
+Verdict: CHANGES REQUIRED
+```
