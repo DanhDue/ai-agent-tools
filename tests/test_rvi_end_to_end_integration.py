@@ -19,6 +19,7 @@ import sys
 
 import pytest
 
+from _changelog_helper import changelog_entry_for_tokens
 import rvi_support
 
 KIT = rvi_support.KIT
@@ -281,10 +282,7 @@ def test_rvi_st_12_every_new_suite_is_part_of_the_verification_of_the_kit() -> N
     verify = (KIT / "scripts" / "verify.sh").read_text(encoding="utf-8")
     entries = _suites(verify)
     text = (KIT / "CHANGELOG.md").read_text(encoding="utf-8")
-    heading = "\n## 1.48.0" if "\n## 1.48.0" in text else "\n## Unreleased\n"
-    entry_text = re.split(
-        r"^## ", text.split(heading, 1)[1], maxsplit=1, flags=re.MULTILINE
-    )[0]
+    entry_text = changelog_entry_for_tokens(text, CHANGELOG_TERMS)
 
     assert on_disk, "no tests/test_rvi_*.py file on disk"
     assert sorted(entry["path"] for entry in entries) == on_disk

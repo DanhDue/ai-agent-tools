@@ -22,6 +22,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from _changelog_helper import changelog_entry_for_tokens
 import vint_support
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -450,7 +451,7 @@ def test_vlh_st_04_gate_ledger_lifecycle_mixed_tz_and_readonly_consistency(
         assert "awaiting=0" in bp_proc.stdout
         assert "epics=none" in bp_proc.stdout
 
-        entries = check_tasks.parse_gate_ledger_entries(repo)
+        entries = check_tasks.parse_gate_ledger_entries(repo)  # type: ignore[attr-defined]
         alpha_g4 = [
             e for e in entries if e.get("epic") == "alpha" and e.get("gate") == 4
         ]
@@ -496,12 +497,8 @@ def test_vlh_ar_04_gate4_speed_guide_and_changelog_pass_lint_and_state_contracts
 
 
 def test_changelog_unreleased_documents_vlh_behaviour_changes() -> None:
-    """CHANGELOG.md Unreleased section documents all user-visible VLH behaviour changes."""
-    changelog_text = CHANGELOG_PATH.read_text(encoding="utf-8")
-    heading = "## 1.46.0" if "## 1.46.0" in changelog_text else "## Unreleased"
-    unreleased = changelog_text.split(heading, 1)[1].split("\n## ", 1)[0]
-    changed_section = unreleased.split("### Changed", 1)[1]
-    for token in (
+    """CHANGELOG.md entry documents all user-visible VLH behaviour changes."""
+    vlh_tokens = (
         "**/.cargo/config.toml",
         "back_pressure.py",
         "VERIFY_SH_ACTIVE=1",
@@ -515,10 +512,12 @@ def test_changelog_unreleased_documents_vlh_behaviour_changes() -> None:
         "build/reviews",
         ".devtool/logs",
         "scan_gate_ledger",
-    ):
-        assert token in changed_section, (
-            f"CHANGELOG Unreleased/Changed missing {token!r}"
-        )
+    )
+    changelog_text = CHANGELOG_PATH.read_text(encoding="utf-8")
+    entry = changelog_entry_for_tokens(changelog_text, vlh_tokens)
+    changed_section = entry.split("### Changed", 1)[1]
+    for token in vlh_tokens:
+        assert token in changed_section, f"CHANGELOG Changed missing {token!r}"
 
 
 def test_vlh_ar_05_epic_b_backlog_card_task_04_preserved() -> None:

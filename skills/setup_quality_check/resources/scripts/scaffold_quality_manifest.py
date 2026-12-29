@@ -11,7 +11,9 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import re
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -1095,6 +1097,65 @@ def build_registry_data(
     return registry
 
 
+def _has_ruff_config(repo_root: Path) -> bool:
+    """Return True if repo_root defines ruff.toml, .ruff.toml, or [tool.ruff] in pyproject.toml."""
+    if (repo_root / "ruff.toml").is_file() or (repo_root / ".ruff.toml").is_file():
+        return True
+    pyproject = repo_root / "pyproject.toml"
+    if not pyproject.is_file():
+        return False
+    text = pyproject.read_text(encoding="utf-8", errors="ignore")
+    try:
+        parsed = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        return bool(re.search(r"^\s*\[tool\.ruff(?:[.\]])", text, re.MULTILINE))
+    tool = parsed.get("tool")
+    return isinstance(tool, dict) and "ruff" in tool
+
+
+def _python_manifest_uses_ruff(manifest: dict[str, Any]) -> bool:
+    """Return True if any capability command in a Python quality manifest invokes ruff."""
+    capabilities = manifest.get("capabilities", {})
+    if not isinstance(capabilities, dict):
+        return False
+    for cap in capabilities.values():
+        tokens = (
+            cap
+            if isinstance(cap, list)
+            else cap.get("command", [])
+            if isinstance(cap, dict)
+            else []
+        )
+        if any(str(tok) == "ruff" for tok in tokens):
+            return True
+    return False
+
+
+def _collect_warnings(
+    repo_root: Path,
+    detected: list[str],
+    target_files: dict[Path, dict[str, Any]],
+    target_dir: Path,
+) -> list[str]:
+    """Return advisory warnings for missing repository-level tool configs."""
+    warnings: list[str] = []
+    if "python" in detected:
+        py_manifest = target_files.get(
+            target_dir / PLATFORM_CONFIGS["python"]["filename"]
+        )
+        if (
+            py_manifest is not None
+            and _python_manifest_uses_ruff(py_manifest)
+            and not _has_ruff_config(repo_root)
+        ):
+            warnings.append(
+                "Python provider uses ruff, but no ruff.toml, .ruff.toml, or "
+                "[tool.ruff] section in pyproject.toml was found. Commit a project "
+                "ruff.toml so lint and format checks do not depend on host config."
+            )
+    return warnings
+
+
 def scaffold_quality_manifests(
     repo_root: Path,
     output_dir: Path | None = None,
@@ -1153,12 +1214,15 @@ def scaffold_quality_manifests(
     if not catalog_path.exists():
         target_files[catalog_path] = copy.deepcopy(DEFAULT_STANDARDS_CATALOG)
 
+    warnings = _collect_warnings(repo_root, detected, target_files, target_dir)
+
     if dry_run:
         return {
             "detected_platforms": detected,
             "output_directory": str(target_dir),
             "planned_files": [str(p) for p in target_files],
             "files": {str(p): data for p, data in target_files.items()},
+            "warnings": warnings,
         }
 
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -1171,6 +1235,7 @@ def scaffold_quality_manifests(
         "detected_platforms": detected,
         "output_directory": str(target_dir),
         "written_files": written,
+        "warnings": warnings,
     }
 
 
@@ -1234,6 +1299,8 @@ def main() -> int:
             )
             for f in result["written_files"]:
                 print(f"  - {f}")
+        for warning in result.get("warnings", []):
+            print(f"WARNING: {warning}", file=sys.stderr)
         return 0
     except ScaffoldError as err:
         print(f"Scaffolding error: {err}", file=sys.stderr)

@@ -1,13 +1,13 @@
 ---
 id: "task_06_ruff_config_changelog_helper_and_verify_anchors"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "obs_batch3_code_fixes"
 dueDate: null
 created: "2026-12-29T08:35:00+07:00"
-modified: "2026-12-29T10:08:00+07:00"
-completedAt: null
+modified: "2026-12-29T03:14:29Z"
+completedAt: "2026-12-29T03:14:29Z"
 labels: ["quality-gate", "testing", "tooling"]
 order: "06"
 review_tier: "full"
@@ -17,9 +17,9 @@ review_tier: "full"
 
 ## Epic Reference
 
-- **HLD**: [obs_batch3_code_fixes.md](../epic/obs_batch3_code_fixes/obs_batch3_code_fixes.md)
-- **Source Spec**: [2026-12-28-obs-batch3-code-fixes-design.md](../epic/obs_batch3_code_fixes/2026-12-28-obs-batch3-code-fixes-design.md)
-- **BDD Suite**: [bdd_scenarios.md](../epic/obs_batch3_code_fixes/bdd_scenarios.md)
+- **HLD**: [obs_batch3_code_fixes.md](../../epic/obs_batch3_code_fixes/obs_batch3_code_fixes.md)
+- **Source Spec**: [2026-12-28-obs-batch3-code-fixes-design.md](../../epic/obs_batch3_code_fixes/2026-12-28-obs-batch3-code-fixes-design.md)
+- **BDD Suite**: [bdd_scenarios.md](../../epic/obs_batch3_code_fixes/bdd_scenarios.md)
 - **Observations**: `#2559`, `#2586`, `#2617`
 
 ## Requirement Analysis
@@ -120,12 +120,12 @@ Scenario: [OB3-FR-03] [Tier C - Integration] setup_quality_check warns when scaf
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 01](../epic/obs_batch3_code_fixes/task_01_profile_masking_exposure_and_rebind.md), [Task 02](../epic/obs_batch3_code_fixes/task_02_external_review_delta_needs_sandbox_and_dirty.md), [Task 03](../epic/obs_batch3_code_fixes/task_03_dispatch_auth_expired_and_auto_memory.md), [Task 04](../epic/obs_batch3_code_fixes/task_04_companion_contracts_backpressure_and_runner_quota.md), [Task 05](../epic/obs_batch3_code_fixes/task_05_red_holdback_condition5_brief_and_sweep.md)
+- Blocked by: [Task 01](../../epic/obs_batch3_code_fixes/task_01_profile_masking_exposure_and_rebind.md), [Task 02](../../epic/obs_batch3_code_fixes/task_02_external_review_delta_needs_sandbox_and_dirty.md), [Task 03](../../epic/obs_batch3_code_fixes/task_03_dispatch_auth_expired_and_auto_memory.md), [Task 04](../../epic/obs_batch3_code_fixes/task_04_companion_contracts_backpressure_and_runner_quota.md), [Task 05](../../epic/obs_batch3_code_fixes/task_05_red_holdback_condition5_brief_and_sweep.md)
 
 ## Definition of Done
 
-- [ ] Root `ruff.toml` pins deterministic ruff rules and `scaffold_quality_manifest.py` warns when a Python repo lacks ruff config (V1, V3, V4, V5, V7)
-- [ ] `tests/_changelog_helper.py` resolves CHANGELOG entries under both `## Unreleased` and version headings, and all 6 pinned tests are migrated without losing assertions (V1, V4, V5, V7)
-- [ ] `scripts/verify.sh` `sec_3` validates cross-file `path.md#anchor` links using `sec_4`'s heading normalizer and registers all 6 OB3 suites under section 73 (V2, V4, V5, V6, V7)
-- [ ] Regression suites, static verify gate, and TIER-B ruff/bash checks pass cleanly (V5, V6)
+- [x] Root `ruff.toml` pins deterministic ruff rules and `scaffold_quality_manifest.py` warns when a Python repo lacks ruff config (V1, V3, V4, V5, V7) — V1/V3 RED exit 1, V4 exit 0 (3 passed), V5 exit 0 (68 passed + static PASS), V7 exit 0 (3 passed, junitxml fresh)
+- [x] `tests/_changelog_helper.py` resolves CHANGELOG entries under both `## Unreleased` and version headings, and all 6 pinned tests are migrated without losing assertions (V1, V4, V5, V7) — V1 RED exit 1, V4 exit 0 (3 passed), V5 exit 0 (68 passed), V7 exit 0 (3 passed, junitxml fresh)
+- [x] `scripts/verify.sh` `sec_3` validates cross-file `path.md#anchor` links using `sec_4`'s heading normalizer and registers all 6 OB3 suites under section 73 (V2, V4, V5, V6, V7) — V2 RED exit 1, V4 exit 0 (3 passed), V5 exit 0 (`PASS — safe to publish`), V6 exit 0 (`bash -n`), V7 exit 0 (3 passed)
+- [x] Regression suites, static verify gate, and TIER-B ruff/bash checks pass cleanly (V5, V6) — V5 exit 0 (68 passed; `PASS — safe to publish`), V6 exit 0 (9 formatted, ruff clean, mypy 22 files clean, `bash -n` ok)
 - [ ] Human review of Batch 3 code fixes completes (Gate 5)

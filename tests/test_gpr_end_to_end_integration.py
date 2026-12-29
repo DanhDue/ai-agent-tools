@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from _changelog_helper import changelog_entry_for_tokens
 import gpr_support
 import vint_support as support
 
@@ -134,15 +135,8 @@ def _fixing_task() -> support.FixtureTask:
 
 
 def _changelog_entry(changelog: str) -> str:
-    """The entry that names the changes: `## 1.48.0` once released, before that `## Unreleased`."""
-    heading = "## 1.48.0" if "\n## 1.48.0" in changelog else "## Unreleased"
-    found = re.search(
-        rf"^{re.escape(heading)}\b[^\n]*\n(.*?)(?=^## )",
-        changelog,
-        re.DOTALL | re.MULTILINE,
-    )
-    assert found is not None, f"CHANGELOG.md has no section {heading!r}"
-    return found.group(1)
+    """The changelog entry naming this epic's terms, whether unreleased or released."""
+    return changelog_entry_for_tokens(changelog, CHANGELOG_TERMS)
 
 
 def test_gpr_hp_08_an_epic_repairs_a_red_base_and_leaves_a_green_one_behind(

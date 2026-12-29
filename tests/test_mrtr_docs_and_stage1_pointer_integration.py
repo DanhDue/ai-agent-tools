@@ -18,6 +18,8 @@ import shlex
 import subprocess
 import sys
 
+from _changelog_helper import changelog_entry_for_tokens
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CHECK_DOCUMENT = (
     REPO_ROOT
@@ -446,9 +448,7 @@ def test_mrtr_st_05_changelog_records_adr0002_consolidation_and_migration() -> N
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
     changelog = _read("CHANGELOG.md")
-    heading = "## 1.46.0" if "## 1.46.0" in changelog else "## Unreleased"
-    top_entry = _section(changelog, heading)
-    for token in (
+    mrtr_tokens = (
         "ADR 0002",
         "merged_red_team_review_consolidation",
         "exit 3",
@@ -458,8 +458,10 @@ def test_mrtr_st_05_changelog_records_adr0002_consolidation_and_migration() -> N
         "same-family-review",
         "review-missing",
         "review.critic_priority",
-    ):
-        assert token in top_entry, f"CHANGELOG.md Unreleased missing {token!r}"
+    )
+    top_entry = changelog_entry_for_tokens(changelog, mrtr_tokens)
+    for token in mrtr_tokens:
+        assert token in top_entry, f"CHANGELOG.md entry missing {token!r}"
     assert "2-round" in top_entry.lower() or "two-round" in top_entry.lower()
 
     release_145 = _section(changelog, "## 1.45.0")

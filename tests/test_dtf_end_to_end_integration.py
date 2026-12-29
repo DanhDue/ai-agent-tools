@@ -24,6 +24,8 @@ from typing import Any
 
 import pytest
 
+from _changelog_helper import changelog_entry_for_tokens
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 DEV_CONFIG_SCRIPT = SCRIPTS_DIR / "dev_config.py"
@@ -594,12 +596,10 @@ def _emit_brief(repo: Path, task: str) -> subprocess.CompletedProcess[str]:
 
 
 def _changelog_entry() -> str:
-    """The section `1.48.0` once released, before that `Unreleased`, up to the rule that ends it."""
-    text = CHANGELOG.read_text(encoding="utf-8")
-    heading = "\n## 1.48.0" if "\n## 1.48.0" in text else "\n## Unreleased"
-    start = text.index(heading)
-    end = text.index("\n---\n", start)
-    return text[start:end]
+    """The changelog entry naming this epic's tokens, whether unreleased or released."""
+    return changelog_entry_for_tokens(
+        CHANGELOG.read_text(encoding="utf-8"), CHANGELOG_TOKENS
+    )
 
 
 def test_dtf_ar_09_the_new_suites_are_registered_and_the_change_log_names_every_change() -> (
