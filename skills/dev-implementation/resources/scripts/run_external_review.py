@@ -626,13 +626,9 @@ def evaluate_provider_quota(
                 else:
                     detail = f"account status={status or 'UNKNOWN'}"
             elif not ok_5h:
-                detail = (
-                    f"quota: {detail} — below 5h_min_fraction {thresh_5h * 100:.1f}%{hint}"
-                )
+                detail = f"quota: {detail} — below 5h_min_fraction {thresh_5h * 100:.1f}%{hint}"
             else:
-                detail = (
-                    f"quota: {detail} — below 7d_min_fraction {thresh_7d * 100:.1f}%{hint}"
-                )
+                detail = f"quota: {detail} — below 7d_min_fraction {thresh_7d * 100:.1f}%{hint}"
         return ok, detail
 
     if cli == "kiro":
@@ -661,9 +657,7 @@ def evaluate_provider_quota(
                 else:
                     detail = f"account status={status or 'UNKNOWN'}"
             elif frac < min_frac:
-                detail = (
-                    f"quota: {detail} — below kiro_min_fraction {min_frac * 100:.1f}%{hint}"
-                )
+                detail = f"quota: {detail} — below kiro_min_fraction {min_frac * 100:.1f}%{hint}"
             else:
                 detail = (
                     f"quota: {detail} — below kiro_min_credits {min_credits:.1f}{hint}"
@@ -1427,9 +1421,7 @@ def _find_runaway_nested_pids(
 def _kill_pids_cleanly(pids: Sequence[int]) -> None:
     ps_mod = _load_process_safety_module()
     safe_pids = [
-        pid
-        for pid in pids
-        if ps_mod is None or not ps_mod.is_protected_pid(pid)
+        pid for pid in pids if ps_mod is None or not ps_mod.is_protected_pid(pid)
     ]
     if not safe_pids:
         return
@@ -1897,9 +1889,7 @@ def _build_startup_liveness_probe(
     if provider not in ("claude", "agy"):
         return None
     resolved_cwd = exec_cwd.resolve()
-    child_home = Path(
-        child_env.get("HOME") or os.environ.get("HOME") or str(real_home)
-    )
+    child_home = Path(child_env.get("HOME") or os.environ.get("HOME") or str(real_home))
     spawn_ns = time.time_ns() - 1_000_000_000
     ps_initialized = [False]
     ps_max_cpu_by_pid: dict[int, float] = {}
@@ -1954,9 +1944,7 @@ def _build_startup_liveness_probe(
                 max_mtime = max(max_mtime, m_ns)
         return (sum_files, sum_bytes, max_mtime)
 
-    baseline_artifact = (
-        _sample_claude_artifact() if provider == "claude" else (0, 0, 0)
-    )
+    baseline_artifact = _sample_claude_artifact() if provider == "claude" else (0, 0, 0)
 
     def _probe(process: subprocess.Popen[bytes]) -> Any:
         try:
@@ -2098,9 +2086,7 @@ def _execute_streaming(
         v for v in (idle_timeout, startup_idle_timeout) if v is not None and v > 0
     ]
     min_limit = min(active_limits) if active_limits else None
-    poll_step = (
-        min(0.25, max(0.02, min_limit / 8.0)) if min_limit is not None else 0.25
-    )
+    poll_step = min(0.25, max(0.02, min_limit / 8.0)) if min_limit is not None else 0.25
     probe_interval = (
         min(5.0, max(0.05, startup_idle_timeout / 3.0))
         if startup_idle_timeout is not None and startup_idle_timeout > 0
@@ -2162,14 +2148,10 @@ def _execute_streaming(
                     if has_output or process.poll() is not None:
                         continue
                 if not has_output and idle_elapsed >= startup_idle_timeout:
-                    timed_out_reason = (
-                        f"startup_stall_timeout: no first output byte after {startup_idle_timeout:.1f}s"
-                    )
+                    timed_out_reason = f"startup_stall_timeout: no first output byte after {startup_idle_timeout:.1f}s"
                     if log_handle is not None:
                         with contextlib.suppress(OSError):
-                            log_handle.write(
-                                f"[STDERR] {timed_out_reason}\n".encode()
-                            )
+                            log_handle.write(f"[STDERR] {timed_out_reason}\n".encode())
                             log_handle.flush()
                     _terminate_process_group(process)
                     break
@@ -2178,14 +2160,10 @@ def _execute_streaming(
                 and idle_timeout > 0
                 and idle_elapsed >= idle_timeout
             ):
-                timed_out_reason = (
-                    f"idle_stall_timeout: no output for {idle_timeout}s"
-                )
+                timed_out_reason = f"idle_stall_timeout: no output for {idle_timeout}s"
                 if log_handle is not None:
                     with contextlib.suppress(OSError):
-                        log_handle.write(
-                            f"[STDERR] {timed_out_reason}\n".encode()
-                        )
+                        log_handle.write(f"[STDERR] {timed_out_reason}\n".encode())
                         log_handle.flush()
                 _terminate_process_group(process)
                 break
@@ -2830,7 +2808,9 @@ def _call_run_gate(
     except (TypeError, ValueError):
         params = {}
         has_var_kw = True
-    if active_proc_holder is not None and (has_var_kw or "active_proc_holder" in params):
+    if active_proc_holder is not None and (
+        has_var_kw or "active_proc_holder" in params
+    ):
         kwargs["active_proc_holder"] = active_proc_holder
     if env is not None and (has_var_kw or "env" in params):
         kwargs["env"] = env
@@ -2914,23 +2894,128 @@ def _format_effective_precheck_env(env: Mapping[str, str]) -> str:
     return ", ".join(items) if items else "(none)"
 
 
+_SCRIPT_TARGET_EXTS: tuple[str, ...] = (
+    ".py",
+    ".js",
+    ".cjs",
+    ".mjs",
+    ".ts",
+    ".tsx",
+    ".sh",
+    ".zsh",
+    ".bash",
+    ".xml",
+    ".json",
+    ".go",
+    ".rs",
+    ".kt",
+    ".kts",
+    ".dart",
+    ".swift",
+)
+
+
+def _normalize_target_token(token: str) -> str:
+    cleaned = token.strip().strip("\"'").split("::", 1)[0]
+    while cleaned.startswith("./"):
+        cleaned = cleaned[2:]
+    return cleaned.rstrip("/")
+
+
+def _extract_command_targets(command: str) -> set[str]:
+    """Extract normalized path/script targets from a shell command string."""
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        tokens = command.split()
+    targets: set[str] = set()
+    skip_next = False
+    for tok in tokens:
+        if skip_next:
+            skip_next = False
+            continue
+        if tok in ("-c", "-m", "-e", "--eval"):
+            skip_next = True
+            continue
+        if tok.startswith("-") or "=" in tok:
+            continue
+        if any(ch.isspace() for ch in tok) or tok in (
+            "&&",
+            "||",
+            ";",
+            "|",
+            ">",
+            ">>",
+        ):
+            continue
+        norm = _normalize_target_token(tok)
+        if not norm:
+            continue
+        if "/" in norm or norm.endswith(_SCRIPT_TARGET_EXTS):
+            targets.add(norm)
+    return targets
+
+
+def _task_row_matches_specs(
+    row: Any,
+    spec_commands: set[str],
+    spec_reports: set[str],
+    spec_targets: set[str],
+) -> bool:
+    """True when a task Verification row overlaps an executed non-live HLD spec."""
+    norm_cmd = " ".join(row.command.split())
+    if norm_cmd in spec_commands:
+        return True
+    row_report = getattr(getattr(row, "expect", None), "results", None)
+    if row_report and _normalize_target_token(row_report) in spec_reports:
+        return True
+    row_targets = _extract_command_targets(row.command)
+    return any(
+        r_tgt == s_tgt or r_tgt.startswith(s_tgt + "/")
+        for r_tgt in row_targets
+        for s_tgt in spec_targets
+    )
+
+
 def _collect_required_task_needs(
     root: Path,
     epic_dir: str,
     specs: Sequence[Any],
 ) -> list[str]:
-    """Return deduplicated non-C2, non-live-exclusive Verification Needs vars across epic tasks."""
+    """Return deduplicated Needs vars for executed non-live specs and matching task rows.
+
+    Skips `MEASURE`, `C2`, and `live`-exclusive variables plus unexecuted task rows whose
+    command/target/report do not overlap any non-live HLD `Integration results:` spec.
+    """
+    non_live_specs = [s for s in specs if not getattr(s, "live", False)]
+    if not non_live_specs:
+        return []
+    live_needs = {var for s in specs if getattr(s, "live", False) for var in s.needs}
+    non_live_needs = {var for s in non_live_specs for var in s.needs}
+    live_exclusive = live_needs - non_live_needs
+    spec_commands = {" ".join(s.command.split()) for s in non_live_specs if s.command}
+    spec_reports = {
+        _normalize_target_token(tok)
+        for s in non_live_specs
+        if getattr(s, "report", "")
+        for tok in s.report.split()
+    }
+    spec_targets: set[str] = set()
+    for s in non_live_specs:
+        spec_targets.update(_extract_command_targets(s.command))
+
+    required: list[str] = []
+    seen: set[str] = set()
+    for var in (v for s in non_live_specs for v in s.needs):
+        if var in live_exclusive or var in seen:
+            continue
+        seen.add(var)
+        required.append(var)
+
     epic_folder = root / ".devtool" / "epic" / epic_dir
     task_files = iter_task_files(epic_folder)
     if not task_files:
-        return []
-    live_needs = {var for s in specs if getattr(s, "live", False) for var in s.needs}
-    non_live_needs = {
-        var for s in specs if not getattr(s, "live", False) for var in s.needs
-    }
-    live_exclusive = live_needs - non_live_needs
-    required: list[str] = []
-    seen: set[str] = set()
+        return required
     for task_path in task_files:
         try:
             task_text = task_path.read_text(encoding="utf-8")
@@ -2938,7 +3023,15 @@ def _collect_required_task_needs(
         except (OSError, UnicodeError, ContractError):
             continue
         for row in rows:
-            if not row.needs or _TIER_C2_RE.search(row.command):
+            if (
+                not row.needs
+                or row.phase == "MEASURE"
+                or _TIER_C2_RE.search(row.command)
+            ):
+                continue
+            if not _task_row_matches_specs(
+                row, spec_commands, spec_reports, spec_targets
+            ):
                 continue
             for var in row.needs:
                 if var in live_exclusive or var in seen:
@@ -4083,9 +4176,7 @@ def _extract_top_risks(lines: Sequence[str]) -> list[str]:
                 break
             item_text = re.sub(r"\s+", " ", item_m.group(1).strip())
             if item_text and not _is_template_placeholder(item_text):
-                block_items.append(
-                    "none" if item_text.lower() == "none" else item_text
-                )
+                block_items.append("none" if item_text.lower() == "none" else item_text)
             j += 1
         if block_items:
             last_risks = block_items[:3]
@@ -4225,9 +4316,7 @@ def _condense_round_output(output: str) -> str:
             ]
 
         unmasked_stdout = _iter_unmasked_lines("\n".join(stdout_lines))
-        verdict_lines = [
-            ln for ln in unmasked_stdout if _is_condensed_summary_line(ln)
-        ]
+        verdict_lines = [ln for ln in unmasked_stdout if _is_condensed_summary_line(ln)]
         error_lines: list[str] = []
         if "--- error ---" in stdout_lines:
             idx = stdout_lines.index("--- error ---")
@@ -4814,9 +4903,7 @@ def _spawn_managed_process(
                         liveness_probe=liveness_probe,
                     )
                 try:
-                    out, err = proc.communicate(
-                        prompt.encode("utf-8"), timeout=timeout
-                    )
+                    out, err = proc.communicate(prompt.encode("utf-8"), timeout=timeout)
                     code: int | None = proc.returncode
                 except subprocess.TimeoutExpired:
                     _terminate_process_group(proc)
@@ -5074,10 +5161,7 @@ def _resolve_provider_model_and_thinking(
         DEFAULT_REVIEW_CONFIG["providers"].get(prov, {}).get("thinking_level", "high")
     )
     t_lvl = str(
-        thinking_arg
-        or p_cfg.get("thinking_level")
-        or p_cfg.get("effort")
-        or def_think
+        thinking_arg or p_cfg.get("thinking_level") or p_cfg.get("effort") or def_think
     )
     if t_lvl not in THINKING_LEVELS:
         t_lvl = def_think if def_think in THINKING_LEVELS else "high"
@@ -5364,7 +5448,8 @@ def _resolve_candidate_providers(
             "explicit_cli": False,
         }
         candidates = [
-            (prov, m_id, t_lvl) for prov, m_id, t_lvl, _fam in (*cross_entries, *same_entries)
+            (prov, m_id, t_lvl)
+            for prov, m_id, t_lvl, _fam in (*cross_entries, *same_entries)
         ]
         return candidates, thresholds
 
@@ -5479,9 +5564,7 @@ def _stream_adhoc_verdict(
         "ollama": "Ollama",
     }.get(provider, provider.capitalize())
     parsed_fallback: dict[str, Any] | None = None
-    if (
-        position is None or strongest_objection is None or top_risks is None
-    ) and out:
+    if (position is None or strongest_objection is None or top_risks is None) and out:
         parsed_fallback, _ = parse_merged_verdict(out, verdict, findings)
     eff_position = (
         position
@@ -5608,6 +5691,71 @@ def _stream_adhoc_verdict(
     return 1 if any(sev in BLOCKING for sev, _, _ in findings) else 0
 
 
+_STDERR_PROFILE_PATH_RE = re.compile(r"(/antigravity_homes/)([^/\s:\"']+)")
+_STDERR_BEARER_RE = re.compile(r"(?i)\b(bearer\s+)[^\s\"']+")
+_STDERR_KV_SECRET_RE = re.compile(
+    r"(?i)(\b[A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSPHRASE|API_KEY|ACCESS_KEY|PRIVATE_KEY|CREDENTIALS|DATABASE_URL|DSN)\s*[:=]\s*)(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)"
+)
+_STDERR_SECRET_TOKEN_RE = re.compile(
+    r"\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{12,}|AIza[0-9A-Za-z_-]{16,}|AKIA[0-9A-Z]{12,}|xox[baprs]-[A-Za-z0-9-]{10,})\b"
+)
+
+
+def _detect_real_home() -> Path:
+    raw = os.environ.get("REAL_HOME")
+    if raw:
+        return Path(raw)
+    home_str = str(Path.home())
+    if "/antigravity_homes/" in home_str:
+        return Path(home_str.split("/antigravity_homes/", 1)[0])
+    return Path(home_str)
+
+
+def _redact_stderr_tail(
+    err: str,
+    *,
+    max_lines: int = 8,
+    max_chars: int = 800,
+) -> str:
+    """Return trailing non-empty stderr lines with profile names and secret tokens redacted."""
+    non_empty = [ln.rstrip() for ln in err.splitlines() if ln.strip()]
+    if not non_empty:
+        return ""
+    tail = "\n".join(non_empty[-max_lines:])
+    tail = _STDERR_PROFILE_PATH_RE.sub(r"\1<profile>", tail)
+    profiles_dir = _detect_real_home() / "antigravity_homes"
+    try:
+        prof_names = sorted(
+            (
+                entry.name
+                for entry in profiles_dir.iterdir()
+                if entry.is_dir() and len(entry.name) >= 5 and entry.name != "default"
+            ),
+            key=len,
+            reverse=True,
+        )
+    except OSError:
+        prof_names = []
+    if prof_names:
+        prof_re = re.compile(r"\b(?:" + "|".join(map(re.escape, prof_names)) + r")\b")
+        tail = prof_re.sub("<profile>", tail)
+    tail = _STDERR_BEARER_RE.sub(r"\1<redacted>", tail)
+    tail = _STDERR_KV_SECRET_RE.sub(r"\1<redacted>", tail)
+    tail = _STDERR_SECRET_TOKEN_RE.sub("<redacted>", tail)
+    if len(tail) > max_chars:
+        tail = tail[-max_chars:]
+    return tail
+
+
+def _print_stderr_tail(err: str) -> None:
+    tail = _redact_stderr_tail(err)
+    if not tail:
+        return
+    print("  stderr tail:", file=sys.stderr)
+    for ln in tail.splitlines():
+        print(f"    {ln}", file=sys.stderr)
+
+
 def _handle_stopping_defect(
     cls: AttemptClassification,
     *,
@@ -5663,6 +5811,8 @@ def _handle_stopping_defect(
             f"error: reviewer {provider}/{profile} produced no valid verdict ({cls.reason})",
             file=sys.stderr,
         )
+        if cls.kind == "bad_review":
+            _print_stderr_tail(err)
     return 2
 
 
@@ -6005,9 +6155,7 @@ def _run_with_candidate_exhaustion(
     extra_round_meta: dict[str, str] | None = None,
     pass_label: str = "review",
     adhoc_title_prefix: str | None = None,
-    classify: Callable[
-        [int | None, str, str, Sequence[str]], AttemptClassification
-    ]
+    classify: Callable[[int | None, str, str, Sequence[str]], AttemptClassification]
     | None = None,
     finish: Callable[..., int] | None = None,
     continue_on_defect: bool = False,
@@ -6160,9 +6308,7 @@ def _run_with_candidate_exhaustion(
         if is_detached:
             proof_workspace.reset_detached_worktree(exec_cwd, sha, cache_mounts)
         tree_paths = cls.reason.removeprefix("tree modified").strip().strip("()")
-        tree_detail = (
-            f"tree modified: {tree_paths}" if tree_paths else "tree modified"
-        )
+        tree_detail = f"tree modified: {tree_paths}" if tree_paths else "tree modified"
         ledger.append(f"{provider}/{prof_label}: SKIPPED ({tree_detail})")
 
     def _finish_verdict(
@@ -6315,6 +6461,8 @@ def _run_with_candidate_exhaustion(
                 f"reviewer {provider}/{profile} gave no usable reply ({cls.reason})",
                 file=sys.stderr,
             )
+            if cls.kind == "bad_review":
+                _print_stderr_tail(err)
             return EXIT_CANDIDATES_EXHAUSTED
         return _handle_stopping_defect(
             cls,
@@ -7170,6 +7318,20 @@ def run_principal_doc(
 _DELTA_UNSET: Any = object()
 
 
+@dataclass(frozen=True)
+class _DeltaInputs:
+    completed: list[tuple[int, list[str]]]
+    number: int
+    lines: list[str]
+    prev_sha: str
+    diff: str
+    source: str
+    diff_over_limit: bool = False
+    diff_command: str = ""
+    diff_lines: int = 0
+    diff_limit: int = MAX_DIFF_LINES
+
+
 def _precompute_delta_inputs(
     root: Path,
     args: argparse.Namespace,
@@ -7177,7 +7339,7 @@ def _precompute_delta_inputs(
     kind: str = "principal",
     *,
     history_root: Path | None = None,
-) -> tuple[list[tuple[int, list[str]]], int, list[str], str, str, str] | None:
+) -> _DeltaInputs | None:
     if getattr(args, "full", False):
         return None
     name, _ = review_file(kind)
@@ -7207,50 +7369,38 @@ def _precompute_delta_inputs(
                 r"`([^`]+)`", principal_artefact_lines(root, args.epic_dir)
             )
             paths = [epic, *dict.fromkeys(p for p in outside if not p.startswith(epic))]
-            diff = (
-                git_run(
-                    root,
-                    "diff",
-                    "-U5",
-                    f"{prev_sha}..{sha}",
-                    "--",
-                    *paths,
-                    *records,
-                    ":(exclude)*.vi.md",
-                )
-                .decode("utf-8", "replace")
-                .strip()
-            )
+            diff_args = [
+                "diff",
+                "-U5",
+                f"{prev_sha}..{sha}",
+                "--",
+                *paths,
+                *records,
+                ":(exclude)*.vi.md",
+            ]
+            diff = git_run(root, *diff_args).decode("utf-8", "replace").strip()
         else:
-            diff = (
-                git_run(
-                    root,
+            diff_args = [
+                "diff",
+                "-U5",
+                f"{prev_sha}..{sha}",
+                "--",
+                ".",
+                *EXCLUDES,
+                *records,
+            ]
+            diff = git_run(root, *diff_args).decode("utf-8", "replace").strip()
+            if not diff:
+                diff_args = [
                     "diff",
                     "-U5",
                     f"{prev_sha}..{sha}",
                     "--",
                     ".",
-                    *EXCLUDES,
                     *records,
-                )
-                .decode("utf-8", "replace")
-                .strip()
-            )
-            if not diff:
-                diff = (
-                    git_run(
-                        root,
-                        "diff",
-                        "-U5",
-                        f"{prev_sha}..{sha}",
-                        "--",
-                        ".",
-                        *records,
-                        ":(exclude)*.vi.md",
-                    )
-                    .decode("utf-8", "replace")
-                    .strip()
-                )
+                    ":(exclude)*.vi.md",
+                ]
+                diff = git_run(root, *diff_args).decode("utf-8", "replace").strip()
         source = (
             git_run(
                 root,
@@ -7267,9 +7417,30 @@ def _precompute_delta_inputs(
         )
     except ContractError:
         return None
-    if not diff or len(diff.splitlines()) > getattr(args, "diff_limit", MAX_DIFF_LINES):
+    if not diff:
         return None
-    return completed, number, lines, prev_sha, diff, source
+    diff_limit = int(getattr(args, "diff_limit", MAX_DIFF_LINES))
+    diff_line_count = len(diff.splitlines())
+    diff_over_limit = diff_line_count > diff_limit
+    diff_cmd = "git " + " ".join(shlex.quote(arg) for arg in diff_args)
+    if diff_over_limit:
+        print(
+            f"warning: revision diff exceeds --diff-limit ({diff_line_count} > {diff_limit} lines); "
+            f"inline diff omitted, retaining round {number} findings and decisions",
+            file=sys.stderr,
+        )
+    return _DeltaInputs(
+        completed=completed,
+        number=number,
+        lines=lines,
+        prev_sha=prev_sha,
+        diff="" if diff_over_limit else diff,
+        source=source,
+        diff_over_limit=diff_over_limit,
+        diff_command=diff_cmd,
+        diff_lines=diff_line_count,
+        diff_limit=diff_limit,
+    )
 
 
 def delta_round_context(
@@ -7288,17 +7459,24 @@ def delta_round_context(
     Round 1 (or --full) returns ("", {}) so a full-modules/full-scope audit runs first.
     Round 2 narrows scope to Delta Verification (prev_sha..sha) and prohibits new Minor findings on untouched files.
     Round 3+ enters Convergence Mode (Blocker-Only: incomplete fixes or new Critical/Important regressions in prev_sha..sha).
+    When the revision diff exceeds `--diff-limit`, prior findings/decisions and shared-context ledgers remain,
+    only the inline diff is omitted in favor of the runnable `git diff` command, and Scope becomes
+    `"full (diff over the limit)"`.
     """
     resolved_inputs = (
-        _precompute_delta_inputs(
-            root, args, sha, kind=kind, history_root=history_root
-        )
+        _precompute_delta_inputs(root, args, sha, kind=kind, history_root=history_root)
         if _precomputed is _DELTA_UNSET
         else _precomputed
     )
     if resolved_inputs is None:
         return "", {}
-    completed, number, lines, prev_sha, diff, source = resolved_inputs
+    completed = resolved_inputs.completed
+    number = resolved_inputs.number
+    lines = resolved_inputs.lines
+    prev_sha = resolved_inputs.prev_sha
+    diff = resolved_inputs.diff
+    source = resolved_inputs.source
+    diff_over_limit = resolved_inputs.diff_over_limit
 
     next_round = len(completed) + 1
     prev_meta = round_meta(lines)
@@ -7368,8 +7546,23 @@ def delta_round_context(
         else ""
     )
 
-    fence, stat_fence = fence_for(diff), fence_for(source)
-    if next_round >= 3:
+    stat_fence = fence_for(source)
+    if diff_over_limit:
+        header_block = (
+            f"## Round Scope: Full Review (diff over limit, Round {next_round})\n\n"
+            f"Round {number} reviewed `{prev_sha}`. The revision diff exceeds `--diff-limit` "
+            f"({resolved_inputs.diff_lines} > {resolved_inputs.diff_limit} lines), so inline diff "
+            f"content is omitted; Round {number} findings and decisions are retained below.\n\n"
+        )
+        scope_meta = {"Scope": "full (diff over the limit)"}
+        cmd_fence = fence_for(resolved_inputs.diff_command)
+        diff_block = (
+            f"Revision diff omitted ({resolved_inputs.diff_lines} lines > `--diff-limit` "
+            f"{resolved_inputs.diff_limit}). Run the command below to inspect it:\n\n"
+            f"{cmd_fence}sh\n{resolved_inputs.diff_command}\n{cmd_fence}\n\n"
+        )
+    elif next_round >= 3:
+        fence = fence_for(diff)
         header_block = (
             f"## Round Scope: Convergence Mode (Round {next_round})\n\n"
             f"You are in Round 3+ Convergence Mode. ONLY report (a) incomplete fixes from previous rounds, or "
@@ -7377,7 +7570,9 @@ def delta_round_context(
             f"(`{prev_sha[:12]}..{sha[:12]}`). DO NOT report new Minor/stylistic findings on untouched code.\n\n"
         )
         scope_meta = {"Scope": f"convergence from round {number} ({prev_sha[:7]})"}
+        diff_block = f"{fence}diff\n{diff}\n{fence}\n\n"
     else:
+        fence = fence_for(diff)
         header_block = (
             f"## Round Scope: Delta Review (Round {next_round})\n\n"
             f"Round {number} reviewed `{prev_sha}`. The developer triaged it and revised the code/artefacts since. "
@@ -7385,6 +7580,7 @@ def delta_round_context(
             "DO NOT report new Minor/stylistic findings on untouched code or artefacts.\n\n"
         )
         scope_meta = {"Scope": f"delta from round {number} ({prev_sha[:7]})"}
+        diff_block = f"{fence}diff\n{diff}\n{fence}\n\n"
 
     earlier_section = (
         "### Earlier Rounds Shared Context Ledger (Cumulative Memory)\n\n"
@@ -7422,9 +7618,9 @@ def delta_round_context(
         + f"### Round {number} findings and decisions ({prev_cli} / {prev_model})\n\n"
         + "\n".join(table)
         + "\n\n"
-        f"### Revision diff since round {number} (`{prev_sha[:12]}..{sha[:12]}`)\n\n"
-        f"{fence}diff\n{diff}\n{fence}\n\n"
-        f"Source files changed since round {number} (stat only):\n\n"
+        + f"### Revision diff since round {number} (`{prev_sha[:12]}..{sha[:12]}`)\n\n"
+        + diff_block
+        + f"Source files changed since round {number} (stat only):\n\n"
         f"{stat_fence}text\n{source or '(none outside .devtool/)'}\n{stat_fence}\n\n"
         "Output format reminder (end your response with these exact lines):\n"
         "Verdict: PASS | CHANGES REQUIRED\n"
@@ -7769,7 +7965,9 @@ def run_adhoc_code(
         .strip()
     )
     adhoc_stat = (
-        git_run(snap_root, "diff", "--stat", commit_spec, "--", ".", ":(exclude)*.vi.md")
+        git_run(
+            snap_root, "diff", "--stat", commit_spec, "--", ".", ":(exclude)*.vi.md"
+        )
         .decode("utf-8", "replace")
         .strip()
     )
@@ -7921,7 +8119,10 @@ def run(args: argparse.Namespace) -> int:
     if dirty:
         print(
             "commit or stash your changes before a review:\n"
-            + "\n".join(f"  - {entry}" for entry in dirty),
+            + "\n".join(f"  - {entry}" for entry in dirty)
+            + "\nIf those changes belong to another session, run the review from a "
+            "clean linked worktree at HEAD "
+            "(git worktree add <path> --detach HEAD).",
             file=sys.stderr,
         )
         return 2
@@ -7953,11 +8154,7 @@ def run(args: argparse.Namespace) -> int:
     target_slug = (
         str(args.epic_dir)
         if getattr(args, "epic_dir", None)
-        else (
-            Path(args.doc).stem or "doc"
-            if getattr(args, "doc", None)
-            else "adhoc"
-        )
+        else (Path(args.doc).stem or "doc" if getattr(args, "doc", None) else "adhoc")
     )
     target_key = (
         f"{args.epic_dir}:{kind}"
@@ -7976,10 +8173,7 @@ def run(args: argparse.Namespace) -> int:
                 and getattr(args, "epic_dir", None)
                 and not getattr(args, "no_receipt_check", False)
                 and (root / ".agents" / "quality" / "check_quality.json").is_file()
-                and (
-                    new_rev
-                    or _completed_rounds_count(root, args.epic_dir, kind) == 0
-                )
+                and (new_rev or _completed_rounds_count(root, args.epic_dir, kind) == 0)
                 and not _has_passing_receipt(root)
             ):
                 print(
@@ -8026,9 +8220,7 @@ def run(args: argparse.Namespace) -> int:
                 resolved_commits = None
             eff_base_sha = base_sha or args.base
 
-            is_ollama_only = (
-                getattr(args, "cli", None) == "ollama" and not auto_quota
-            )
+            is_ollama_only = getattr(args, "cli", None) == "ollama" and not auto_quota
             preflight_quota_cache: dict[tuple[str, str | None], dict[str, Any]] = {}
             if not is_ollama_only:
                 authors = _author_families_of(args)
@@ -8075,9 +8267,7 @@ def run(args: argparse.Namespace) -> int:
                         file=sys.stderr,
                     )
                 if not getattr(args, "force", False):
-                    completed_count = _completed_rounds_count(
-                        root, args.epic_dir, kind
-                    )
+                    completed_count = _completed_rounds_count(root, args.epic_dir, kind)
                     if completed_count >= max_rounds:
                         print_gate_banner(
                             PreconditionFailedError(
@@ -8220,7 +8410,7 @@ def run(args: argparse.Namespace) -> int:
                         _precomputed=delta_inputs,
                         history_root=root,
                     )
-                    if scope:
+                    if scope and scope["Scope"] != "full (diff over the limit)":
                         print(
                             f"{scope['Scope']}: reviewing the revision delta, not the full epic diff (--full to review everything)",
                             file=sys.stderr,
@@ -8505,7 +8695,12 @@ def _critic_eligibility(root: Path, args: argparse.Namespace) -> CriticEligibili
         review_cfg, models, families, exclude_provider=excluded
     )
     return CriticEligibility(
-        candidates, notices, identifiers, families, source, bool(review_cfg.critic_priority)
+        candidates,
+        notices,
+        identifiers,
+        families,
+        source,
+        bool(review_cfg.critic_priority),
     )
 
 
@@ -8994,9 +9189,7 @@ def run_local(
             return 2
         pos_val = str(parsed_merged["position"])
         obj_val = (
-            re.sub(
-                r"\s+", " ", str(parsed_merged["strongest_objection"]).strip()
-            )
+            re.sub(r"\s+", " ", str(parsed_merged["strongest_objection"]).strip())
             or "none"
         )
         risks_val = list(parsed_merged["top_risks"])
@@ -9370,9 +9563,12 @@ def record_round(
             )
             if single_parsed is not None:
                 merged_position = str(single_parsed["position"])
-                merged_objection = re.sub(
-                    r"\s+", " ", str(single_parsed["strongest_objection"]).strip()
-                ) or "none"
+                merged_objection = (
+                    re.sub(
+                        r"\s+", " ", str(single_parsed["strongest_objection"]).strip()
+                    )
+                    or "none"
+                )
                 merged_top_risks = list(single_parsed["top_risks"])
         else:
             pos_rank = {"approve": 0, "concerns": 1, "oppose": 2}
@@ -9700,9 +9896,7 @@ def _validate_round_identity_in_text(
                 f"stale record-decision for Round {target_round}: "
                 f"active Round {target_round} SHA missing (expected {norm_exp_sha[:12]})"
             )
-        if not (
-            curr_sha.startswith(norm_exp_sha) or norm_exp_sha.startswith(curr_sha)
-        ):
+        if not (curr_sha.startswith(norm_exp_sha) or norm_exp_sha.startswith(curr_sha)):
             raise ContractError(
                 f"stale record-decision for Round {target_round}: "
                 f"active Round {target_round} SHA changed "
@@ -9890,9 +10084,7 @@ def _record_decision_locked(
         kind in ("code", "epic")
         and final_decision.lower().startswith("fixed in ")
         and not any(
-            cells[1] in BLOCKING
-            for _, cells in target_findings
-            if len(cells) == 5
+            cells[1] in BLOCKING for _, cells in target_findings if len(cells) == 5
         )
     ):
         if raw_decision == "fixed in HEAD":
@@ -10482,9 +10674,7 @@ def auto_triage_section(
     if eff_pos:
         lines.append(f"- **Position**: {eff_pos}")
         lines.append(f"- **Strongest-Objection**: {eff_obj or 'none'}")
-        lines.append(
-            f"- **Oppose-Hard-Halt**: {'yes' if oppose_hard_halt else 'no'}"
-        )
+        lines.append(f"- **Oppose-Hard-Halt**: {'yes' if oppose_hard_halt else 'no'}")
     return lines
 
 
