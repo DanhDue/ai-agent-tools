@@ -1,47 +1,53 @@
-# Release Notes: d3nexus v1.49.0
+# Release Notes: d3nexus v1.50.0
 
-- **Release Date:** December 26, 2026
-- **Version:** `1.49.0`
-- **Git Tag:** `v1.49.0`, `d3nexus--v1.49.0`
+- **Release Date:** December 29, 2026
+- **Version:** `1.50.0`
+- **Git Tag:** `v1.50.0`, `d3nexus--v1.50.0`
 
 ---
 
 ## Executive Summary
 
-`v1.49.0` is about the quality gate. Gates of several repositories can now run on one machine without starving each other, and a gate reports a failed step when it fails and not when the whole run has ended.
+`v1.50.0` prevents parallel epics on one repository and machine from colliding during verification and landing, while rolling up Batch 2 documentation hygiene, Batch 3 targeted reliability/exposure fixes, claim/evidence rules, negative-proof tactics, gate message truthfulness, and clean plugin installs.
 
-Three changes need attention when you update:
+Four changes need attention when you update:
 
-1. **In an agent session, a Cargo command for a whole workspace is refused.** The refusal names the command to run instead, which puts the build into the same queue as the gates. A command limited to a part of the workspace, such as `cargo test -p <crate>`, runs as before.
-2. **Up to four heavy steps run at the same time instead of two.** How many really run is decided by the cores they need, so a step can now wait although a slot is free.
-3. **`scripts/verify.sh` of this kit waits for its turn.** It no longer starts while the machine is full; after ten minutes it starts anyway, with low priority.
+1. **Heavy `epic` and `release` gates now serialize per machine with an automatic `10.0 GiB` / `20.0 GiB` disk floor.** When no other heavy step holds a slot, the default floor is `10.0 GiB` (`[single]`); when `other_heavy_steps()` sees another live heavy slot, it raises to `20.0 GiB` (`[concurrent beside: ...]`). Repositories needing a different floor can set `"gate_min_free_disk_gb"` (and optionally `"gate_min_free_memory_gb"`) in `.agents/quality/check_quality.json`; `ai-agent-tools` sets `5.0`.
+2. **`integrate_branch.py land` enforces the repository landing queue and certified receipts.** A landing requires an active turn and a `gate4_receipt.json` with `base_mode: "branch"` and `landing_certified: true`; Pre-Review Gates may pin a base commit (`base_mode: "pinned"`).
+3. **`sync_contracts.py ack` guards base-branch landings with `--allow-on-base`.** Unit 0 shared-contract acknowledgements on base branches pass `--allow-on-base` explicitly; `--all-rfcs` is removed from the brief template.
+4. **`d3nexus check-exposure --staged` / `--base` fails on newly added host profile names (`E3`).** Unchanged baseline files remain warnings.
 
-The full list of changes, with file names and flags, is the `1.49.0` entry of `CHANGELOG.md`.
+The full list of changes, with file names and flags, is the `1.50.0` entry of `CHANGELOG.md`.
 
 ---
 
 ## 1. What Changed
 
-### 1.1 A gate tells you what happens while it runs
+### 1.1 Multi-epic verification turns and landing queue (`multi_epic_landing_queue`)
 
-- Each finished step writes a `GATE_STEP:` line at once, with its result, its time and the path of its log. Before, a step that failed after eight minutes became known when the last step had ended.
-- Fast static steps such as `format`, `lint` and `ui_review` run before the first long one in every profile.
-- A step that writes no output and uses almost no processor time for five minutes is reported as `GATE_STALL:`. Nothing is ended, and a step that waits for its turn is not reported.
-- `--watch` follows a run and returns at the first failed or stalled step, at the end of the run, or when the runner has died.
+- **`d3nexus landing-queue`** (`status`, `enqueue`, `claim`, `set-state`, `park`, `release`, `remove`, `reorder`, `pin-base`, `advise`, `install-hook`) coordinates epics using `<git-common-dir>/d3nexus/landing-queue/` (`queue.lock`, `state.json`, `pins/<epic>.json`) with zero daemons or background services.
+- State is shared across all git worktrees and isolated Antigravity profiles; machine-wide heavy-gate turns live under `<real_home>/.d3nexus/locks/heavy_gate_turn.lock`.
+- `AWAITING_OWNER` turns auto-park to `PARKED_READY` after `55 min` without merging, acknowledging, or discarding work; `PARKED_READY` `resume_priority` expires after `4h` (`PARKED_PRIORITY_TTL_SECONDS`).
+- `d3nexus landing-queue advise` runs a read-only deterministic overlap-only ordering advisor when epics overlap; the queue works without it.
+- `verify_polyglot_registry.py` records `base_mode` (`branch` / `pinned`) and `landing_certified`, diagnoses `base_ref_moved` cache misses and `BASE_MOVED_DURING_RUN`, and `check_code_impact.py` classifies `hot_shared_doc` divergence.
+- `sync_contracts.py` adds `--allow-on-base`, `pre_acknowledged_live_snapshot` proof handling (Obs `2533`), and stale-snapshot reference warnings (Obs `2629`).
+- Post-merge follow-ups (`7e3d3a13`) add the `4h` `PARKED_READY` priority TTL, remove `--all-rfcs` from the brief template, preserve `common_dir` in `_LandingQueueGateLink`, redact OSS handoff PICs in `package_epic.py`, and set `"gate_min_free_disk_gb": 5.0` in this kit's `.agents/quality/check_quality.json`.
 
-### 1.2 Heavy steps share the machine
+### 1.2 Batch 2 documentation hygiene (`obs_batch2_docs_hygiene`)
 
-- Each heavy step says how many cores it uses. Another one starts beside it only when both fit the machine and at least 8 GB of memory and 8 GB of disk are free; otherwise it waits.
-- The gate measures the steps that pass. A step that needs more cores than expected is counted with the measured number the next time.
-- A step that has waited for ten minutes starts as soon as a slot is free, so small steps cannot hold a large one back for ever.
-- A Cargo step that starts while no other heavy step runs gets more jobs than the usual six: the number of cores minus two.
-- `d3nexus heavy-run -- <command>` puts a command that you type by hand into the same queue.
-- A failed step names what ran beside it (`beside=`), a high load (`load=`) and short memory or disk (`short=`). The result stays `FAIL`; the note tells you to run the step again on a quiet machine before you change code.
+- Consolidates ten recurring UI and test lessons into `skills/dev-implementation/references/ui-and-test-lessons.md`, linked via relative load-triggered pointers without raising any `SKILL.md` word or byte cap.
+- Updates packaging, lifecycle, anchor (`#2-commit-message-format-universal-standard`), and portable `d3nexus` CLI references across skills; verified by `tests/test_ob2_docs_hygiene_integration.py` (section `72`).
 
-### 1.3 Reviews can be measured
+### 1.3 Batch 3 reliability and exposure fixes (`obs_batch3_code_fixes`)
 
-- The dispatch ledger keeps the verdict of each task review and the number of blockers and observations. `d3nexus tune` shows how many first reviews passed.
-- The two document reviewer templates name the model to use, so these reviews no longer run on the model of the session.
+- Diff-scoped `E3` failure in `check_exposure.py` and profile-name masking in `run_task_checks.py` evidence tails.
+- Review runner preserves Round 1 findings past `--diff-limit`, excludes `MEASURE` rows from `Needs` pre-checks, strips preload/loader flags from `NODE_OPTIONS` in sandboxed reviewers, and guides dirty checkouts to linked worktrees.
+- Dispatch classifies expired CLI login as `auth_expired` and disables Claude auto-memory (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`).
+- Adds `run_task_checks.py red --hold-back` recoverable backups, root `ruff.toml` + scaffold warning, shared `tests/_changelog_helper.py`, cross-file `path.md#anchor` checks in `scripts/verify.sh` (`md_heading_anchor_py`), and fixes for visual companion `choice()` persistence, `back_pressure.py` Gate 5 detection, prerequisite grounding, and thread-safe runner quota gating (section `73`).
+
+### 1.4 Earlier unreleased changes shipped in `1.50.0`
+
+- Claim/evidence rules (`claim_evidence_rules`), `test_suite_capabilities` and `GATE_NOTE:` downstream-test reporting, negative-proof `RED` tactics and `--replay` improvements, `land` / `worktree-gc` Cargo `target/` cleanup, clean git-archive installs for Kiro and Claude caches across profiles, `check-conflicts` git overlap checks, `dev_config.py review --epic` and `quota-check --review`, `RED_KIND: load-failure`, and dashboard/review-record truthfulness fixes.
 
 ---
 
@@ -56,7 +62,7 @@ The full list of changes, with file names and flags, is the `1.49.0` entry of `C
   claude plugin update d3nexus@danhdue-agent-tools
   ```
 
-- **Antigravity** (a machine with several isolated profiles may hold one clone per profile home; run it for each clone):
+- **Antigravity** (profiles sharing a symlink to `~/.gemini/config/plugins/d3nexus` update together):
 
   ```bash
   git -C ~/.gemini/config/plugins/d3nexus pull --ff-only
@@ -72,45 +78,35 @@ The full list of changes, with file names and flags, is the `1.49.0` entry of `C
 - **Kiro CLI**:
 
   ```bash
-  git clone https://github.com/DanhDue/ai-agent-tools.git   # or `git pull` in a clone you have
-  kiro-cli powers install "$PWD/ai-agent-tools"
+  git -C /path/to/ai-agent-tools pull --ff-only
+  /path/to/ai-agent-tools/scripts/install_kiro_power.sh v1.50.0
   ```
 
-Reload the IDE window or start a new CLI session afterwards, so the `1.49.0` skills and hooks load. A machine that skipped `1.48.0` also needs the steps of that release, above all the change of the keychain password; they are under "After updating" in the `1.48.0` entry of `CHANGELOG.md`.
+Reload the IDE window or start a new CLI session afterwards so `1.50.0` skills, hooks, and CLI subcommands load.
 
-### 2.2 Check each project
-
-- **A project that sets `host_heavy_concurrency`** in `.agents/quality/check_quality.json` keeps its number. With a low number it can wait although the machine has room; remove the key to let the cores decide.
-- **A static step that reads the output of a heavy step** must be listed in `heavy_capabilities` of its manifest, because static steps now run first.
-- **Scripts that call Cargo** outside an agent session are not affected. To put them into the queue, start them with `d3nexus heavy-run --`.
-
-### 2.3 Settings
+### 2.2 Settings
 
 | Setting | Default | Meaning |
 | :--- | :--- | :--- |
-| `D3NEXUS_HEAVY_CPU_BUDGET` | number of cores | Cores that heavy steps may use together; `0` leaves only the number of slots as a limit |
-| `host_heavy_concurrency` or `D3NEXUS_HEAVY_QUALITY_SLOTS` | `4` | Highest number of heavy steps at the same time; `0` turns the queue off |
-| `--stall-after <seconds>` | `300` | Silence after which a step is reported as stalled; `0` turns it off |
+| `gate_min_free_disk_gb` (`.agents/quality/check_quality.json`) | `10.0` solo / `20.0` concurrent | Per-project free-disk floor (GiB) before heavy `epic`/`release` gates start (`ai-agent-tools` sets `5.0`) |
+| `gate_min_free_memory_gb` (`.agents/quality/check_quality.json`) | built-in default | Optional per-project free-memory floor (GiB) for heavy gates |
+| `D3NEXUS_GATE_MIN_FREE_DISK_GB` / `D3NEXUS_GATE_MIN_FREE_MEMORY_GB` | unset | Per-run env override for the heavy-gate disk/memory floor (`0` disables) |
+| `AWAITING_OWNER_TTL_SECONDS` (`scripts/landing_queue.py`) | `3300` (`55 min`) | Hold time before an unapproved `AWAITING_OWNER` turn auto-parks to `PARKED_READY` |
+| `PARKED_PRIORITY_TTL_SECONDS` (`scripts/landing_queue.py`) | `14400` (`4h`) | Duration `PARKED_READY` keeps `resume_priority` before returning to normal order |
 
 ---
 
 ## 3. Known Limitations
 
-- **Number of Cargo jobs**: the larger number for a Cargo step that runs alone is an estimate. It was not yet measured on a large Rust workspace.
-- **No order among waiting steps**: within the ten minutes, small steps can overtake a large one.
-- **Measured cores**: a step under about 45 seconds is never measured, and a measurement misses processes that end quickly. Both keep the default number.
-- **`scripts/verify.sh` of this kit**: it is counted with six cores when `VERIFY_SH_WORKERS` is not set, and can use more on an idle machine.
-- **Memory**: the limit is a fixed 8 GB of free memory, not the need of the step.
-- **Not in the queue**: commands you type in your own terminal, containers and database servers.
-- **Two epics that finish together**: the one that merges first makes the other rebase and run its gate again.
-- **Stalled steps**: a step that loops and uses the processor is not reported as stalled, and a step that waits for the lock of another Cargo build can be reported although it only waits.
-- **From `1.48.0`**: the limitations listed there stay.
+- **Direct commits need opt-in hooks**: `integrate_branch.py land` enforces the queue turn unconditionally; direct commits/merges on base branches are guarded only when `d3nexus landing-queue install-hook` is installed. No server-side remote protection is provided.
+- **No daemon or auto-merge**: turns are never auto-approved, auto-acknowledged, auto-merged, or auto-pushed.
+- **Out-of-scope residuals**: `D3Nexus` manifests/tests, sibling-worktree `sync_task_status.py` writes (Obs `2619`), task amendment propagation (Obs `2636`), and flaky-test reruns / LCOV preservation (Obs `2628`) remain unchanged.
+- **Baseline E3 exposure warnings**: pre-existing tracked files containing host profile names still warn on full-tree scans; only newly added lines in `--staged` / `--base` fail.
 
 ---
 
 ## 4. How This Release Was Verified
 
-- **Full kit verification**: `scripts/release.sh` runs `scripts/verify.sh` on the release tree twice, before and after the version bump, and does not commit, tag or push unless both runs pass.
-- **New tests**: 83 tests cover the live lines, the order of the steps, the stall report, the budget, the queue and the command guard.
-- **Code review**: a second reader, a model of the same family as the author, looked for deadlocks, changed verdicts and wrong refusals. It confirmed six defects with probes; all six are fixed, each with a test or an extended one. No model of another family reviewed this release.
-- **Not verified**: the effect on the run time of a real project was not measured.
+- **Pre-release targeted checks**: changelog/anchor/exposure tests (`test_cer_end_to_end_integration.py`, `test_gmt_end_to_end_integration.py`, `test_ob3_quality_and_changelog_integration.py`, `d3nexus check-exposure`).
+- **Full kit verification**: `scripts/release.sh 1.50.0 --allow-dirty` runs `scripts/verify.sh` twice inside a clean detached worktree (before and after bumping the four manifests) and refuses to commit, tag, or push unless both runs pass.
+- **Multi-epic landing queue Gate 4**: completed 74/74 suites plus `architecture`, `prove-tests`, and Claude `opus` cross-model review (2 rounds + minor sweep) prior to merge; post-merge follow-ups (`7e3d3a13`) passed contract validation, formatting, linting, typing, exposure check, and 10 targeted pytest suites (`146 passed`).
