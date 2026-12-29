@@ -409,3 +409,155 @@ def test_ob3_fr_01_failed_reviewer_stderr_tail(
     assert "produced no valid verdict" in err_cli
     assert "ACP initialize failed" in err_cli
     assert fake_key not in err_cli
+
+
+def test_over_limit_round2_includes_rendered_base_diff_payload(
+    tmp_path: Path,
+) -> None:
+    """Over-limit Round 2 prompts include the rendered base diff payload for both code and principal reviews."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    (repo / "src").mkdir()
+    (repo / "src" / "app.py").write_text("value = 0\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "Initial base commit")
+    base_sha = _git(repo, "rev-parse", "HEAD")
+
+    epic_dir = repo / ".devtool" / "epic" / "demo_epic"
+    epic_dir.mkdir(parents=True)
+    (epic_dir / "demo_epic.md").write_text(
+        "# Demo Epic\n\n## Overview\nRound 1 scope.\n", encoding="utf-8"
+    )
+    (epic_dir / "bdd_scenarios.md").write_text(
+        "# BDD\n\n- DEMO-HP-01\n", encoding="utf-8"
+    )
+    (repo / "src" / "app.py").write_text("value = 1\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "Add epic and round 1 code")
+    r1_sha = _git(repo, "rev-parse", "HEAD")
+
+    (epic_dir / "principal_review.md").write_text(
+        "# Principal Review: demo_epic\n\n"
+        "## Round 1\n\n"
+        "- **Status**: completed\n"
+        f"- **SHA**: {r1_sha}\n"
+        "- **CLI**: codex\n"
+        "- **Model**: gpt-test\n"
+        "- **Verdict**: CHANGES REQUIRED\n\n"
+        "### Findings\n\n"
+        "| # | Severity | Location | Problem | Decision |\n"
+        "|---|---|---|---|---|\n"
+        "| 1 | Important | demo_epic.md:3 | Missing timeout contract | fixed in abcdef1 |\n",
+        encoding="utf-8",
+    )
+    (epic_dir / "review_results.md").write_text(
+        "# Review Results: demo_epic\n\n"
+        "## Round 1\n\n"
+        "- **Status**: completed\n"
+        f"- **SHA**: {r1_sha}\n"
+        "- **CLI**: codex\n"
+        "- **Model**: gpt-test\n"
+        "- **Verdict**: CHANGES REQUIRED\n\n"
+        "### Findings\n\n"
+        "| # | Severity | Location | Problem | Decision |\n"
+        "|---|---|---|---|---|\n"
+        "| 1 | Important | src/app.py:1 | Missing timeout guard | fixed in abcdef1 |\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "Record round 1 reviews")
+
+    large_lines = "\n".join(f"line_{i} = {i}" for i in range(20)) + "\n"
+    (epic_dir / "demo_epic.md").write_text(
+        "# Demo Epic\n\n## Overview\n" + large_lines, encoding="utf-8"
+    )
+    (repo / "src" / "app.py").write_text(large_lines, encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "Large round 2 update")
+    r2_sha = _git(repo, "rev-parse", "HEAD")
+
+    captured: dict[str, tuple[str, dict[str, str] | None]] = {}
+
+    def _capture_run(
+        *,
+        kind: str,
+        build_prompt: Any,
+        extra_round_meta: dict[str, str] | None = None,
+        **_kwargs: Any,
+    ) -> int:
+        captured[kind] = (build_prompt("codex", "gpt-test"), extra_round_meta)
+        return 0
+
+    principal_args = argparse.Namespace(
+        kind="principal",
+        epic_dir="demo_epic",
+        base=r2_sha,
+        diff_limit=5,
+        full=False,
+        cli="codex",
+        model="gpt-test",
+        facts_timeout=30,
+        doc=None,
+        new_revision=False,
+        developer_note=None,
+    )
+    code_args = argparse.Namespace(
+        kind="code",
+        epic_dir="demo_epic",
+        base=base_sha,
+        diff_limit=5,
+        full=False,
+        cli="codex",
+        model="gpt-test",
+        facts_timeout=30,
+        timeout=60,
+        auto_quota=False,
+        new_revision=False,
+        no_receipt_check=True,
+        developer_note=None,
+        commits=None,
+        files=None,
+    )
+
+    old_cwd = Path.cwd()
+    os.chdir(repo)
+    try:
+        with (
+            mock.patch.object(rer, "_quota_fetcher_override", _active_quota_stub),
+            mock.patch.object(rer, "_start_problem", return_value=None),
+            mock.patch.object(rer, "run_gate", return_value=(0, "OK", "")),
+            mock.patch.object(
+                rer,
+                "_resolve_candidate_providers",
+                return_value=([("codex", "gpt-test", None)], {}),
+            ),
+            mock.patch.object(
+                rer, "_run_with_candidate_exhaustion", side_effect=_capture_run
+            ),
+        ):
+            rc_principal = rer.run_principal(
+                repo, principal_args, r2_sha, snapshot_root=repo, base_sha=r2_sha
+            )
+            rc_code = rer.run(code_args)
+    finally:
+        os.chdir(old_cwd)
+
+    assert rc_principal == 0
+    assert rc_code == 0
+
+    principal_prompt, principal_meta = captured["principal"]
+    assert principal_meta is not None
+    assert principal_meta.get("Scope") == "full (diff over the limit)"
+    assert "## Epic Artefact Diff" in principal_prompt
+    assert "Full file change summary (`git diff --stat`" in principal_prompt
+    assert "demo_epic.md" in principal_prompt
+    assert "Missing timeout contract" in principal_prompt
+
+    code_prompt, code_meta = captured["code"]
+    assert code_meta is not None
+    assert code_meta.get("Scope") == "full (diff over the limit)"
+    assert "full base diff omitted in delta round" not in code_prompt
+    assert "Full file change summary (`git diff --stat`" in code_prompt
+    assert "src/app.py" in code_prompt
+    assert "Missing timeout guard" in code_prompt

@@ -620,3 +620,38 @@ def test_ob3_st_02_quota_gate_no_redirect_stdout_race(
     assert parsed is not None
     assert parsed.get("status") == "PLANNED"
     assert parsed.get("plan_markdown") == "## Plan\n- Step 1\n- Step 2"
+
+
+def test_quota_gate_timeout_reports_distinct_blocker_reason(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Subprocess timeout in _invoke_quota_gate reports a distinct blocker halt instead of QUOTA_LOW."""
+    repo = tmp_path / "timeout_repo"
+    _init_git_repo(repo)
+    real_home = tmp_path / "real_home"
+    real_home.mkdir()
+    monkeypatch.setenv("HOME", str(real_home))
+    monkeypatch.setenv("REAL_HOME", str(real_home))
+    epic = "demo_epic"
+    runner = lifecycle_runner.LifecycleRunner(
+        root=repo,
+        epic_slug=epic,
+        config=lifecycle_runner.RunnerConfig(real_home=real_home),
+    )
+
+    def _raise_timeout(*_a: Any, **_kw: Any) -> Any:
+        raise subprocess.TimeoutExpired(cmd=["dev_config.py"], timeout=120)
+
+    monkeypatch.setattr(lifecycle_runner, "_REAL_SUBPROCESS_RUN", _raise_timeout)
+    code, detail = runner._invoke_quota_gate(("programmer",))
+    assert code == 124
+    assert "timed out" in detail
+
+    ok = runner._run_quota_gate(("programmer",))
+    assert ok is False
+    assert runner.state.halt_reason == "QUOTA_CHECK_TIMEOUT"
+    assert runner.state.halt_reason != "QUOTA_LOW"
+    decision = _read_pending_decision(repo, epic)
+    assert decision["kind"] == "blocker"
+    assert "timed out" in str(decision["reason"])

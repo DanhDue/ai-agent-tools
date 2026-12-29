@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 from types import ModuleType
 from typing import Any
@@ -566,3 +568,148 @@ def test_attempt_log_stream_redacts_profile_split_across_chunks(
     assert _SYNTH_PROFILE not in final_text
     assert "tail <profile>\n" in final_text
     assert "agy-exit=0\n" in final_text
+
+
+@pytest.mark.parametrize(
+    ("stdout", "expected"),
+    [
+        ("expected text 'Please log in' not found", "task_failure"),
+        (
+            "running widget test\nexpected text 'Please log in' not found\n1 failed",
+            "task_failure",
+        ),
+        ("AssertionError: expected 'Please log in' to be visible", "task_failure"),
+        ("FAIL login.test.ts: mock returned 401 Unauthorized", "task_failure"),
+        ("UI snapshot: Please log in to continue", "task_failure"),
+        ("build step\nError: Please log in to continue", "auth_expired"),
+        ("error: OAuth session expired", "auth_expired"),
+        ("API Error: 401 Unauthorized", "auth_expired"),
+        ("fatal: not authenticated", "auth_expired"),
+        ("AuthError: login required", "auth_expired"),
+        ("Please log in to continue", "auth_expired"),
+        ("OAuth session expired and could not be refreshed", "auth_expired"),
+    ],
+)
+def test_plain_text_app_output_not_classified_as_auth_expired(
+    stdout: str,
+    expected: str,
+) -> None:
+    """Plain-text app or test output is not classified as auth_expired while CLI error lines still are."""
+    pc, _dispatch = _mods()
+    assert pc.classify_dispatch_failure(1, stdout, "") == expected
+
+
+def test_signal_exit_preserves_model_unavailable_and_pool_rotation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Signal exits without supervisor abort reasons preserve model_unavailable classification and pool rotation."""
+    pc, dispatch = _mods()
+
+    for sig_rc in (137, 143, -15, -9):
+        assert (
+            pc.classify_dispatch_failure(
+                sig_rc, "", "429 Too Many Requests: quota exceeded"
+            )
+            == "model_unavailable"
+        )
+        assert (
+            pc.classify_dispatch_failure(sig_rc, "", "RESOURCE_EXHAUSTED")
+            == "model_unavailable"
+        )
+        assert (
+            pc.classify_dispatch_failure(
+                sig_rc, "", "model gemini-test is not available"
+            )
+            == "model_unavailable"
+        )
+        assert (
+            pc.classify_dispatch_failure(sig_rc, "Please log in", "401 Unauthorized")
+            == "task_failure"
+        )
+
+    for abort_rc, abort_err in (
+        (124, "Process timeout: exceeded 5s"),
+        (124, "idle_stall_timeout: stalled"),
+        (1, "agy-low-disk-abort=1"),
+        (1, "disk_check_failed: unavailable"),
+    ):
+        assert (
+            pc.classify_dispatch_failure(
+                abort_rc, "Please log in", f"{abort_err}\nquota exceeded"
+            )
+            == "task_failure"
+        )
+
+    fake_home = tmp_path / "home"
+    _seed_pool(fake_home, [("synth_a", 1), ("synth_b", 2)])
+    monkeypatch.setenv("REAL_HOME", str(fake_home))
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git_env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "Test Author",
+        "GIT_AUTHOR_EMAIL": "author@example.com",
+        "GIT_COMMITTER_NAME": "Test Author",
+        "GIT_COMMITTER_EMAIL": "author@example.com",
+    }
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True, env=git_env)
+    (repo / "README.md").write_text("demo\n", encoding="utf-8")
+    subprocess.run(["git", "add", "README.md"], cwd=repo, check=True, env=git_env)
+    subprocess.run(
+        ["git", "commit", "-q", "-m", "init"], cwd=repo, check=True, env=git_env
+    )
+    prompt_file = tmp_path / "prompt.txt"
+    prompt_file.write_text("run\n", encoding="utf-8")
+
+    direct_quota = dispatch._dispatch_direct_non_pool(
+        _claude_binding(pc),
+        "write",
+        prompt_text="check\n",
+        cwd_path=repo,
+        log_path=tmp_path / "direct_sig_quota.log",
+        extra_env=None,
+        extra_agy_args=[],
+        profile_label=_SYNTH_PROFILE,
+        launcher=lambda *_a, **_kw: (137, "", "429 Too Many Requests: quota exceeded"),
+        real_home=fake_home,
+    )
+    assert direct_quota.status == "model_unavailable"
+    assert direct_quota.exit_code == 137
+
+    calls: list[str | None] = []
+
+    def _rotating_launcher(
+        _argv: list[str], *, profile: str | None = None, **_kw: Any
+    ) -> tuple[int, str, str]:
+        calls.append(profile)
+        if len(calls) == 1:
+            return (137, "", "RESOURCE_EXHAUSTED: quota exceeded")
+        return (0, "ok", "")
+
+    agy_binding = pc.PersonaBinding(
+        persona="programmer",
+        alias="hydrogen",
+        cli="agy",
+        model_id="gemini-4-hydrogen-xhigh",
+        effort="xhigh",
+        quota_pool="gemini5h",
+        fallback_alias=None,
+        sources={"alias": "test"},
+    )
+    rotated = dispatch.run_on_pool(
+        agy_binding,
+        "write",
+        prompt_file=prompt_file,
+        cwd=repo,
+        log=tmp_path / "pooled_sig_rotate.log",
+        owner="test-sig-rotate",
+        real_home=fake_home,
+        host_profile=None,
+        fetcher=_healthy_fetcher,
+        resident_probe=lambda _p: False,
+        launcher=_rotating_launcher,
+        preflight=lambda: 0,
+    )
+    assert rotated.status == "ok"
+    assert len(calls) == 2

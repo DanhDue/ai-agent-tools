@@ -835,3 +835,56 @@ def test_resolve_prerequisite_epic_dirs_without_sys_path(tmp_path: Path) -> None
         check=False,
     )
     assert proc.returncode == 0, proc.stderr + proc.stdout
+
+
+def test_hold_back_rejects_symlink_target(tmp_path: Path) -> None:
+    """_resolve_hold_back_targets and red --hold-back reject symlink targets without replacing them."""
+    repo = tmp_path / "repo"
+    _init_repo(repo)
+    real_file = repo / "real.txt"
+    real_file.write_text("original\n", encoding="utf-8")
+    file_link = repo / "link.txt"
+    file_link.symlink_to(real_file)
+    broken_link = repo / "broken.txt"
+    broken_link.symlink_to(repo / "missing.txt")
+    sub_dir = repo / "sub"
+    sub_dir.mkdir()
+    dir_link = repo / "dirlink"
+    dir_link.symlink_to(sub_dir)
+    task_path = repo / ".devtool" / "epic" / "demo" / "task_01_sym.md"
+    _write_task_file(
+        task_path,
+        allowed_lines=["link.txt"],
+        red_cmd="python3 -c 'raise SystemExit(1)'",
+        red_expect="exit 1",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "base with symlinks")
+
+    rtc = _load_module("run_task_checks_symlink_test", RUN_TASK_CHECKS)
+    for name in ("link.txt", "broken.txt", "dirlink"):
+        try:
+            rtc._resolve_hold_back_targets(repo, [name])
+        except rtc.ContractError as exc:
+            assert "symlink" in str(exc).lower(), (name, str(exc))
+        else:
+            raise AssertionError(f"Expected ContractError for symlink {name}")
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(RUN_TASK_CHECKS),
+            "red",
+            str(task_path),
+            "--hold-back",
+            "link.txt",
+        ],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+    assert "symlink" in proc.stderr.lower()
+    assert os.path.islink(file_link)
+    assert real_file.read_text(encoding="utf-8") == "original\n"

@@ -2199,6 +2199,8 @@ class LifecycleRunner:
                     check=False,
                     timeout=120,
                 )
+            except subprocess.TimeoutExpired as exc:
+                return 124, f"quota-check timed out after {exc.timeout}s"
             except (OSError, subprocess.SubprocessError) as exc:
                 return 2, str(exc)
             return proc.returncode, (
@@ -2290,6 +2292,19 @@ class LifecycleRunner:
 
         if sufficient:
             return True
+
+        if raw_res == 124:
+            timeout_reason = (
+                captured.strip() or f"quota-check timed out for {', '.join(personas)}."
+            )
+            self._halt_with_decision(
+                halt_reason="QUOTA_CHECK_TIMEOUT",
+                checkpoint_event="runner_halted",
+                decision_kind="blocker",
+                decision_reason=timeout_reason,
+                wave=wave,
+            )
+            return False
 
         if insufficient_lines:
             reason = (

@@ -7890,7 +7890,12 @@ def run_principal(
             readiness_output=readiness_output,
             round_context=r_ctx,
         )
-        if derived_base and (epic_diff or epic_stat) and not r_ctx:
+        is_delta_principal = bool(
+            r_ctx
+            and not getattr(args, "full", False)
+            and not (delta_inputs is not None and delta_inputs.diff_over_limit)
+        )
+        if derived_base and (epic_diff or epic_stat) and not is_delta_principal:
             epic_diff_section = _render_diff_payload(
                 epic_stat,
                 epic_diff,
@@ -8418,7 +8423,11 @@ def run(args: argparse.Namespace) -> int:
                     code_stat = ""
                     code_diff = ""
                     is_delta_code = bool(
-                        round_context_initial and not getattr(args, "full", False)
+                        round_context_initial
+                        and not getattr(args, "full", False)
+                        and not (
+                            delta_inputs is not None and delta_inputs.diff_over_limit
+                        )
                     )
                     immutable_diff_range = f"{eff_base_sha}...{sha}"
                     if is_delta_code:

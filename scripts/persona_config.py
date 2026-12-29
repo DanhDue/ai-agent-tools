@@ -1720,11 +1720,20 @@ def build_dispatch_env(
     return env
 
 
-_SUPERVISOR_ABORT_EXIT_CODES: frozenset[int] = frozenset({124, 137, 143})
+_SUPERVISOR_ABORT_EXIT_CODES: frozenset[int] = frozenset({124})
+_SIGNAL_EXIT_CODES: frozenset[int] = frozenset({137, 143})
 _SUPERVISOR_ABORT_STDERR_PREFIXES: tuple[str, ...] = (
     "Process timeout:",
     "idle_stall_timeout:",
     "disk_check_failed:",
+)
+_CLI_ERROR_LINE_PREFIX_RE: re.Pattern[str] = re.compile(
+    r"^\s*(?:(?:api|cli)\s+)?(?:error|fatal|"
+    r"(?:auth(?:entication|orization)?|unauthorized)\s*error)\s*:",
+    re.IGNORECASE,
+)
+_STANDALONE_AUTH_LINE_RES: tuple[re.Pattern[str], ...] = tuple(
+    re.compile(r"^\s*" + pat.pattern, re.IGNORECASE) for pat in _AUTH_EXPIRED_PATTERNS
 )
 
 
@@ -1758,7 +1767,13 @@ def _stdout_auth_error_envelope(stdout: str) -> str:
                 return ""
             return _stringify_error_field(parsed.get("error"))
     non_empty = [line for line in stdout.splitlines() if line.strip()]
-    return "\n".join(non_empty[-20:])
+    error_lines = [
+        line
+        for line in non_empty[-20:]
+        if _CLI_ERROR_LINE_PREFIX_RE.search(line)
+        or any(pattern.search(line) for pattern in _STANDALONE_AUTH_LINE_RES)
+    ]
+    return "\n".join(error_lines)
 
 
 def classify_dispatch_failure(exit_code: int, stdout: str, stderr: str) -> str | None:
@@ -1767,19 +1782,21 @@ def classify_dispatch_failure(exit_code: int, stdout: str, stderr: str) -> str |
         return None
     if exit_code == 127:
         return "model_unavailable"
-    if (
-        exit_code < 0
-        or exit_code in _SUPERVISOR_ABORT_EXIT_CODES
+    is_supervisor_abort = (
+        exit_code in _SUPERVISOR_ABORT_EXIT_CODES
         or "agy-low-disk-abort=1" in stderr
         or stderr.startswith(_SUPERVISOR_ABORT_STDERR_PREFIXES)
-    ):
+    )
+    if is_supervisor_abort:
         return "task_failure"
-    stdout_envelope = _stdout_auth_error_envelope(stdout)
-    for pattern in _AUTH_EXPIRED_PATTERNS:
-        if pattern.search(stderr) or (
-            stdout_envelope and pattern.search(stdout_envelope)
-        ):
-            return "auth_expired"
+    is_signal_exit = exit_code < 0 or exit_code in _SIGNAL_EXIT_CODES
+    if not is_signal_exit:
+        stdout_envelope = _stdout_auth_error_envelope(stdout)
+        for pattern in _AUTH_EXPIRED_PATTERNS:
+            if pattern.search(stderr) or (
+                stdout_envelope and pattern.search(stdout_envelope)
+            ):
+                return "auth_expired"
     for pattern in _MODEL_FAILURE_PATTERNS:
         if pattern.search(stderr):
             return "model_unavailable"

@@ -1254,6 +1254,8 @@ def _resolve_hold_back_targets(
             raise ContractError(
                 f"--hold-back path escapes repository root: {raw}"
             ) from error
+        if os.path.islink(normalized):
+            raise ContractError(f"--hold-back path must not be a symlink: {raw}")
         if not os.path.lexists(normalized) or normalized.is_dir():
             raise ContractError(f"--hold-back path not found or not a file: {raw}")
         if not normalized.is_file():

@@ -1797,7 +1797,7 @@ def read_only_box(
 def _attempt_abort_flags(
     rc: int, err: str, abort_reasons: Sequence[str]
 ) -> tuple[bool, bool, bool, bool]:
-    """Return `(is_low_disk, is_idle_stall, is_timeout, is_signal_or_abort)` with strict precedence."""
+    """Return `(is_low_disk, is_idle_stall, is_timeout, is_supervisor_abort)` with strict precedence."""
     is_low_disk = (
         "low_disk" in abort_reasons
         or "disk_check_failed" in abort_reasons
@@ -1809,16 +1809,10 @@ def _attempt_abort_flags(
     is_timeout = "timeout" in abort_reasons or (
         rc == 124 and err.startswith("Process timeout:")
     )
-    is_signal_or_abort = (
-        is_low_disk
-        or is_idle_stall
-        or is_timeout
-        or bool(abort_reasons)
-        or rc == 124
-        or rc in _SIGNAL_EXIT_CODES
-        or rc < 0
+    is_supervisor_abort = (
+        is_low_disk or is_idle_stall or is_timeout or bool(abort_reasons) or rc == 124
     )
-    return is_low_disk, is_idle_stall, is_timeout, is_signal_or_abort
+    return is_low_disk, is_idle_stall, is_timeout, is_supervisor_abort
 
 
 def _dispatch_direct_non_pool(
@@ -1905,7 +1899,7 @@ def _dispatch_direct_non_pool(
             _restore_worker_signal_handlers(installed_sig, prev_sig)
 
         exec_ivs: tuple[tuple[str, str], ...] = ((attempt_start_iso, attempt_end_iso),)
-        is_low_disk, is_idle_stall, is_timeout, is_signal_or_abort = (
+        is_low_disk, is_idle_stall, is_timeout, is_supervisor_abort = (
             _attempt_abort_flags(rc, err, abort_reasons)
         )
         failure_kind = (
@@ -1913,7 +1907,7 @@ def _dispatch_direct_non_pool(
             if (is_low_disk or rc == 0)
             else (
                 "task_failure"
-                if is_signal_or_abort
+                if is_supervisor_abort
                 else _pc.classify_dispatch_failure(rc, out, err)
             )
         )
@@ -2119,7 +2113,7 @@ def _run_leased_attempt(
                 _restore_worker_signal_handlers(installed_sig, prev_sig)
 
             interval = (attempt_start_iso, attempt_end_iso)
-            is_low_disk, is_idle_stall, is_timeout, is_signal_or_abort = (
+            is_low_disk, is_idle_stall, is_timeout, is_supervisor_abort = (
                 _attempt_abort_flags(rc, err, abort_reasons)
             )
             failure_kind = (
@@ -2127,7 +2121,7 @@ def _run_leased_attempt(
                 if (is_low_disk or rc == 0)
                 else (
                     "task_failure"
-                    if is_signal_or_abort
+                    if is_supervisor_abort
                     else _pc.classify_dispatch_failure(rc, out, err)
                 )
             )
