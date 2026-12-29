@@ -6,7 +6,7 @@ assignee: null
 epic: "obs_batch3_code_fixes"
 dueDate: null
 created: "2026-12-29T08:35:00+07:00"
-modified: "2026-12-29T08:35:00+07:00"
+modified: "2026-12-29T10:08:00+07:00"
 completedAt: null
 labels: ["quality-gate", "testing", "tooling"]
 order: "06"
@@ -25,7 +25,7 @@ review_tier: "full"
 ## Requirement Analysis
 
 1. **`#2559` — Deterministic kit-root `ruff.toml` & `setup_quality_check` warning:**
-   - Add tracked `ruff.toml` at repository root pinning `line-length = 88`, `target-version = "py311"`, and `[lint] select = ["E4", "E7", "E9", "F"]`, matching the active ruff rules so `ruff check` and `ruff format --check` produce identical results regardless of host user config.
+   - Add tracked `ruff.toml` at repository root pinning `line-length = 88`, `target-version = "py311"`, `[lint] select = ["E4", "E7", "E9", "F"]` (strict for production code), and `[lint.per-file-ignores]` isolating the pre-existing legacy baseline (`"tests/**/*.py" = ["E402", "F401", "E731", "E741"]` and `"skills/dev-implementation/resources/scripts/generate_smoke_checklist.py" = ["E402"]`) so `ruff check` and `ruff format --check` produce identical, host-independent results without churning 39 out-of-scope files.
    - Update `skills/setup_quality_check/resources/scripts/scaffold_quality_manifest.py` (and add one concise bullet in `skills/setup_quality_check/SKILL.md`) to emit a clear warning when scaffolding a Python provider using `ruff` in a repository lacking `ruff.toml`, `.ruff.toml`, or `[tool.ruff]` in `pyproject.toml`.
 2. **`#2586` — Shared `CHANGELOG.md` entry lookup helper & design checklist:**
    - Create `tests/_changelog_helper.py` exposing `changelog_entry_for_tokens(changelog_text, tokens)` (or `changelog_section_containing(changelog_text, marker)`) that returns the `## ...` section containing the epic's entry whether the heading is `## Unreleased` or a released version heading `## X.Y.Z`.
@@ -59,7 +59,7 @@ Allowed files:
 - `tests/test_lfwh_e2e_acceptance.py` (amend) — migrate ad-hoc `## Unreleased` heading lookup to shared `tests/_changelog_helper.py` (`#2586`) without weakening assertions
 - `tests/test_mrtr_docs_and_stage1_pointer_integration.py` (amend) — migrate ad-hoc `## Unreleased` heading lookup to shared `tests/_changelog_helper.py` (`#2586`) without weakening assertions
 - `tests/test_rvi_end_to_end_integration.py` (amend) — migrate ad-hoc `## Unreleased` heading lookup to shared `tests/_changelog_helper.py` (`#2586`) without weakening assertions
-- `tests/test_vlh_e2e_acceptance.py` (amend) — migrate ad-hoc `## Unreleased` heading lookup to shared `tests/_changelog_helper.py` (`#2586`) without weakening assertions
+- `tests/test_vlh_e2e_acceptance.py` (amend) — migrate ad-hoc `## Unreleased` heading lookup to shared `tests/_changelog_helper.py` (`#2586`) without weakening assertions, and add targeted `# type: ignore[attr-defined]` at line 454 for `mypy` `V6` compatibility
 - `scripts/verify.sh`
 - `tests/test_ob3_quality_and_changelog_integration.py` (new)
 
@@ -70,7 +70,8 @@ Read-only context:
 
 ## Decisions Already Made
 
-- **New contract (`#2559`)**: Root `ruff.toml` specifies `line-length = 88`, `target-version = "py311"`, and `[lint]` with `select = ["E4", "E7", "E9", "F"]`. Verify `HOME=/tmp/... ruff check` and `ruff format --check` over `.agents/quality/python-quality.json` paths both exit `0`.
+- **New contract (`#2559`)**: Root `ruff.toml` specifies `line-length = 88`, `target-version = "py311"`, and `[lint]` with `select = ["E4", "E7", "E9", "F"]` kept strict for production code, plus `[lint.per-file-ignores]` isolating pre-existing out-of-scope baseline violations: `"tests/**/*.py" = ["E402", "F401", "E731", "E741"]` and `"skills/dev-implementation/resources/scripts/generate_smoke_checklist.py" = ["E402"]`, accompanied by an inline TOML comment explaining legacy baseline isolation so `ruff check` is 100% host-independent without churning 39 out-of-scope files. Verify `HOME=/tmp/... ruff check` and `ruff format --check` over `.agents/quality/python-quality.json` paths both exit `0`.
+- **Mid-Stage-3 Amendment (`tests/test_vlh_e2e_acceptance.py:454`)**: Authorize a targeted `# type: ignore[attr-defined]` comment on `check_tasks.parse_gate_ledger_entries(repo)` at line 454 (file already in `Allowed files`) because static `mypy` resolves `import check_tasks` to the thin wrapper `scripts/check_tasks.py` instead of `skills/check-tasks/resources/scripts/check_tasks.py`; all runtime assertions must remain completely unchanged.
 - **New contract (`#2586`)**: `tests/_changelog_helper.py` parses `## <heading>` sections of `CHANGELOG.md` and returns the section matching a required token/heading predicate regardless of whether the heading is `Unreleased` or a semantic version number.
 - **Source (`scripts/verify.sh:174-216`)**: `sec_3` parses relative Markdown links `](path.md#anchor)` (excluding `http://`, `https://`, `mailto:`, `<` placeholders, and fenced code blocks), verifies the target file exists, and when `#anchor` is present checks it against target headings normalized via the exact `sec_4` formula (`h.lower(); re.sub(r'[^\w\s-]', '', h); '#' + h.replace(' ', '-')`).
 - **Source (`scripts/verify.sh:1015-1018`)**: Append `# 73. Batch 3 Observations: Targeted Code Fixes suites` with all 6 `tests/test_ob3_*_integration.py` tuples.
@@ -112,7 +113,7 @@ Scenario: [OB3-FR-03] [Tier C - Integration] setup_quality_check warns when scaf
 ## Stop and Report If
 
 - Any file outside `Allowed files` needs to be edited to make tests pass.
-- Adding root `ruff.toml` causes `ruff check` or `ruff format --check` to fail on any existing file in `.agents/quality/python-quality.json`.
+- Adding root `ruff.toml` (with the authorized legacy baseline `[lint.per-file-ignores]`) causes `ruff check` or `ruff format --check` to fail on any existing file in `.agents/quality/python-quality.json`.
 - `bash scripts/verify.sh --static-only --quiet` reports any broken cross-file anchor in `skills/` or `rules/`.
 - Any migrated CHANGELOG test loses coverage of an existing token assertion.
 - Verification requires raising a size cap or weakening an existing assertion.

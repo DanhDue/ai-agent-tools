@@ -14,7 +14,7 @@
 ## Status
 
 - **Packaged**: 2026-12-29
-- **Design commit**: `d1b65d03`
+- **Design commit**: `729b1ff7`
 - **Base branch**: `main`
 - **PIC / Assigned Profile**: `danhdue` (e.g. `danhdue`, `buivantrong8901`, `huynhminhtien0510`)
 - **Gates passed**: 1 (spec), 2 (HLD and task breakdown)
@@ -72,12 +72,13 @@ None
 - **2026-12-29 (`505e1d38`)**: Initial Stage 2 packaging
 - **2026-12-29 (`505e1d38` -> `cb38c431`)**: Add --follow-imports=silent to TIER-B mypy rows so out-of-scope legacy imports do not block verification
 - **2026-12-29 (`cb38c431` -> `d1b65d03`)**: Amend task_03 allowed files for auth_expired test updates (#2626)
+- **2026-12-29 (`d1b65d03` -> `729b1ff7`)**: Mid-Stage-3 amendment to task_06: authorize legacy baseline [lint.per-file-ignores] in ruff.toml and targeted mypy # type: ignore[attr-defined] at tests/test_vlh_e2e_acceptance.py:454
 
 ## Rules for the Receiving Agent
 
 - Do not re-run `dev-brainstorming` or `dev-designer`. Raise a wrong or missing document at Gate 3.
 - Gate 3 computes wave-parallel execution automatically via `compute_execution_order.py obs_batch3_code_fixes --parallel`, estimates wave heartbeat via `estimate_heartbeat.py`, dispatches independent wave tasks across isolated slots (`manage_worker_pool.py init|sync|triage-fix|finalize-slot|merge|cleanup` / `workspace:"share"` subagents — pass `--task <task_id> [--wave <k>] --status working|review` on `sync` or use `sync_task_status.py task <task_id> in-progress|review` in single-worktree mode before dispatch/review, enforce the 2-pass task review cap and 1 fix pass, then finalize via `finalize-slot` or `done` + commit in slot before `merge`), and pauses via `resume_context.py --pending-decision` only on Choice A gates or `CRITICAL_CONFLICT`.
-- Unless the design commit is `uncommitted`: if `git log d1b65d03..main -- .devtool/epic/obs_batch3_code_fixes` lists any commit besides the `Package epic for handoff` commit, the documents changed after packaging. The documents win, and this file may be stale. Comparing against the base branch keeps the epic branch's own task commits out of the check.
+- Unless the design commit is `uncommitted`: if `git log 729b1ff7..main -- .devtool/epic/obs_batch3_code_fixes` lists any commit besides the `Package epic for handoff` commit, the documents changed after packaging. The documents win, and this file may be stale. Comparing against the base branch keeps the epic branch's own task commits out of the check.
 - This file is updated only by `package_epic.py --revise`, which records each re-anchoring under `## Revisions` and clears any pending revision decision for this epic.
 - Never edit a task's Verification table, Definition of Done, Allowed files or a protected path; stop and report.
 - On a missing CLI, failed authentication or exhausted quota there is no automatic fallback and no retry: write `--checkpoint model_unavailable`, record a blocker with the fallback command, and stop. In low-quota mode finish the wave in flight, write `--checkpoint low_quota_stop`, print `--emit-prompt implement`, and stop.
