@@ -701,7 +701,7 @@ X-Correlation-ID: uuid
             "waivers": [],
         }
         (sat_agents / "contract_map.json").write_text(json.dumps(contract_map, indent=2), encoding="utf-8")
-        main(["ack", "--repo-root", str(sat_dir), "--domain", "lyrics-sync", "--all-rfcs"])
+        main(["ack", "--repo-root", str(sat_dir), "--domain", "lyrics-sync", "--all-rfcs", "--allow-on-base"])
         # Set earlier last_synced_at on base commit to represent prior sync
         sync_json = sat_agents / "contract_sync.json"
         state = json.loads(sync_json.read_text(encoding="utf-8"))
@@ -1001,8 +1001,12 @@ X-Correlation-ID: uuid
         sat_worker = sat_dir / "src" / "api" / "dto" / "worker.py"
         sat_worker.parent.mkdir(parents=True, exist_ok=True)
         sat_worker.write_text("# sat worker", encoding="utf-8")
-        main(["ack", "--repo-root", str(sat_dir), "--domain", "lyrics-sync", "--all-rfcs"])
+        main(["ack", "--repo-root", str(sat_dir), "--domain", "lyrics-sync", "--all-rfcs", "--allow-on-base"])
         self._commit_all(sat_dir, "Sat base with worker")
+
+        # Update hub contracts so live snapshot changes before sat branch diff-check
+        (hub_domain / "api_contract.md").write_text((hub_domain / "api_contract.md").read_text(encoding="utf-8") + "\n<!-- satellite sync -->\n", encoding="utf-8")
+        self._commit_all(self.repo_root, "Hub satellite sync")
 
         subprocess.run(["git", "checkout", "-b", "feat/sat-rename"], cwd=sat_dir, check=True, capture_output=True)
         sat_dest = sat_dir / "src" / "internal" / "worker.py"
@@ -1022,9 +1026,7 @@ X-Correlation-ID: uuid
         self.assertIn("src/api/dto/worker.py", sat_viols)
         self.assertIn("src/api/dto/worker v2 (draft).py", sat_viols)
 
-        # Update hub contracts so live snapshot changes, then fresh ack in satellite satisfies gate
-        (hub_domain / "api_contract.md").write_text((hub_domain / "api_contract.md").read_text(encoding="utf-8") + "\n<!-- satellite sync -->\n", encoding="utf-8")
-        self._commit_all(self.repo_root, "Hub satellite sync")
+        # Fresh ack in satellite satisfies gate against updated hub snapshot
         main(["ack", "--repo-root", str(sat_dir), "--domain", "lyrics-sync", "--all-rfcs"])
         self._commit_all(sat_dir, "Sat fresh ack")
 
@@ -1187,8 +1189,11 @@ X-Correlation-ID: uuid
         f_dto = sat_dir / "src" / "api" / "dto" / "worker.py"
         f_dto.parent.mkdir(parents=True, exist_ok=True)
         f_dto.write_text("# worker initial", encoding="utf-8")
-        main(["ack", "--repo-root", str(sat_dir), "--domain", "lyrics-sync", "--all-rfcs"])
+        main(["ack", "--repo-root", str(sat_dir), "--domain", "lyrics-sync", "--all-rfcs", "--allow-on-base"])
         self._commit_all(sat_dir, "Sat base")
+
+        (hub_lyrics / "api_contract.md").write_text((hub_lyrics / "api_contract.md").read_text(encoding="utf-8") + "\n<!-- hub contract update -->\n", encoding="utf-8")
+        self._commit_all(hub_dir, "Hub contract update")
 
         subprocess.run(["git", "checkout", "-b", "feat/sibling", "develop"], cwd=sat_dir, check=True, capture_output=True)
         f_dto.write_text("# worker modified sibling", encoding="utf-8")
@@ -1371,7 +1376,7 @@ X-Correlation-ID: uuid
             "waivers": [],
         }
         (sat_agents / "contract_map.json").write_text(json.dumps(contract_map, indent=2), encoding="utf-8")
-        main(["ack", "--repo-root", str(sat_dir), "--domain", "lyrics-sync", "--all-rfcs"])
+        main(["ack", "--repo-root", str(sat_dir), "--domain", "lyrics-sync", "--all-rfcs", "--allow-on-base"])
         sync_json = sat_agents / "contract_sync.json"
         state = json.loads(sync_json.read_text(encoding="utf-8"))
         state["domains"]["lyrics-sync"]["last_synced_at"] = "2026-10-01T00:00:00Z"

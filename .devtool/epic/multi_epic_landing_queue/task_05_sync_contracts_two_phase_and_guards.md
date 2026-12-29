@@ -1,13 +1,13 @@
 ---
 id: "task_05_sync_contracts_two_phase_and_guards"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "multi-epic-landing-queue"
 dueDate: null
 created: "2026-12-29T15:45:00+07:00"
-modified: "2026-12-29T15:45:00+07:00"
-completedAt: null
+modified: "2026-12-29T12:30:27Z"
+completedAt: "2026-12-29T12:30:27Z"
 labels: ["contract", "governance", "reliability"]
 order: "05"
 review_tier: "full"
@@ -108,8 +108,8 @@ Scenario: [MLQ-AR-05] [Tier C - Integration] sync_contracts ack warns on stale t
 
 ## Definition of Done
 
-- [ ] `cmd_diff_check` reports `proof: "pre_acknowledged_live_snapshot"` only when `merge_base` already acknowledged the exact live snapshot (V1, V3, V6)
-- [ ] `cmd_diff_check` falls back across trunk refs when configured `base_ref` is missing locally and fails closed otherwise (V3, V6)
-- [ ] `cmd_ack` refuses base-branch runs unless `--allow-on-base` is passed and warns on tracked stale-snapshot references (V2, V3, V6)
-- [ ] Regression suites and `TIER-B` checks pass cleanly (V4, V5)
+- [x] `cmd_diff_check` reports `proof: "pre_acknowledged_live_snapshot"` only when `merge_base` already acknowledged the exact live snapshot (V1, V3, V6) — V1 RED exit 1; V3 3 passed (3.68s); V6 3 passed (3.90s, fresh junitxml)
+- [x] `cmd_diff_check` falls back across trunk refs when configured `base_ref` is missing locally and fails closed otherwise (V3, V6) — V3 3 passed (3.68s); V6 `test_mlq_ec_06_diff_check_trunk_fallback` passed
+- [x] `cmd_ack` refuses base-branch runs unless `--allow-on-base` is passed and warns on tracked stale-snapshot references (V2, V3, V6) — V2 RED exit 1; V3 3 passed (3.68s); V6 `test_mlq_ar_05_ack_base_guard_and_stale_ref_warning` passed
+- [x] Regression suites and `TIER-B` checks pass cleanly (V4, V5) — V4 46 passed (15.91s); V5 4 files formatted, ruff check passed, mypy clean in 5 files
 - [ ] Human review of `task_05` diff completes (Gate 5)

@@ -447,6 +447,7 @@ def test_ohk_fr_03_sync_contracts_diff_check_allow_dirty_and_protected_guards(
             "--domain",
             "lyrics-sync",
             "--all-rfcs",
+            "--allow-on-base",
         ],
         cwd=sat_dir,
         capture_output=True,
