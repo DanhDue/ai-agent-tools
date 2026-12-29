@@ -159,6 +159,7 @@ def test_documented_id_snippet_survives_a_paste_into_interactive_zsh(
         capture_output=True,
         text=True,
         timeout=30,
+        start_new_session=True,
     )
     assert proc.stdout.strip().splitlines()[-1:] == ["0006"], proc.stdout + proc.stderr
     floor = workspace / LOG_REL / "archive" / ".id-floor"
