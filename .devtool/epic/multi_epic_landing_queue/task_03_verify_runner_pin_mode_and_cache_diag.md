@@ -1,13 +1,13 @@
 ---
 id: "task_03_verify_runner_pin_mode_and_cache_diag"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "multi-epic-landing-queue"
 dueDate: null
 created: "2026-12-29T15:45:00+07:00"
-modified: "2026-12-29T15:45:00+07:00"
-completedAt: null
+modified: "2026-12-29T12:19:40Z"
+completedAt: "2026-12-29T12:19:40Z"
 labels: ["architecture", "concurrency", "quality-gate"]
 order: "03"
 review_tier: "full"
@@ -128,9 +128,9 @@ Scenario: [MLQ-FR-03] [Tier C - Integration] Preflight disk/memory failure unlin
 
 ## Definition of Done
 
-- [ ] `verify_polyglot_registry.py` acquires `heavy_gate_turn.lock` for `epic`/`release` `--execute` and blocks on `preflight_low_swap_disk()` before running commands (V2, V3, V6)
-- [ ] `BASE_MOVED_DURING_RUN` prints overlapping files and prevents `landing_certified: true` when branch base moved mid-run (V3, V6)
-- [ ] `base_mode` / `landing_certified` receipt checks refuse `pinned` certification when base moved and allow in-place upgrade only when live base matches exactly (V1, V3, V6)
-- [ ] `_capability_cache.py` surfaces `base_ref_moved` on miss and `--plan` warns on heavy capabilities containing `{base_ref}` (V3, V4)
-- [ ] All regression and `TIER-B` checks pass cleanly (V4, V5)
+- [x] `verify_polyglot_registry.py` acquires `heavy_gate_turn.lock` for `epic`/`release` `--execute` and blocks on `preflight_low_swap_disk()` before running commands (V2, V3, V6) — V2 exit 1 RED PASS; V3 exit 0, 11 passed; V6 exit 0, 6 BDD cases passed (11 total)
+- [x] `BASE_MOVED_DURING_RUN` prints overlapping files and prevents `landing_certified: true` when branch base moved mid-run (V3, V6) — V3 exit 0, 11 passed; V6 exit 0, 6 BDD cases passed
+- [x] `base_mode` / `landing_certified` receipt checks refuse `pinned` certification when base moved and allow in-place upgrade only when live base matches exactly (V1, V3, V6) — V1 exit 1 RED PASS; V3 exit 0, 11 passed; V6 exit 0, 6 BDD cases passed
+- [x] `_capability_cache.py` surfaces `base_ref_moved` on miss and `--plan` warns on heavy capabilities containing `{base_ref}` (V3, V4) — V3 exit 0, 11 passed; V4 exit 0, 137 passed
+- [x] All regression and `TIER-B` checks pass cleanly (V4, V5) — V4 exit 0, 137 passed; V5 exit 0 (`ruff format --check`, `ruff check`, `mypy`: 0 issues); extra `test_dwpc_clean_tree_and_headless_env.py` + `test_vint_e2e_acceptance.py`: 14 passed
 - [ ] Human review of `task_03` diff completes (Gate 5)

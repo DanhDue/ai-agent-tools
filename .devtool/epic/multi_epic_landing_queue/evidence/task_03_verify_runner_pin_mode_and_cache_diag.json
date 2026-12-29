@@ -1,0 +1,235 @@
+{
+  "schema": 1,
+  "task": "task_03_verify_runner_pin_mode_and_cache_diag",
+  "runs": {
+    "red": {
+      "head": "1d0e33ec9d0fa7d82c1e7bd4769db978fa4dfd66",
+      "tree": "c95c1bf5bef10c64dab40da4885d3f7359acba97",
+      "patch_id": "55512f4377d340c36e747468f741871555d960a3",
+      "started": "2026-12-29T12:05:12Z",
+      "finished": "2026-12-29T12:05:16Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_pinned_base_and_cache_integration.py::test_mlq_hp_05_pinned_receipt_upgrade_when_base_unchanged",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:05:12Z",
+          "finished": "2026-12-29T12:05:14Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "__________ test_mlq_hp_05_pinned_receipt_upgrade_when_base_unchanged ___________",
+            "tests/test_mlq_pinned_base_and_cache_integration.py:169: in test_mlq_hp_05_pinned_receipt_upgrade_when_base_unchanged",
+            "    assert receipt[\"base_mode\"] == \"pinned\"",
+            "           ^^^^^^^^^^^^^^^^^^^^",
+            "E   KeyError: 'base_mode'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mlq_pinned_base_and_cache_integration.py::test_mlq_hp_05_pinned_receipt_upgrade_when_base_unchanged",
+            "1 failed in 1.72s"
+          ],
+          "output_sha256": "155bc1dea11b2a131fa11ffaeaba6ef54077c85a1b14c6d4cba37bcc3d3cb58e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V2",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_pinned_base_and_cache_integration.py::test_mlq_fr_03_disk_preflight_blocks_before_commands",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:05:14Z",
+          "finished": "2026-12-29T12:05:15Z",
+          "output_tail": [
+            "E                 \"location\": \"build/quality/python/runs/20261229T120514Z-5228-a4ccdf/sentinel.log\"",
+            "E               }",
+            "E             ],",
+            "E             \"started_head\": \"f110131e92c2a2cbbd61c66156d8304b149ab243\",",
+            "E             \"finished_head\": \"f110131e92c2a2cbbd61c66156d8304b149ab243\",",
+            "E             \"duration\": 0.438,",
+            "E             \"blockers\": [],",
+            "E             \"warnings\": []",
+            "E           }",
+            "E         ],",
+            "E         \"blockers\": [],",
+            "E         \"warnings\": [],",
+            "E         \"coverage_summary\": {}",
+            "E       }",
+            "E     }",
+            "E     GATE_RUN: status=STARTED run=20261229T120514Z-5228-a4ccdf pid=5228 profile=epic sha=f110131 steps=2",
+            "E     GATE_STEP: status=PASS step=python:architecture elapsed=0.0s run_elapsed=0.2s log=build/quality/python/runs/20261229T120514Z-5228-a4ccdf/architecture.log run=20261229T120514Z-5228-a4ccdf",
+            "E     GATE_STEP: status=PASS step=python:sentinel elapsed=0.0s run_elapsed=0.4s log=build/quality/python/runs/20261229T120514Z-5228-a4ccdf/sentinel.log run=20261229T120514Z-5228-a4ccdf",
+            "E     GATE_RUN: status=PASS run=20261229T120514Z-5228-a4ccdf run_elapsed=0.6s",
+            "E     ",
+            "E   assert 0 == 2",
+            "E    +  where 0 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/<profile>/ai-agent-to...tinel.log run=20261229T120514Z-5228-a4ccdf\\nGATE_RUN: status=PASS run=20261229T120514Z-5228-a4ccdf run_elapsed=0.6s\\n').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mlq_pinned_base_and_cache_integration.py::test_mlq_fr_03_disk_preflight_blocks_before_commands",
+            "1 failed in 1.18s"
+          ],
+          "output_sha256": "3e2994132bda7c528553da0cb44291c7c42a4fe90517daae98e6d56c258b7724",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "1d0e33ec9d0fa7d82c1e7bd4769db978fa4dfd66",
+      "tree": "541b5e0595c4518e735019ec26c88e55c0e182a6",
+      "patch_id": "f67ca4ed7560ecc2f16dedb6e313de99e47ab884",
+      "started": "2026-12-29T12:11:11Z",
+      "finished": "2026-12-29T12:14:08Z",
+      "rows": [
+        {
+          "id": "V3",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_pinned_base_and_cache_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:11:11Z",
+          "finished": "2026-12-29T12:11:32Z",
+          "output_tail": [
+            "...........                                                              [100%]",
+            "11 passed in 19.91s"
+          ],
+          "output_sha256": "8b43da38255e71d28a1c0f6ee47dcf85f7e6680afa07a690b128e70a250f1571",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short tests/test_g4t_capability_cache.py tests/test_g4t_pre_review_gate.py tests/test_gpr_pre_review_receipt_integration.py tests/test_vint_gate4_binding_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:11:32Z",
+          "finished": "2026-12-29T12:13:47Z",
+          "output_tail": [
+            "........................................................................ [ 52%]",
+            ".................................................................        [100%]",
+            "137 passed in 135.19s (0:02:15)"
+          ],
+          "output_sha256": "b3b48de669b0c0c9d9eaafaf0a1c590c6b5a03a1a8b4081d52b12af3d8dfd52b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff format --check skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/_capability_cache.py tests/test_mlq_pinned_base_and_cache_integration.py && ruff check skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/_capability_cache.py tests/test_mlq_pinned_base_and_cache_integration.py && mypy --ignore-missing-imports skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/quality_check/resources/scripts/_capability_cache.py tests/test_mlq_pinned_base_and_cache_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:13:47Z",
+          "finished": "2026-12-29T12:13:47Z",
+          "output_tail": [
+            "3 files already formatted",
+            "All checks passed!",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "3c72064a6a8ff7ee3d11f04b775f7bb23738bbb6b25d92837fa5c637773fe4a3",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mlq_pinned_base_and_cache_integration.py --junitxml=build/test-results/task_03_mlq.xml",
+          "expect": "exit 0; results build/test-results/task_03_mlq.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:13:47Z",
+          "finished": "2026-12-29T12:14:06Z",
+          "output_tail": [
+            "...........                                                              [100%]",
+            "11 passed in 18.83s"
+          ],
+          "output_sha256": "61fdb55f29cdeabe48db1eae86d596cc4e8b38246803d8e76257f4add69ad24a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/task_03_mlq.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 6,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_mlq_hp_05_pinned_receipt_upgrade_when_base_unchanged",
+                  "classname": "tests.test_mlq_pinned_base_and_cache_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_ec_04_heavy_base_ref_warns_and_reports_base_ref_moved",
+                  "classname": "tests.test_mlq_pinned_base_and_cache_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_st_03_verifying_lease_holds_while_lock_live_and_expires_after_exit",
+                  "classname": "tests.test_mlq_pinned_base_and_cache_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_st_04_base_moved_during_run_blocks_landing_certified",
+                  "classname": "tests.test_mlq_pinned_base_and_cache_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_ar_03_pinned_receipt_refused_when_live_base_moved",
+                  "classname": "tests.test_mlq_pinned_base_and_cache_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_fr_03_disk_preflight_blocks_before_commands",
+                  "classname": "tests.test_mlq_pinned_base_and_cache_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "skills/quality_check/resources/scripts/_capability_cache.py",
+            "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+            "tests/test_mlq_pinned_base_and_cache_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-29T12:05:16Z",
+      "red_seq": 1,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V5"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=2: rerun passed after prior failure (V5); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}
