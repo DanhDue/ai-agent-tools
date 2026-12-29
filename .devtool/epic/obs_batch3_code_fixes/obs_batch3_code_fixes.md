@@ -3,7 +3,7 @@
 ## Meta Data
 
 - **Epic**: `obs_batch3_code_fixes`
-- **Status**: Packaged (2026-12-29)
+- **Status**: In Progress
 - **PIC**: role-2.1-architect (host profile identifier omitted per session privacy rules)
 - **Change kind**: feature
 - **Design model**: gemini-4-neon-medium
