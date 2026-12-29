@@ -77,3 +77,4 @@
 - **[2026-12-28] `claim_evidence_rules`**: Rules about a claim and its evidence moved into the skills where the claim is made; test_suite_capabilities and GATE_NOTE; render keeps hand-written cards; worker briefs name the file the gate reads; measured on 6 cases with 3 runs per version
 - **[2026-12-28] `obs_batch2_docs_hygiene`**: Complete obs_batch2_docs_hygiene: 22 resolved, 3 partial (2544, 2617, 2631) handed off to Batch 3
 - **[2026-12-29] `obs_batch3_code_fixes`**: Completed Batch 3 observation code fixes (6/6 tasks, 18/18 observations, 3-round cross-model review PASS, full Gate 4 PASS)
+- **[2026-12-29] `multi-epic-landing-queue`**: Two-layer multi-epic verification turn and landing queue, machine-wide heavy gate lock, 20 GiB disk preflight, pinned Pre-Review mode, two-phase contract ack guards, and 7 updated skills
