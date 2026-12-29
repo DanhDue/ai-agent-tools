@@ -29,7 +29,8 @@ review_tier: "full"
    - Keep `output_sha256` computed on the raw command output bytes (verified no test compares `sha256(output_tail)` to `output_sha256`).
 2. **`#2613` — Diff-scoped `E3` failure in `scripts/check_exposure.py`:**
    - Preserve existing default behaviour on unchanged historical tracked files (`WARN E3 <count> tracked files name a host profile directory`, exit `0` when no other findings exist, keeping `tests/test_aeh_check_exposure_integration.py` green).
-   - Support `--staged` and `--base <ref>` diff-scoped checks: scan added lines (`+` lines excluding `+++`) in staged or `<ref>..HEAD` diffs; when any added line matches `profile_pattern()`, emit an `E3` finding (`<path>:<line> E3`) and exit `1`.
+   - Support `--staged` and `--base <ref>` diff-scoped checks: parse unified diff hunk headers (`@@ ... @@`) so file-header `+++ b/...` lines outside a hunk are ignored while actual added source lines inside a hunk (including lines starting with `++ ` that render as `+++ ` in unified diff) ARE scanned; when any added line matches `profile_pattern()`, emit an `E3` finding (`<path>:<line> E3`) and exit `1`.
+   - *(Note: persisted dispatch log masking in `scripts/agy_dispatch.py` is owned by Task 03 alongside its other `agy_dispatch.py` changes to avoid hot-file collisions.)*
 3. **`#2632` — Allow `review_observation_dispositions.jsonl` in Gate 4 receipt rebind:**
    - Add `".devtool/epic/<slug>/review_observation_dispositions.jsonl"` to `REBIND_ALLOWED_METADATA_PATTERNS` and the runtime metadata matcher in `skills/quality_check/resources/scripts/verify_polyglot_registry.py`.
 
@@ -57,7 +58,7 @@ Read-only context:
 
 - **Source (`scripts/check_exposure.py:134-145`)**: `profile_pattern()` reads directory entries of `Path(keychain_secret.real_home()) / "antigravity_homes"` with length `>= _MIN_PROFILE_NAME` excluding `"default"` and builds a whole-word regex. Reuse this exact helper (imported cleanly without leaving temporary `sys.path` entries) to mask `output_tail` lines in `run_task_checks.py`.
 - **New contract (`#2613`)**: `output_sha256` hashes raw `output` bytes (`hashlib.sha256(output).hexdigest()`); only `output_tail` entries are redacted by replacing matches of `profile_pattern()` with `"<profile>"`.
-- **New contract (`#2613` E3, `LCD-1`)**: Default `check_exposure.py` without `--staged`/`--base` keeps `WARN E3` with exit `0` on unchanged tracked files. When `--staged` or `--base <ref>` is supplied, added lines (`+` lines from `git diff --cached -U0` or `git diff -U0 <ref>...HEAD`) matching `profile_pattern()` emit `<path>:<line> E3` and fail with exit `1`.
+- **New contract (`#2613` E3, `LCD-1`)**: Default `check_exposure.py` without `--staged`/`--base` keeps `WARN E3` with exit `0` on unchanged tracked files. When `--staged` or `--base <ref>` is supplied, parse `git diff --cached -U0` / `git diff -U0 <ref>...HEAD` using hunk state (`@@ ... @@` enters a hunk, `diff --git` exits it) so file headers `+++ b/...` are skipped while added content lines starting with `+` inside a hunk (including `+++ <profile>` from source `++ <profile>`) emit `<path>:<line> E3` and fail with exit `1`.
 - **Source (`skills/quality_check/resources/scripts/verify_polyglot_registry.py:197-209,1197-1209`)**: Add `"review_observation_dispositions.jsonl"` to both `REBIND_ALLOWED_METADATA_PATTERNS` (as `".devtool/epic/<slug>/review_observation_dispositions.jsonl"`) and the runtime `fname in (...)` tuple at L1199-L1205.
 
 ### BDD SCENARIOS
@@ -71,10 +72,10 @@ Scenario: [OB3-HP-01] [Tier C - Integration] Evidence output_tail masks host pro
   Then the saved evidence JSON masks the profile folder name to <profile> inside output_tail while output_sha256 equals the SHA-256 of the raw command output bytes
   And committing only .devtool/epic/<slug>/review_observation_dispositions.jsonl after a passing Gate 4 receipt returns rebound=true from verify_polyglot_registry.py --rebind-if-code-unchanged
 
-Scenario: [OB3-EC-01] [Tier C - Integration] check_exposure.py keeps pre-existing baseline E3 as WARN while failing on newly added diff or staged lines
+Scenario: [OB3-EC-01] [Tier C - Integration] check_exposure.py keeps pre-existing baseline E3 as WARN while failing on newly added diff or staged lines including ++ prefixes
   Given a git repository with a pre-existing committed file containing a synthetic host profile folder name
   When check_exposure.py runs on unchanged files it emits WARN E3 and exits 0
-  And when a new staged or branch-diff line introduces that profile folder name check_exposure.py --staged or --base emits an E3 finding and exits 1
+  And when a new staged or branch-diff hunk line (including a source line starting with "++ " rendered as "+++ ") introduces that profile folder name check_exposure.py --staged or --base emits an E3 finding and exits 1
 ```
 
 ## Verification

@@ -53,9 +53,9 @@ Each hot file (`run_external_review.py`, `persona_config.py`, `scripts/verify.sh
 ```mermaid
 flowchart TD
     T1["Task 01: Exposure Masking & Receipt Rebind (2613, 2632)"] --> T5["Task 05: RED Hold-Back, Condition 5, Brief & Sweep (2544, 2631, 2611)"]
-    T2["Task 02: Review Runner Delta, Needs, Sandbox & Dirty Guidance (2624, 2625, 2592, 2539)"] --> T6["Task 06: Ruff Config, Changelog Helper & Verify Anchors (2559, 2586, 2617)"]
-    T3["Task 03: Dispatch Auth Classification & Auto-Memory Off (2626, 2546)"] --> T6
-    T4["Task 04: Companion, Contract Prereqs, Back-Pressure & Quota Gate (2607, 2609, 2553, 2622)"] --> T6
+    T3["Task 03: Dispatch Auth Classification & Auto-Memory Off (2626, 2546, 2613 logs)"] --> T4["Task 04: Companion, Contract Prereqs, Back-Pressure & Quota Gate (2607, 2609, 2553, 2622, 2626 runner)"]
+    T4 --> T6["Task 06: Ruff Config, Changelog Helper & Verify Anchors (2559, 2586, 2617)"]
+    T2["Task 02: Review Runner Delta, Needs, Sandbox & Dirty Guidance (2624, 2625, 2592, 2539)"] --> T6
     T1 --> T6
     T5 --> T6
 ```
@@ -68,7 +68,7 @@ flowchart TD
 | Review Runner & Sandbox | `skills/dev-implementation/resources/scripts/run_external_review.py`, `scripts/reviewer_sandbox.py`, `skills/principal-review/SKILL.md`, `skills/cross-model-review/SKILL.md`, `skills/dev-lifecycle/references/principal-review.md` | Task 02 |
 | Dispatch Auth & Memory | `scripts/persona_config.py`, `scripts/agy_dispatch.py`, `skills/dev-implementation/SKILL.md`, `skills/dev-implementation/references/worker-execution-rules.md`, `skills/dev-config/SKILL.md` | Task 03 |
 | Companion, Contracts & Runner | `skills/dev-brainstorming/scripts/helper.js`, `skills/dev-brainstorming/scripts/server.cjs`, `skills/dev-implementation/resources/scripts/check_task_contract.py`, `scripts/back_pressure.py`, `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py` | Task 04 |
-| Done Gate, Briefs & Sweep | `skills/dev-implementation/resources/scripts/task_contract.py`, `skills/dev-implementation/resources/scripts/run_task_checks.py`, `scripts/resume_context.py`, `skills/dev-implementation/resources/scripts/manage_worker_pool.py`, `skills/dev-implementation/resources/scripts/audit_epic.py`, `evals/claim-evidence-rules/run_scenarios.py` | Task 05 |
+| Done Gate, Briefs & Sweep | `skills/dev-implementation/resources/scripts/task_contract.py`, `skills/dev-implementation/resources/scripts/run_task_checks.py`, `scripts/resume_context.py`, `skills/dev-implementation/resources/scripts/manage_worker_pool.py`, `skills/dev-implementation/resources/scripts/audit_epic.py`, `skills/dev-implementation/resources/scripts/prove_epic_tests.py`, `skills/dev-implementation/resources/scripts/sync_task_status.py`, `evals/claim-evidence-rules/run_scenarios.py` | Task 05 |
 | Lint Config, Changelog & Verify | `ruff.toml`, `skills/setup_quality_check/resources/scripts/scaffold_quality_manifest.py`, `skills/setup_quality_check/SKILL.md`, `tests/_changelog_helper.py`, `scripts/verify.sh` | Task 06 |
 
 ## Least-Confident Decisions
@@ -85,10 +85,10 @@ flowchart TD
 - **If wrong**: If a Claude CLI version ignores `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` and requires `--settings '{"autoMemoryEnabled": false}'`, `task_03` must merge `--settings` safely only when no conflicting `--settings <path>` is already supplied and update `test_lte_headless_flags.py` with an explicit `(amend)`.
 - **Tasks**: `task_03_dispatch_auth_expired_and_auto_memory.md`
 
-### LCD-3: Safely holding back tracked-modified and untracked files in `run_task_checks.py red --hold-back`
+### LCD-3: Safely holding back tracked-modified, partially staged, and untracked files in `run_task_checks.py red --hold-back`
 
-- **Assumption**: Backing up bytes and SHA-256 digests into `tempfile.TemporaryDirectory`, restoring `HEAD` for tracked files and unlinking untracked files during `RED`, and restoring all held-back files in `try ... finally` with SHA-256 verification preserves uncommitted edits cleanly across normal exit, test failure, and exceptions.
-- **If wrong**: A mid-run crash or non-UTF-8 binary file could leave a held-back file missing or altered; `task_05` verifies binary-safe byte restoration and error-path recovery in `OB3-EC-04`.
+- **Assumption**: Persisting recoverable backups and a JSON recovery manifest (`manifest.json` storing original path, mode, SHA-256, and tracked/untracked state) outside the worktree, replacing only worktree bytes (`git show HEAD:<p>`) without altering the git index, installing `SIGTERM`/`SIGINT` handlers to restore before exit, and retaining the backup directory until every file restores with a matching SHA-256 preserves uncommitted edits across normal runs, failures, and signal termination.
+- **If wrong**: A partial restoration failure or `SIGTERM` could leave a file missing or index corrupted; `task_05` verifies partially staged files, staged additions, `SIGTERM` recovery, and retained-backup failure paths in `OB3-EC-04`.
 - **Tasks**: `task_05_red_holdback_condition5_brief_and_sweep.md`
 
 ## Shared Contract Impact

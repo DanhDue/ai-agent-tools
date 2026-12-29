@@ -27,10 +27,10 @@ review_tier: "full"
 1. **`#2624` — Preserve Round 1 findings/decisions when diff exceeds `--diff-limit`:**
    - Update `_precompute_delta_inputs` / `delta_round_context` in `run_external_review.py`: when `diff` is non-empty and `len(diff.splitlines()) > diff_limit`, retain the Round 1 findings table, decisions, and shared-context ledgers; omit only the inline diff payload, emit the runnable `git diff` command instead, print a `stderr` warning, and record `- **Scope**: full (diff over the limit)` in round metadata.
    - Add one concise rule to `skills/principal-review/SKILL.md` and `skills/cross-model-review/SKILL.md` stating that a Round 2 record without `Scope: delta` does not confirm repair of prior findings.
-2. **`#2625` — Exclude `MEASURE` rows from `_collect_required_task_needs`:**
-   - Skip `row.phase == "MEASURE"` inside `_collect_required_task_needs` (`run_external_review.py:2937-2941`) so pre-checks do not demand env vars for measurement commands they never run.
-3. **`#2592` — Strip `NODE_OPTIONS` preload flags in sandboxed reviewers & print stderr tail:**
-   - In `scripts/reviewer_sandbox.py:clean_environment`, strip `--require`, `-r`, `--import`, and `--loader` entries (both `--flag value` and `--flag=value` forms) from `NODE_OPTIONS` while keeping safe flags like `--max-old-space-size=...` (or omitting `NODE_OPTIONS` when empty). Caller and pre-check `NODE_OPTIONS` remain unchanged.
+2. **`#2625` — Require `Needs` only for executed pre-check commands (exclude `MEASURE` and unexecuted task rows):**
+   - Update `_collect_required_task_needs` (`run_external_review.py:2915-2950`) to skip `row.phase == "MEASURE"` AND require task `Needs` only for verification rows whose commands/targets overlap the HLD `Integration results:` commands actually executed by `collect_facts()` (`~L3033`), so env vars belonging solely to `MEASURE` or unexecuted `RED`-only task rows do not block review pre-checks.
+3. **`#2592` — Strip `NODE_OPTIONS` preload/loader flags in sandboxed reviewers & print stderr tail:**
+   - In `scripts/reviewer_sandbox.py:clean_environment`, strip `--require`, `-r`, `--import`, `--loader`, and `--experimental-loader` entries (both `--flag value` and `--flag=value` forms) from `NODE_OPTIONS` while keeping safe flags like `--max-old-space-size=...` (or omitting `NODE_OPTIONS` when empty). Caller and pre-check `NODE_OPTIONS` remain unchanged.
    - In `run_external_review.py`, when a reviewer fails without a valid verdict (`bad_review`), print the redacted trailing stderr lines alongside the error message.
 4. **`#2539` — Actionable linked-worktree guidance on shared dirty checkout:**
    - Keep the exact refusal prefix `"commit or stash your changes before a review:"` in `run_external_review.py:7920-7927` (pinned by `tests/test_erif_runner_isolation_and_preflight_integration.py:1660`) and append a recovery hint explaining how to run from a clean linked worktree at `HEAD` when dirty files belong to another session.
@@ -62,8 +62,8 @@ Read-only context:
 ## Decisions Already Made
 
 - **Source (`run_external_review.py:7270`)**: Currently returns `None` when `not diff or len(diff.splitlines()) > diff_limit`. Only `not diff` should return `None`; when `len(diff.splitlines()) > diff_limit`, return delta inputs with an explicit `diff_over_limit=True` marker (and the exact `git diff` command string) so `delta_round_context` preserves the Round 1 findings/decisions table, warns on `stderr`, and sets metadata `Scope` to `"full (diff over the limit)"`.
-- **Source (`run_external_review.py:2937-2941`)**: Add `row.phase == "MEASURE"` to the skip condition in `_collect_required_task_needs`.
-- **Source (`scripts/reviewer_sandbox.py:172-187`)**: Strip `--require`, `-r`, `--import`, and `--loader` tokens from `NODE_OPTIONS` using `shlex.split` (falling back safely on malformed quoting by omitting `NODE_OPTIONS`) inside `clean_environment(env, cli)`.
+- **Source (`run_external_review.py:2915-2950,3033`)**: Collect `Needs` only from non-`MEASURE`, non-`C2` task rows whose command or test target matches an executed non-live HLD `Integration results:` spec (plus any non-live spec's own `s.needs`), so `MEASURE` and unexecuted `RED`-only variables never fail pre-checks.
+- **Source (`scripts/reviewer_sandbox.py:172-187`)**: Strip `--require`, `-r`, `--import`, `--loader`, and `--experimental-loader` (both separate and `=` forms) from `NODE_OPTIONS` using `shlex.split` (falling back safely on malformed quoting by omitting `NODE_OPTIONS`) inside `clean_environment(env, cli)`.
 - **Source (`run_external_review.py:7920-7927`)**: Preserve `"commit or stash your changes before a review:"` verbatim on line 1; append `"If those changes belong to another session, run the review from a clean linked worktree at HEAD (git worktree add <path> --detach HEAD)."` below the file list.
 
 ### BDD SCENARIOS
@@ -71,17 +71,17 @@ Read-only context:
 Covers: OB3-HP-02, OB3-EC-02, OB3-ST-01, OB3-FR-01
 
 ```gherkin
-Scenario: [OB3-HP-02] [Tier C - Integration] Round 2 review above diff-limit preserves Round 1 findings and skips MEASURE row Needs
+Scenario: [OB3-HP-02] [Tier C - Integration] Round 2 review above diff-limit preserves Round 1 findings and skips unexecuted task row Needs
   Given an epic with a completed Round 1 review record containing findings and decisions and a Round 2 revision diff exceeding --diff-limit
-  When run_external_review.py builds the Round 2 prompt and collects pre-check Needs for tasks containing a MEASURE row
+  When run_external_review.py builds the Round 2 prompt and collects pre-check Needs for tasks containing MEASURE or unexecuted RED-only rows
   Then the Round 2 prompt retains the Round 1 findings table and decisions, prints a warning, includes the git diff command, and records Scope: full (diff over the limit)
-  And _collect_required_task_needs omits env variables referenced exclusively by MEASURE rows
+  And _collect_required_task_needs omits env variables referenced only by MEASURE rows or unexecuted task rows not invoked by HLD Integration results
 
-Scenario: [OB3-EC-02] [Tier C - Integration] Reviewer sandbox strips NODE_OPTIONS preload flags while preserving safe flags and caller pre-check env
-  Given a caller environment with NODE_OPTIONS="--require /tmp/scratch/preload.cjs --max-old-space-size=4096"
+Scenario: [OB3-EC-02] [Tier C - Integration] Reviewer sandbox strips NODE_OPTIONS preload and loader aliases while preserving safe flags and caller pre-check env
+  Given a caller environment with NODE_OPTIONS="--require /tmp/scratch/preload.cjs --experimental-loader=/tmp/scratch/ldr.mjs --max-old-space-size=4096"
   When reviewer_sandbox.clean_environment prepares the environment for a sandboxed Node reviewer
-  Then --require /tmp/scratch/preload.cjs is removed while --max-old-space-size=4096 remains
-  And when NODE_OPTIONS contains only preload flags NODE_OPTIONS is omitted from the reviewer environment
+  Then --require, -r, --import, --loader, and --experimental-loader entries (separate and equals forms) are removed while --max-old-space-size=4096 remains
+  And when NODE_OPTIONS contains only preload or loader flags NODE_OPTIONS is omitted from the reviewer environment
 
 Scenario: [OB3-ST-01] [Tier C - Integration] Shared dirty checkout refusal names linked worktree recovery while preserving existing refusal prefix
   Given a git checkout containing an uncommitted non-bookkeeping file from another session

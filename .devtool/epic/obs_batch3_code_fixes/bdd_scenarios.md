@@ -17,30 +17,30 @@ Scenario: [OB3-HP-01] [Tier C - Integration] Evidence output_tail masks host pro
   Then the saved evidence JSON masks the profile folder name to <profile> inside output_tail while output_sha256 equals the SHA-256 of the raw command output bytes
   And committing only .devtool/epic/<slug>/review_observation_dispositions.jsonl after a passing Gate 4 receipt returns rebound=true from verify_polyglot_registry.py --rebind-if-code-unchanged
 
-Scenario: [OB3-HP-02] [Tier C - Integration] Round 2 review above diff-limit preserves Round 1 findings and skips MEASURE row Needs
+Scenario: [OB3-HP-02] [Tier C - Integration] Round 2 review above diff-limit preserves Round 1 findings and skips unexecuted task row Needs
   Given an epic with a completed Round 1 review record containing findings and decisions and a Round 2 revision diff exceeding --diff-limit
-  When run_external_review.py builds the Round 2 prompt and collects pre-check Needs for tasks containing a MEASURE row
+  When run_external_review.py builds the Round 2 prompt and collects pre-check Needs for tasks containing MEASURE or unexecuted RED-only rows
   Then the Round 2 prompt retains the Round 1 findings table and decisions, prints a warning, includes the git diff command, and records Scope: full (diff over the limit)
-  And _collect_required_task_needs omits env variables referenced exclusively by MEASURE rows
+  And _collect_required_task_needs omits env variables referenced only by MEASURE rows or unexecuted task rows not invoked by HLD Integration results
 
-Scenario: [OB3-HP-03] [Tier C - Integration] Claude headless worker dispatch disables auto-memory via environment without altering headless_flags
-  Given a project with a Claude persona binding and default headless_flags
-  When agy_dispatch builds the launch environment for a headless Claude worker
-  Then CLAUDE_CODE_DISABLE_AUTO_MEMORY is set to "1" in the child environment
-  And persona_config.build_dispatch_argv preserves existing headless_flags untouched
+Scenario: [OB3-HP-03] [Tier C - Integration] Claude headless worker dispatch forces auto-memory off and redacts profile names in persisted dispatch logs
+  Given a project with a Claude persona binding, default headless_flags, and an inherited CLAUDE_CODE_DISABLE_AUTO_MEMORY="0"
+  When agy_dispatch builds the launch environment for a headless Claude worker and writes dispatch log headers and chunks containing a synthetic host profile name
+  Then CLAUDE_CODE_DISABLE_AUTO_MEMORY is forced to "1" regardless of D3NEXUS_PAGER_GUARD and build_dispatch_argv preserves existing headless_flags untouched
+  And persisted dispatch log files mask host profile names to <profile> across headers, chunks, and trailer lines
 
-Scenario: [OB3-HP-04] [Tier C - Integration] Visual companion choice() writes to events file and prerequisite (new) paths plus Gate 5 landed state pass
+Scenario: [OB3-HP-04] [Tier C - Integration] Visual companion choice() writes to events file and prerequisite (new) paths plus Gate 5 merge-landed state pass
   Given a running visual companion server.cjs and a client invoking window.brainstorm.choice("alpha")
   When the WebSocket message arrives at server.cjs
   Then the server appends a JSON line containing choice="alpha" to the session events file
   And check_task_contract.py --design accepts a (new) file inside a directory created by a prerequisite epic in prereq_files
-  And back_pressure.py treats an epic without an HLD as landed when GATE_LEDGER holds an active Gate 5 row after its last Gate 4 row
+  And back_pressure.py treats an epic without an HLD as landed only when GATE_LEDGER holds an active merge-or-landed Gate 5 row strictly after its last Gate 4 row
 
-Scenario: [OB3-HP-05] [Tier C - Integration] Ancestor Condition 5 accepts non-overlapping commits and sweep-observations lists out-of-task commits
-  Given an epic task with RED recorded on an ancestor commit and intervening commits touching none of the task Allowed files
+Scenario: [OB3-HP-05] [Tier C - Integration] Ancestor Condition 5 inspects each intervening commit and sweep-observations reuses evidence-based outside-commit classification
+  Given an epic task with RED recorded on an ancestor commit and intervening commits inspected individually against task Allowed files
   When evaluate_done_gate checks Condition 5 with unchanged RED rows
-  Then Condition 5 passes without requiring a redundant RED run
-  And manage_worker_pool.py sweep-observations --list prints commits outside tasks with short SHA and subject above unswept observations
+  Then Condition 5 passes when no intervening commit touched Allowed files and rejects a modify-then-revert sequence on an Allowed file
+  And manage_worker_pool.py sweep-observations --list reuses evidence-based commit ownership to print outside commits (including misleadingly titled fix commits) above unswept observations
 
 Scenario: [OB3-HP-06] [Tier C - Integration] Kit root ruff.toml pins deterministic lint settings and shared changelog helper survives release rename
   Given the tracked ruff.toml at repository root in an isolated HOME with no user ruff config
@@ -52,27 +52,27 @@ Scenario: [OB3-HP-06] [Tier C - Integration] Kit root ruff.toml pins determinist
 ## 2. Edge Cases (`EC`)
 
 ```gherkin
-Scenario: [OB3-EC-01] [Tier C - Integration] check_exposure.py keeps pre-existing baseline E3 as WARN while failing on newly added diff or staged lines
+Scenario: [OB3-EC-01] [Tier C - Integration] check_exposure.py keeps pre-existing baseline E3 as WARN while failing on newly added diff or staged lines including ++ prefixes
   Given a git repository with a pre-existing committed file containing a synthetic host profile folder name
   When check_exposure.py runs on unchanged files it emits WARN E3 and exits 0
-  And when a new staged or branch-diff line introduces that profile folder name check_exposure.py --staged or --base emits an E3 finding and exits 1
+  And when a new staged or branch-diff hunk line (including a source line starting with "++ " rendered as "+++ ") introduces that profile folder name check_exposure.py --staged or --base emits an E3 finding and exits 1
 
-Scenario: [OB3-EC-02] [Tier C - Integration] Reviewer sandbox strips NODE_OPTIONS preload flags while preserving safe flags and caller pre-check env
-  Given a caller environment with NODE_OPTIONS="--require /tmp/scratch/preload.cjs --max-old-space-size=4096"
+Scenario: [OB3-EC-02] [Tier C - Integration] Reviewer sandbox strips NODE_OPTIONS preload and loader aliases while preserving safe flags and caller pre-check env
+  Given a caller environment with NODE_OPTIONS="--require /tmp/scratch/preload.cjs --experimental-loader=/tmp/scratch/ldr.mjs --max-old-space-size=4096"
   When reviewer_sandbox.clean_environment prepares the environment for a sandboxed Node reviewer
-  Then --require /tmp/scratch/preload.cjs is removed while --max-old-space-size=4096 remains
-  And when NODE_OPTIONS contains only preload flags NODE_OPTIONS is omitted from the reviewer environment
+  Then --require, -r, --import, --loader, and --experimental-loader entries (separate and equals forms) are removed while --max-old-space-size=4096 remains
+  And when NODE_OPTIONS contains only preload or loader flags NODE_OPTIONS is omitted from the reviewer environment
 
-Scenario: [OB3-EC-03] [Tier C - Integration] back_pressure.py prints no HLD and no Gate 5 reason for unlanded plan-only epics
-  Given a gate ledger with an active Gate 4 row for a plan-only epic that has neither an HLD nor a subsequent Gate 5 row
+Scenario: [OB3-EC-03] [Tier C - Integration] back_pressure.py handles non-landing, revoked, timestamp-tied Gate 5 rows and prints no HLD reason
+  Given a gate ledger with an active Gate 4 row for a plan-only epic lacking a valid merge-or-landed Gate 5 row strictly after Gate 4 (including non-landing text, revoked Gate 5, or earlier tied timestamp)
   When back_pressure.py computes awaiting epics and formats its status output
   Then the epic remains counted as awaiting with the explicit reason "(no HLD, no Gate 5 row)"
 
-Scenario: [OB3-EC-04] [Tier C - Integration] run_task_checks.py red --hold-back handles both tracked-modified and untracked files safely
-  Given a worktree with both a modified tracked file and a newly created untracked file passed to red --hold-back
-  When run_task_checks.py red --hold-back executes the RED command
-  Then the tracked file temporarily reverts to HEAD and the untracked file temporarily moves outside the worktree during RED
-  And both files are restored byte-identically with matching SHA-256 digests in try/finally even if RED fails or raises
+Scenario: [OB3-EC-04] [Tier C - Integration] run_task_checks.py red --hold-back preserves index state and recovers on failure or SIGTERM
+  Given a worktree with partially staged files, staged additions, and untracked files passed to red --hold-back
+  When run_task_checks.py red --hold-back executes RED or receives SIGTERM or encounters a restoration failure
+  Then git index entries and file modes remain untouched while worktree bytes are held back via a recoverable backup manifest
+  And all files are restored with matching SHA-256 digests on normal exit or SIGTERM while failed restoration retains the backup directory and manifest
 ```
 
 ## 3. State Transitions (`ST`)
@@ -84,19 +84,19 @@ Scenario: [OB3-ST-01] [Tier C - Integration] Shared dirty checkout refusal names
   Then it exits 2 with stderr starting with "commit or stash your changes before a review:"
   And stderr includes actionable linked-worktree recovery guidance pointing to a clean linked worktree at HEAD
 
-Scenario: [OB3-ST-02] [Tier C - Integration] lifecycle_runner quota gate operates without process-wide redirect_stdout while concurrent threads print
-  Given lifecycle_runner running _invoke_quota_gate while a background worker thread concurrently writes lines to sys.stdout
-  When the quota gate evaluates persona quotas
-  Then worker stdout output is never swallowed into the quota JSON buffer and quota parsing succeeds deterministically
+Scenario: [OB3-ST-02] [Tier C - Integration] lifecycle_runner runs quota gate without redirect_stdout, stops on auth_expired, and parses raw-newline plan JSON
+  Given lifecycle_runner running _invoke_quota_gate concurrently with worker stdout prints, receiving auth_expired from dispatch, and decoding a fenced JSON block containing raw newlines in plan_markdown
+  When the runner evaluates quotas, handles dispatch failure, and extracts the subagent JSON summary
+  Then worker stdout is never swallowed, auth_expired triggers the checkpoint/halt branch, and strict=False recovers the multiline plan_markdown cleanly
 ```
 
 ## 4. Architectural and Contract Rules (`AR`)
 
 ```gherkin
-Scenario: [OB3-AR-01] [Tier C - Integration] Loading kit modules from a temporary worktree does not leak temporary directories on sys.path
-  Given a test process that imports kit modules (audit_epic, run_task_checks, run_scenarios) from a temporary worktree copy
-  When the import or helper invocation finishes
-  Then no temporary worktree directory remains appended or prepended in sys.path for subsequent test files
+Scenario: [OB3-AR-01] [Tier C - Integration] Loading kit modules from temporary worktrees preserves sys.path and loads origin-accurate modules across two worktrees
+  Given a test process that loads kit modules (audit_epic, run_task_checks, prove_epic_tests, sync_task_status, run_scenarios) from temporary worktree A and then temporary worktree B
+  When each import or helper invocation finishes
+  Then no temporary worktree directory remains in sys.path and worktree B loads modules whose __file__ originates from worktree B rather than cached worktree A modules
 
 Scenario: [OB3-AR-02] [Tier C - Integration] scripts/verify.sh sec_3 validates cross-file path.md#anchor links using the shared sec_4 heading normalizer
   Given a skill Markdown file linking to another Markdown file with a #fragment anchor
