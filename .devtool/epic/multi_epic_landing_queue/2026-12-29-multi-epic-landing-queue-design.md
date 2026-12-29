@@ -3,7 +3,7 @@
 - **Date**: 2026-12-29
 - **Repository**: `ai-agent-tools`
 - **PIC**: role-2.1-architect (host profile identifier omitted per exposure rules)
-- **Status**: Draft (Awaiting Gate 1 Approval — do not implement yet)
+- **Status**: Approved — Gate 1 passed 2026-12-29 (Option A, 55-minute `AWAITING_OWNER` hold, `20.0 GiB` disk floor)
 - **Scope**: Kit-level design for coordinating concurrent epic sessions working on one repository and one workstation (design-only; zero changes to `D3Nexus` or kit code)
 
 ## Table of Contents
@@ -25,7 +25,7 @@
 - [Observations Addressed](#observations-addressed)
 - [Non-Goals](#non-goals)
 - [Shipped Announcement](#shipped-announcement)
-- [Open Questions for Gate 1 Approval](#open-questions-for-gate-1-approval)
+- [Gate 1 Decisions](#gate-1-decisions)
 
 ## Premises Checked Against the Repository
 
@@ -46,7 +46,7 @@
 
 ### Option A (Recommended) — Two-Layer File Queue + Machine Heavy-Gate Turn + Split Coverage & Two-Phase Scoped Ack + Deterministic Advisor
 
-- **In the scenario:** Shared contracts land first as small Unit 0 before `E1`/`E2`/`E3` branch (or pull once). During coding and Pre-Review Gate, all three compare against their own `base_pin_sha` (`base_mode: "pinned"`). At 14:00 `E1` enters `<git-common-dir>/d3nexus/landing-queue/` and acquires the repo landing turn (`SYNCING` -> `VERIFYING`); `E2` and `E3` queue behind it at 14:05 and 14:10 with zero peer-chat negotiation. `E1` acquires the machine-wide `heavy_gate_turn.lock` only while executing Gate 4, after passing a 20 GiB free-disk and memory check. If `E1` waits more than 60 minutes for the owner in `AWAITING_OWNER`, it automatically parks (`PARKED_READY`) and releases the turn so `E2` proceeds without losing `E1`'s work or auto-merging. `integrate_branch.py land` rejects out-of-turn merges (and an opt-in local `pre-commit`/`pre-merge-commit` hook blocks accidental direct commits on `develop`). Split coverage skips `{base_ref}` in its cache key while `diff_coverage` runs in seconds against live `develop`. One owner-approved scoped `ack` (plus brief refresh) happens at each epic's landing turn (zero if Unit 0 already acked the live snapshot). When `E1`/`E2`/`E3` overlap, `d3nexus landing-queue advise` prints a deterministic order with reasons.
+- **In the scenario:** Shared contracts land first as small Unit 0 before `E1`/`E2`/`E3` branch (or pull once). During coding and Pre-Review Gate, all three compare against their own `base_pin_sha` (`base_mode: "pinned"`). At 14:00 `E1` enters `<git-common-dir>/d3nexus/landing-queue/` and acquires the repo landing turn (`SYNCING` -> `VERIFYING`); `E2` and `E3` queue behind it at 14:05 and 14:10 with zero peer-chat negotiation. `E1` acquires the machine-wide `heavy_gate_turn.lock` only while executing Gate 4, after passing a 20 GiB free-disk and memory check. If `E1` waits more than 55 minutes for the owner in `AWAITING_OWNER`, it automatically parks (`PARKED_READY`) and releases the turn so `E2` proceeds without losing `E1`'s work or auto-merging. `integrate_branch.py land` rejects out-of-turn merges (and an opt-in local `pre-commit`/`pre-merge-commit` hook blocks accidental direct commits on `develop`). Split coverage skips `{base_ref}` in its cache key while `diff_coverage` runs in seconds against live `develop`. One owner-approved scoped `ack` (plus brief refresh) happens at each epic's landing turn (zero if Unit 0 already acked the live snapshot). When `E1`/`E2`/`E3` overlap, `d3nexus landing-queue advise` prints a deterministic order with reasons.
 - **Mechanism:** Pure stdlib Python (`scripts/landing_queue.py` behind `d3nexus landing-queue`), `fcntl.flock` + atomic `os.replace`, zero daemons or background services, targeted edits to the existing six skills plus `finishing-a-development-branch`.
 
 ### Option B (Out-of-the-Box) — Speculative Merge Train (Bors / GitLab Style) With Local Coordinator
@@ -150,12 +150,12 @@ sequenceDiagram
     E1->>G: "Acquire heavy_gate_turn + 20 GiB disk/RAM check"
     E1->>E1: "Gate 4 vs live develop (split coverage cache hits if unchanged)"
     E1->>G: "Release heavy_gate_turn"
-    E1->>Q: "set-state AWAITING_OWNER (hold 60 min)"
-    alt "Owner approves within 60 min"
+    E1->>Q: "set-state AWAITING_OWNER (hold 55 min)"
+    alt "Owner approves within 55 min"
         O->>E1: "Yes (scoped ack if needed + merge)"
         E1->>Q: "set-state LANDING -> integrate_branch land"
         E1-->>Q: "Release turn -> E2 is next"
-    else "Owner waits > 60 min"
+    else "Owner waits > 55 min"
         Q->>E1: "Auto-park -> PARKED_READY (turn released)"
         E2->>Q: "claim -> SYNCING -> VERIFYING -> AWAITING_OWNER"
     end
@@ -179,7 +179,7 @@ Separating the **compute lock** (`heavy_gate_turn.lock`) from the **landing-turn
 |---|---|---|---|---|
 | `SYNCING` | Merge latest `develop`, resolve conflicts, inspect contract delta | No | `30 min` | Marked `STALE_RELEASED`; returned to `QUEUED` (same `review_done_at`); turn released |
 | `VERIFYING` | Running Gate 4 on live `develop` tip | Yes (while runner runs) | `15 min` *after* runner flock is gone | If `heavy_gate_turn.lock` is still held by matching `(pid, started)`, TTL never expires; once gone for `15 min`, auto-parked to `PARKED_READY` if `receipt` exists else `QUEUED` |
-| `AWAITING_OWNER` | Gate 4 passed on live `develop`; waiting for owner yes (ack/merge/push) | **No** | `60 min` (configurable) | Auto-transitions to **`PARKED_READY`**; `verified_base_sha` and `verified_head_sha` kept; turn released so next epic runs |
+| `AWAITING_OWNER` | Gate 4 passed on live `develop`; waiting for owner yes (ack/merge/push) | **No** | `55 min` (configurable) | Auto-transitions to **`PARKED_READY`**; `verified_base_sha` and `verified_head_sha` kept; turn released so next epic runs |
 | `LANDING` | Owner approved; running `integrate_branch.py land` | No | `10 min` | Checked against `git merge-base --is-ancestor`; if already merged, marked `LANDED`; else returned to `PARKED_READY` with warning |
 
 ### Guarantees on `PARKED_READY`
@@ -340,7 +340,7 @@ Among queued, unparked epics for `<base>`:
 3. **Owner Priority (`owner_priority`):** Explicit integer set by `reorder` or `--priority` (default `0`; higher lands sooner).
 4. **Measured Impact:** Computed deterministically from `git diff --name-only <merge_base>..HEAD` against `.agents/contract_map.json` and migration globs (`**/migrations/**`, `**/*.sql`, `**/alembic/**`):
    - Sort tuple: `(0 if is_unit0_shared_only else 1, -peers_overlapping_shared_files, total_changed_files, -(contract_domains_touched + migration_files_touched))`.
-   - *Rationale:* small shared foundations (Unit 0 / contract-or-migration-only epics) land first to unlock everyone else, then epics that unblock the most waiting peers, breaking ties by smaller total diff (less risk and faster Gate 4) and then broader contract/migration impact so downstream epics pull the settled schema once. *(Flagged for owner confirmation in [Open Questions](#open-questions-for-gate-1-approval).)*
+   - *Rationale:* small shared foundations (Unit 0 / contract-or-migration-only epics) land first to unlock everyone else, then epics that unblock the most waiting peers, breaking ties by smaller total diff (less risk and faster Gate 4) and then broader contract/migration impact so downstream epics pull the settled schema once. *(Confirmed by owner in [Gate 1 Decisions](#gate-1-decisions).)*
 5. **Cross-Model Review Completion Time (`review_done_at`):** Earlier UTC timestamp goes first (FIFO).
 
 ### Pass-Over Counting Rule
@@ -410,7 +410,7 @@ Grep of `tests/` and skill test suites confirms these suites assert adjacent con
    - `heavy_gate_turn.lock` avoids metadata races by writing `heavy_gate_holder.json` atomically (`tmp + os.replace`) **only after** `flock(LOCK_EX)` succeeds, and clearing it before `close(fd)`.
 3. **Worst-case numeric bounds:**
    - **Disk:** With `heavy_gate_turn.lock` serializing `epic`/`release` gates (`1` concurrent run) and `D3NEXUS_GATE_MIN_FREE_DISK_GB = 20.0`, worst-case peak starting at floor `20.0 GiB` with observed `15.0 GiB` Rust peak leaves `5.0 GiB` free — matching Rule B's `DEFAULT_LOW_SWAP_DISK_CRITICAL_GB = 5.0` GiB margin. (Limitation: an unrelated non-kit process consuming disk *during* the run cannot be prevented; mid-run heartbeat warns at `8.0 GiB`.)
-   - **Queue wait under owner delay:** With default `AWAITING_OWNER` hold `60 min`, `N` waiting epics where every owner ignores approvals wait at most `60 * (active_ahead)` minutes before auto-parking; `PARKED_READY` holds `0` locks.
+   - **Queue wait under owner delay:** With default `AWAITING_OWNER` hold `55 min`, `N` waiting epics where every owner ignores approvals wait at most `55 * (active_ahead)` minutes before auto-parking; `PARKED_READY` holds `0` locks.
    - **Starvation bound:** An eligible epic with `pass_over_count >= 2` moves to rank 1 ahead of priority and impact tie-breakers, so no eligible epic is overtaken more than twice by later-arriving epics (unless blocked by an explicit `depends_on` prerequisite or manually parked).
    - **State file growth:** `history` is capped at the last `200` events (`< 100 KB`); `pins/` holds one small JSON per active epic (`< 1 KB`), pruned on `LANDED`/`remove`.
 4. **Exposure safety:** Zero emails, tokens, keychain values, or Antigravity account profile names are written to `state.json`, `heavy_gate_holder.json`, `pins/`, or `repos_seen.json`. `D3NEXUS_LANDING_TOKEN` lives strictly in ephemeral `active_turn` memory/JSON (`mode 0o600`), never echoed in stdout/stderr/logs.
@@ -445,13 +445,13 @@ The items below are planned for the implementation epic following Gate 1 approva
 
 Multiple epic sessions can now work on the same repository and workstation without racing to verify or merge into the base branch. Cheap coding, task tests, and cross-model reviews continue in parallel against a fixed starting commit, while heavy full-epic gates take turns one at a time after checking free disk space and memory. Once review converges, each epic joins a single shared queue visible across every worktree and profile, pulls shared contract updates once during its turn, and automatically parks its slot if an owner approval takes too long so other waiting epics keep moving. When queued epics overlap, an on-demand advisor suggests a transparent landing order while keeping every approval, acknowledgement, and merge under the owner's control.
 
-## Open Questions for Gate 1 Approval
+## Gate 1 Decisions
 
-Please confirm or adjust these defaults before routing to `dev-designer`:
+Approved by Role 1.0 on 2026-12-29:
 
-1. **Approach choice:** Confirm **Option A** (two-layer file queue + machine heavy-gate turn + split coverage & two-phase ack + deterministic advisor).
-2. **`AWAITING_OWNER` hold window:** Is **60 minutes** before auto-parking to `PARKED_READY` right, or do you prefer shorter (e.g. 30 min) or longer (e.g. 120 min)?
-3. **Heavy-gate disk floor:** Is **`20.0 GiB`** default free disk for `epic`/`release` profiles right (overridable per repository in `check_quality.json`)? Should a default GB memory floor also apply, or keep macOS pressure level `2` (`warning`)?
-4. **Measured-impact tie-breaker in Ordering Advisor:** Confirm the order: `depends_on` -> `pass_over_count >= 2` -> `owner_priority` -> `(Unit 0 / shared-only first, most overlapped peers, fewest total changed files, contract/migration count)` -> `review_done_at` FIFO.
-5. **Local git hook default:** Confirm `pre-commit` + `pre-merge-commit` stays **opt-in** (`d3nexus landing-queue install-hook`), while `integrate_branch.py land` enforcement is **always on**.
-6. **Optional scope check:** Keep **Obs `2619` / `2636`** (status sync writing into sibling worktrees) and **Obs `2628` flaky rerun** as separate follow-ups (as listed in `Non-Goals`), or pull Obs `2619` into this epic?
+1. **Approach choice:** **Option A** (two-layer file queue + machine heavy-gate turn + split coverage & two-phase ack + deterministic advisor).
+2. **`AWAITING_OWNER` hold window:** **55 minutes** before auto-parking to `PARKED_READY`.
+3. **Heavy-gate disk floor:** **`20.0 GiB`** default free disk for `epic`/`release` profiles (owner confirmed `20GB`, using binary `GiB` to match `os.statvfs` and `_host_heavy_semaphore._read_free_disk_gib`; overridable per repository in `check_quality.json`), keeping macOS memory pressure level `2` (`warning`).
+4. **Measured-impact tie-breaker in Ordering Advisor:** Confirmed: `depends_on` -> `pass_over_count >= 2` -> `owner_priority` -> `(Unit 0 / shared-only first, most overlapped peers, fewest total changed files, contract/migration count)` -> `review_done_at` FIFO.
+5. **Local git hook default:** `pre-commit` + `pre-merge-commit` stays **opt-in** (`d3nexus landing-queue install-hook`), while `integrate_branch.py land` enforcement is **always on**.
+6. **Follow-up boundary:** **Obs `2619` / `2636`** (status sync writing into sibling worktrees) and **Obs `2628`** (flaky test rerun / LCOV preservation) remain out of scope as separate follow-ups.
