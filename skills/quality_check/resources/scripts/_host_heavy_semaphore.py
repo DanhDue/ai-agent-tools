@@ -81,7 +81,8 @@ _host_capacity_confirmed = False
 # pressure: macOS keeps swap allocated long after pressure ends.
 DEFAULT_LOW_SWAP_DISK_GB = 8.0
 DEFAULT_LOW_SWAP_DISK_CRITICAL_GB = 5.0
-DEFAULT_GATE_MIN_FREE_DISK_GB = 20.0
+DEFAULT_GATE_MIN_FREE_DISK_GB = 10.0
+DEFAULT_GATE_MIN_FREE_DISK_CONCURRENT_GB = 20.0
 DEFAULT_GATE_WARN_FREE_DISK_GB = 8.0
 DEFAULT_GATE_TURN_WAIT_SECONDS = 7200.0
 HEAVY_GATE_TURN_LOCK_FILE = "heavy_gate_turn.lock"
@@ -1526,14 +1527,22 @@ def _check_gate_resource_floors(
         _parse_optional_non_negative_float(raw_gate_disk) if raw_gate_disk else None
     )
     reg_gate_disk = _registry_non_negative_float(registry_data, "gate_min_free_disk_gb")
+    concurrent_steps: list[dict[str, Any]] = []
     if raw_gate_disk and env_gate_disk is not None:
         disk_floor = env_gate_disk
     elif is_heavy_gate and not hermetic:
-        disk_floor = (
-            reg_gate_disk
-            if reg_gate_disk is not None
-            else DEFAULT_GATE_MIN_FREE_DISK_GB
-        )
+        if reg_gate_disk is not None:
+            disk_floor = reg_gate_disk
+        else:
+            target_dir = lock_dir if lock_dir is not None else resolve_lock_dir(eff_env)
+            concurrent_steps = (
+                other_heavy_steps(target_dir) if target_dir is not None else []
+            )
+            disk_floor = (
+                DEFAULT_GATE_MIN_FREE_DISK_CONCURRENT_GB
+                if concurrent_steps
+                else DEFAULT_GATE_MIN_FREE_DISK_GB
+            )
     else:
         disk_floor = 0.0
 
@@ -1546,6 +1555,18 @@ def _check_gate_resource_floors(
         )
         free_gib = _read_free_disk_gib(repo_root, eff_env)
         if free_gib is not None and free_gib < required_disk:
+            mode_note = ""
+            if (
+                not (raw_gate_disk and env_gate_disk is not None)
+                and reg_gate_disk is None
+            ):
+                if concurrent_steps:
+                    beside = ", ".join(
+                        str(item.get("step") or "unknown") for item in concurrent_steps
+                    )
+                    mode_note = f" [concurrent beside: {beside}]"
+                else:
+                    mode_note = " [single]"
             return {
                 "code": "host_low_swap_disk",
                 "free_disk_gib": round(free_gib, 2),
@@ -1553,7 +1574,7 @@ def _check_gate_resource_floors(
                 "oom_rule": "preflight_gate_min_disk",
                 "message": (
                     f"host_low_swap_disk: free disk ({free_gib:.2f} GiB) is below "
-                    f"heavy gate floor ({required_disk:.1f} GiB); run "
+                    f"heavy gate floor ({required_disk:.1f} GiB){mode_note}; run "
                     "`d3nexus worktree-gc` or prune `target/debug/incremental` "
                     "before running heavy gates"
                 ),

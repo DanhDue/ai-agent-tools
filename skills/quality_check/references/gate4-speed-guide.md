@@ -181,11 +181,14 @@ product `FAIL` in three cases, which use the Rule B limits of `scripts/macos_oom
 - The guard recorded nothing, free disk is below 5 GB and the host is under memory pressure now
   (`kern.memorystatus_level` at most 25, or reclaimable RAM below 15%): `host_low_swap_disk`.
 
-### Unconditional `20.0 GiB` Heavy-Gate Disk Floor & Mid-Run Base Checks
+### Unconditional `10.0 GiB` / `20.0 GiB` Heavy-Gate Disk Floor & Mid-Run Base Checks
 
-Before any `epic`/`release` command executes, `preflight_low_swap_disk()` enforces
-`D3NEXUS_GATE_MIN_FREE_DISK_GB` (default `20.0` GiB, unconditional even without memory pressure,
-scaled to `max(floor, 1.25 * peak_disk_gib)` when measured peak disk usage is available), plus the
+Before any `epic`/`release` command executes, `preflight_low_swap_disk()` enforces an automatic
+free-disk floor (`10.0` GiB when no other heavy step holds a slot, `20.0` GiB when `other_heavy_steps()`
+detects a concurrent heavy step; unconditional even without memory pressure; override with
+`D3NEXUS_GATE_MIN_FREE_DISK_GB` or per-project `gate_min_free_disk_gb` in
+`.agents/quality/check_quality.json`, and scaled to `max(floor, 1.25 * peak_disk_gib)` when measured
+peak disk usage is available), plus the
 optional memory floor (`D3NEXUS_GATE_MIN_FREE_MEMORY_GB` or registry `gate_min_free_memory_gb`);
 `GATE_WARN` is emitted separately by `_QualityRunCoordinator.warn_if_host_is_short()`. Below the
 effective disk floor, the gate exits `BLOCKED` with `host_low_swap_disk` recommending

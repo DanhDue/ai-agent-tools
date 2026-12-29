@@ -277,24 +277,77 @@ def test_mlq_ec_03_unconditional_20gib_disk_preflight(
         is None
     )
 
-    # Non-hermetic epic/release enforces 20.0 GiB by default even with normal memory pressure
+    # Non-hermetic epic/release enforces 10.0 GiB solo and 20.0 GiB when another heavy step runs
+    solo_lock_dir = tmp_path / "solo_locks"
+    solo_lock_dir.mkdir()
     for prof in ("epic", "release"):
         auto_gate = sem.preflight_low_swap_disk(
             tmp_path,
-            env={"D3NEXUS_SIMULATE_FREE_DISK_GB": "19.5"},
+            env={"D3NEXUS_SIMULATE_FREE_DISK_GB": "9.5"},
             gate_profile=prof,
+            lock_dir=solo_lock_dir,
         )
         assert auto_gate is not None
         assert auto_gate["code"] == "host_low_swap_disk"
+        assert auto_gate["threshold_gib"] == pytest.approx(10.0, abs=0.01)
+        assert "[single]" in auto_gate["message"]
+        assert (
+            sem.preflight_low_swap_disk(
+                tmp_path,
+                env={"D3NEXUS_SIMULATE_FREE_DISK_GB": "10.0"},
+                gate_profile=prof,
+                lock_dir=solo_lock_dir,
+            )
+            is None
+        )
 
-    # Hermetic env disables the default 20.0 GiB floor unless explicitly set
+    # Concurrent heavy step in another slot raises the automatic floor to 20.0 GiB
+    import fcntl
+    import json
+    import os
+
+    other_slot = solo_lock_dir / "heavy_quality_slot_1.lock"
+    slot_fd = os.open(other_slot, os.O_CREAT | os.O_RDWR, 0o644)
+    try:
+        fcntl.flock(slot_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        os.write(
+            slot_fd,
+            json.dumps({"repo_root": "/tmp/other_repo", "capability": "test"}).encode(
+                "utf-8"
+            ),
+        )
+        concurrent_block = sem.preflight_low_swap_disk(
+            tmp_path,
+            env={"D3NEXUS_SIMULATE_FREE_DISK_GB": "19.5"},
+            gate_profile="epic",
+            lock_dir=solo_lock_dir,
+        )
+        assert concurrent_block is not None
+        assert concurrent_block["code"] == "host_low_swap_disk"
+        assert concurrent_block["threshold_gib"] == pytest.approx(20.0, abs=0.01)
+        assert "concurrent beside: other_repo:test" in concurrent_block["message"]
+        assert (
+            sem.preflight_low_swap_disk(
+                tmp_path,
+                env={"D3NEXUS_SIMULATE_FREE_DISK_GB": "20.0"},
+                gate_profile="epic",
+                lock_dir=solo_lock_dir,
+            )
+            is None
+        )
+    finally:
+        os.close(slot_fd)
+
+    # Hermetic env disables the default floor unless explicitly set
     for hermetic_key in ("PYTEST_CURRENT_TEST", "VERIFY_SH_ACTIVE"):
         herm_env = {
             hermetic_key: "1",
-            "D3NEXUS_SIMULATE_FREE_DISK_GB": "19.5",
+            "D3NEXUS_SIMULATE_FREE_DISK_GB": "9.5",
         }
         assert (
-            sem.preflight_low_swap_disk(tmp_path, env=herm_env, gate_profile="epic")
+            sem.preflight_low_swap_disk(
+                tmp_path, env=herm_env, gate_profile="epic", lock_dir=solo_lock_dir
+            )
             is None
         )
 

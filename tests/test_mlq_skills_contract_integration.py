@@ -55,6 +55,7 @@ REQUIRED_CLAUSES: tuple[tuple[str, tuple[str, ...]], ...] = (
             "55 min",
             "PARKED_READY",
             "heavy_gate_turn.lock",
+            "10.0 GiB",
             "20.0 GiB",
             "D3NEXUS_GATE_MIN_FREE_DISK_GB",
             "2619",
@@ -103,6 +104,7 @@ REQUIRED_CLAUSES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "skills/quality_check/SKILL.md",
         (
             "heavy_gate_turn.lock",
+            "10.0 GiB",
             "20.0 GiB",
             "D3NEXUS_GATE_MIN_FREE_DISK_GB",
             "base_pin_sha",
@@ -116,6 +118,7 @@ REQUIRED_CLAUSES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "skills/quality_check/references/gate4-speed-guide.md",
         (
             "heavy_gate_turn.lock",
+            "10.0 GiB",
             "20.0 GiB",
             "D3NEXUS_GATE_MIN_FREE_DISK_GB",
             "diff_coverage",
