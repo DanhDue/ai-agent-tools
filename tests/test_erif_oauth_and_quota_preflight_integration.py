@@ -251,12 +251,12 @@ def test_erif_ec_02_network_urlerror_and_http_503_preserve_offline_cache_fallbac
     [
         (
             "Error: Failed to authenticate: OAuth session expired and could not be refreshed",
-            "model_unavailable",
+            "auth_expired",
         ),
-        ("OAuth token expired", "model_unavailable"),
-        ("OAuth session has expired", "model_unavailable"),
-        ("Session token could not be refreshed", "model_unavailable"),
-        ("OAuth credential could not be refreshed", "model_unavailable"),
+        ("OAuth token expired", "auth_expired"),
+        ("OAuth session has expired", "auth_expired"),
+        ("Session token could not be refreshed", "auth_expired"),
+        ("OAuth credential could not be refreshed", "auth_expired"),
         ("Error: materialized view cache could not be refreshed", "task_failure"),
         ("AssertionError: expected 1 == 2", "task_failure"),
     ],
@@ -265,14 +265,13 @@ def test_erif_ar_01_persona_config_oauth_failure_patterns_and_c1b_boundary(
     stderr_text: str,
     expected_classification: str,
 ) -> None:
-    """[ERIF-AR-01] [Tier C - Integration] persona_config._MODEL_FAILURE_PATTERNS detects OAuth session expiry while preserving Sub-Epic C1b build_dispatch_argv boundary."""
+    """[ERIF-AR-01] [Tier C - Integration] persona_config._AUTH_EXPIRED_PATTERNS detects OAuth session expiry while preserving Sub-Epic C1b build_dispatch_argv boundary."""
     persona_config = _load_module("persona_config", PERSONA_CONFIG_SCRIPT)
 
     matched = any(
-        pattern.search(stderr_text)
-        for pattern in persona_config._MODEL_FAILURE_PATTERNS
+        pattern.search(stderr_text) for pattern in persona_config._AUTH_EXPIRED_PATTERNS
     )
-    expected_match = expected_classification == "model_unavailable"
+    expected_match = expected_classification == "auth_expired"
     assert matched is expected_match
     assert (
         persona_config.classify_dispatch_failure(1, "", stderr_text)
