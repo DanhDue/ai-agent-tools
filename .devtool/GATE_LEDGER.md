@@ -277,3 +277,4 @@
 | 2026-12-29T07:09:08.610949+00:00 | obs_batch3_code_fixes | 4 | 22b17cc6 | Full Gate 4 PASS on 22b17cc6 (51/51 OB3 tests, 17/17 BDD, prove-tests PASS, audit_epic PASS, verify_polyglot_registry PASS 383 suites) |  | developer |
 | 2026-12-29T07:28:13.149468+00:00 | obs_batch3_code_fixes | 5 | 29b15757 | Role 1.0 approved Option 1 (Merge locally to main) |  | developer |
 | 2026-12-29T07:44:37.951607+00:00 | multi_epic_landing_queue | 1 | ce3e506f | Spec approved (Option A, 55-minute AWAITING_OWNER hold, 20.0 GiB disk floor) |  | developer |
+| 2026-12-29T09:02:46.524496+00:00 | multi-epic-landing-queue | 2 | 772ef488 | Gate 2 HLD + 8 tasks approved; Trien khai (tu dong); provider priority claude, codex, kiro, agy |  | developer |
