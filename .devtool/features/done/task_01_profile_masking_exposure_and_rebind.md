@@ -1,13 +1,13 @@
 ---
 id: "task_01_profile_masking_exposure_and_rebind"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "obs_batch3_code_fixes"
 dueDate: null
 created: "2026-12-29T08:35:00+07:00"
-modified: "2026-12-29T08:35:00+07:00"
-completedAt: null
+modified: "2026-12-29T02:10:29Z"
+completedAt: "2026-12-29T02:10:29Z"
 labels: ["security", "privacy", "quality-gate"]
 order: "01"
 review_tier: "full"
@@ -17,9 +17,9 @@ review_tier: "full"
 
 ## Epic Reference
 
-- **HLD**: [obs_batch3_code_fixes.md](../epic/obs_batch3_code_fixes/obs_batch3_code_fixes.md)
-- **Source Spec**: [2026-12-28-obs-batch3-code-fixes-design.md](../epic/obs_batch3_code_fixes/2026-12-28-obs-batch3-code-fixes-design.md)
-- **BDD Suite**: [bdd_scenarios.md](../epic/obs_batch3_code_fixes/bdd_scenarios.md)
+- **HLD**: [obs_batch3_code_fixes.md](../../epic/obs_batch3_code_fixes/obs_batch3_code_fixes.md)
+- **Source Spec**: [2026-12-28-obs-batch3-code-fixes-design.md](../../epic/obs_batch3_code_fixes/2026-12-28-obs-batch3-code-fixes-design.md)
+- **BDD Suite**: [bdd_scenarios.md](../../epic/obs_batch3_code_fixes/bdd_scenarios.md)
 - **Observations**: `#2613`, `#2632`
 
 ## Requirement Analysis
@@ -103,8 +103,8 @@ Scenario: [OB3-EC-01] [Tier C - Integration] check_exposure.py keeps pre-existin
 
 ## Definition of Done
 
-- [ ] `run_task_checks.py` masks host profile folder names in `output_tail` while preserving raw `output_sha256` (V1, V3, V6)
-- [ ] `scripts/check_exposure.py` fails on newly added E3 matches under `--staged` / `--base` while keeping unchanged baseline E3 as `WARN` (V2, V3, V4, V6)
-- [ ] `verify_polyglot_registry.py` accepts `review_observation_dispositions.jsonl` in `REBIND_ALLOWED_METADATA_PATTERNS` and runtime rebind matching (V1, V3, V6)
-- [ ] Regression suites and `ruff`/`mypy` TIER-B checks pass cleanly (V4, V5)
+- [x] `run_task_checks.py` masks host profile folder names in `output_tail` while preserving raw `output_sha256` (V1, V3, V6) — V1 RED exit 1; V3 exit 0, 2 passed; V6 exit 0, 2 passed (`build/test-results/task_01_ob3.xml`)
+- [x] `scripts/check_exposure.py` fails on newly added E3 matches under `--staged` / `--base` while keeping unchanged baseline E3 as `WARN` (V2, V3, V4, V6) — V2 RED exit 1; V3 exit 0, 2 passed; V4 exit 0, 60 passed, 26 subtests passed; V6 exit 0, 2 passed
+- [x] `verify_polyglot_registry.py` accepts `review_observation_dispositions.jsonl` in `REBIND_ALLOWED_METADATA_PATTERNS` and runtime rebind matching (V1, V3, V6) — V1 RED exit 1; V3 exit 0, 2 passed; V6 exit 0, 2 passed; extra `test_vlh_rebind_critic_metadata_integration.py` exit 0, 44 passed
+- [x] Regression suites and `ruff`/`mypy` TIER-B checks pass cleanly (V4, V5) — V4 exit 0, 60 passed, 26 subtests passed; V5 exit 0, 4 formatted, ruff clean, mypy 16 source files clean
 - [ ] Human review of Batch 3 code fixes completes (Gate 5)

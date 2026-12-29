@@ -201,6 +201,7 @@ REBIND_ALLOWED_METADATA_PATTERNS: tuple[str, ...] = (
     ".devtool/epic/<slug>/critic_measurement.md",
     ".devtool/epic/<slug>/critic_review.json",
     ".devtool/epic/<slug>/critic_design.json",
+    ".devtool/epic/<slug>/review_observation_dispositions.jsonl",
     ".devtool/GATE_LEDGER.md",
     ".devtool/PROJECT_LEDGER.md",
     ".devtool/state/**",
@@ -1202,6 +1203,7 @@ def _is_rebind_allowed_metadata_path(rel_path: str) -> bool:
             "critic_measurement.md",
             "critic_review.json",
             "critic_design.json",
+            "review_observation_dispositions.jsonl",
         ):
             return True
         if fname.startswith("fix_plan_round") and fname.endswith(".md"):

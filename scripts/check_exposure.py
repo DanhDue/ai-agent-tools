@@ -4,7 +4,9 @@
 The command reads every tracked text file (`git ls-files -z`) and applies three rules.
 E1: an address-shaped token that is not on the allowlist. E2: a literal keychain password
 in one of four spellings. E3: a count of the files that name a host profile folder, as a
-warning only. A finding is printed as `path:line rule`; the text that matched is never printed.
+warning only in the default scan; under `--staged` or `--base <ref>`, newly added lines
+matching E1, E2, or E3 are reported as `path:line rule` and fail with exit 1. The text
+that matched is never printed.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ DEFAULT_ALLOWLIST = Path(__file__).resolve().with_name("exposure_allowlist.json"
 _SNIFF_BYTES = 8000
 _MIN_PROFILE_NAME = 5
 _VIETNAMESE_SUFFIX = ".vi.md"
+_HUNK_HEADER_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 _ADDRESS = re.compile(
     r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})"
@@ -144,6 +147,123 @@ def profile_pattern() -> re.Pattern[str] | None:
     return re.compile(r"\b(?:" + "|".join(map(re.escape, names)) + r")\b")
 
 
+def parse_diff_added_lines(diff_text: str) -> list[tuple[str, int, str]]:
+    """Extract `(path, new_line, content)` for added lines inside unified diff hunks."""
+    added: list[tuple[str, int, str]] = []
+    current_path: str | None = None
+    in_hunk = False
+    new_line = 0
+    remaining_old = 0
+    remaining_new = 0
+    for raw_line in diff_text.split("\n"):
+        if not in_hunk:
+            if raw_line.startswith("diff --git "):
+                current_path = None
+            elif raw_line.startswith("+++ "):
+                target = raw_line[4:]
+                if target == "/dev/null":
+                    current_path = None
+                elif target.startswith("b/"):
+                    current_path = target[2:]
+                else:
+                    current_path = target
+            else:
+                match = _HUNK_HEADER_RE.match(raw_line)
+                if match:
+                    remaining_old = (
+                        int(match.group(2)) if match.group(2) is not None else 1
+                    )
+                    new_line = int(match.group(3))
+                    remaining_new = (
+                        int(match.group(4)) if match.group(4) is not None else 1
+                    )
+                    in_hunk = remaining_old > 0 or remaining_new > 0
+            continue
+        if raw_line.startswith("\\"):
+            continue
+        if raw_line.startswith("+") and remaining_new > 0:
+            if current_path is not None:
+                added.append((current_path, new_line, raw_line[1:]))
+            new_line += 1
+            remaining_new -= 1
+        elif raw_line.startswith("-") and remaining_old > 0:
+            remaining_old -= 1
+        elif raw_line.startswith("diff --git "):
+            in_hunk = False
+            current_path = None
+            continue
+        elif match := _HUNK_HEADER_RE.match(raw_line):
+            remaining_old = int(match.group(2)) if match.group(2) is not None else 1
+            new_line = int(match.group(3))
+            remaining_new = int(match.group(4)) if match.group(4) is not None else 1
+            in_hunk = remaining_old > 0 or remaining_new > 0
+            continue
+        if remaining_old == 0 and remaining_new == 0:
+            in_hunk = False
+    return added
+
+
+def diff_added_lines(
+    root: str, *, staged: bool, base: str | None
+) -> list[tuple[str, int, str]] | None:
+    """Added lines from staged changes or `<base>...HEAD`, or None when git diff fails."""
+    cmd = [
+        "git",
+        "-C",
+        root,
+        "-c",
+        "core.quotepath=false",
+        "diff",
+        "-U0",
+        "--no-color",
+        "--no-ext-diff",
+    ]
+    if staged:
+        cmd.append("--cached")
+    elif base is not None:
+        cmd.append(f"{base}...HEAD")
+    try:
+        out = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            check=True,
+            encoding="utf-8",
+            errors="replace",
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return parse_diff_added_lines(out)
+
+
+def _report_findings(
+    findings: dict[str, set[tuple[int, str]]],
+    *,
+    mirrors: bool,
+    profile_files: int,
+    scanned: int,
+) -> int:
+    total = sum(len(hits) for hits in findings.values())
+    counted = 0
+    for name in sorted(findings):
+        if name.endswith(_VIETNAMESE_SUFFIX) and not mirrors:
+            counted += len(findings[name])
+            continue
+        for number, rule in sorted(findings[name]):
+            print(f"{name}:{number} {rule}")
+    if counted:
+        print(
+            f"{counted} findings in Vietnamese documents (run with --mirrors to list)"
+        )
+    if profile_files:
+        print(f"WARN E3 {profile_files} tracked files name a host profile directory")
+    if total:
+        print(f"check-exposure: {total} findings")
+        return 1
+    print(f"check-exposure: ok ({scanned} files)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="check-exposure",
@@ -160,6 +280,17 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="list findings in documents in Vietnamese (.vi.md) instead of counting them",
     )
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument(
+        "--staged",
+        action="store_true",
+        help="scan only added lines in staged changes (failing on E3 matches)",
+    )
+    scope.add_argument(
+        "--base",
+        default=None,
+        help="scan only added lines in `<base>...HEAD` (failing on E3 matches)",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -167,44 +298,45 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as exc:
         print(f"error: allowlist {args.allowlist}: {exc}", file=sys.stderr)
         return 2
-    names = tracked_files(args.root)
-    if names is None:
-        print(f"error: not a git repository: {args.root}", file=sys.stderr)
-        return 2
 
     profiles = profile_pattern()
     findings: dict[str, set[tuple[int, str]]] = {}
     scanned = profile_files = 0
-    for name in names:
-        text = read_text(Path(args.root) / name)
-        if text is None:
-            continue
-        scanned += 1
-        if profiles and profiles.search(text):
-            profile_files += 1
-        hits = scan_text(text, allow)
-        if hits:
-            findings[name] = hits
+    if args.staged or args.base is not None:
+        added = diff_added_lines(args.root, staged=args.staged, base=args.base)
+        if added is None:
+            print(f"error: unable to read git diff in {args.root}", file=sys.stderr)
+            return 2
+        files_seen: set[str] = set()
+        for name, number, content in added:
+            files_seen.add(name)
+            line_hits: set[tuple[int, str]] = {
+                (number, rule) for _, rule in scan_text(content, allow)
+            }
+            if profiles and profiles.search(content):
+                line_hits.add((number, "E3"))
+            if line_hits:
+                findings.setdefault(name, set()).update(line_hits)
+        scanned = len(files_seen)
+    else:
+        names = tracked_files(args.root)
+        if names is None:
+            print(f"error: not a git repository: {args.root}", file=sys.stderr)
+            return 2
+        for name in names:
+            text = read_text(Path(args.root) / name)
+            if text is None:
+                continue
+            scanned += 1
+            if profiles and profiles.search(text):
+                profile_files += 1
+            hits = scan_text(text, allow)
+            if hits:
+                findings[name] = hits
 
-    total = sum(len(hits) for hits in findings.values())
-    counted = 0
-    for name in sorted(findings):
-        if name.endswith(_VIETNAMESE_SUFFIX) and not args.mirrors:
-            counted += len(findings[name])
-            continue
-        for number, rule in sorted(findings[name]):
-            print(f"{name}:{number} {rule}")
-    if counted:
-        print(
-            f"{counted} findings in Vietnamese documents (run with --mirrors to list)"
-        )
-    if profile_files:
-        print(f"WARN E3 {profile_files} tracked files name a host profile directory")
-    if total:
-        print(f"check-exposure: {total} findings")
-        return 1
-    print(f"check-exposure: ok ({scanned} files)")
-    return 0
+    return _report_findings(
+        findings, mirrors=args.mirrors, profile_files=profile_files, scanned=scanned
+    )
 
 
 if __name__ == "__main__":

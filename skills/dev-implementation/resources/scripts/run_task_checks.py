@@ -83,6 +83,50 @@ LOAD_FAILURE = "load-failure"
 
 
 _WORKTREE_STORAGE_LOCK = threading.Lock()
+_CHECK_EXPOSURE_LOCK = threading.Lock()
+
+
+def _load_check_exposure() -> Any | None:
+    with _CHECK_EXPOSURE_LOCK:
+        existing = sys.modules.get("check_exposure")
+        if existing is not None:
+            return existing
+        scripts_dir = KIT_ROOT / "scripts"
+        module_path = scripts_dir / "check_exposure.py"
+        if not module_path.is_file():
+            return None
+        scripts_str = str(scripts_dir)
+        added = scripts_str not in sys.path
+        if added:
+            sys.path.insert(0, scripts_str)
+        try:
+            spec = importlib.util.spec_from_file_location("check_exposure", module_path)
+            if spec is None or spec.loader is None:
+                return None
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules["check_exposure"] = mod
+            try:
+                spec.loader.exec_module(mod)
+            except Exception:
+                sys.modules.pop("check_exposure", None)
+                raise
+            return mod
+        except (ImportError, OSError, SyntaxError, RuntimeError):
+            return None
+        finally:
+            if added:
+                with contextlib.suppress(ValueError):
+                    sys.path.remove(scripts_str)
+
+
+def _mask_output_tail(lines: list[str]) -> list[str]:
+    mod = _load_check_exposure()
+    if mod is None:
+        return lines
+    pattern = mod.profile_pattern()
+    if pattern is None:
+        return lines
+    return [str(pattern.sub("<profile>", line)) for line in lines]
 
 
 def _load_worktree_storage() -> Any | None:
@@ -669,7 +713,7 @@ def run_row(
         non_empty = [ln for ln in text.splitlines() if ln.strip()]
         record.update(
             exit=code,
-            output_tail=non_empty[-TAIL_LINES:],
+            output_tail=_mask_output_tail(non_empty[-TAIL_LINES:]),
             output_sha256=hashlib.sha256(output).hexdigest(),
             **wait_stats,
         )
