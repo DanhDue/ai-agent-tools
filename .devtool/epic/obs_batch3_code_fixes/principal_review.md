@@ -75,7 +75,7 @@ Verdict: CHANGES REQUIRED
 
 | # | Severity | Location | Problem | Decision |
 |---|----------|----------|---------|----------|
-| 1 | Important | .devtool/epic/obs_batch3_code_fixes/task_05_red_holdback_condition5_brief_and_sweep.md:130 | [INCOMPLETE_FIX] Definition of Done still requires `resume_context.py` to parse subagent JSON, although revised line 33 assigns that responsibility exclusively to Task 04. Source confirms `scripts/resume_context.py:621` parses ledger JSONL; the fenced extractor is `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:623`. Proposed: remove the JSON-parsing clause from Task 05’s DoD, retaining its standing-questions requirement and Task 04’s extractor obligation. |  |
+| 1 | Important | .devtool/epic/obs_batch3_code_fixes/task_05_red_holdback_condition5_brief_and_sweep.md:130 | [INCOMPLETE_FIX] Definition of Done still requires `resume_context.py` to parse subagent JSON, although revised line 33 assigns that responsibility exclusively to Task 04. Source confirms `scripts/resume_context.py:621` parses ledger JSONL; the fenced extractor is `skills/dev-lifecycle/resources/scripts/lifecycle_runner.py:623`. Proposed: remove the JSON-parsing clause from Task 05’s DoD, retaining its standing-questions requirement and Task 04’s extractor obligation. | fixed in 4cc54b98 |
 
 Raw output:
 
