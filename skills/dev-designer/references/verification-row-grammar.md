@@ -81,6 +81,7 @@ When task contracts or BDD scenarios embed code blocks, task mirrors or HLD sect
 - **Supported phases**: `RED`, `MEASURE`, `GREEN`, `REGRESSION`, `TIER-B`, `TIER-C`.
 - **Mandatory regression coverage**: A task's `Verification` table must never run only a newly created unit test file when existing production modules are touched. Include at least one `REGRESSION` row (or expand `GREEN`/`TIER-C`) running the full test suite of the touched module and every test listed under *Downstream Callers* in `## Impact Analysis & Blast Radius`. When a task alters harness, environment, or dispatch plumbing, include a `REGRESSION` row exercising that harness/environment under isolated env vars.
 - **Full `Allowed files` `TIER-B` coverage**: Static lint/format (`ruff check`, `ruff format --check` or stack equivalent via `TierBContractAdapter` in `_stack_lifecycle_registry.py`) and type-check (`mypy --strict` or stack equivalent) must cover **all** source and test files in `Allowed files` for every active touched stack (`python`, `flutter`, `rust`, `web`, `android`, `ios`), not just a single source file. Add `lint-imports` or the stack's boundary/architecture check when cross-module imports, domain layers, or manifests are touched.
+- **Multi-suite `REGRESSION` rows**: A `REGRESSION` row joining multiple test suites must be run once on the base branch before freezing, or split into one row per suite.
 
 ## Rule 8: Definition of Done Checkbox Lock with status: "done"
 

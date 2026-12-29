@@ -1,13 +1,13 @@
 ---
 id: "task_05_red_holdback_condition5_brief_and_sweep"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "obs_batch3_code_fixes"
 dueDate: null
 created: "2026-12-29T08:35:00+07:00"
-modified: "2026-12-29T08:35:00+07:00"
-completedAt: null
+modified: "2026-12-29T02:38:08Z"
+completedAt: "2026-12-29T02:38:08Z"
 labels: ["architecture", "testing", "lifecycle"]
 order: "05"
 review_tier: "full"
@@ -125,10 +125,10 @@ Scenario: [OB3-AR-01] [Tier C - Integration] Loading kit modules from temporary 
 
 ## Definition of Done
 
-- [ ] Condition 5 accepts linear ancestor `red.head` when intervening commits touch no `Allowed files` and `RED` rows match (V1, V4, V5, V7)
-- [ ] `run_task_checks.py red --hold-back` safely backs up and restores both tracked-modified and untracked files in `try ... finally` with SHA-256 verification (V2, V4, V7)
-- [ ] `resume_context.py` includes standing regression questions in `fix-planner` brief (V1, V4, V5, V7)
-- [ ] `manage_worker_pool.py sweep-observations --list` prints out-of-task commits above unswept observations (V1, V4, V5, V7)
-- [ ] Temporary worktree imports of `audit_epic`, `run_task_checks`, and `run_scenarios` leave no leaked paths on `sys.path`, and `verification-row-grammar.md` documents multi-suite regression verification (V3, V4, V7)
-- [ ] Regression suites and TIER-B ruff checks pass cleanly (V5, V6)
+- [x] Condition 5 accepts linear ancestor `red.head` when intervening commits touch no `Allowed files` and `RED` rows match (V1, V4, V5, V7) — exit 0; V1 red 1 failed, V4 3 passed, V5 OK, V7 3 passed
+- [x] `run_task_checks.py red --hold-back` safely backs up and restores both tracked-modified and untracked files in `try ... finally` with SHA-256 verification (V2, V4, V7) — exit 0; V2 red 1 failed, V4 3 passed, V7 3 passed
+- [x] `resume_context.py` includes standing regression questions in `fix-planner` brief (V1, V4, V5, V7) — exit 0; V1 red 1 failed, V4 3 passed, V5 OK, V7 3 passed
+- [x] `manage_worker_pool.py sweep-observations --list` prints out-of-task commits above unswept observations (V1, V4, V5, V7) — exit 0; V1 red 1 failed, V4 3 passed, V5 OK, V7 3 passed
+- [x] Temporary worktree imports of `audit_epic`, `run_task_checks`, and `run_scenarios` leave no leaked paths on `sys.path`, and `verification-row-grammar.md` documents multi-suite regression verification (V3, V4, V7) — exit 0; V3 red 1 failed, V4 3 passed, V7 3 passed
+- [x] Regression suites and TIER-B ruff checks pass cleanly (V5, V6) — exit 0; V5 OK, V6 ruff+mypy 22 source files
 - [ ] Human review of Batch 3 code fixes completes (Gate 5)

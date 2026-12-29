@@ -21,6 +21,7 @@ import contextlib
 import difflib
 import hashlib
 import importlib
+import importlib.util
 import json
 import re
 import subprocess
@@ -31,13 +32,75 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _epic_docs import is_task_markdown, resolve_epic_doc_at
+_SCRIPTS_DIR = Path(__file__).resolve().parent
 
-tc: Any = importlib.import_module("task_contract")
-cb: Any = importlib.import_module("check_bdd_traceability")
-rtc: Any = importlib.import_module("run_task_checks")
-design_risks: Any = importlib.import_module("design_risks")
+
+def _module_origin_matches(mod: Any, target: Path) -> bool:
+    mod_file = getattr(mod, "__file__", None)
+    if not isinstance(mod_file, str) or not mod_file:
+        return False
+    try:
+        return Path(mod_file).resolve() == target.resolve()
+    except OSError:
+        return False
+
+
+def _load_module_from_path(
+    name: str,
+    module_path: Path,
+    *,
+    search_dirs: Sequence[Path] = (),
+) -> Any:
+    resolved = module_path.resolve()
+    existing = sys.modules.get(name)
+    if existing is not None and _module_origin_matches(existing, resolved):
+        return existing
+    added_dirs: list[str] = []
+    for candidate_dir in (resolved.parent, *search_dirs):
+        dir_str = str(candidate_dir.resolve())
+        if dir_str not in sys.path:
+            sys.path.insert(0, dir_str)
+            added_dirs.append(dir_str)
+    try:
+        spec = importlib.util.spec_from_file_location(name, resolved)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"cannot load module {name!r} from {resolved}")
+        mod = importlib.util.module_from_spec(spec)
+        prev = sys.modules.get(name)
+        sys.modules[name] = mod
+        try:
+            spec.loader.exec_module(mod)
+        except Exception:
+            if prev is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = prev
+            raise
+        return mod
+    finally:
+        for dir_str in reversed(added_dirs):
+            while dir_str in sys.path:
+                sys.path.remove(dir_str)
+
+
+_ed: Any = _load_module_from_path("_epic_docs", _SCRIPTS_DIR / "_epic_docs.py")
+is_task_markdown: Any = _ed.is_task_markdown
+resolve_epic_doc_at: Any = _ed.resolve_epic_doc_at
+
+_load_module_from_path(
+    "_stack_lifecycle_registry", _SCRIPTS_DIR / "_stack_lifecycle_registry.py"
+)
+_load_module_from_path("result_reports", _SCRIPTS_DIR / "result_reports.py")
+cb: Any = _load_module_from_path(
+    "check_bdd_traceability", _SCRIPTS_DIR / "check_bdd_traceability.py"
+)
+tc: Any = _load_module_from_path("task_contract", _SCRIPTS_DIR / "task_contract.py")
+rtc: Any = _load_module_from_path(
+    "run_task_checks", _SCRIPTS_DIR / "run_task_checks.py"
+)
+design_risks: Any = _load_module_from_path(
+    "design_risks", _SCRIPTS_DIR / "design_risks.py"
+)
 
 COVERS_LINE: Any = cb.COVERS_LINE
 scenario_ids: Any = cb.scenario_ids
@@ -547,24 +610,21 @@ def read_proof_receipt(root: Path) -> dict[str, Any] | None:
 
 
 def code_tree_fingerprint(root: Path) -> str:
-    quality_scripts = str(
+    quality_scripts = (
         Path(__file__).resolve().parents[3] / "quality_check" / "resources" / "scripts"
     )
-    if quality_scripts not in sys.path:
-        sys.path.append(quality_scripts)
-    return str(
-        importlib.import_module(
-            "verify_polyglot_registry"
-        ).compute_code_tree_fingerprint(root)
+    mod: Any = _load_module_from_path(
+        "verify_polyglot_registry", quality_scripts / "verify_polyglot_registry.py"
     )
+    return str(mod.compute_code_tree_fingerprint(root))
 
 
 def stale_binding(
     root: Path, epic_dir: str, merge_base: str, receipt: dict[str, Any]
 ) -> str | None:
     """The first receipt key that no longer matches the code tree, the merge base or the rows under proof."""
-    proof: Any = importlib.import_module(
-        "prove_epic_tests"
+    proof: Any = _load_module_from_path(
+        "prove_epic_tests", _SCRIPTS_DIR / "prove_epic_tests.py"
     )  # imported late: it imports this module
     try:
         digest: str | None = proof.rows_digest(proof.collect_units(root, epic_dir))
@@ -591,7 +651,9 @@ def audit_negative_proof(
     stale = stale_binding(root, epic_dir, merge_base, receipt)
     if stale:
         return [f"stale receipt ({stale})"], require_proof
-    proof: Any = importlib.import_module("prove_epic_tests")
+    proof: Any = _load_module_from_path(
+        "prove_epic_tests", _SCRIPTS_DIR / "prove_epic_tests.py"
+    )
     items = [f"status={receipt.get('status')} mode={receipt.get('mode')}"]
     items += [
         proof.row_line(row) for row in receipt["rows"] if row["status"] != "PROVEN"
@@ -665,6 +727,31 @@ def human_read_reasons(
     return [code for code, hit in triggers if hit]
 
 
+def _classify_outside_commits(
+    commits: Sequence[Commit], epic_path: str
+) -> tuple[set[str], list[Commit]]:
+    task_commits = {
+        c.sha
+        for c in commits
+        if any(p.startswith(f"{epic_path}/evidence/") for p in c.paths)
+    }
+    outside_commits = [
+        c
+        for c in commits
+        if c.sha not in task_commits
+        and any(not p.startswith(".devtool/") for p in c.paths)
+    ]
+    return task_commits, outside_commits
+
+
+def commits_outside_tasks(root: Path, epic_dir: str, base: str) -> list[dict[str, str]]:
+    """Non-task commits since `base` touching any path outside `.devtool/`."""
+    epic_path = f".devtool/epic/{epic_dir}"
+    commits = load_commits(root, base)
+    _, outside_commits = _classify_outside_commits(commits, epic_path)
+    return [{"sha": c.sha, "short": c.short, "title": c.title} for c in outside_commits]
+
+
 def build_audit(
     root: Path, epic_dir: str, base: str, *, require_proof: bool = False
 ) -> tuple[list[tuple[str, list[str]]], bool, list[str]]:
@@ -682,11 +769,7 @@ def build_audit(
         )
     texts = {path: show(root, "HEAD", path) or "" for path in mirrors}
     commits = load_commits(root, base)
-    task_commits = {
-        c.sha
-        for c in commits
-        if any(p.startswith(f"{epic_path}/evidence/") for p in c.paths)
-    }
+    task_commits, outside_commits = _classify_outside_commits(commits, epic_path)
     merge_base = git_run(root, "merge-base", base, "HEAD").decode().strip()
     evidence: list[str] = []
     legacy: list[str] = []
@@ -712,12 +795,7 @@ def build_audit(
     proof, bad_proof = audit_negative_proof(
         root, epic_dir, merge_base, receipt, require_proof
     )
-    outside = [
-        f"{c.short} {c.title}"
-        for c in commits
-        if c.sha not in task_commits
-        and any(not p.startswith(".devtool/") for p in c.paths)
-    ]
+    outside = [f"{c.short} {c.title}" for c in outside_commits]
     gate5 = [
         f"{Path(path).stem}: {bullet}"
         for path, text in sorted(texts.items())
@@ -764,7 +842,7 @@ def audit_load_bearing(
     root: Path, merge_base: str, commits: list[Commit]
 ) -> tuple[list[str], list[str]]:
     """Items of the `Load-bearing paths` section and the changed load-bearing paths, sorted and unique."""
-    charter_mod: Any = importlib.import_module("design_risks").project_charter_module()
+    charter_mod: Any = design_risks.project_charter_module()
     charter_path: str = charter_mod.CHARTER_PATH
     try:
         head = charter_mod.load_charter(root, "HEAD")
@@ -814,7 +892,9 @@ def audit_red_team_review(
     """The items of the Red-Team Review section and its reason codes; never fails the audit."""
     if not due:
         return ["not due (pre-review)"], []
-    critic: Any = importlib.import_module("critic_review")
+    critic: Any = _load_module_from_path(
+        "critic_review", _SCRIPTS_DIR / "critic_review.py"
+    )
     merge_base = git_run(root, "merge-base", base, "HEAD").decode().strip()
     try:
         line, codes, details = critic.evaluate_review_record(root, epic_dir, merge_base)
@@ -1112,9 +1192,9 @@ def main(argv: list[str] | None = None) -> int:
     with contextlib.suppress(Exception):
         if (root / ".devtool" / "state").is_dir():
             repo_root = Path(__file__).resolve().parents[4]
-            if str(repo_root / "scripts") not in sys.path:
-                sys.path.insert(0, str(repo_root / "scripts"))
-            import _state_envelope
+            _state_envelope = _load_module_from_path(
+                "_state_envelope", repo_root / "scripts" / "_state_envelope.py"
+            )
 
             verdict = "FAIL" if failed else "PASS"
             _state_envelope.update_epic_heartbeat(

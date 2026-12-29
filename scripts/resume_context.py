@@ -3831,7 +3831,10 @@ FIX_PLANNER_SECTIONS = (
     "execution/state trace before and after the proposed fix; for a finding tagged "
     "`[INCOMPLETE_FIX]` or `[NEW_REGRESSION]` also the behaviour at the previous round's SHA, "
     "and a verdict on whether the tag holds), and `## Convergence Options` (ranked options "
-    "with trade-offs and selected path)."
+    "with trade-offs and selected path). "
+    "Is the root cause in product code, the test double, or both? "
+    "Why did earlier tasks' Verification rows not catch it? "
+    "Note: a revert that makes a test pass names a trigger, not a cause."
 )
 
 _BRIEF_ROLE_CONTRACTS: dict[str, tuple[str, str]] = {
