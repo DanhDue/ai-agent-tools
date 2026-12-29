@@ -406,7 +406,7 @@ def test_mlq_hp_02_unified_status_command(tmp_path: Path) -> None:
     assert "41203" in combined_text
     assert "17m" in combined_text or "18m" in combined_text
     assert "27.4" in combined_text
-    assert "20.0" in combined_text
+    assert "10.0" in combined_text
     assert "wait-e" in combined_text
     assert "park-e" in combined_text
     assert "PARKED_READY" in combined_text
@@ -419,7 +419,7 @@ def test_mlq_hp_02_unified_status_command(tmp_path: Path) -> None:
     assert payload["heavy_gate"]["holder"]["epic_slug"] == "active-e"
     assert payload["heavy_gate"]["holder"]["pid"] == 41203
     assert payload["heavy_gate"]["free_disk_gib"] == 27.4
-    assert payload["heavy_gate"]["disk_floor_gib"] == 20.0
+    assert payload["heavy_gate"]["disk_floor_gib"] == 10.0
     assert payload["active_turn"]["epic"] == "active-e"
     assert payload["active_turn"]["state"] == "VERIFYING"
     assert "token" not in payload["active_turn"]

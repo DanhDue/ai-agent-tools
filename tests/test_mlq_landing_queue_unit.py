@@ -931,3 +931,39 @@ def test_handoff_template_and_oss_charter_omit_profile_identifiers() -> None:
     ).read_text(encoding="utf-8")
     assert '"role-2.1-architect"' in package_src
     assert 'charter_data.get("tier") == "oss"' in package_src
+
+
+def test_read_heavy_gate_status_disk_floor_precedence(tmp_path: Path) -> None:
+    import landing_queue as lq  # type: ignore[import-not-found]
+
+    lock_dir = tmp_path / "locks"
+    lock_dir.mkdir()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    # 1. Default single (no live heavy slot, no repo config, no env) -> 10.0 GiB
+    solo = lq.read_heavy_gate_status(lock_dir, repo, env={})
+    assert solo["disk_floor_gib"] == 10.0
+
+    # 2. Concurrent heavy slot held -> 20.0 GiB
+    slot_path = lock_dir / "heavy_quality_slot_1.lock"
+    fd = os.open(slot_path, os.O_CREAT | os.O_RDWR, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        concurrent = lq.read_heavy_gate_status(lock_dir, repo, env={})
+        assert concurrent["disk_floor_gib"] == 20.0
+
+        # 3. Repo check_quality.json gate_min_free_disk_gb overrides auto rule
+        cfg = repo / ".agents" / "quality" / "check_quality.json"
+        cfg.parent.mkdir(parents=True)
+        cfg.write_text(json.dumps({"gate_min_free_disk_gb": 5.0}), encoding="utf-8")
+        per_repo = lq.read_heavy_gate_status(lock_dir, repo, env={})
+        assert per_repo["disk_floor_gib"] == 5.0
+
+        # 4. Env D3NEXUS_GATE_MIN_FREE_DISK_GB overrides repo config
+        env_override = lq.read_heavy_gate_status(
+            lock_dir, repo, env={"D3NEXUS_GATE_MIN_FREE_DISK_GB": "15.0"}
+        )
+        assert env_override["disk_floor_gib"] == 15.0
+    finally:
+        os.close(fd)

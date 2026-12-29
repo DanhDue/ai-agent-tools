@@ -42,7 +42,8 @@ except ImportError:
 
 SCHEMA_VERSION = 1
 HISTORY_CAP = 200
-DEFAULT_DISK_FLOOR_GIB = 20.0
+DEFAULT_DISK_FLOOR_GIB = 10.0
+DEFAULT_DISK_FLOOR_CONCURRENT_GIB = 20.0
 
 SYNCING_TTL_SECONDS = 30 * 60
 VERIFYING_GRACE_SECONDS = 15 * 60
@@ -634,6 +635,34 @@ def _read_memory_pressure_label() -> str:
     return _PRESSURE_LABELS.get(level, f"level-{level}")
 
 
+def _read_repo_disk_floor_gib(repo_root: Path) -> float | None:
+    reg_path = repo_root / ".agents" / "quality" / "check_quality.json"
+    if not reg_path.is_file():
+        return None
+    try:
+        data = json.loads(reg_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    raw = data.get("gate_min_free_disk_gb")
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return None
+    val = float(raw)
+    if val != val or val < 0.0:
+        return None
+    return val
+
+
+def _has_live_heavy_slot(lock_dir: Path) -> bool:
+    if not lock_dir.is_dir():
+        return False
+    for path in sorted(lock_dir.glob("heavy_quality_slot_*.lock")):
+        if _is_lock_held(path):
+            return True
+    return False
+
+
 def read_heavy_gate_status(
     lock_dir: Path,
     repo_root: Path,
@@ -654,7 +683,13 @@ def read_heavy_gate_status(
             )
     disk_floor = _parse_non_neg_float(active_env.get("D3NEXUS_GATE_MIN_FREE_DISK_GB"))
     if disk_floor is None:
-        disk_floor = DEFAULT_DISK_FLOOR_GIB
+        disk_floor = _read_repo_disk_floor_gib(repo_root)
+    if disk_floor is None:
+        disk_floor = (
+            DEFAULT_DISK_FLOOR_CONCURRENT_GIB
+            if _has_live_heavy_slot(lock_dir)
+            else DEFAULT_DISK_FLOOR_GIB
+        )
     return {
         "lock_dir": str(lock_dir),
         "held": held,
