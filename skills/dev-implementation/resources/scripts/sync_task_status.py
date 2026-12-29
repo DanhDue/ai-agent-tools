@@ -43,45 +43,113 @@ from pathlib import Path
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent
 _KIT_SCRIPTS_DIR = Path(__file__).resolve().parents[4] / "scripts"
-if str(_SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(_SCRIPTS_DIR))
-if str(_KIT_SCRIPTS_DIR) not in sys.path:
-    sys.path.append(str(_KIT_SCRIPTS_DIR))
+
+
+def _module_origin_matches(mod: Any, target: Path) -> bool:
+    mod_file = getattr(mod, "__file__", None)
+    if not isinstance(mod_file, str) or not mod_file:
+        return False
+    try:
+        return Path(mod_file).resolve() == target.resolve()
+    except OSError:
+        return False
+
+
+def _load_module_from_path(
+    name: str,
+    module_path: Path,
+    *,
+    search_dirs: Sequence[Path] = (),
+) -> Any:
+    resolved = module_path.resolve()
+    if not resolved.is_file():
+        raise ModuleNotFoundError(f"No module named {name!r}", name=name)
+    existing = sys.modules.get(name)
+    if existing is not None and _module_origin_matches(existing, resolved):
+        return existing
+    added_dirs: list[str] = []
+    for candidate_dir in (resolved.parent, *search_dirs):
+        dir_str = str(candidate_dir.resolve())
+        if dir_str not in sys.path:
+            sys.path.insert(0, dir_str)
+            added_dirs.append(dir_str)
+    try:
+        spec = importlib.util.spec_from_file_location(name, resolved)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"cannot load module {name!r} from {resolved}")
+        mod = importlib.util.module_from_spec(spec)
+        prev = sys.modules.get(name)
+        sys.modules[name] = mod
+        try:
+            spec.loader.exec_module(mod)
+        except Exception:
+            if prev is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = prev
+            raise
+        return mod
+    finally:
+        for dir_str in reversed(added_dirs):
+            while dir_str in sys.path:
+                sys.path.remove(dir_str)
+
 
 _state_envelope: Any
-try:
-    import _state_envelope as _imported_state_envelope  # type: ignore[import-not-found]
-except ImportError:
-    _state_envelope = None
+_state_envelope_path = _KIT_SCRIPTS_DIR / "_state_envelope.py"
+if _state_envelope_path.is_file():
+    try:
+        _state_envelope = _load_module_from_path(
+            "_state_envelope", _state_envelope_path
+        )
+    except ImportError:
+        _state_envelope = None
 else:
-    _state_envelope = _imported_state_envelope
+    _state_envelope = None
 
-from check_bdd_traceability import (
-    COVERS_LINE,
-    FENCE,
-    ID_SHAPE,
-    ID_TOKEN,
-    LEADING_TAG,
-    SCENARIO_LINE,
-    extract_covers_ids,
+_load_module_from_path("_epic_docs", _SCRIPTS_DIR / "_epic_docs.py")
+_load_module_from_path(
+    "_stack_lifecycle_registry", _SCRIPTS_DIR / "_stack_lifecycle_registry.py"
 )
+_load_module_from_path("result_reports", _SCRIPTS_DIR / "result_reports.py")
+_cbt: Any = _load_module_from_path(
+    "check_bdd_traceability", _SCRIPTS_DIR / "check_bdd_traceability.py"
+)
+COVERS_LINE: Any = _cbt.COVERS_LINE
+FENCE: Any = _cbt.FENCE
+ID_SHAPE: Any = _cbt.ID_SHAPE
+ID_TOKEN: Any = _cbt.ID_TOKEN
+LEADING_TAG: Any = _cbt.LEADING_TAG
+SCENARIO_LINE: Any = _cbt.SCENARIO_LINE
+extract_covers_ids: Any = _cbt.extract_covers_ids
 
 _resume_context: Any
-try:
-    import resume_context as _imported_resume_context  # type: ignore[import-not-found]
-except ImportError:
-    _resume_context = None
+_resume_context_path = _KIT_SCRIPTS_DIR / "resume_context.py"
+if _resume_context_path.is_file():
+    try:
+        _resume_context = _load_module_from_path("resume_context", _resume_context_path)
+    except ImportError:
+        _resume_context = None
 else:
-    _resume_context = _imported_resume_context
+    _resume_context = None
 
-try:
-    from _worktree_usage import REVIEW_WORKTREE_MARKER
-except ImportError:
+_worktree_usage_path = _KIT_SCRIPTS_DIR / "_worktree_usage.py"
+if _worktree_usage_path.is_file():
+    try:
+        REVIEW_WORKTREE_MARKER: Any = _load_module_from_path(
+            "_worktree_usage", _worktree_usage_path
+        ).REVIEW_WORKTREE_MARKER
+    except ImportError:
+        REVIEW_WORKTREE_MARKER = ".d3nexus_review_worktree"
+else:
     REVIEW_WORKTREE_MARKER = ".d3nexus_review_worktree"
 
-from _epic_docs import resolve_epic_doc
-from slug_utils import parse_frontmatter, sanitize_slug
-import task_contract as tc
+_ed: Any = _load_module_from_path("_epic_docs", _SCRIPTS_DIR / "_epic_docs.py")
+resolve_epic_doc: Any = _ed.resolve_epic_doc
+_slug_utils: Any = _load_module_from_path("slug_utils", _SCRIPTS_DIR / "slug_utils.py")
+parse_frontmatter: Any = _slug_utils.parse_frontmatter
+sanitize_slug: Any = _slug_utils.sanitize_slug
+tc: Any = _load_module_from_path("task_contract", _SCRIPTS_DIR / "task_contract.py")
 
 TASK_STATUSES = ("backlog", "todo", "in-progress", "review", "done")
 FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n", re.DOTALL)
@@ -1220,7 +1288,7 @@ def archive_all_done_epics(roots: list[Path]) -> list[str]:
 
 def code_epic_dir(root: Path, task_id: str) -> str | None:
     """The epic directory of this checkout's copy of the task when that epic is a code epic, else None."""
-    from task_contract import is_code_epic
+    is_code_epic = tc.is_code_epic
 
     for features in (
         root / ".devtool" / "features",
@@ -1241,12 +1309,10 @@ def code_epic_dir(root: Path, task_id: str) -> str | None:
 
 def done_gate_failures(task_id: str) -> list[str]:
     """Messages refusing `task <id> done` for a code epic's task; empty when the gate does not apply or passes."""
-    from task_contract import (
-        ContractError,
-        evaluate_done_gate,
-        section,
-        unchecked_dod_bullets,
-    )
+    ContractError = tc.ContractError
+    evaluate_done_gate = tc.evaluate_done_gate
+    section = tc.section
+    unchecked_dod_bullets = tc.unchecked_dod_bullets
 
     top = subprocess.run(
         ["git", "rev-parse", "--show-toplevel"],
@@ -2312,10 +2378,11 @@ def _stale_plans(root: Path) -> set[str]:
 
 def _default_base_ref(root: Path) -> tuple[str | None, str | None]:
     """The base branch as the quality gate resolves it, with the registry of `root` if any."""
-    if str(_QUALITY_SCRIPTS_DIR) not in sys.path:
-        sys.path.append(str(_QUALITY_SCRIPTS_DIR))
     try:
-        gate: Any = importlib.import_module("verify_polyglot_registry")
+        gate: Any = _load_module_from_path(
+            "verify_polyglot_registry",
+            _QUALITY_SCRIPTS_DIR / "verify_polyglot_registry.py",
+        )
     except ImportError as error:
         return None, str(error)
     try:

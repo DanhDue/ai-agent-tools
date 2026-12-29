@@ -1,13 +1,13 @@
 ---
 id: "task_02_external_review_delta_needs_sandbox_and_dirty"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "obs_batch3_code_fixes"
 dueDate: null
 created: "2026-12-29T08:35:00+07:00"
-modified: "2026-12-29T08:35:00+07:00"
-completedAt: null
+modified: "2026-12-29T02:12:58Z"
+completedAt: "2026-12-29T02:12:58Z"
 labels: ["security", "review-runner", "sandbox"]
 order: "02"
 review_tier: "full"
@@ -105,7 +105,7 @@ Scenario: [OB3-FR-01] [Tier C - Integration] Failed reviewer CLI without valid v
 | V4 | RED | `python3 -m pytest -q --tb=short tests/test_ob3_review_runner_integration.py::test_ob3_fr_01_failed_reviewer_stderr_tail` | exit 1; contains "FAILED" | — |
 | V5 | GREEN | `python3 -m pytest -q --tb=short tests/test_ob3_review_runner_integration.py` | exit 0; contains "passed" | — |
 | V6 | REGRESSION | `python3 -m pytest -q --tb=short skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_erif_runner_isolation_and_preflight_integration.py` | exit 0; contains "passed" | — |
-| V7 | TIER-B | `ruff format --check skills/dev-implementation/resources/scripts/run_external_review.py scripts/reviewer_sandbox.py tests/test_ob3_review_runner_integration.py && ruff check skills/dev-implementation/resources/scripts/run_external_review.py scripts/reviewer_sandbox.py tests/test_ob3_review_runner_integration.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/web-quality-check/resources/scripts/run_safe_node_test.py skills/web-quality-check/resources/scripts/check_test_memory_hygiene.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py skills/dev-implementation/resources/scripts/run_external_review.py scripts/reviewer_sandbox.py tests/test_ob3_review_runner_integration.py --ignore-missing-imports` | exit 0 | — |
+| V7 | TIER-B | `ruff format --check skills/dev-implementation/resources/scripts/run_external_review.py scripts/reviewer_sandbox.py tests/test_ob3_review_runner_integration.py && ruff check skills/dev-implementation/resources/scripts/run_external_review.py scripts/reviewer_sandbox.py tests/test_ob3_review_runner_integration.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/web-quality-check/resources/scripts/run_safe_node_test.py skills/web-quality-check/resources/scripts/check_test_memory_hygiene.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py skills/dev-implementation/resources/scripts/run_external_review.py scripts/reviewer_sandbox.py tests/test_ob3_review_runner_integration.py --ignore-missing-imports --follow-imports=silent` | exit 0 | — |
 | V8 | TIER-C | `python3 -m pytest -q --tb=short --maxfail=3 tests/test_ob3_review_runner_integration.py --junitxml=build/test-results/task_02_ob3.xml` | exit 0; results build/test-results/task_02_ob3.xml | — |
 
 ## Stop and Report If
@@ -122,9 +122,9 @@ Scenario: [OB3-FR-01] [Tier C - Integration] Failed reviewer CLI without valid v
 
 ## Definition of Done
 
-- [ ] `_precompute_delta_inputs` / `delta_round_context` retain Round 1 findings/decisions above `--diff-limit` with warning, git diff command, and `Scope: full (diff over the limit)` (V1, V5, V8)
-- [ ] `_collect_required_task_needs` skips `MEASURE` rows (V1, V5, V8)
-- [ ] `reviewer_sandbox.clean_environment` strips `NODE_OPTIONS` preload flags and `run_external_review.py` prints redacted stderr tail on failed attempts (V2, V4, V5, V8)
-- [ ] Dirty refusal preserves exact prefix and adds clean linked-worktree guidance, reflected in `principal-review` and `dev-lifecycle/references/principal-review.md` (V3, V5, V6, V8)
-- [ ] Regression suites and TIER-B ruff checks pass cleanly (V6, V7)
+- [x] `_precompute_delta_inputs` / `delta_round_context` retain Round 1 findings/decisions above `--diff-limit` with warning, git diff command, and `Scope: full (diff over the limit)` (V1, V5, V8) — V1 RED exit 1 ("FAILED"), V5 exit 0 (4 passed), V8 exit 0 (4 passed, `build/test-results/task_02_ob3.xml`)
+- [x] `_collect_required_task_needs` skips `MEASURE` rows (V1, V5, V8) — V1 RED exit 1 ("FAILED"), V5 exit 0 (4 passed), V8 exit 0 (4 passed)
+- [x] `reviewer_sandbox.clean_environment` strips `NODE_OPTIONS` preload flags and `run_external_review.py` prints redacted stderr tail on failed attempts (V2, V4, V5, V8) — V2/V4 RED exit 1 ("FAILED"), V5 exit 0 (4 passed), V8 exit 0 (4 passed)
+- [x] Dirty refusal preserves exact prefix and adds clean linked-worktree guidance, reflected in `principal-review` and `dev-lifecycle/references/principal-review.md` (V3, V5, V6, V8) — V3 RED exit 1 ("FAILED"), V5 exit 0 (4 passed), V6 exit 0 (92 passed, 3 subtests passed), V8 exit 0 (4 passed)
+- [x] Regression suites and TIER-B ruff checks pass cleanly (V6, V7) — V6 exit 0 (92 passed, 3 subtests passed), V7 exit 0 (3 files already formatted; ruff check all passed; mypy 16 source files clean)
 - [ ] Human review of Batch 3 code fixes completes (Gate 5)

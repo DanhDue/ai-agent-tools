@@ -19,6 +19,7 @@ or PR is merged. Setting up quality checking ensures that:
   `artifacts` and `key_commands` are optional and the scaffolder never writes the key. Before adding **any** additive manifest key (`capability_cache`, `proof_keep_globs`, `heavy_capabilities`, `test_state_isolation`, `verification_integrity`), grep repo-local validators or strict key whitelists (e.g. `xtask`, `buildSrc`, custom schema tests) so they accept the key first. See the
   [Gate 4 Speed Guide](../quality_check/references/gate4-speed-guide.md).
 - A starter `.agents/quality/standards_catalog.json` (ISO 25010, ISO 27001/27002, OWASP, CWE) is created when absent and never overwritten (even with `--force`).
+- When scaffolding a Python provider that runs `ruff` without `ruff.toml`, `.ruff.toml`, or `[tool.ruff]` in `pyproject.toml`, `scaffold_quality_manifest.py` prints a warning advising you to commit a project `ruff.toml` so lint and format checks do not depend on host config.
 - Code generation agents and developers are constrained by automated quality gates from day one.
 
 ## Platform Detection Heuristics

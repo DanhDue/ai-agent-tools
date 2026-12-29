@@ -16,6 +16,7 @@ import contextlib
 import fnmatch
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -65,6 +66,14 @@ _SECRET_ENDINGS = (
     "DSN",
 )
 _PROFILE_FOLDER = "/antigravity_homes/"
+_NODE_PRELOAD_FLAGS = (
+    "--require",
+    "-r",
+    "--import",
+    "--loader",
+    "--experimental-loader",
+)
+_NODE_PRELOAD_PREFIXES = tuple(f"{flag}=" for flag in _NODE_PRELOAD_FLAGS)
 _SHARED_TMP = "/private/tmp"
 _SHARED_TMPS = (_SHARED_TMP, "/private/var/tmp")
 _TRIAL_SECONDS = 10
@@ -169,20 +178,64 @@ def unavailable_reason() -> str | None:
     return reason
 
 
-def clean_environment(env: Mapping[str, str], cli: str) -> dict[str, str]:
-    """`env` without `SSH_AUTH_SOCK` and without the variables whose name says that they hold a secret.
+def _quote_node_option(token: str) -> str:
+    """Format a `NODE_OPTIONS` token using Node-compatible double quotes when needed."""
 
-    The login variables of `cli` stay, by their exact name.
+    def _escape(value: str) -> str:
+        escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{escaped}"'
+
+    if not token:
+        return '""'
+    if not any(ch.isspace() or ch in ('"', "\\", "'") for ch in token):
+        return token
+    if token.startswith("-") and "=" in token:
+        flag, value = token.split("=", 1)
+        if flag and not any(ch.isspace() or ch in ('"', "\\", "'") for ch in flag):
+            return f"{flag}={_escape(value)}"
+    return _escape(token)
+
+
+def _strip_node_preload_options(raw: str) -> str | None:
+    """Remove preload/loader flags from `NODE_OPTIONS`; return None when empty or malformed."""
+    try:
+        tokens = shlex.split(raw)
+    except ValueError:
+        return None
+    kept: list[str] = []
+    idx = 0
+    while idx < len(tokens):
+        tok = tokens[idx]
+        if tok in _NODE_PRELOAD_FLAGS:
+            idx += 2
+            continue
+        if tok.startswith(_NODE_PRELOAD_PREFIXES):
+            idx += 1
+            continue
+        kept.append(tok)
+        idx += 1
+    return " ".join(_quote_node_option(tok) for tok in kept) if kept else None
+
+
+def clean_environment(env: Mapping[str, str], cli: str) -> dict[str, str]:
+    """`env` without `SSH_AUTH_SOCK`, secret-named variables, or `NODE_OPTIONS` preload flags.
+
+    The login variables of `cli` stay, by their exact name. Safe `NODE_OPTIONS` flags stay.
     """
     login = LOGIN_VARIABLES.get(cli, ())
-    return {
-        name: value
-        for name, value in env.items()
-        if name in login
-        or not (
+    cleaned: dict[str, str] = {}
+    for name, value in env.items():
+        if name not in login and (
             name.upper() == "SSH_AUTH_SOCK" or name.upper().endswith(_SECRET_ENDINGS)
-        )
-    }
+        ):
+            continue
+        if name.upper() == "NODE_OPTIONS":
+            sanitized = _strip_node_preload_options(value)
+            if sanitized is not None:
+                cleaned[name] = sanitized
+            continue
+        cleaned[name] = value
+    return cleaned
 
 
 @contextlib.contextmanager

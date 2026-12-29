@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import hashlib
 import importlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -552,11 +553,61 @@ def check_run(events: list[dict[str, Any]], guides: list[Path]) -> str:
     return ""
 
 
+def _module_origin_matches(mod: Any, target: Path) -> bool:
+    mod_file = getattr(mod, "__file__", None)
+    if not isinstance(mod_file, str) or not mod_file:
+        return False
+    try:
+        return Path(mod_file).resolve() == target.resolve()
+    except OSError:
+        return False
+
+
+def _load_module_from_path(
+    name: str,
+    module_path: Path,
+    *,
+    search_dirs: Sequence[Path] = (),
+) -> Any:
+    resolved = module_path.resolve()
+    if not resolved.is_file():
+        raise ModuleNotFoundError(f"No module named {name!r}", name=name)
+    existing = sys.modules.get(name)
+    if existing is not None and _module_origin_matches(existing, resolved):
+        return existing
+    added_dirs: list[str] = []
+    for candidate_dir in (resolved.parent, *search_dirs):
+        dir_str = str(candidate_dir.resolve())
+        if dir_str not in sys.path:
+            sys.path.insert(0, dir_str)
+            added_dirs.append(dir_str)
+    try:
+        spec = importlib.util.spec_from_file_location(name, resolved)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"cannot load module {name!r} from {resolved}")
+        mod = importlib.util.module_from_spec(spec)
+        prev = sys.modules.get(name)
+        sys.modules[name] = mod
+        try:
+            spec.loader.exec_module(mod)
+        except Exception:
+            if prev is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = prev
+            raise
+        return mod
+    finally:
+        for dir_str in reversed(added_dirs):
+            while dir_str in sys.path:
+                sys.path.remove(dir_str)
+
+
 def _exposure() -> tuple[Any, Any]:
     """The exposure check of the repository and its allowlist."""
-    if str(SCRIPTS) not in sys.path:
-        sys.path.insert(0, str(SCRIPTS))
-    module = importlib.import_module("check_exposure")
+    module = _load_module_from_path(
+        "check_exposure", SCRIPTS / "check_exposure.py", search_dirs=(SCRIPTS,)
+    )
     try:
         return module, module.load_allowlist(module.DEFAULT_ALLOWLIST)
     except ValueError as error:

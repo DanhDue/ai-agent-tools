@@ -15,6 +15,8 @@ from types import ModuleType
 
 import pytest
 
+from _changelog_helper import changelog_entry_for_tokens
+
 KIT_ROOT = Path(__file__).resolve().parent.parent
 BIN = KIT_ROOT / "bin" / "d3nexus"
 VERIFY_SH = KIT_ROOT / "scripts" / "verify.sh"
@@ -346,9 +348,10 @@ def test_lfwh_ec_06_synchronized_docs_stay_within_budgets_and_pass_check_documen
         assert token in readme_text, f"README.md missing {token}"
 
     changelog_text = (KIT_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    heading = "## 1.46.0" if "## 1.46.0" in changelog_text else "## Unreleased"
-    unreleased_section = changelog_text.split(heading, 1)[1].split("\n---", 1)[0]
-    assert "lean_factory_workflow_hardening" in unreleased_section
+    epic_section = changelog_entry_for_tokens(
+        changelog_text, ("lean_factory_workflow_hardening",)
+    )
+    assert "lean_factory_workflow_hardening" in epic_section
 
     doc_check = subprocess.run(
         [sys.executable, str(CHECK_DOCUMENT), *_SYNCHRONIZED_DOCS],

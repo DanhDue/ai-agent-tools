@@ -1,0 +1,271 @@
+{
+  "schema": 1,
+  "task": "task_02_external_review_delta_needs_sandbox_and_dirty",
+  "runs": {
+    "red": {
+      "head": "cb38c4311611a77eb0a7f192a7e760d7582e967f",
+      "tree": "45da86ed3c851c2bd4252ccab804c9921da6572c",
+      "patch_id": "6c7d7439087d7bbc746820a1f820563221b34eac",
+      "started": "2026-12-29T01:53:37Z",
+      "finished": "2026-12-29T01:53:45Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_review_runner_integration.py::test_ob3_hp_02_delta_over_limit_and_measure_needs",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T01:53:37Z",
+          "finished": "2026-12-29T01:53:43Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______________ test_ob3_hp_02_delta_over_limit_and_measure_needs _______________",
+            "tests/test_ob3_review_runner_integration.py:151: in test_ob3_hp_02_delta_over_limit_and_measure_needs",
+            "    assert meta_p.get(\"Scope\") == \"full (diff over the limit)\"",
+            "E   AssertionError: assert None == 'full (diff over the limit)'",
+            "E    +  where None = <built-in method get of dict object at 0x10b6e7a80>('Scope')",
+            "E    +    where <built-in method get of dict object at 0x10b6e7a80> = {}.get",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ob3_review_runner_integration.py::test_ob3_hp_02_delta_over_limit_and_measure_needs",
+            "1 failed in 0.36s"
+          ],
+          "output_sha256": "0e2c4ff0e386f5b80053f702d70af88e62d5920af24a5da6b2a1d886e22eca1f",
+          "test_state_wait_seconds": 5.33,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V2",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_review_runner_integration.py::test_ob3_ec_02_sandbox_strips_node_options_preload",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T01:53:43Z",
+          "finished": "2026-12-29T01:53:43Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______________ test_ob3_ec_02_sandbox_strips_node_options_preload ______________",
+            "tests/test_ob3_review_runner_integration.py:221: in test_ob3_ec_02_sandbox_strips_node_options_preload",
+            "    assert cleaned[\"NODE_OPTIONS\"] == \"--max-old-space-size=4096\"",
+            "E   AssertionError: assert '--require /t...ace-size=4096' == '--max-old-space-size=4096'",
+            "E     ",
+            "E     - --max-old-space-size=4096",
+            "E     + --require /tmp/scratch/preload.cjs --experimental-loader=/tmp/scratch/ldr.mjs --max-old-space-size=4096",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ob3_review_runner_integration.py::test_ob3_ec_02_sandbox_strips_node_options_preload",
+            "1 failed in 0.08s"
+          ],
+          "output_sha256": "07011fb5702586c391bd46aef9fbc694d6e1c72c8b27c6c6f98df3886383d7f1",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_review_runner_integration.py::test_ob3_st_01_dirty_checkout_linked_worktree_hint",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T01:53:43Z",
+          "finished": "2026-12-29T01:53:44Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______________ test_ob3_st_01_dirty_checkout_linked_worktree_hint ______________",
+            "tests/test_ob3_review_runner_integration.py:278: in test_ob3_st_01_dirty_checkout_linked_worktree_hint",
+            "    assert \"clean linked worktree at HEAD\" in err",
+            "E   AssertionError: assert 'clean linked worktree at HEAD' in 'commit or stash your changes before a review:\\n  - ?? notes.tmp\\n'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ob3_review_runner_integration.py::test_ob3_st_01_dirty_checkout_linked_worktree_hint",
+            "1 failed in 0.17s"
+          ],
+          "output_sha256": "3663b89035fedebad6b2dec207eaa312f57dad0156417e6876834b06209ecca9",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_review_runner_integration.py::test_ob3_fr_01_failed_reviewer_stderr_tail",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T01:53:44Z",
+          "finished": "2026-12-29T01:53:44Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "__________________ test_ob3_fr_01_failed_reviewer_stderr_tail __________________",
+            "tests/test_ob3_review_runner_integration.py:312: in test_ob3_fr_01_failed_reviewer_stderr_tail",
+            "    cls = rer.classify_attempt(1, \"\", stderr_text, [], \"claude\")",
+            "          ^^^^^^^^^^^^^^^^^^^^",
+            "E   AttributeError: module 'run_external_review' has no attribute 'classify_attempt'. Did you mean '.classify_review_attempt' instead of '.classify_attempt'?",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ob3_review_runner_integration.py::test_ob3_fr_01_failed_reviewer_stderr_tail",
+            "1 failed in 0.14s"
+          ],
+          "output_sha256": "75bd60b09e548c296424d0754e0c31f72f0f8da741bc53c5f015b300215d27ac",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "a1cc200f042ef654c345f3f81bc07b326686355e",
+      "tree": "52d514670c1e5b0e5b410db2d7e985afeb04c5a8",
+      "patch_id": "15f7b7529902e2cc7396ef65f4a7d27f264a9e80",
+      "started": "2026-12-29T02:07:00Z",
+      "finished": "2026-12-29T02:09:08Z",
+      "rows": [
+        {
+          "id": "V5",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_review_runner_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:07:00Z",
+          "finished": "2026-12-29T02:07:02Z",
+          "output_tail": [
+            "....                                                                     [100%]",
+            "4 passed in 1.95s"
+          ],
+          "output_sha256": "688996788b6dc9e79cfdfa8c74730c3bac3f9d5b1e6676f403ec0cad636f181b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short skills/dev-implementation/resources/scripts/test_run_external_review.py tests/test_erif_runner_isolation_and_preflight_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:07:02Z",
+          "finished": "2026-12-29T02:09:00Z",
+          "output_tail": [
+            "..................................................................... [ 75%]",
+            ".......................                                                  [100%]",
+            "92 passed, 3 subtests passed in 117.51s (0:01:57)"
+          ],
+          "output_sha256": "e8334d2070a399298498ec64f686077a4d3d0e0c453f002a1de2a19bd4522834",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-B",
+          "command": "ruff format --check skills/dev-implementation/resources/scripts/run_external_review.py scripts/reviewer_sandbox.py tests/test_ob3_review_runner_integration.py && ruff check skills/dev-implementation/resources/scripts/run_external_review.py scripts/reviewer_sandbox.py tests/test_ob3_review_runner_integration.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/web-quality-check/resources/scripts/run_safe_node_test.py skills/web-quality-check/resources/scripts/check_test_memory_hygiene.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py skills/dev-implementation/resources/scripts/run_external_review.py scripts/reviewer_sandbox.py tests/test_ob3_review_runner_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:09:00Z",
+          "finished": "2026-12-29T02:09:02Z",
+          "output_tail": [
+            "3 files already formatted",
+            "All checks passed!",
+            "Success: no issues found in 16 source files"
+          ],
+          "output_sha256": "72e2910c8543371452c1bac902bfca4518129e0c8afc87f21750086c3cfed56e",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V8",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ob3_review_runner_integration.py --junitxml=build/test-results/task_02_ob3.xml",
+          "expect": "exit 0; results build/test-results/task_02_ob3.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:09:02Z",
+          "finished": "2026-12-29T02:09:07Z",
+          "output_tail": [
+            "....                                                                     [100%]",
+            "4 passed in 2.47s"
+          ],
+          "output_sha256": "dab51da0e27afee233d9e831ef755e31ee6bd62e66c451d2b0cf3b8e01ca09a7",
+          "test_state_wait_seconds": 1.771,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/task_02_ob3.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 4,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_ob3_hp_02_delta_over_limit_and_measure_needs",
+                  "classname": "tests.test_ob3_review_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ob3_ec_02_sandbox_strips_node_options_preload",
+                  "classname": "tests.test_ob3_review_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ob3_st_01_dirty_checkout_linked_worktree_hint",
+                  "classname": "tests.test_ob3_review_runner_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ob3_fr_01_failed_reviewer_stderr_tail",
+                  "classname": "tests.test_ob3_review_runner_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/reviewer_sandbox.py",
+            "skills/cross-model-review/SKILL.md",
+            "skills/dev-implementation/resources/scripts/run_external_review.py",
+            "skills/dev-lifecycle/references/principal-review.md",
+            "skills/principal-review/SKILL.md",
+            "tests/test_ob3_review_runner_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-29T01:53:45Z",
+      "red_seq": 1,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V5",
+        "V7",
+        "V8"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=2: rerun passed after prior failure (V5, V7, V8); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}

@@ -1,0 +1,200 @@
+{
+  "schema": 1,
+  "task": "task_01_profile_masking_exposure_and_rebind",
+  "runs": {
+    "red": {
+      "head": "a1cc200f042ef654c345f3f81bc07b326686355e",
+      "tree": "592303521c42425c64f592a5b3d6fa3e63498da2",
+      "patch_id": "a7b1a0e46b4de2f93e2ea7d12c83855532515ad0",
+      "started": "2026-12-29T02:07:17Z",
+      "finished": "2026-12-29T02:09:06Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_exposure_and_rebind_integration.py::test_ob3_hp_01_output_tail_masking_and_disposition_rebind",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:07:17Z",
+          "finished": "2026-12-29T02:09:03Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "__________ test_ob3_hp_01_output_tail_masking_and_disposition_rebind ___________",
+            "tests/test_ob3_exposure_and_rebind_integration.py:244: in test_ob3_hp_01_output_tail_masking_and_disposition_rebind",
+            "    assert v1_row[\"output_tail\"] == [expected_masked]",
+            "E   AssertionError: assert ['/tmp/home/a.../session.log'] == ['/tmp/home/a.../session.log']",
+            "E     ",
+            "E     At index 0 diff: '/tmp/home/antigravity_homes/synthprofile/session.log' != '/tmp/home/antigravity_homes/<profile>/session.log'",
+            "E     Use -v to get more diff",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ob3_exposure_and_rebind_integration.py::test_ob3_hp_01_output_tail_masking_and_disposition_rebind",
+            "1 failed in 1.97s"
+          ],
+          "output_sha256": "0b33ee9eea15cd4a1c319557af055727acfbf8777446864ad7fade211f72301f",
+          "test_state_wait_seconds": 103.495,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V2",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_exposure_and_rebind_integration.py::test_ob3_ec_01_check_exposure_diff_scoped_e3",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:09:03Z",
+          "finished": "2026-12-29T02:09:04Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_________________ test_ob3_ec_01_check_exposure_diff_scoped_e3 _________________",
+            "tests/test_ob3_exposure_and_rebind_integration.py:365: in test_ob3_ec_01_check_exposure_diff_scoped_e3",
+            "    assert path_only_rc == 0, path_only_run.stdout + path_only_run.stderr",
+            "E   AssertionError: usage: check-exposure [-h] [--root ROOT] [--allowlist ALLOWLIST] [--mirrors]",
+            "E     check-exposure: error: unrecognized arguments: --staged",
+            "E     ",
+            "E   assert 2 == 0",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ob3_exposure_and_rebind_integration.py::test_ob3_ec_01_check_exposure_diff_scoped_e3",
+            "1 failed in 1.25s"
+          ],
+          "output_sha256": "4f113ed66dfc7c4fa57220de5b696800a885a46ce3e5d9f7fd2fa185db5f4a5c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 2
+    },
+    "verify": {
+      "head": "a1cc200f042ef654c345f3f81bc07b326686355e",
+      "tree": "76363f27a860d23217d9e3a95a9cf191ab9beabf",
+      "patch_id": "3e8ceb468861e935f70f883d50f73eee1c3a5863",
+      "started": "2026-12-29T02:09:15Z",
+      "finished": "2026-12-29T02:09:41Z",
+      "rows": [
+        {
+          "id": "V3",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_exposure_and_rebind_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:09:15Z",
+          "finished": "2026-12-29T02:09:17Z",
+          "output_tail": [
+            "..                                                                       [100%]",
+            "2 passed in 2.41s"
+          ],
+          "output_sha256": "1170b3d5c70d9260205a413d7825ab07bf1510f92d0d8e9a4532458b4fd609d4",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short tests/test_aeh_check_exposure_integration.py skills/dev-implementation/resources/scripts/test_run_task_checks.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:09:17Z",
+          "finished": "2026-12-29T02:09:37Z",
+          "output_tail": [
+            ".............................................. [ 76%]",
+            "..............                                                           [100%]",
+            "60 passed, 26 subtests passed in 19.72s"
+          ],
+          "output_sha256": "da85e2c85621f56fa6f32d4288fb13483e9397831af601ba61e6db49d180c03d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff format --check scripts/check_exposure.py skills/dev-implementation/resources/scripts/run_task_checks.py skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_ob3_exposure_and_rebind_integration.py && ruff check scripts/check_exposure.py skills/dev-implementation/resources/scripts/run_task_checks.py skills/quality_check/resources/scripts/verify_polyglot_registry.py tests/test_ob3_exposure_and_rebind_integration.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/web-quality-check/resources/scripts/run_safe_node_test.py skills/web-quality-check/resources/scripts/check_test_memory_hygiene.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py scripts/check_exposure.py skills/dev-implementation/resources/scripts/run_task_checks.py tests/test_ob3_exposure_and_rebind_integration.py --ignore-missing-imports",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:09:37Z",
+          "finished": "2026-12-29T02:09:38Z",
+          "output_tail": [
+            "4 files already formatted",
+            "All checks passed!",
+            "Success: no issues found in 16 source files"
+          ],
+          "output_sha256": "41401ab28abf7d245f1aeb1a7eaa2b3ef11c1d35d320f18556dded4ec32fd935",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ob3_exposure_and_rebind_integration.py --junitxml=build/test-results/task_01_ob3.xml",
+          "expect": "exit 0; results build/test-results/task_01_ob3.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:09:38Z",
+          "finished": "2026-12-29T02:09:40Z",
+          "output_tail": [
+            "..                                                                       [100%]",
+            "2 passed in 2.18s"
+          ],
+          "output_sha256": "48d7720e36fa73d4466ba56d46a9bf3512f01f395e9e35759d2821e14d0b4299",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/task_01_ob3.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 2,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_ob3_hp_01_output_tail_masking_and_disposition_rebind",
+                  "classname": "tests.test_ob3_exposure_and_rebind_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ob3_ec_01_check_exposure_diff_scoped_e3",
+                  "classname": "tests.test_ob3_exposure_and_rebind_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/check_exposure.py",
+            "skills/dev-implementation/resources/scripts/run_task_checks.py",
+            "skills/quality_check/resources/scripts/verify_polyglot_registry.py",
+            "tests/test_ob3_exposure_and_rebind_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-29T02:09:06Z",
+      "red_seq": 2
+    }
+  }
+}

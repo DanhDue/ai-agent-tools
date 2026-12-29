@@ -88,6 +88,7 @@ For any multi-step state-changing shell sequence (git add/commit chains, pool tr
 
 `dev_config.py dispatch` and `dispatch-wave` print the `status` of each worker; a run that did not succeed exits `1` (`2` for quota). Read `status`, then `reason`, then `scope` and `scope_note`, and never judge a worker by its exit code alone.
 
+- **`auth_expired`** (exit `1`, OAuth/CLI login expired on `stdout` or `stderr`): stop immediately with no automatic retry or rotation and run the login command hint in `reason` (e.g., `claude auth login`, `codex login`, `kiro-cli login`, or `agy auth`). Checkpoint `model_unavailable`, record `--pending-decision`, and stop — substituting an in-session subagent is NOT permitted without explicit Role 1.0 approval.
 - **`no_output` of a read-only role** (`task-reviewer`, `fix-planner`): dispatch that role once more with the same brief; never the implementer. A second `no_output` is a blocker.
 - **`no_output` of a worker in write mode**: inspect the slot; no automatic retry, because the worker may have changed files.
 - **`no_summary`** (a `--require-json` dispatch whose answer holds no JSON object): read the report in the log and judge from it; do not run the worker again for the missing JSON alone.

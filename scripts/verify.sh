@@ -171,8 +171,27 @@ sys.exit(bad)
 PY
 }
 
+md_heading_anchor_py() {
+cat <<'PY'
+def anchor(h):
+    h = h.lower(); h = re.sub(r'[^\w\s-]', '', h); return '#' + h.replace(' ', '-')
+
+def md_headings(text, min_level=2):
+    fence = False
+    heads = []
+    pat = re.compile(rf'^#{{{min_level},6}} ')
+    for ln in text.split("\n"):
+        if ln.startswith("```"):
+            fence = not fence
+            continue
+        if not fence and pat.match(ln):
+            heads.append(anchor(re.sub(r'^#+ ', '', ln).rstrip()).lower())
+    return heads
+PY
+}
+
 sec_3() {
-python3 - <<'PY' || FAILED=1
+{ md_heading_anchor_py; cat <<'PY'; } | python3 - || FAILED=1
 import pathlib, re, sys
 bad = 0
 targets = list(pathlib.Path("skills").glob("*/SKILL.md")) \
@@ -180,6 +199,7 @@ targets = list(pathlib.Path("skills").glob("*/SKILL.md")) \
         + list(pathlib.Path("rules").glob("*.md")) \
         + [pathlib.Path("README.md"), pathlib.Path("CLAUDE.md"), pathlib.Path("CHANGELOG.md")]
 targets = sorted(set(targets))
+heads_cache = {}
 def strip_fences(s):
     s = re.sub(r'```.*?```', '', s, flags=re.S)
     return re.sub(r'`[^`\n]*`', '', s)
@@ -187,28 +207,32 @@ def strip_fences(s):
 for p in targets:
     if not p.exists():
         continue
-    for link in re.findall(r'\]\(([^)#][^)]*)\)', strip_fences(p.read_text())):
+    for link in re.findall(r'\]\(([^)#][^)]*)\)', strip_fences(p.read_text(encoding="utf-8"))):
         if link.startswith(("http://", "https://", "mailto:")) or "<" in link:
             continue
-        if not (p.parent / link.split('#')[0]).exists():
+        rel_path, sep, fragment = link.partition("#")
+        target = p.parent / rel_path
+        if not target.exists():
             print(f"  FAIL {p} -> {link}"); bad = 1
+            continue
+        if sep and fragment and target.suffix.lower() == ".md" and target.is_file():
+            resolved = target.resolve()
+            if resolved not in heads_cache:
+                heads_cache[resolved] = set(md_headings(target.read_text(encoding="utf-8"), min_level=1))
+            if ("#" + fragment.lower()) not in heads_cache[resolved]:
+                print(f"  FAIL {p} -> {link} (missing anchor #{fragment})"); bad = 1
 print(f"  checked {len(targets)} files")
 sys.exit(bad)
 PY
 }
 
 sec_4() {
-python3 - <<'PY' || FAILED=1
+{ md_heading_anchor_py; cat <<'PY'; } | python3 - || FAILED=1
 import pathlib, re, sys
-def anchor(h):
-    h = h.lower(); h = re.sub(r'[^\w\s-]', '', h); return '#' + h.replace(' ', '-')
 bad = 0
 for p in sorted(pathlib.Path("skills").glob("*/SKILL.md")) + [pathlib.Path("README.md")]:
-    s = p.read_text(); fence = False; heads = []
-    for ln in s.split("\n"):
-        if ln.startswith("```"): fence = not fence; continue
-        if not fence and re.match(r'^#{2,6} ', ln):
-            heads.append(anchor(re.sub(r'^#+ ', '', ln).rstrip()))
+    s = p.read_text(encoding="utf-8")
+    heads = md_headings(s, min_level=2)
     for link in re.findall(r'\]\((#[^)]+)\)', s):
         if link.lower() not in heads:
             print(f"  FAIL {p} -> {link}"); bad = 1
@@ -1014,6 +1038,14 @@ SUITES = [
 
     # 72. Batch 2 Observations: Documentation and Skill Hygiene suites
     ("72", "pytest", "tests/test_ob2_docs_hygiene_integration.py", 5, True),
+
+    # 73. Batch 3 Observations: Targeted Code Fixes suites
+    ("73", "pytest", "tests/test_ob3_exposure_and_rebind_integration.py", 20, False),
+    ("73", "pytest", "tests/test_ob3_review_runner_integration.py", 20, False),
+    ("73", "pytest", "tests/test_ob3_dispatch_auth_and_memory_integration.py", 20, False),
+    ("73", "pytest", "tests/test_ob3_lifecycle_and_companion_integration.py", 20, False),
+    ("73", "pytest", "tests/test_ob3_task_checks_and_sweep_integration.py", 20, False),
+    ("73", "pytest", "tests/test_ob3_quality_and_changelog_integration.py", 20, True),
 ]
 
 active_suites = [

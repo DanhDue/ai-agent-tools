@@ -1,0 +1,245 @@
+{
+  "schema": 1,
+  "task": "task_04_companion_contracts_backpressure_and_runner_quota",
+  "runs": {
+    "red": {
+      "head": "dfcc190f2d99b37a2220a5f29779adae00c38147",
+      "tree": "aa6299d05fed41491b025fe6fbacd1db0bf5514d",
+      "patch_id": "5413f3291d0865e9e77c827c00fec80ce38902c9",
+      "started": "2026-12-29T02:45:44Z",
+      "finished": "2026-12-29T02:45:46Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_lifecycle_and_companion_integration.py::test_ob3_hp_04_companion_prereq_and_gate5_landed",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:45:44Z",
+          "finished": "2026-12-29T02:45:44Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_______________ test_ob3_hp_04_companion_prereq_and_gate5_landed _______________",
+            "tests/test_ob3_lifecycle_and_companion_integration.py:210: in test_ob3_hp_04_companion_prereq_and_gate5_landed",
+            "    assert helper_payload.get(\"choice\") == \"alpha\"",
+            "E   AssertionError: assert None == 'alpha'",
+            "E    +  where None = <built-in method get of dict object at 0x1064ad300>('choice')",
+            "E    +    where <built-in method get of dict object at 0x1064ad300> = {'type': 'choice', 'value': 'alpha', 'timestamp': 1798512344832}.get",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ob3_lifecycle_and_companion_integration.py::test_ob3_hp_04_companion_prereq_and_gate5_landed",
+            "1 failed in 0.19s"
+          ],
+          "output_sha256": "4eb777645d3a4c8a6e9bd773b2b53f404962ab7041ed1e377a8d8ec69907162a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V2",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_lifecycle_and_companion_integration.py::test_ob3_ec_03_back_pressure_reason_without_hld_or_gate5",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:45:44Z",
+          "finished": "2026-12-29T02:45:45Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___________ test_ob3_ec_03_back_pressure_reason_without_hld_or_gate5 ___________",
+            "tests/test_ob3_lifecycle_and_companion_integration.py:418: in test_ob3_ec_03_back_pressure_reason_without_hld_or_gate5",
+            "    assert f\"{slug} (no HLD, no Gate 5 row)\" in res.stderr",
+            "E   AssertionError: assert 'non_landing (no HLD, no Gate 5 row)' in ''",
+            "E    +  where '' = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/<profile>/ai-agent-to...limit=3 tier=oss epics=non_landing,option_pr,plain_missing,reopened,revoked_g5,tied_earlier release=none\\n', stderr='').stderr",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ob3_lifecycle_and_companion_integration.py::test_ob3_ec_03_back_pressure_reason_without_hld_or_gate5",
+            "1 failed in 0.45s"
+          ],
+          "output_sha256": "92062ca5d9906a8b57aea3787323a14a6d13526a1f2ef032684ac6ad70cfdbc9",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_lifecycle_and_companion_integration.py::test_ob3_st_02_quota_gate_no_redirect_stdout_race",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:45:45Z",
+          "finished": "2026-12-29T02:45:46Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______________ test_ob3_st_02_quota_gate_no_redirect_stdout_race _______________",
+            "tests/test_ob3_lifecycle_and_companion_integration.py:460: in test_ob3_st_02_quota_gate_no_redirect_stdout_race",
+            "    assert \"redirect_stdout\" not in invoke_src",
+            "E   AssertionError: assert 'redirect_stdout' not in '    def _in...getvalue()\\n'",
+            "E     ",
+            "E     'redirect_stdout' is contained here:",
+            "E       ontextlib.redirect_stdout(buf):",
+            "E                   if accepts_pos:",
+            "E                       raw_res = gate_fn(self.root, **kwargs)",
+            "E                   else:",
+            "E                       raw_res = gate_fn(**kwargs)",
+            "E               return raw_res, buf.getvalue()",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ob3_lifecycle_and_companion_integration.py::test_ob3_st_02_quota_gate_no_redirect_stdout_race",
+            "1 failed in 0.33s"
+          ],
+          "output_sha256": "73cbe2f867a7e0daa99eaf3c8a9a80e5e55f801f3e25d154493ba69712b33913",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "dfcc190f2d99b37a2220a5f29779adae00c38147",
+      "tree": "63b6307a3de8ffc0cb068a1fe26e374dee6c826e",
+      "patch_id": "aadb0ec14a57212562716fcdeb26671239631a6f",
+      "started": "2026-12-29T02:57:33Z",
+      "finished": "2026-12-29T02:58:31Z",
+      "rows": [
+        {
+          "id": "V4",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_lifecycle_and_companion_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:57:33Z",
+          "finished": "2026-12-29T02:57:36Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 2.17s"
+          ],
+          "output_sha256": "d7dfafad828fa07f636c8cbb08cf07f132483022efd364494f74aef28c8a3b56",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short skills/dev-implementation/resources/scripts/test_check_task_contract.py tests/test_pcb_back_pressure_integration.py tests/test_lifecycle_runner.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:57:36Z",
+          "finished": "2026-12-29T02:58:27Z",
+          "output_tail": [
+            "........................................................................ [ 57%]",
+            "......................................................                   [100%]",
+            "126 passed in 51.29s"
+          ],
+          "output_sha256": "efb8cded0bfff44a3753884a49c5e1db6d3bce856b5c9b9506c5d956c0e7d9f8",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-B",
+          "command": "node --check skills/dev-brainstorming/scripts/helper.js && node --check skills/dev-brainstorming/scripts/server.cjs && ruff format --check skills/dev-implementation/resources/scripts/check_task_contract.py scripts/back_pressure.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_ob3_lifecycle_and_companion_integration.py && ruff check skills/dev-implementation/resources/scripts/check_task_contract.py scripts/back_pressure.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_ob3_lifecycle_and_companion_integration.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/web-quality-check/resources/scripts/run_safe_node_test.py skills/web-quality-check/resources/scripts/check_test_memory_hygiene.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py skills/dev-implementation/resources/scripts/check_task_contract.py scripts/back_pressure.py skills/dev-lifecycle/resources/scripts/lifecycle_runner.py tests/test_ob3_lifecycle_and_companion_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:58:27Z",
+          "finished": "2026-12-29T02:58:28Z",
+          "output_tail": [
+            "4 files already formatted",
+            "All checks passed!",
+            "Success: no issues found in 17 source files"
+          ],
+          "output_sha256": "1ffc24a6417a02ebd6c6a364793bd5e06e57a10e49aa7353dad05e9c5d044c84",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ob3_lifecycle_and_companion_integration.py --junitxml=build/test-results/task_04_ob3.xml",
+          "expect": "exit 0; results build/test-results/task_04_ob3.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:58:28Z",
+          "finished": "2026-12-29T02:58:30Z",
+          "output_tail": [
+            "...                                                                      [100%]",
+            "3 passed in 2.07s"
+          ],
+          "output_sha256": "c72ff6def760245306364fbb4a092dcafb2bdd7d7f72ad477336d8391647b442",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/task_04_ob3.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 3,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_ob3_hp_04_companion_prereq_and_gate5_landed",
+                  "classname": "tests.test_ob3_lifecycle_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ob3_ec_03_back_pressure_reason_without_hld_or_gate5",
+                  "classname": "tests.test_ob3_lifecycle_and_companion_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ob3_st_02_quota_gate_no_redirect_stdout_race",
+                  "classname": "tests.test_ob3_lifecycle_and_companion_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/back_pressure.py",
+            "skills/dev-brainstorming/scripts/helper.js",
+            "skills/dev-brainstorming/scripts/server.cjs",
+            "skills/dev-implementation/resources/scripts/check_task_contract.py",
+            "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
+            "tests/test_ob3_lifecycle_and_companion_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-29T02:45:46Z",
+      "red_seq": 1,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V4",
+        "V5",
+        "V7"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=1: rerun passed after prior failure (V4, V5, V7); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}

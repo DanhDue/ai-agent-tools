@@ -3,7 +3,7 @@
 ## Meta Data
 
 - **Epic**: `obs_batch3_code_fixes`
-- **Status**: Packaged (2026-12-29)
+- **Status**: Done
 - **PIC**: role-2.1-architect (host profile identifier omitted per session privacy rules)
 - **Change kind**: feature
 - **Design model**: gemini-4-neon-medium
@@ -148,4 +148,4 @@ All 17 BDD scenarios in [bdd_scenarios.md](bdd_scenarios.md) (`OB3-HP-01`..`OB3-
 
 ## Spec Errata
 
-None yet.
+- **[SE-01] Condition 5 Pre-Existing Test Alignment**: Authorized narrow (amend) updates to tests/test_tpdr_done_gate_and_scope_integration.py (L871-L892) and tests/test_gpr_evidence_rules_integration.py (L174) so their Condition 5 rejection cases touch task Allowed files under the #2544 / OB3-HP-05 ancestor exemption rule.
