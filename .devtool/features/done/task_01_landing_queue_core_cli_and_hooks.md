@@ -1,13 +1,13 @@
 ---
 id: "task_01_landing_queue_core_cli_and_hooks"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "multi-epic-landing-queue"
 dueDate: null
 created: "2026-12-29T15:45:00+07:00"
-modified: "2026-12-29T15:45:00+07:00"
-completedAt: null
+modified: "2026-12-29T12:00:52Z"
+completedAt: "2026-12-29T12:00:52Z"
 labels: ["architecture", "concurrency", "tooling"]
 order: "01"
 review_tier: "full"
@@ -17,9 +17,9 @@ review_tier: "full"
 
 ## Epic Reference
 
-- **HLD**: [multi_epic_landing_queue.md](../epic/multi_epic_landing_queue/multi_epic_landing_queue.md)
-- **Source Spec**: [2026-12-29-multi-epic-landing-queue-design.md](../epic/multi_epic_landing_queue/2026-12-29-multi-epic-landing-queue-design.md)
-- **BDD Suite**: [bdd_scenarios.md](../epic/multi_epic_landing_queue/bdd_scenarios.md)
+- **HLD**: [multi_epic_landing_queue.md](../../epic/multi_epic_landing_queue/multi_epic_landing_queue.md)
+- **Source Spec**: [2026-12-29-multi-epic-landing-queue-design.md](../../epic/multi_epic_landing_queue/2026-12-29-multi-epic-landing-queue-design.md)
+- **BDD Suite**: [bdd_scenarios.md](../../epic/multi_epic_landing_queue/bdd_scenarios.md)
 - **LCD**: `LCD-1`
 
 ## Requirement Analysis
@@ -149,9 +149,9 @@ Scenario: [MLQ-FR-01] [Tier C - Integration] reorder requires owner confirmation
 
 ## Definition of Done
 
-- [ ] `scripts/landing_queue.py` and `bin/d3nexus` implement queue persistence under `<git-common-dir>`, TTLs (`55 min` `AWAITING_OWNER`), `PARKED_READY` resume, `pins/`, `status --all-repos`, and `reorder` with confirmation guard (V1, V2, V3, V6)
-- [ ] Deterministic overlap-only Ordering Advisor (`advise`) matches exact tie-break tuple, short-circuits on non-overlapping queues, rejects cycles, and never mutates `state.json` (V1, V3)
-- [ ] Opt-in chained `pre-commit` / `pre-merge-commit` hook blocks unauthorized base-branch commits/merges and uninstalls cleanly preserving pre-existing hooks (V3, V6)
-- [ ] Exposure checks confirm zero emails, profile names, or leaked tokens and `state.json` mode `0o600` (V3)
-- [ ] `REGRESSION` and `TIER-B` (`ruff format --check`, `ruff check`, `mypy`) pass cleanly (V4, V5)
+- [x] `scripts/landing_queue.py` and `bin/d3nexus` implement queue persistence under `<git-common-dir>`, TTLs (`55 min` `AWAITING_OWNER`), `PARKED_READY` resume, `pins/`, `status --all-repos`, and `reorder` with confirmation guard (V1, V2, V3, V6) — V1/V2 RED exit 1; V3 exit 0, 18 passed; V6 exit 0, 10 passed (`build/test-results/task_01_mlq.xml`)
+- [x] Deterministic overlap-only Ordering Advisor (`advise`) matches exact tie-break tuple, short-circuits on non-overlapping queues, rejects cycles, and never mutates `state.json` (V1, V3) — V1 RED exit 1; V3 exit 0, 18 passed
+- [x] Opt-in chained `pre-commit` / `pre-merge-commit` hook blocks unauthorized base-branch commits/merges and uninstalls cleanly preserving pre-existing hooks (V3, V6) — V3 exit 0, 18 passed; V6 exit 0, 10 passed
+- [x] Exposure checks confirm zero emails, profile names, or leaked tokens and `state.json` mode `0o600` (V3) — V3 exit 0, 18 passed
+- [x] `REGRESSION` and `TIER-B` (`ruff format --check`, `ruff check`, `mypy`) pass cleanly (V4, V5) — V4 exit 0, 25 passed; V5 exit 0, 3 files formatted, ruff & mypy 0 issues
 - [ ] Human review of `task_01` diff completes (Gate 5)

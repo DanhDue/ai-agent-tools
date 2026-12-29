@@ -32,6 +32,7 @@ SUBCOMMANDS: dict[str, str] = {
     "heavy-run": "scripts/heavy_run.py",
     "integrate": "skills/finishing-a-development-branch/resources/scripts/integrate_branch.py",
     "keychain-rotate": "scripts/keychain_rotate.py",
+    "landing-queue": "scripts/landing_queue.py",
     "lifecycle-runner": "skills/dev-lifecycle/resources/scripts/lifecycle_runner.py",
     "obs-check": "scripts/observation_log_tools.py",
     "obs-close": "scripts/observation_log_tools.py",
