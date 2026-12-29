@@ -1,0 +1,193 @@
+{
+  "schema": 1,
+  "task": "task_08_verify_sh_registration_and_e2e_acceptance",
+  "runs": {
+    "red": {
+      "head": "e9b78b665de0dfab1ea734989971fa10035a3ac1",
+      "tree": "75c305b4bc241771023366fe834f381bb75516a8",
+      "patch_id": "79b390ebb5f51eea1882686cbf7a5a783bd714e6",
+      "started": "2026-12-29T12:53:21Z",
+      "finished": "2026-12-29T12:53:22Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_end_to_end_acceptance_integration.py::test_mlq_hp_09_multi_epic_full_lifecycle",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:53:21Z",
+          "finished": "2026-12-29T12:53:21Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "___________________ test_mlq_hp_09_multi_epic_full_lifecycle ___________________",
+            "tests/test_mlq_end_to_end_acceptance_integration.py:290: in test_mlq_hp_09_multi_epic_full_lifecycle",
+            "    _assert_verify_sh_section_74()",
+            "tests/test_mlq_end_to_end_acceptance_integration.py:93: in _assert_verify_sh_section_74",
+            "    assert \"# 74. Multi-Epic Verification Turn and Landing Queue suites\" in text, (",
+            "E   AssertionError: scripts/verify.sh is missing section # 74 header",
+            "E   assert '# 74. Multi-Epic Verification Turn and Landing Queue suites' in '#!/usr/bin/env bash\\n# Pre-release checks for the agent kit. Run before publishing — a broken skill\\n# propagates to ...; then\\n  echo \"PASS — safe to publish\"\\nelse\\n  echo \"FAILED — fix the above before publishing\"\\nfi\\nexit \"$FAILED\"\\n'",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mlq_end_to_end_acceptance_integration.py::test_mlq_hp_09_multi_epic_full_lifecycle",
+            "1 failed in 0.05s"
+          ],
+          "output_sha256": "33228efe811a3e1f6d5d69cdd197205a7f5e5798122fd245f64906047107628b",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 2
+    },
+    "verify": {
+      "head": "e9b78b665de0dfab1ea734989971fa10035a3ac1",
+      "tree": "dc1ee6fd9ea066fb1a0f9234efac90cdecfb29a2",
+      "patch_id": "a073d4dfd50baaaf855de2aebdf79d6811cc2e23",
+      "started": "2026-12-29T12:54:50Z",
+      "finished": "2026-12-29T12:55:23Z",
+      "rows": [
+        {
+          "id": "V2",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_end_to_end_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:54:50Z",
+          "finished": "2026-12-29T12:54:59Z",
+          "output_tail": [
+            "..                                                                       [100%]",
+            "2 passed in 8.22s"
+          ],
+          "output_sha256": "9bf6c37d1da10176d5834364a364c6dcc8a0294b9cffa4371342340a6fd8d29d",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short tests/test_asdl_sync_contracts_integration.py tests/test_v142_review_contracts_and_title.py tests/test_lte_skill_mass.py && env VERIFY_SH_ACTIVE=1 python3 -m pytest -q --tb=short tests/test_ohk_docs_and_acceptance.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:54:59Z",
+          "finished": "2026-12-29T12:55:11Z",
+          "output_tail": [
+            "...................                                                      [100%]",
+            "19 passed in 11.57s",
+            "......                                                                   [100%]",
+            "6 passed in 0.36s"
+          ],
+          "output_sha256": "59747c723281ca2a49cec8c8beb09ac1ecb10275747b88695b44227327670533",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "TIER-B",
+          "command": "ruff format --check tests/test_mlq_end_to_end_acceptance_integration.py && ruff check tests/test_mlq_end_to_end_acceptance_integration.py && mypy --ignore-missing-imports tests/test_mlq_end_to_end_acceptance_integration.py && bash -n scripts/verify.sh && python3 \"$D3NEXUS_KIT/skills/dev-implementation/resources/scripts/check_bdd_traceability.py\" plan --scenarios .devtool/epic/multi_epic_landing_queue/bdd_scenarios.md --tasks .devtool/epic/multi_epic_landing_queue/task_*.md && python3 scripts/check_exposure.py --base main",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:55:11Z",
+          "finished": "2026-12-29T12:55:11Z",
+          "output_tail": [
+            "MLQ-HP-08    task_06_impact_analysis_base_mode_and_hot_docs.md",
+            "MLQ-HP-09    task_08_verify_sh_registration_and_e2e_acceptance.md",
+            "MLQ-EC-01    task_01_landing_queue_core_cli_and_hooks.md",
+            "MLQ-EC-02    task_01_landing_queue_core_cli_and_hooks.md",
+            "MLQ-EC-03    task_02_heavy_gate_turn_and_disk_preflight.md",
+            "MLQ-EC-04    task_03_verify_runner_pin_mode_and_cache_diag.md",
+            "MLQ-EC-05    task_04_integrate_branch_turn_enforcement.md",
+            "MLQ-EC-06    task_05_sync_contracts_two_phase_and_guards.md",
+            "MLQ-EC-07    task_06_impact_analysis_base_mode_and_hot_docs.md",
+            "MLQ-ST-01    task_01_landing_queue_core_cli_and_hooks.md",
+            "MLQ-ST-02    task_01_landing_queue_core_cli_and_hooks.md",
+            "MLQ-ST-03    task_03_verify_runner_pin_mode_and_cache_diag.md",
+            "MLQ-ST-04    task_03_verify_runner_pin_mode_and_cache_diag.md",
+            "MLQ-AR-01    task_01_landing_queue_core_cli_and_hooks.md",
+            "MLQ-AR-02    task_01_landing_queue_core_cli_and_hooks.md",
+            "MLQ-AR-03    task_03_verify_runner_pin_mode_and_cache_diag.md",
+            "MLQ-AR-04    task_04_integrate_branch_turn_enforcement.md",
+            "MLQ-AR-05    task_05_sync_contracts_two_phase_and_guards.md",
+            "MLQ-FR-01    task_01_landing_queue_core_cli_and_hooks.md",
+            "MLQ-FR-02    task_02_heavy_gate_turn_and_disk_preflight.md",
+            "MLQ-FR-03    task_03_verify_runner_pin_mode_and_cache_diag.md",
+            "MLQ-FR-04    task_04_integrate_branch_turn_enforcement.md",
+            "MLQ-FR-05    task_07_skills_and_references_updates.md",
+            "Result: 30/30 covered — PASS",
+            "check-exposure: ok (58 files)"
+          ],
+          "output_sha256": "be6d9ce72eed1bfd335beacb045e3a0fb6c7d68e1f7f6a59f5685b4632f2147b",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mlq_end_to_end_acceptance_integration.py --junitxml=build/test-results/task_08_mlq.xml",
+          "expect": "exit 0; results build/test-results/task_08_mlq.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T12:55:11Z",
+          "finished": "2026-12-29T12:55:21Z",
+          "output_tail": [
+            "..                                                                       [100%]",
+            "2 passed in 9.45s"
+          ],
+          "output_sha256": "b83bd918a95fcbadee50012b7be567eb9477c6363f3a888985ebd44aa91c0811",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/task_08_mlq.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 1,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_mlq_hp_09_multi_epic_full_lifecycle",
+                  "classname": "tests.test_mlq_end_to_end_acceptance_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/verify.sh",
+            "tests/test_mlq_end_to_end_acceptance_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-29T12:53:22Z",
+      "red_seq": 2,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V2",
+        "V5"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=1: rerun passed after prior failure (V2, V5); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}
