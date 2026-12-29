@@ -173,7 +173,10 @@ def test_gpr_st_02_a_contract_acknowledgement_between_red_and_verify_keeps_the_r
         ),
         (
             "with_source",
-            {CONTRACT_SYNC: ACKNOWLEDGEMENT, "src/other.py": "OTHER = 1\n"},
+            {
+                CONTRACT_SYNC: ACKNOWLEDGEMENT,
+                "src/app.py": "def compute() -> int:\n    return 99\n",
+            },
             False,
         ),
     )

@@ -873,7 +873,18 @@ def test_condition_5_rejects_altered_red_row_and_src_to_devtool_rename(
 
     # (b) Commit renames src/extra.py -> .devtool/epic/demo/extra.py (must be caught via --no-renames).
     repo_b, mirror_b, features_b = _build_code_task_repo(tmp_path, "rename_escape")
-    support.commit(repo_b, "[DEMO] Add src/extra.py", {"src/extra.py": "X = 1\n"})
+    updated_b = mirror_b.read_text(encoding="utf-8").replace(
+        "- `src/app.py`\n", "- `src/app.py`\n- `src/extra.py`\n", 1
+    )
+    support.commit(
+        repo_b,
+        "[DEMO] Add src/extra.py",
+        {
+            "src/extra.py": "X = 1\n",
+            f"{EPIC}/task_01_code.md": updated_b,
+            ".devtool/features/task_01_code.md": updated_b,
+        },
+    )
     assert (
         _run_script(
             tmp_path, "run_task_checks", "red", str(mirror_b), cwd=repo_b

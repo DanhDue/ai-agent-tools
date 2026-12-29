@@ -65,6 +65,8 @@ def _load_module_from_path(
     search_dirs: Sequence[Path] = (),
 ) -> Any:
     resolved = module_path.resolve()
+    if not resolved.is_file():
+        raise ModuleNotFoundError(f"No module named {name!r}", name=name)
     existing = sys.modules.get(name)
     if existing is not None and _module_origin_matches(existing, resolved):
         return existing

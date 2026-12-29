@@ -706,3 +706,66 @@ def test_ob3_condition5_rejects_intervening_own_evidence_commit(
     assert (
         "condition 5: red and verify were recorded on different commits" in problems
     ), problems
+
+
+def test_ob3_load_module_from_path_missing_file_raises_module_not_found(
+    tmp_path: Path,
+) -> None:
+    """Missing files raise ModuleNotFoundError (subclass of ImportError) with clean sys.path."""
+    missing_dir = tmp_path / "missing_pkg"
+    missing_search = tmp_path / "missing_search"
+    driver = textwrap.dedent(
+        """\
+        import importlib.util
+        import sys
+        from pathlib import Path
+
+        repo_root = Path(sys.argv[1]).resolve()
+        missing_dir = Path(sys.argv[2]).resolve()
+        missing_search = Path(sys.argv[3]).resolve()
+
+        targets = [
+            ("sync_task_status", "skills/dev-implementation/resources/scripts/sync_task_status.py"),
+            ("audit_epic", "skills/dev-implementation/resources/scripts/audit_epic.py"),
+            ("run_task_checks", "skills/dev-implementation/resources/scripts/run_task_checks.py"),
+            ("prove_epic_tests", "skills/dev-implementation/resources/scripts/prove_epic_tests.py"),
+            ("run_scenarios", "evals/claim-evidence-rules/run_scenarios.py"),
+        ]
+        for label, rel in targets:
+            spec = importlib.util.spec_from_file_location(f"missing_test_{label}", repo_root / rel)
+            assert spec is not None and spec.loader is not None
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[f"missing_test_{label}"] = mod
+            spec.loader.exec_module(mod)
+
+            mod_name = f"verify_missing_{label}"
+            missing_path = missing_dir / f"{mod_name}.py"
+            before_path = list(sys.path)
+            try:
+                mod._load_module_from_path(
+                    mod_name, missing_path, search_dirs=(missing_search,)
+                )
+            except ModuleNotFoundError as exc:
+                assert isinstance(exc, ImportError)
+                assert exc.name == mod_name
+                assert str(exc) == f"No module named '{mod_name}'", (label, str(exc))
+            else:
+                raise AssertionError(f"{label}: expected ModuleNotFoundError")
+            assert sys.path == before_path, f"{label}: sys.path mutated"
+            assert mod_name not in sys.modules, f"{label}: sys.modules polluted"
+        """
+    )
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            driver,
+            str(REPO_ROOT),
+            str(missing_dir),
+            str(missing_search),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr + proc.stdout
