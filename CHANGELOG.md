@@ -8,6 +8,16 @@ every installed machine on the old cached copy.
 
 ---
 
+## 1.50.1 — 2026-12-30
+
+Aligns the heavy-gate disk floor displayed by `d3nexus landing-queue status` with the `10.0 GiB` solo / `20.0 GiB` concurrent rule enforced by `_host_heavy_semaphore.py`.
+
+### Fixed
+
+- **`d3nexus landing-queue status` displays the effective heavy-gate disk floor (`scripts/landing_queue.py`, `tests/test_mlq_landing_queue_unit.py`, `tests/test_mlq_landing_queue_integration.py`)**: `read_heavy_gate_status()` now resolves `disk_floor_gib` in the same order as `_check_gate_resource_floors()`: `D3NEXUS_GATE_MIN_FREE_DISK_GB` env override, then per-project `gate_min_free_disk_gb` from `.agents/quality/check_quality.json`, then `20.0 GiB` when any `heavy_quality_slot_*.lock` is held or `10.0 GiB` when running solo. Before, it always displayed `20.0 GiB` unless the env var was set.
+
+---
+
 ## 1.50.0 — 2026-12-29
 
 Coordinates parallel epics on one repository and machine through a zero-daemon landing queue, a machine-wide heavy-gate turn lock, pinned Pre-Review bases, and two-phase shared-contract acknowledgements (`multi_epic_landing_queue`), alongside batches of documentation hygiene (`obs_batch2_docs_hygiene`), targeted reliability/exposure fixes (`obs_batch3_code_fixes`), claim/evidence rules (`claim_evidence_rules`), negative-proof tactics, gate message truthfulness (`gate_message_truthfulness`), and clean plugin installs.
