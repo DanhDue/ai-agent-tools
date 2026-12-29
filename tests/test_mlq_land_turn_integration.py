@@ -1004,3 +1004,132 @@ def test_post_merge_token_mismatch_applies_landed_side_effects_and_refreshes_hea
     assert any(
         ev["event"] == "LANDED" and ev["epic"] == "epic-1" for ev in after["history"]
     )
+
+
+def test_post_merge_token_mismatch_skips_duplicate_landed_side_effects(
+    tmp_path: Path,
+) -> None:
+    """Concurrent LANDING-TTL ancestry landing prevents duplicate LANDED and pass_over_count bump."""
+    main = _init_repo(tmp_path)
+    base_sha = _git(main, "rev-parse", "develop")
+    wt_a = _add_epic(main, "epic-a")
+    wt_1 = _add_epic(main, "epic-1")
+    _commit(wt_a, "src/a.py", "a = 1\n", "Epic A")
+    sha_1 = _commit(wt_1, "src/e1.py", "e1 = 1\n", "Epic 1")
+
+    assert (
+        _lq(wt_1, "pin-base", "--epic", "epic-1", "--base", "develop").returncode == 0
+    )
+    assert (
+        _lq(
+            wt_a,
+            "enqueue",
+            "--epic",
+            "epic-a",
+            "--branch",
+            "epic/epic-a",
+            "--base",
+            "develop",
+            "--review-done-at",
+            "2026-12-29T14:00:00Z",
+        ).returncode
+        == 0
+    )
+    assert (
+        _lq(
+            wt_1,
+            "enqueue",
+            "--epic",
+            "epic-1",
+            "--branch",
+            "epic/epic-1",
+            "--base",
+            "develop",
+            "--priority",
+            "5",
+            "--review-done-at",
+            "2026-12-29T14:05:00Z",
+        ).returncode
+        == 0
+    )
+    assert _lq(wt_1, "claim", "--epic", "epic-1", "--base", "develop").returncode == 0
+    assert (
+        _lq(
+            wt_1,
+            "set-state",
+            "--epic",
+            "epic-1",
+            "--state",
+            "AWAITING_OWNER",
+            "--base",
+            "develop",
+            "--verified-base-sha",
+            base_sha,
+            "--verified-head-sha",
+            sha_1,
+        ).returncode
+        == 0
+    )
+
+    state_snapshot = tmp_path / "state_after_ttl.json"
+    _install_hook(
+        main,
+        "post-merge",
+        (
+            "#!/usr/bin/env python3\n"
+            "from datetime import timedelta\n"
+            "import pathlib, sys\n"
+            f"sys.path.insert(0, {str(REPO_ROOT / 'scripts')!r})\n"
+            "import landing_queue\n"
+            f"repo_root = pathlib.Path({str(main)!r})\n"
+            f"common_dir = pathlib.Path({str(_common_dir(main))!r})\n"
+            "now = landing_queue._utc_now() + timedelta(seconds=landing_queue.LANDING_TTL_SECONDS + 60)\n"
+            "with landing_queue.queue_lock(common_dir):\n"
+            "    state = landing_queue.load_state(common_dir)\n"
+            "    changed = landing_queue.evaluate_lazy_ttls(\n"
+            "        state, repo_root, 'develop', now=now, common_dir=common_dir\n"
+            "    )\n"
+            "    assert changed, 'expected LANDING TTL to record LANDED'\n"
+            "    landing_queue.save_state(common_dir, state)\n"
+            f"pathlib.Path({str(state_snapshot)!r}).write_text(\n"
+            f"    pathlib.Path({str(_state_file(main))!r}).read_text(encoding='utf-8'),\n"
+            "    encoding='utf-8',\n"
+            ")\n"
+        ),
+    )
+
+    _write_receipt(
+        wt_1,
+        {
+            "status": "PASS",
+            "profile": "epic",
+            "repository_sha": sha_1,
+            "base_sha": base_sha,
+            "base_mode": "branch",
+            "base_moved_during_run": False,
+            "landing_certified": True,
+            "gate4_complete": True,
+        },
+    )
+
+    proc = _land(wt_1, sha_1, "[EPIC_1] Land with concurrent TTL landing")
+    assert proc.returncode == 0, proc.stderr
+    assert "warning:" in proc.stderr
+    assert "epic-1" in proc.stderr
+    assert _state_file(main).read_text(encoding="utf-8") == state_snapshot.read_text(
+        encoding="utf-8"
+    )
+
+    after = _read_state(main)
+    bstate = after["branches"]["develop"]
+    assert bstate["active_turn"] is None
+    assert bstate["parked"] == []
+    assert [item["epic"] for item in bstate["queue"]] == ["epic-a"]
+    assert bstate["queue"][0]["pass_over_count"] == 1
+    assert not _pin_file(main, "epic-1").exists()
+    landed_events = [
+        ev
+        for ev in after["history"]
+        if ev["event"] == "LANDED" and ev["epic"] == "epic-1"
+    ]
+    assert len(landed_events) == 1

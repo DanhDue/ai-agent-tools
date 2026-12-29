@@ -1233,21 +1233,49 @@ def _release_landing_lease(
         active = bstate.get("active_turn")
         if not isinstance(active, dict) or active.get("token") != lease.token:
             if succeeded:
-                detail = f"merge={merge_commit[:12]}" if merge_commit else "landed"
-                landing_queue.apply_landed_side_effects(
-                    lease.common_dir,
-                    state,
-                    lease.base,
-                    lease.landed_entry,
-                    now=now,
-                    detail=detail,
+                epic_norm = landing_queue.normalize_slug(lease.epic)
+                is_pending = epic_norm in landing_queue._pending_slug_norms(bstate)
+                since_raw = lease.landed_entry.get("since") or lease.landed_entry.get(
+                    "state_since"
                 )
-                landing_queue.save_state(lease.common_dir, state)
-                print(
-                    f"warning: landing turn token for '{lease.epic}' changed or expired during merge; "
-                    "recorded LANDED side effects by epic slug",
-                    file=sys.stderr,
+                since_dt = (
+                    landing_queue._parse_iso(since_raw)
+                    if isinstance(since_raw, str)
+                    else None
                 )
+                already_landed = since_dt is not None and any(
+                    isinstance(ev, Mapping)
+                    and ev.get("base") == lease.base
+                    and ev.get("event") == "LANDED"
+                    and landing_queue.normalize_slug(str(ev.get("epic", "")))
+                    == epic_norm
+                    and isinstance(ev.get("ts"), str)
+                    and (ev_dt := landing_queue._parse_iso(ev["ts"])) is not None
+                    and ev_dt >= since_dt
+                    for ev in state.get("history") or ()
+                )
+                if is_pending and not already_landed:
+                    detail = f"merge={merge_commit[:12]}" if merge_commit else "landed"
+                    landing_queue.apply_landed_side_effects(
+                        lease.common_dir,
+                        state,
+                        lease.base,
+                        lease.landed_entry,
+                        now=now,
+                        detail=detail,
+                    )
+                    landing_queue.save_state(lease.common_dir, state)
+                    print(
+                        f"warning: landing turn token for '{lease.epic}' changed or expired during merge; "
+                        "recorded LANDED side effects by epic slug",
+                        file=sys.stderr,
+                    )
+                else:
+                    print(
+                        f"warning: landing turn token for '{lease.epic}' changed or expired during merge; "
+                        "LANDED side effects already recorded or epic no longer pending",
+                        file=sys.stderr,
+                    )
             return
         if succeeded:
             prev = lease.previous_turn
