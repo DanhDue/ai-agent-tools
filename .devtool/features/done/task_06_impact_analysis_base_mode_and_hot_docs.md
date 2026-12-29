@@ -1,13 +1,13 @@
 ---
 id: "task_06_impact_analysis_base_mode_and_hot_docs"
-status: "todo"
+status: "done"
 priority: "medium"
 assignee: null
 epic: "multi-epic-landing-queue"
 dueDate: null
 created: "2026-12-29T15:45:00+07:00"
-modified: "2026-12-29T15:45:00+07:00"
-completedAt: null
+modified: "2026-12-29T12:00:18Z"
+completedAt: "2026-12-29T12:00:18Z"
 labels: ["impact-analysis", "observability"]
 order: "06"
 review_tier: "standard"
@@ -17,9 +17,9 @@ review_tier: "standard"
 
 ## Epic Reference
 
-- **HLD**: [multi_epic_landing_queue.md](../epic/multi_epic_landing_queue/multi_epic_landing_queue.md)
-- **Source Spec**: [2026-12-29-multi-epic-landing-queue-design.md](../epic/multi_epic_landing_queue/2026-12-29-multi-epic-landing-queue-design.md)
-- **BDD Suite**: [bdd_scenarios.md](../epic/multi_epic_landing_queue/bdd_scenarios.md)
+- **HLD**: [multi_epic_landing_queue.md](../../epic/multi_epic_landing_queue/multi_epic_landing_queue.md)
+- **Source Spec**: [2026-12-29-multi-epic-landing-queue-design.md](../../epic/multi_epic_landing_queue/2026-12-29-multi-epic-landing-queue-design.md)
+- **BDD Suite**: [bdd_scenarios.md](../../epic/multi_epic_landing_queue/bdd_scenarios.md)
 - **Observations**: `#2538`
 
 ## Requirement Analysis
@@ -90,7 +90,7 @@ Scenario: [MLQ-EC-07] [Tier C - Integration] Pinned SHA passed to check_code_imp
 
 ## Definition of Done
 
-- [ ] `check_code_impact.py` emits `base_mode` (`"pinned"` vs `"branch"`) in JSON and Markdown reports (V1, V2, V5)
-- [ ] Divergent files are classified as `hot_shared_doc` vs `code` without suppressing divergence or exit code `1` (V1, V2, V5)
-- [ ] Regression suites and `TIER-B` checks pass cleanly (V3, V4)
+- [x] `check_code_impact.py` emits `base_mode` (`"pinned"` vs `"branch"`) in JSON and Markdown reports (V1, V2, V5) — V1 exit 1 FAILED, V2 exit 0 25 passed, V5 exit 0 25 passed
+- [x] Divergent files are classified as `hot_shared_doc` vs `code` without suppressing divergence or exit code `1` (V1, V2, V5) — V1 exit 1 FAILED, V2 exit 0 25 passed, V5 exit 0 25 passed
+- [x] Regression suites and `TIER-B` checks pass cleanly (V3, V4) — V3 exit 0 15 passed, V4 exit 0 ruff format/check + mypy clean
 - [ ] Human review of `task_06` diff completes (Gate 5)
