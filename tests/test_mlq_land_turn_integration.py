@@ -855,3 +855,152 @@ def test_acquire_landing_lease_refuses_stale_old_base(tmp_path: Path) -> None:
         _read_state(main)["branches"]["develop"]["active_turn"]["state"]
         == "AWAITING_OWNER"
     )
+
+
+def test_post_merge_token_mismatch_applies_landed_side_effects_and_refreshes_heartbeat(
+    tmp_path: Path,
+) -> None:
+    main = _init_repo(tmp_path)
+    base_sha = _git(main, "rev-parse", "develop")
+    wt_a = _add_epic(main, "epic-a")
+    wt_1 = _add_epic(main, "epic-1")
+    _commit(wt_a, "src/a.py", "a = 1\n", "Epic A")
+    sha_1 = _commit(wt_1, "src/e1.py", "e1 = 1\n", "Epic 1")
+
+    assert (
+        _lq(wt_1, "pin-base", "--epic", "epic-1", "--base", "develop").returncode == 0
+    )
+    assert (
+        _lq(
+            wt_a,
+            "enqueue",
+            "--epic",
+            "epic-a",
+            "--branch",
+            "epic/epic-a",
+            "--base",
+            "develop",
+            "--review-done-at",
+            "2026-12-29T14:00:00Z",
+        ).returncode
+        == 0
+    )
+    assert (
+        _lq(
+            wt_1,
+            "enqueue",
+            "--epic",
+            "epic-1",
+            "--branch",
+            "epic/epic-1",
+            "--base",
+            "develop",
+            "--priority",
+            "5",
+            "--review-done-at",
+            "2026-12-29T14:05:00Z",
+        ).returncode
+        == 0
+    )
+    assert _lq(wt_1, "claim", "--epic", "epic-1", "--base", "develop").returncode == 0
+    assert (
+        _lq(
+            wt_1,
+            "set-state",
+            "--epic",
+            "epic-1",
+            "--state",
+            "AWAITING_OWNER",
+            "--base",
+            "develop",
+            "--verified-base-sha",
+            base_sha,
+            "--verified-head-sha",
+            sha_1,
+        ).returncode
+        == 0
+    )
+    from datetime import datetime, timedelta, timezone
+
+    stale_hb = (
+        (datetime.now(timezone.utc) - timedelta(minutes=10))
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+    st = _read_state(main)
+    act = st["branches"]["develop"]["active_turn"]
+    act["heartbeat_at"] = stale_hb
+    tok = act["token"]
+    _state_file(main).write_text(json.dumps(st, indent=2), encoding="utf-8")
+
+    ib = _load_integrate_module()
+    probe_lease = ib._LandingTurnLease(
+        common_dir=_common_dir(main),
+        base="develop",
+        epic="epic-1",
+        branch="epic/epic-1",
+        token=tok,
+        ephemeral=False,
+        override_applied=False,
+        previous_turn=None,
+        landed_entry={},
+    )
+    ib._refresh_landing_heartbeat(probe_lease)
+    assert (
+        _read_state(main)["branches"]["develop"]["active_turn"]["heartbeat_at"]
+        != stale_hb
+    )
+    # Reset heartbeat back to stale_hb (< 55m TTL) to verify cmd_land refreshes it before merge.
+    st = _read_state(main)
+    st["branches"]["develop"]["active_turn"]["heartbeat_at"] = stale_hb
+    _state_file(main).write_text(json.dumps(st, indent=2), encoding="utf-8")
+
+    observed_hb = tmp_path / "observed_hb.json"
+    _install_hook(
+        main,
+        "post-merge",
+        (
+            "#!/usr/bin/env python3\n"
+            "import json, pathlib\n"
+            f"sp = pathlib.Path({str(_state_file(main))!r})\n"
+            "data = json.loads(sp.read_text(encoding='utf-8'))\n"
+            "bs = data['branches']['develop']\n"
+            "act = bs['active_turn']\n"
+            f"pathlib.Path({str(observed_hb)!r}).write_text(json.dumps({{'hb': act['heartbeat_at']}}), encoding='utf-8')\n"
+            "act['state'] = 'PARKED_READY'\n"
+            "act['token'] = 'expired'\n"
+            "bs['parked'].append(act)\n"
+            "bs['active_turn'] = None\n"
+            "sp.write_text(json.dumps(data, indent=2), encoding='utf-8')\n"
+        ),
+    )
+
+    _write_receipt(
+        wt_1,
+        {
+            "status": "PASS",
+            "profile": "epic",
+            "repository_sha": sha_1,
+            "base_sha": base_sha,
+            "base_mode": "branch",
+            "base_moved_during_run": False,
+            "landing_certified": True,
+            "gate4_complete": True,
+        },
+    )
+
+    proc = _land(wt_1, sha_1, "[EPIC_1] Land with mid-merge park")
+    assert proc.returncode == 0, proc.stderr
+    assert "warning:" in proc.stderr
+    assert "epic-1" in proc.stderr
+    assert json.loads(observed_hb.read_text(encoding="utf-8"))["hb"] != stale_hb
+
+    after = _read_state(main)
+    bstate = after["branches"]["develop"]
+    assert bstate["active_turn"] is None
+    assert bstate["parked"] == []
+    assert bstate["queue"][0]["pass_over_count"] == 1
+    assert not _pin_file(main, "epic-1").exists()
+    assert any(
+        ev["event"] == "LANDED" and ev["epic"] == "epic-1" for ev in after["history"]
+    )

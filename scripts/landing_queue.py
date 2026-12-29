@@ -880,13 +880,24 @@ def evaluate_lazy_ttls(
 
     owner_pid = turn.get("owner_pid")
     if isinstance(owner_pid, int) and owner_pid > 0:
-        live_started = _worker_records.process_start_time(owner_pid)
-        recorded_started = turn.get("owner_started")
-        pid_dead = not live_started or (
-            isinstance(recorded_started, str)
-            and recorded_started
-            and live_started != recorded_started
-        )
+        try:
+            os.kill(owner_pid, 0)
+            killed_missing = False
+        except ProcessLookupError:
+            killed_missing = True
+        except OSError:
+            killed_missing = False
+        if killed_missing:
+            pid_dead = True
+        else:
+            live_started = _worker_records.process_start_time(owner_pid)
+            recorded_started = turn.get("owner_started")
+            pid_dead = (
+                isinstance(recorded_started, str)
+                and bool(recorded_started)
+                and bool(live_started)
+                and live_started != recorded_started
+            )
         if pid_dead:
             if substate == "LANDING" and _is_merged_into_base(
                 repo_root, turn.get("verified_head_sha"), base
@@ -1037,6 +1048,43 @@ def evaluate_lazy_ttls(
         )
         return True
 
+    return False
+
+
+def _priority_parked_entries(
+    bstate: Mapping[str, Any], pending_norms: set[str]
+) -> list[dict[str, Any]]:
+    parked = [
+        item
+        for item in bstate.get("parked") or ()
+        if isinstance(item, dict)
+        and item.get("resume_priority") is True
+        and _is_dep_eligible(item, pending_norms)
+    ]
+    return sorted(
+        parked,
+        key=lambda p: (
+            _parse_timestamp_key(p.get("parked_at")),
+            _parse_timestamp_key(p.get("review_done_at")),
+            str(p.get("epic", "")),
+        ),
+    )
+
+
+def _blocks_queued_entry(
+    parked_entry: Mapping[str, Any], queued_entry: Mapping[str, Any]
+) -> bool:
+    raw_parked_at = parked_entry.get("parked_at")
+    parked_dt = _parse_iso(raw_parked_at) if isinstance(raw_parked_at, str) else None
+    if parked_dt is None:
+        return True
+    parked_ts = parked_dt.timestamp()
+    review_dt = _parse_iso(queued_entry.get("review_done_at"))
+    if review_dt is not None and review_dt.timestamp() > parked_ts:
+        return True
+    enqueued_dt = _parse_iso(queued_entry.get("enqueued_at"))
+    if enqueued_dt is not None and enqueued_dt.timestamp() > parked_ts:
+        return True
     return False
 
 
@@ -1869,6 +1917,7 @@ def _cmd_claim(args: argparse.Namespace, repo_root: Path) -> int:
             if _is_dep_eligible(item, pending_norms)
             and int(item.get("pass_over_count", 0)) >= 2
         ]
+        priority_parked = _priority_parked_entries(bstate, pending_norms)
         chosen: dict[str, Any] | None = None
         from_parked = False
 
@@ -1923,16 +1972,47 @@ def _cmd_claim(args: argparse.Namespace, repo_root: Path) -> int:
                         file=sys.stderr,
                     )
                     return 2
+                blocker_parked = next(
+                    (p for p in priority_parked if _blocks_queued_entry(p, ordered[0])),
+                    None,
+                )
+                if not starving and blocker_parked is not None:
+                    save_state(common_dir, state)
+                    print(
+                        f"blocked: parked epic '{blocker_parked['epic']}' has resume_priority; "
+                        f"resume it with --epic {blocker_parked['epic']}",
+                        file=sys.stderr,
+                    )
+                    return 2
                 chosen = ordered[0]
         else:
             if not ordered:
                 save_state(common_dir, state)
-                print(f"blocked: queue for {base} is empty", file=sys.stderr)
+                if priority_parked:
+                    print(
+                        f"blocked: parked epic '{priority_parked[0]['epic']}' has resume_priority; "
+                        f"resume it with --epic {priority_parked[0]['epic']}",
+                        file=sys.stderr,
+                    )
+                else:
+                    print(f"blocked: queue for {base} is empty", file=sys.stderr)
                 return 2
             if not _is_dep_eligible(ordered[0], pending_norms):
                 save_state(common_dir, state)
                 print(
                     f"blocked: head epic '{ordered[0]['epic']}' has unmet depends_on",
+                    file=sys.stderr,
+                )
+                return 2
+            blocker_parked = next(
+                (p for p in priority_parked if _blocks_queued_entry(p, ordered[0])),
+                None,
+            )
+            if not starving and blocker_parked is not None:
+                save_state(common_dir, state)
+                print(
+                    f"blocked: parked epic '{blocker_parked['epic']}' has resume_priority; "
+                    f"resume it with --epic {blocker_parked['epic']}",
                     file=sys.stderr,
                 )
                 return 2
@@ -1944,6 +2024,12 @@ def _cmd_claim(args: argparse.Namespace, repo_root: Path) -> int:
             if owner_pid is not None and owner_pid > 0
             else None
         )
+        if owner_pid is not None and owner_pid > 0 and owner_started == "":
+            print(
+                f"warning: could not read start time for owner pid {owner_pid}; "
+                "keeping lease while process exists",
+                file=sys.stderr,
+            )
         if from_parked:
             bstate["parked"] = [
                 p
@@ -2341,9 +2427,39 @@ def _cmd_pin_base(args: argparse.Namespace, repo_root: Path) -> int:
     return 0
 
 
+def _resolve_hooks_dir(repo_root: Path, common_dir: Path) -> Path | None:
+    """Resolve the active git hooks directory, honoring core.hooksPath when configured."""
+    proc = _run_git(repo_root, "config", "--get", "core.hooksPath")
+    if proc.returncode == 0:
+        raw = proc.stdout.strip()
+        if not raw or raw == os.devnull:
+            return None
+        expanded = Path(raw).expanduser()
+        if expanded.is_absolute():
+            return expanded
+        wt_top = _run_git(repo_root, "rev-parse", "--show-toplevel")
+        if wt_top.returncode != 0 or not wt_top.stdout.strip():
+            return None
+        return (Path(wt_top.stdout.strip()) / expanded).resolve()
+    return common_dir / "hooks"
+
+
 def _cmd_install_hook(args: argparse.Namespace, repo_root: Path) -> int:
     common_dir = get_git_common_dir(repo_root)
-    hooks_dir = common_dir / "hooks"
+    hooks_dir = _resolve_hooks_dir(repo_root, common_dir)
+    if hooks_dir is None:
+        print(
+            "error: core.hooksPath is empty or unresolvable (e.g. /dev/null); "
+            "cannot manage landing-queue hooks",
+            file=sys.stderr,
+        )
+        return 1
+    if hooks_dir.exists() and not hooks_dir.is_dir():
+        print(
+            f"error: resolved hooks directory '{hooks_dir}' is not a directory",
+            file=sys.stderr,
+        )
+        return 1
     if args.uninstall:
         removed: list[str] = []
         restored: list[str] = []

@@ -1436,22 +1436,21 @@ def _is_git_repo(repo_root: Path) -> bool:
 
 
 def _is_branch_or_named_ref(repo_root: Path, ref: str) -> bool:
-    """Return True when ref is symbolic HEAD or an existing git ref (branch/remote/tag)."""
+    """Return True when ref is symbolic HEAD or a branch/remote ref (never a tag)."""
     ref_clean = (ref or "").strip()
     if not ref_clean:
         return False
     if ref_clean == "HEAD":
         return True
-    candidates = (
-        (ref_clean,)
-        if ref_clean.startswith("refs/")
-        else (
-            ref_clean,
+    if ref_clean.startswith("refs/"):
+        if not ref_clean.startswith(("refs/heads/", "refs/remotes/")):
+            return False
+        candidates: tuple[str, ...] = (ref_clean,)
+    else:
+        candidates = (
             f"refs/heads/{ref_clean}",
             f"refs/remotes/{ref_clean}",
-            f"refs/tags/{ref_clean}",
         )
-    )
     for candidate in candidates:
         try:
             proc = subprocess.run(

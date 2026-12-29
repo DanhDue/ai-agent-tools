@@ -525,6 +525,7 @@ else
       note "== 11–16. Running Python test suites in parallel (Longest-Job-First) =="
     fi
   fi
+  unset D3NEXUS_GATE_MIN_FREE_DISK_GB D3NEXUS_GATE_MIN_FREE_MEMORY_GB || true
   VerifyRunMode="$RUN_MODE" VerifyQuiet="$QUIET_MODE" python3 - <<'PY' || FAILED=1
 import atexit
 import concurrent.futures

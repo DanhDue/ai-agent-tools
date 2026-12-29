@@ -669,3 +669,114 @@ def test_pair_overlaps_matches_shared_migration_directory_and_ignores_root(
     assert advice["overlap"] is True
     assert [row["epic"] for row in advice["order"]] == ["mig-a", "mig-b"]
     assert all(row["overlapped_peers"] == 1 for row in advice["order"])
+
+
+def test_evaluate_lazy_ttls_keeps_lease_when_ps_start_time_unreadable(
+    tmp_path: Path, monkeypatch: Any, capsys: Any
+) -> None:
+    import argparse
+
+    import landing_queue  # type: ignore[import-not-found]
+
+    repo = _make_repo(tmp_path)
+    common = Path(_git(repo, "rev-parse", "--git-common-dir"))
+    if not common.is_absolute():
+        common = (repo / common).resolve()
+    t0 = datetime(2026, 12, 29, 12, 0, 0, tzinfo=timezone.utc)
+    now_iso = t0.isoformat().replace("+00:00", "Z")
+
+    def _make_state(recorded_started: str) -> dict[str, Any]:
+        return {
+            "schema_version": 1,
+            "branches": {
+                "develop": {
+                    "active_turn": {
+                        "epic": "epic-live",
+                        "branch": "epic/live",
+                        "state": "SYNCING",
+                        "token": "e" * 32,
+                        "since": now_iso,
+                        "state_since": now_iso,
+                        "heartbeat_at": now_iso,
+                        "owner_pid": 424242,
+                        "owner_started": recorded_started,
+                        "review_done_at": now_iso,
+                        "depends_on": [],
+                    },
+                    "queue": [],
+                    "parked": [],
+                    "owner_overrides": [],
+                }
+            },
+            "history": [],
+        }
+
+    # Unreadable ps start time ("") with live PID (os.kill succeeds) keeps the lease.
+    monkeypatch.setattr(
+        landing_queue._worker_records, "process_start_time", lambda _pid: ""
+    )
+    monkeypatch.setattr(os, "kill", lambda _pid, _sig: None)
+    for recorded in ("Tue Dec 29 12:00:00 2026", ""):
+        state = _make_state(recorded)
+        changed = landing_queue.evaluate_lazy_ttls(
+            state, repo, "develop", now=t0 + timedelta(seconds=5)
+        )
+        assert changed is False
+        assert state["branches"]["develop"]["active_turn"] is not None
+
+    # claim warns on stderr when owner_pid is given and owner_started is "".
+    claim_state = landing_queue.default_state()
+    claim_state["branches"]["develop"] = {
+        "active_turn": None,
+        "queue": [
+            {
+                "epic": "epic-warn",
+                "branch": "epic/warn",
+                "state": "QUEUED",
+                "review_done_at": now_iso,
+                "owner_priority": 0,
+                "pass_over_count": 0,
+                "depends_on": [],
+            }
+        ],
+        "parked": [],
+        "owner_overrides": [],
+    }
+    landing_queue.save_state(common, claim_state)
+    ns = argparse.Namespace(
+        base="develop",
+        epic="epic-warn",
+        owner_pid=424242,
+        now=now_iso,
+        json=False,
+    )
+    assert landing_queue._cmd_claim(ns, repo) == 0
+    captured = capsys.readouterr()
+    assert "warning:" in captured.err
+    assert "424242" in captured.err
+
+    # ProcessLookupError releases the lease even when ps start time is "".
+    def _raise_missing(_pid: int, _sig: int) -> None:
+        raise ProcessLookupError
+
+    monkeypatch.setattr(os, "kill", _raise_missing)
+    state_dead = _make_state("Tue Dec 29 12:00:00 2026")
+    changed_dead = landing_queue.evaluate_lazy_ttls(
+        state_dead, repo, "develop", now=t0 + timedelta(seconds=5)
+    )
+    assert changed_dead is True
+    assert state_dead["branches"]["develop"]["active_turn"] is None
+
+    # Recycled PID (both non-empty and different) releases the lease.
+    monkeypatch.setattr(os, "kill", lambda _pid, _sig: None)
+    monkeypatch.setattr(
+        landing_queue._worker_records,
+        "process_start_time",
+        lambda _pid: "Wed Dec 30 01:00:00 2026",
+    )
+    state_recycled = _make_state("Tue Dec 29 12:00:00 2026")
+    changed_recycled = landing_queue.evaluate_lazy_ttls(
+        state_recycled, repo, "develop", now=t0 + timedelta(seconds=5)
+    )
+    assert changed_recycled is True
+    assert state_recycled["branches"]["develop"]["active_turn"] is None

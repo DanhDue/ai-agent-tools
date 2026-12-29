@@ -1016,3 +1016,42 @@ def test_receipt_reuse_failure_refuses_pinned_and_moved_in_branch_mode(
         )
         is None
     )
+
+
+def test_tag_ref_classifies_as_pinned_and_not_landing_certified(
+    tmp_path: Path,
+) -> None:
+    worktree = gpr_support.audited_epic(tmp_path).worktree
+    pin_sha = _setup_develop_branch(worktree)
+    _set_registry_base_ref(worktree, "develop")
+    support.git(worktree, "add", gpr_support.REGISTRY)
+    support.git(worktree, "commit", "-q", "-m", "[DEMO] Configure develop base_ref")
+    support.git(worktree, "tag", "v1.0.0", pin_sha)
+
+    assert vpr._is_branch_or_named_ref(worktree, "v1.0.0") is False
+    assert vpr._is_branch_or_named_ref(worktree, "refs/tags/v1.0.0") is False
+    assert vpr._classify_base_mode(worktree, "v1.0.0") == "pinned"
+    assert vpr._classify_base_mode(worktree, "refs/tags/v1.0.0") == "pinned"
+
+    ran = _run_vpr(
+        tmp_path,
+        worktree,
+        gpr_support.REGISTRY,
+        "--profile",
+        "epic",
+        "--execute",
+        "--base-ref",
+        "v1.0.0",
+    )
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    support.write_proof_receipt(worktree, epic_dir="demo")
+    receipt = gpr_support.receipt(worktree)
+    assert receipt["base_mode"] == "pinned"
+    assert receipt["landing_certified"] is False
+
+    marked = vpr.mark_gate4_complete_on_receipt(
+        worktree, base_ref="v1.0.0", pre_review=False
+    )
+    assert marked["status"] == "FAIL"
+    assert marked["reason"] == "pinned_base_not_landing_certified"
+    assert gpr_support.receipt(worktree)["landing_certified"] is False

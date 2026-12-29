@@ -48,6 +48,8 @@ def _base_env(tmp_path: Path, **extra: str) -> dict[str, str]:
     env.pop("GIT_INDEX_FILE", None)
     env.pop("REAL_HOME", None)
     env.pop("D3NEXUS_LANDING_TOKEN", None)
+    env.pop("D3NEXUS_GATE_MIN_FREE_DISK_GB", None)
+    env.pop("D3NEXUS_GATE_MIN_FREE_MEMORY_GB", None)
     lock_dir = tmp_path / "locks"
     lock_dir.mkdir(parents=True, exist_ok=True)
     env["D3NEXUS_LOCK_DIR"] = str(lock_dir)
@@ -910,12 +912,37 @@ def test_mlq_st_01_awaiting_owner_auto_park_and_resume(tmp_path: Path) -> None:
             "epic-2",
             "--base",
             "develop",
+            "--landed",
             "--now",
             t_park.isoformat().replace("+00:00", "Z"),
             env=env,
         ).returncode
         == 0
     )
+    blocked_3 = _cli(
+        repo,
+        "claim",
+        "--epic",
+        "epic-3",
+        "--base",
+        "develop",
+        "--now",
+        t_park.isoformat().replace("+00:00", "Z"),
+        env=env,
+    )
+    assert blocked_3.returncode == 2
+    assert "epic-1" in blocked_3.stderr
+    blocked_plain = _cli(
+        repo,
+        "claim",
+        "--base",
+        "develop",
+        "--now",
+        t_park.isoformat().replace("+00:00", "Z"),
+        env=env,
+    )
+    assert blocked_plain.returncode == 2
+    assert "epic-1" in blocked_plain.stderr
     resume_1 = _cli(
         repo,
         "claim",
@@ -1316,3 +1343,43 @@ def test_mlq_fr_01_reorder_confirmation_and_atomicity(tmp_path: Path) -> None:
     )
     assert shutil.which("git") is not None
     assert time.time() > 0
+
+
+def test_install_hook_honors_core_hooks_path_and_refuses_devnull(
+    tmp_path: Path,
+) -> None:
+    repo = _init_repo(tmp_path)
+    env = _base_env(tmp_path)
+    default_hooks = _common_dir(repo) / "hooks"
+
+    # Absolute core.hooksPath
+    abs_hooks = tmp_path / "custom-hooks-abs"
+    _git(repo, "config", "core.hooksPath", str(abs_hooks))
+    inst_abs = _cli(repo, "install-hook", "--base", "develop", env=env)
+    assert inst_abs.returncode == 0, inst_abs.stderr
+    assert (abs_hooks / "pre-commit").is_file()
+    assert (abs_hooks / "pre-merge-commit").is_file()
+    assert not (default_hooks / "pre-commit").exists()
+    assert not (default_hooks / "pre-merge-commit").exists()
+    uninst_abs = _cli(repo, "install-hook", "--uninstall", env=env)
+    assert uninst_abs.returncode == 0, uninst_abs.stderr
+    assert not (abs_hooks / "pre-commit").exists()
+    assert not (abs_hooks / "pre-merge-commit").exists()
+
+    # Relative core.hooksPath
+    _git(repo, "config", "core.hooksPath", ".githooks")
+    inst_rel = _cli(repo, "install-hook", "--base", "develop", env=env)
+    assert inst_rel.returncode == 0, inst_rel.stderr
+    rel_hooks = repo / ".githooks"
+    assert (rel_hooks / "pre-commit").is_file()
+    assert (rel_hooks / "pre-merge-commit").is_file()
+    uninst_rel = _cli(repo, "install-hook", "--uninstall", env=env)
+    assert uninst_rel.returncode == 0, uninst_rel.stderr
+    assert not (rel_hooks / "pre-commit").exists()
+    assert not (rel_hooks / "pre-merge-commit").exists()
+
+    # Unresolvable core.hooksPath (/dev/null) refuses cleanly with exit 1
+    _git(repo, "config", "core.hooksPath", os.devnull)
+    refused = _cli(repo, "install-hook", "--base", "develop", env=env)
+    assert refused.returncode == 1
+    assert "core.hooksPath" in refused.stderr

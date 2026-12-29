@@ -1205,6 +1205,18 @@ def _acquire_landing_lease(
         )
 
 
+def _refresh_landing_heartbeat(lease: _LandingTurnLease) -> None:
+    """Refresh active_turn.heartbeat_at under queue.lock before running git merge."""
+    now_iso = landing_queue._format_iso(landing_queue._utc_now())
+    with landing_queue.queue_lock(lease.common_dir):
+        state = landing_queue.load_state(lease.common_dir)
+        bstate = landing_queue._branch_state(state, lease.base)
+        active = bstate.get("active_turn")
+        if isinstance(active, dict) and active.get("token") == lease.token:
+            active["heartbeat_at"] = now_iso
+            landing_queue.save_state(lease.common_dir, state)
+
+
 def _release_landing_lease(
     lease: _LandingTurnLease,
     repo_root: Path,
@@ -1220,6 +1232,22 @@ def _release_landing_lease(
         bstate = landing_queue._branch_state(state, lease.base)
         active = bstate.get("active_turn")
         if not isinstance(active, dict) or active.get("token") != lease.token:
+            if succeeded:
+                detail = f"merge={merge_commit[:12]}" if merge_commit else "landed"
+                landing_queue.apply_landed_side_effects(
+                    lease.common_dir,
+                    state,
+                    lease.base,
+                    lease.landed_entry,
+                    now=now,
+                    detail=detail,
+                )
+                landing_queue.save_state(lease.common_dir, state)
+                print(
+                    f"warning: landing turn token for '{lease.epic}' changed or expired during merge; "
+                    "recorded LANDED side effects by epic slug",
+                    file=sys.stderr,
+                )
             return
         if succeeded:
             prev = lease.previous_turn
@@ -1381,6 +1409,7 @@ def cmd_land(args) -> tuple[int, dict]:
         else:
             if ledgers:
                 aside = _ledger_set_aside.set_aside(checkout, ledgers, old_base, sha)
+            _refresh_landing_heartbeat(lease)
             result = git(
                 "merge",
                 "--no-ff",
