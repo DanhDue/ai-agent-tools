@@ -47,9 +47,9 @@ review_tier: "full"
 
 Allowed files:
 - `skills/sync-shared-contracts/resources/scripts/sync_contracts.py`
-- `skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py`
-- `tests/test_asdl_sync_contracts_integration.py`
-- `tests/test_ohk_cmr_and_contracts.py`
+- `skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py` (amend) — pass --allow-on-base on intentional base-branch fixture setup ack calls
+- `tests/test_asdl_sync_contracts_integration.py` (amend) — pass --allow-on-base on intentional base-branch fixture setup ack calls
+- `tests/test_ohk_cmr_and_contracts.py` (amend) — pass --allow-on-base on intentional base-branch fixture setup ack calls
 - `tests/test_mlq_sync_contracts_integration.py` (new)
 
 Read-only context:
@@ -60,7 +60,7 @@ Read-only context:
 - **Source (`skills/sync-shared-contracts/resources/scripts/sync_contracts.py:3064-3070`)**: Currently `was_added_or_updated = (base_d_info is None) or (head_d_info != base_d_info)` and `snapshot_matched = head_d_info.get("snapshot_id") == live_snapshot_id`. Add the exact `elif` branch for `base_d_info is not None and head_d_info == base_d_info and base_d_info.get("snapshot_id") == live_snapshot_id` -> `domain_proof = "pre_acknowledged_live_snapshot"`.
 - **Source (`skills/quality_check/resources/scripts/verify_polyglot_registry.py:1465-1538`)**: Reuse `resolve_default_base_ref` semantics (via import or clean shared helper without upward lifecycle deps) only when `--base-ref` is omitted and a configured standard trunk `base_ref` (`{"develop", "main", "master"}` or `origin/<trunk>`) is missing locally; non-trunk unresolvable values stay `BLOCKED` (exit `2`, preserving `test_sync_contracts.py:1505-1531` `test_cdg_fr_02`).
 - **New contract (`sync_contracts.py cmd_ack`)**: Add `--allow-on-base` CLI flag (default `False`). Check `git symbolic-ref --quiet --short HEAD` against `{"develop", "main"}` plus configured `contract_map.json` `base_ref` when present. Emit `WARNING: STALE_SNAPSHOT_REFERENCES:` to `stderr` after writing the updated watermark whenever tracked files still embed `prev_snapshot_id`.
-- **Fixture amendment policy**: Only pass `--allow-on-base` on intentional base-branch fixture setup `ack` calls before branching — `skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py` (`L704, L1004, L1190, L1374`; keep `test_cdg_fr_02` and non-git tests unchanged), `tests/test_asdl_sync_contracts_integration.py` (`L206, L401, L436, L553, L575, L661, L676, L804, L828, L873, L884, L950, L972, L982`), and `tests/test_ohk_cmr_and_contracts.py` (`L444, L566`). No assertion is weakened or deleted.
+- **Fixture amendment policy**: Only pass `--allow-on-base` on intentional base-branch fixture setup `ack` calls before branching — `skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py` (`L704, L1004, L1190, L1374`; keep `test_cdg_fr_02` and non-git tests unchanged), `tests/test_asdl_sync_contracts_integration.py` (`L206, L401, L436, L553, L575, L661, L676, L804, L828, L873, L884, L950, L972, L982`), and `tests/test_ohk_cmr_and_contracts.py` (`L444`; `L566` already runs on `feat/ui-polish` from `L470`). No assertion is weakened or deleted.
 
 ### BDD SCENARIOS
 
