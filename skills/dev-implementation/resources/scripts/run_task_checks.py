@@ -27,9 +27,12 @@ import json
 import os
 import re
 import shlex
+import shutil
 import signal
+import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Iterator, Mapping, Sequence
@@ -43,17 +46,71 @@ from pathlib import Path
 from typing import Any, cast
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent
-if str(_SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(_SCRIPTS_DIR))
 
-from check_bdd_traceability import extract_covers_ids
 
-_ed: Any = importlib.import_module("_epic_docs")
+def _module_origin_matches(mod: Any, target: Path) -> bool:
+    mod_file = getattr(mod, "__file__", None)
+    if not isinstance(mod_file, str) or not mod_file:
+        return False
+    try:
+        return Path(mod_file).resolve() == target.resolve()
+    except OSError:
+        return False
+
+
+def _load_module_from_path(
+    name: str,
+    module_path: Path,
+    *,
+    search_dirs: Sequence[Path] = (),
+) -> Any:
+    resolved = module_path.resolve()
+    existing = sys.modules.get(name)
+    if existing is not None and _module_origin_matches(existing, resolved):
+        return existing
+    added_dirs: list[str] = []
+    for candidate_dir in (resolved.parent, *search_dirs):
+        dir_str = str(candidate_dir.resolve())
+        if dir_str not in sys.path:
+            sys.path.insert(0, dir_str)
+            added_dirs.append(dir_str)
+    try:
+        spec = importlib.util.spec_from_file_location(name, resolved)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"cannot load module {name!r} from {resolved}")
+        mod = importlib.util.module_from_spec(spec)
+        prev = sys.modules.get(name)
+        sys.modules[name] = mod
+        try:
+            spec.loader.exec_module(mod)
+        except Exception:
+            if prev is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = prev
+            raise
+        return mod
+    finally:
+        for dir_str in reversed(added_dirs):
+            while dir_str in sys.path:
+                sys.path.remove(dir_str)
+
+
+_ed: Any = _load_module_from_path("_epic_docs", _SCRIPTS_DIR / "_epic_docs.py")
 is_task_markdown: Any = _ed.is_task_markdown
 iter_task_files: Any = _ed.iter_task_files
 resolve_epic_doc: Any = _ed.resolve_epic_doc
 
-_tc: Any = importlib.import_module("task_contract")
+_slr: Any = _load_module_from_path(
+    "_stack_lifecycle_registry", _SCRIPTS_DIR / "_stack_lifecycle_registry.py"
+)
+_rr: Any = _load_module_from_path("result_reports", _SCRIPTS_DIR / "result_reports.py")
+_cbt: Any = _load_module_from_path(
+    "check_bdd_traceability", _SCRIPTS_DIR / "check_bdd_traceability.py"
+)
+extract_covers_ids: Any = _cbt.extract_covers_ids
+
+_tc: Any = _load_module_from_path("task_contract", _SCRIPTS_DIR / "task_contract.py")
 CONTROL_TOKENS: set[str] = _tc.CONTROL_TOKENS
 ContractError: type[Exception] = _tc.ContractError
 EpicLayout: Any = _tc.EpicLayout
@@ -75,7 +132,7 @@ program_of: Any = _tc.program_of
 red_command_could_not_run: Any = _tc.red_command_could_not_run
 row_problems: Any = _tc.row_problems
 save_evidence: Any = _tc.save_evidence
-load_failure: Any = importlib.import_module("_stack_lifecycle_registry").load_failure
+load_failure: Any = _slr.load_failure
 
 KIT_ROOT = Path(__file__).resolve().parents[4]
 # The only value of `red_kind`: the test file of a passed RED row did not load.
@@ -88,35 +145,16 @@ _CHECK_EXPOSURE_LOCK = threading.Lock()
 
 def _load_check_exposure() -> Any | None:
     with _CHECK_EXPOSURE_LOCK:
-        existing = sys.modules.get("check_exposure")
-        if existing is not None:
-            return existing
         scripts_dir = KIT_ROOT / "scripts"
         module_path = scripts_dir / "check_exposure.py"
         if not module_path.is_file():
             return None
-        scripts_str = str(scripts_dir)
-        added = scripts_str not in sys.path
-        if added:
-            sys.path.insert(0, scripts_str)
         try:
-            spec = importlib.util.spec_from_file_location("check_exposure", module_path)
-            if spec is None or spec.loader is None:
-                return None
-            mod = importlib.util.module_from_spec(spec)
-            sys.modules["check_exposure"] = mod
-            try:
-                spec.loader.exec_module(mod)
-            except Exception:
-                sys.modules.pop("check_exposure", None)
-                raise
-            return mod
+            return _load_module_from_path(
+                "check_exposure", module_path, search_dirs=(scripts_dir,)
+            )
         except (ImportError, OSError, SyntaxError, RuntimeError):
             return None
-        finally:
-            if added:
-                with contextlib.suppress(ValueError):
-                    sys.path.remove(scripts_str)
 
 
 def _mask_output_tail(lines: list[str]) -> list[str]:
@@ -131,26 +169,11 @@ def _mask_output_tail(lines: list[str]) -> list[str]:
 
 def _load_worktree_storage() -> Any | None:
     with _WORKTREE_STORAGE_LOCK:
-        existing = sys.modules.get("_worktree_storage")
-        if existing is not None:
-            return existing
         module_path = KIT_ROOT / "scripts" / "_worktree_storage.py"
         if not module_path.is_file():
             return None
         try:
-            spec = importlib.util.spec_from_file_location(
-                "_worktree_storage", module_path
-            )
-            if spec is None or spec.loader is None:
-                return None
-            mod = importlib.util.module_from_spec(spec)
-            sys.modules["_worktree_storage"] = mod
-            try:
-                spec.loader.exec_module(mod)
-            except Exception:
-                sys.modules.pop("_worktree_storage", None)
-                raise
-            return mod
+            return _load_module_from_path("_worktree_storage", module_path)
         except (ImportError, OSError, SyntaxError, RuntimeError):
             return None
 
@@ -183,13 +206,11 @@ def kit_env(root: Path | None = None, command: str | None = None) -> dict[str, s
 section: Any = _tc.section
 strip_wrappers: Any = _tc.strip_wrappers
 
-_rr: Any = importlib.import_module("result_reports")
 ReportError: type[Exception] = _rr.ReportError
 digest: Any = _rr.digest
 load_files: Any = _rr.load_files
 report_files: Any = _rr.report_files
 
-_cbt: Any = importlib.import_module("check_bdd_traceability")
 UsageError: type[Exception] = _cbt.UsageError
 load_scenarios: Any = _cbt.load_scenarios
 
@@ -399,24 +420,12 @@ def is_heavy_command(command: str) -> bool:
 
 
 def _load_heavy_semaphore() -> Any | None:
-    existing = sys.modules.get("_host_heavy_semaphore")
-    if existing is not None:
-        return existing
     if not _HEAVY_SEMAPHORE_PATH.is_file():
         return None
-    spec = importlib.util.spec_from_file_location(
-        "_host_heavy_semaphore", _HEAVY_SEMAPHORE_PATH
-    )
-    if spec is None or spec.loader is None:
-        return None
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["_host_heavy_semaphore"] = mod
     try:
-        spec.loader.exec_module(mod)
-    except (ImportError, OSError, SyntaxError):
-        sys.modules.pop("_host_heavy_semaphore", None)
+        return _load_module_from_path("_host_heavy_semaphore", _HEAVY_SEMAPHORE_PATH)
+    except (ImportError, OSError, SyntaxError, RuntimeError):
         return None
-    return mod
 
 
 @contextlib.contextmanager
@@ -651,6 +660,12 @@ def run_command(
             os.killpg(process.pid, signal.SIGKILL)
             output, _ = process.communicate()
             return None, output
+        except BaseException:
+            with contextlib.suppress(ProcessLookupError, OSError):
+                os.killpg(process.pid, signal.SIGKILL)
+            with contextlib.suppress(Exception):
+                process.communicate(timeout=5)
+            raise
 
 
 def mismatch(row: Row, code: int, text: str) -> str | None:
@@ -1052,7 +1067,9 @@ def resolve_task_mirror(task_file: Path) -> Path:
     except OSError:
         return task_file
 
-    import sync_task_status as sts
+    sts: Any = _load_module_from_path(
+        "sync_task_status", _SCRIPTS_DIR / "sync_task_status.py"
+    )
 
     slug = sts.epic_of(path)
     if slug:
@@ -1187,7 +1204,240 @@ def _apply_verify_rerun_metadata(
             )
 
 
+class _HoldBackInterrupted(BaseException):
+    def __init__(self, signum: int) -> None:
+        super().__init__(f"interrupted by signal {signum}")
+        self.signum = signum
+
+
+def _write_bytes_atomic(target: Path, data: bytes, mode: int) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=str(target.parent), prefix=".holdback-tmp-")
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_path, mode)
+        os.replace(tmp_path, target)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp_path.unlink()
+        raise
+
+
+def _resolve_hold_back_targets(
+    root: Path, raw_paths: Sequence[str]
+) -> list[tuple[Path, str]]:
+    root_resolved = root.resolve()
+    targets: list[tuple[Path, str]] = []
+    seen: set[str] = set()
+    for raw in raw_paths:
+        if not raw or not raw.strip():
+            raise ContractError("--hold-back path must be non-empty")
+        raw_obj = Path(raw)
+        candidate = raw_obj if raw_obj.is_absolute() else (root_resolved / raw_obj)
+        normalized = Path(os.path.normpath(str(candidate)))
+        try:
+            rel_posix = normalized.relative_to(root_resolved).as_posix()
+        except ValueError as error:
+            raise ContractError(
+                f"--hold-back path escapes repository root: {raw}"
+            ) from error
+        try:
+            resolved = normalized.resolve()
+            resolved.relative_to(root_resolved)
+        except (OSError, ValueError) as error:
+            raise ContractError(
+                f"--hold-back path escapes repository root: {raw}"
+            ) from error
+        if not os.path.lexists(normalized) or normalized.is_dir():
+            raise ContractError(f"--hold-back path not found or not a file: {raw}")
+        if not normalized.is_file():
+            raise ContractError(f"--hold-back path is not a regular file: {raw}")
+        if rel_posix in seen:
+            continue
+        seen.add(rel_posix)
+        targets.append((normalized, rel_posix))
+    return targets
+
+
+def _restore_hold_back_entries(
+    root_resolved: Path,
+    backup_dir: Path,
+    manifest_path: Path,
+    applied_entries: Sequence[dict[str, Any]],
+) -> list[str]:
+    errors: list[str] = []
+    for entry in reversed(applied_entries):
+        rel_posix = str(entry["path"])
+        target = root_resolved / rel_posix
+        backup_file = backup_dir / str(entry["backup_file"])
+        expected_sha = str(entry["sha256"])
+        expected_mode = int(entry["mode"])
+        try:
+            blob = backup_file.read_bytes()
+            if hashlib.sha256(blob).hexdigest() != expected_sha:
+                raise OSError(f"backup digest mismatch for {rel_posix}")
+            _write_bytes_atomic(target, blob, expected_mode)
+            restored_sha = hashlib.sha256(target.read_bytes()).hexdigest()
+            restored_mode = stat.S_IMODE(os.lstat(target).st_mode)
+            if restored_sha != expected_sha:
+                raise OSError(f"restored SHA-256 mismatch for {rel_posix}")
+            if restored_mode != expected_mode:
+                raise OSError(f"restored mode mismatch for {rel_posix}")
+        except OSError as error:
+            errors.append(f"{rel_posix}: {error}")
+    if not errors:
+        shutil.rmtree(backup_dir, ignore_errors=True)
+    else:
+        print(
+            f"error: failed to restore {len(errors)} held-back file(s); "
+            f"backup retained at {backup_dir} (manifest: {manifest_path})",
+            file=sys.stderr,
+        )
+        for err in errors:
+            print(f"  - {err}", file=sys.stderr)
+        print(
+            f"recovery: inspect {manifest_path} and copy each backup_file back to its path "
+            "with its recorded octal mode.",
+            file=sys.stderr,
+        )
+    return errors
+
+
+@contextlib.contextmanager
+def _hold_back_files(root: Path, raw_paths: Sequence[str]) -> Iterator[Path]:
+    root_resolved = root.resolve()
+    targets = _resolve_hold_back_targets(root_resolved, raw_paths)
+    backup_dir = Path(tempfile.mkdtemp(prefix="d3nexus-holdback-"))
+    (backup_dir / "files").mkdir(mode=0o700)
+    manifest_path = backup_dir / "manifest.json"
+    entries: list[dict[str, Any]] = []
+    try:
+        for idx, (target, rel_posix) in enumerate(targets):
+            data = target.read_bytes()
+            sha = hashlib.sha256(data).hexdigest()
+            mode = stat.S_IMODE(os.lstat(target).st_mode)
+            in_head = (
+                subprocess.run(
+                    ["git", "cat-file", "-e", f"HEAD:{rel_posix}"],
+                    cwd=root_resolved,
+                    capture_output=True,
+                    check=False,
+                ).returncode
+                == 0
+            )
+            tracked = (
+                subprocess.run(
+                    ["git", "ls-files", "--error-unmatch", "--", rel_posix],
+                    cwd=root_resolved,
+                    capture_output=True,
+                    check=False,
+                ).returncode
+                == 0
+            )
+            backup_rel = f"files/{idx}.bin"
+            (backup_dir / backup_rel).write_bytes(data)
+            entries.append(
+                {
+                    "path": rel_posix,
+                    "backup_file": backup_rel,
+                    "sha256": sha,
+                    "mode": mode,
+                    "in_head": in_head,
+                    "tracked": tracked,
+                }
+            )
+        manifest = {
+            "schema": 1,
+            "repo_root": str(root_resolved),
+            "created_at": utc_now(),
+            "entries": entries,
+        }
+        _write_bytes_atomic(
+            manifest_path,
+            (json.dumps(manifest, indent=2) + "\n").encode("utf-8"),
+            0o600,
+        )
+    except BaseException:
+        shutil.rmtree(backup_dir, ignore_errors=True)
+        raise
+
+    applied: list[dict[str, Any]] = []
+    interrupted_sig: int | None = None
+    on_main = threading.current_thread() is threading.main_thread()
+    prev_term: Any = None
+    prev_int: Any = None
+    if on_main:
+        prev_term = signal.getsignal(signal.SIGTERM)
+        prev_int = signal.getsignal(signal.SIGINT)
+
+        def _handle_signal(signum: int, _frame: Any) -> None:
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+            raise _HoldBackInterrupted(signum)
+
+        signal.signal(signal.SIGTERM, _handle_signal)
+        signal.signal(signal.SIGINT, _handle_signal)
+
+    restore_errors: list[str] = []
+    active_exc: BaseException | None = None
+    try:
+        for entry in entries:
+            rel_posix = str(entry["path"])
+            target = root_resolved / rel_posix
+            applied.append(entry)
+            if entry["in_head"]:
+                shown = subprocess.run(
+                    ["git", "show", f"HEAD:{rel_posix}"],
+                    cwd=root_resolved,
+                    capture_output=True,
+                    check=False,
+                )
+                if shown.returncode != 0:
+                    raise ContractError(
+                        f"--hold-back could not read HEAD:{rel_posix}: "
+                        f"{shown.stderr.decode('utf-8', 'replace').strip()}"
+                    )
+                _write_bytes_atomic(target, shown.stdout, int(entry["mode"]))
+            else:
+                target.unlink()
+        yield backup_dir
+    except _HoldBackInterrupted as sig:
+        interrupted_sig = sig.signum
+    except BaseException as exc:
+        active_exc = exc
+        raise
+    finally:
+        if on_main:
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+        try:
+            if applied:
+                restore_errors = _restore_hold_back_entries(
+                    root_resolved, backup_dir, manifest_path, applied
+                )
+            else:
+                shutil.rmtree(backup_dir, ignore_errors=True)
+        finally:
+            if on_main:
+                signal.signal(signal.SIGTERM, prev_term)
+                signal.signal(signal.SIGINT, prev_int)
+        if restore_errors and active_exc is None and interrupted_sig is None:
+            raise ContractError(
+                f"hold-back restore failed; backup retained at {backup_dir} "
+                f"(manifest: {manifest_path})"
+            )
+        if interrupted_sig is not None:
+            raise SystemExit(128 + interrupted_sig)
+
+
 def run(args: argparse.Namespace) -> int:
+    hold_back_paths = list(getattr(args, "hold_back", None) or [])
+    if hold_back_paths and args.mode != "red":
+        raise ContractError("--hold-back is only supported in red mode")
     task_path = resolve_task_mirror(args.task)
     layout = epic_layout(task_path)
     check_task_tamper(task_path, layout)
@@ -1228,72 +1478,78 @@ def run(args: argparse.Namespace) -> int:
     else:
         selected = [row for row in rows if row.phase in VERIFY_PHASES]
         stage_intent_to_add_allowed(layout.root, allowed)
-    started = utc_now()
-    scenario_ids = epic_scenario_ids(layout)
-    records = [
-        run_row(row, layout.root, args.timeout, scenario_ids) for row in selected
-    ]
-    if args.mode == "verify":
-        records.append(
-            scope_row(
-                layout,
-                [entry.pattern for entry in allowed],
-                amend_patterns=[entry.pattern for entry in allowed if entry.amend],
-                current_task_stem=Path(task_path).stem,
-            )
-        )
-    tree, patch_id = fingerprint(layout.root)
-    head = git_run(layout.root, "rev-parse", "HEAD").decode().strip()
-    evidence = load_evidence(layout.evidence) or {
-        "schema": 1,
-        "task": Path(task_path).stem,
-        "runs": {},
-    }
-    existing_runs = (
-        evidence.get("runs", {}) if isinstance(evidence.get("runs"), dict) else {}
+    hold_ctx: Any = (
+        _hold_back_files(layout.root, hold_back_paths)
+        if hold_back_paths
+        else contextlib.nullcontext()
     )
-    passed = all(record["outcome"] == "PASS" for record in records)
-    run_entry: dict[str, Any] = {
-        "head": head,
-        "tree": tree,
-        "patch_id": patch_id,
-        "started": started,
-        "finished": utc_now(),
-        "rows": records,
-        "passed": passed,
-    }
-    if args.mode == "red":
-        raw_red = existing_runs.get("red")
-        prev_red: dict[str, Any] = raw_red if isinstance(raw_red, dict) else {}
-        prev_seq = prev_red.get("red_seq")
-        run_entry["red_seq"] = (prev_seq + 1) if isinstance(prev_seq, int) else 1
-    elif args.mode == "measure":
-        digests: dict[str, str] = {}
-        for entry in parse_evidence_files(task_text):
-            if entry.derived:
-                continue
-            ev_path = layout.root / entry.pattern
-            if ev_path.is_file() and ev_path.stat().st_size > 0:
-                digests[entry.pattern] = hashlib.sha256(
-                    ev_path.read_bytes()
-                ).hexdigest()
-        run_entry["evidence_digests"] = digests
-    elif args.mode == "verify":
-        evidence_entries = parse_evidence_files(task_text)
-        if any(entry.derived for entry in evidence_entries):
-            derived_digests: dict[str, str] = {}
-            for entry in evidence_entries:
-                if not entry.derived:
+    with hold_ctx:
+        started = utc_now()
+        scenario_ids = epic_scenario_ids(layout)
+        records = [
+            run_row(row, layout.root, args.timeout, scenario_ids) for row in selected
+        ]
+        if args.mode == "verify":
+            records.append(
+                scope_row(
+                    layout,
+                    [entry.pattern for entry in allowed],
+                    amend_patterns=[entry.pattern for entry in allowed if entry.amend],
+                    current_task_stem=Path(task_path).stem,
+                )
+            )
+        tree, patch_id = fingerprint(layout.root)
+        head = git_run(layout.root, "rev-parse", "HEAD").decode().strip()
+        evidence = load_evidence(layout.evidence) or {
+            "schema": 1,
+            "task": Path(task_path).stem,
+            "runs": {},
+        }
+        existing_runs = (
+            evidence.get("runs", {}) if isinstance(evidence.get("runs"), dict) else {}
+        )
+        passed = all(record["outcome"] == "PASS" for record in records)
+        run_entry: dict[str, Any] = {
+            "head": head,
+            "tree": tree,
+            "patch_id": patch_id,
+            "started": started,
+            "finished": utc_now(),
+            "rows": records,
+            "passed": passed,
+        }
+        if args.mode == "red":
+            raw_red = existing_runs.get("red")
+            prev_red: dict[str, Any] = raw_red if isinstance(raw_red, dict) else {}
+            prev_seq = prev_red.get("red_seq")
+            run_entry["red_seq"] = (prev_seq + 1) if isinstance(prev_seq, int) else 1
+        elif args.mode == "measure":
+            digests: dict[str, str] = {}
+            for entry in parse_evidence_files(task_text):
+                if entry.derived:
                     continue
                 ev_path = layout.root / entry.pattern
                 if ev_path.is_file() and ev_path.stat().st_size > 0:
-                    derived_digests[entry.pattern] = hashlib.sha256(
+                    digests[entry.pattern] = hashlib.sha256(
                         ev_path.read_bytes()
                     ).hexdigest()
-            run_entry["evidence_digests"] = derived_digests
-        _apply_verify_rerun_metadata(run_entry, existing_runs, records, passed)
-    evidence["runs"][args.mode] = run_entry
-    save_evidence(layout.evidence, evidence)
+            run_entry["evidence_digests"] = digests
+        elif args.mode == "verify":
+            evidence_entries = parse_evidence_files(task_text)
+            if any(entry.derived for entry in evidence_entries):
+                derived_digests: dict[str, str] = {}
+                for entry in evidence_entries:
+                    if not entry.derived:
+                        continue
+                    ev_path = layout.root / entry.pattern
+                    if ev_path.is_file() and ev_path.stat().st_size > 0:
+                        derived_digests[entry.pattern] = hashlib.sha256(
+                            ev_path.read_bytes()
+                        ).hexdigest()
+                run_entry["evidence_digests"] = derived_digests
+            _apply_verify_rerun_metadata(run_entry, existing_runs, records, passed)
+        evidence["runs"][args.mode] = run_entry
+        save_evidence(layout.evidence, evidence)
     for record in records:
         print(
             f"{record['id']} {record['phase']} {record['outcome']} {detail_of(record)}"
@@ -1304,9 +1560,9 @@ def run(args: argparse.Namespace) -> int:
     print(verdict_line(args.mode, records))
     with contextlib.suppress(Exception):
         kit_scripts = Path(__file__).resolve().parents[4] / "scripts"
-        if str(kit_scripts) not in sys.path:
-            sys.path.insert(0, str(kit_scripts))
-        import _state_envelope
+        _state_envelope = _load_module_from_path(
+            "_state_envelope", kit_scripts / "_state_envelope.py"
+        )
 
         shared_dt = _state_envelope.resolve_shared_devtool_dirs(layout.root)
         if (layout.root / ".devtool" / "state").is_dir() or any(
@@ -1386,6 +1642,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("task", type=Path)
     parser.add_argument("--timeout", type=int, default=None)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument(
+        "--hold-back",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help="Temporarily hold back a worktree file during red mode (index-preserving, repeatable)",
+    )
     args = parser.parse_args(argv)
     if args.timeout is None:
         args.timeout = 7200 if args.mode == "measure" else 1800

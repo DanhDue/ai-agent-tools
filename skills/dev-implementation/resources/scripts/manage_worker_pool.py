@@ -16,6 +16,7 @@ import contextlib
 from datetime import datetime, timezone
 import fcntl
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -4117,6 +4118,96 @@ def _write_observation_dispositions_jsonl(
                 tmp_path.unlink()
 
 
+def _module_origin_matches(mod: Any, target: Path) -> bool:
+    mod_file = getattr(mod, "__file__", None)
+    if not isinstance(mod_file, str) or not mod_file:
+        return False
+    try:
+        return Path(mod_file).resolve() == target.resolve()
+    except OSError:
+        return False
+
+
+def _load_module_from_path(
+    name: str,
+    module_path: Path,
+    *,
+    search_dirs: Sequence[Path] = (),
+) -> Any:
+    resolved = module_path.resolve()
+    existing = sys.modules.get(name)
+    if existing is not None and _module_origin_matches(existing, resolved):
+        return existing
+    added_dirs: list[str] = []
+    for candidate_dir in (resolved.parent, *search_dirs):
+        dir_str = str(candidate_dir.resolve())
+        if dir_str not in sys.path:
+            sys.path.insert(0, dir_str)
+            added_dirs.append(dir_str)
+    try:
+        spec = importlib.util.spec_from_file_location(name, resolved)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"cannot load module {name!r} from {resolved}")
+        mod = importlib.util.module_from_spec(spec)
+        prev = sys.modules.get(name)
+        sys.modules[name] = mod
+        try:
+            spec.loader.exec_module(mod)
+        except Exception:
+            if prev is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = prev
+            raise
+        return mod
+    finally:
+        for dir_str in reversed(added_dirs):
+            while dir_str in sys.path:
+                sys.path.remove(dir_str)
+
+
+def _list_commits_outside_tasks(
+    checkout_root: Path, epic_dir: str, base_ref: str | None
+) -> list[dict[str, str]]:
+    audit_mod: Any = _load_module_from_path("audit_epic", SCRIPTS_DIR / "audit_epic.py")
+    effective_base = (base_ref or "").strip() or None
+    if effective_base is None:
+        quality_script = (
+            REPO_ROOT
+            / "skills"
+            / "quality_check"
+            / "resources"
+            / "scripts"
+            / "verify_polyglot_registry.py"
+        )
+        if quality_script.is_file():
+            with contextlib.suppress(Exception):
+                gate: Any = _load_module_from_path(
+                    "verify_polyglot_registry", quality_script
+                )
+                registry = None
+                reg_path = checkout_root / ".agents" / "quality" / "check_quality.json"
+                if reg_path.is_file():
+                    with contextlib.suppress(OSError, ValueError):
+                        registry = json.loads(reg_path.read_text(encoding="utf-8"))
+                resolved_base, _ = gate.resolve_default_base_ref(
+                    checkout_root, registry, None
+                )
+                if isinstance(resolved_base, str) and resolved_base.strip():
+                    effective_base = resolved_base.strip()
+        if effective_base is None:
+            return []
+    try:
+        items: list[dict[str, str]] = audit_mod.commits_outside_tasks(
+            checkout_root, epic_dir, effective_base
+        )
+        return items
+    except audit_mod.ContractError as exc:
+        if base_ref is not None:
+            raise PoolError(str(exc), code="INVALID_BASE") from exc
+        return []
+
+
 def sweep_observations(
     root: Path,
     epic_dir: str,
@@ -4125,6 +4216,7 @@ def sweep_observations(
     disposition: str | None = None,
     rationale: str | None = None,
     ref: str | None = None,
+    base_ref: str | None = None,
 ) -> dict[str, Any]:
     """List or record dispositions for task review observations in review_audit_notes.jsonl."""
     repo_root = resolve_repo_root(root)
@@ -4214,6 +4306,13 @@ def sweep_observations(
             }
         )
 
+    checkout_root = epic_path.parents[2]
+    if not (checkout_root / ".git").exists():
+        checkout_root = repo_root
+    outside_commits: list[dict[str, str]] = []
+    if record_note_id is None and (checkout_root / ".git").exists():
+        outside_commits = _list_commits_outside_tasks(checkout_root, epic_dir, base_ref)
+
     return {
         "epic_dir": epic_dir,
         "total": len(observations),
@@ -4221,6 +4320,7 @@ def sweep_observations(
         "unswept": unswept,
         "counts": counts,
         "pass2_cap_reached": cap_records,
+        "commits_outside_tasks": outside_commits,
         "observations": enriched,
         "recorded": recorded_entry,
         "dispositions_path": str(disp_path),
@@ -4607,6 +4707,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Commit SHA or tracking reference (required for FIX_NOW)",
     )
     p_sweep.add_argument(
+        "--base",
+        default=None,
+        help="Base ref used to list commits outside tasks",
+    )
+    p_sweep.add_argument(
         "--json",
         action="store_true",
         dest="as_json",
@@ -4771,6 +4876,7 @@ def main(argv: list[str] | None = None) -> int:
                 disposition=args.disposition,
                 rationale=args.rationale,
                 ref=args.ref,
+                base_ref=args.base,
             )
         except PoolError as exc:
             print(str(exc), file=sys.stderr)
@@ -4785,6 +4891,13 @@ def main(argv: list[str] | None = None) -> int:
                 f"(swept={summary['swept']}/{summary['total']}, unswept={summary['unswept']})"
             )
         else:
+            outside_commits = summary.get("commits_outside_tasks") or []
+            print("Commits outside tasks:")
+            if outside_commits:
+                for commit_item in outside_commits:
+                    print(f"  - {commit_item['short']} {commit_item['title']}")
+            else:
+                print("  None")
             counts = summary["counts"]
             print(
                 f"Task review observations for {epic_dir}: total={summary['total']} "

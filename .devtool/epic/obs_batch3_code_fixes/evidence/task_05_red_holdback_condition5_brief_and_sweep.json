@@ -1,0 +1,259 @@
+{
+  "schema": 1,
+  "task": "task_05_red_holdback_condition5_brief_and_sweep",
+  "runs": {
+    "red": {
+      "head": "d1b65d03b637b973d6ff9ac7d7b72f9b209437c5",
+      "tree": "0649c176ea36c0cac0d1bb11989280c56873ec9b",
+      "patch_id": "9515af1e3ba8dae97465a24bc9acd6dc76407569",
+      "started": "2026-12-29T02:16:59Z",
+      "finished": "2026-12-29T02:17:01Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_task_checks_and_sweep_integration.py::test_ob3_hp_05_condition5_ancestor_and_sweep_commits",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:16:59Z",
+          "finished": "2026-12-29T02:17:00Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____________ test_ob3_hp_05_condition5_ancestor_and_sweep_commits _____________",
+            "tests/test_ob3_task_checks_and_sweep_integration.py:183: in test_ob3_hp_05_condition5_ancestor_and_sweep_commits",
+            "    assert not any(\"condition 5\" in p for p in problems_clean), problems_clean",
+            "E   AssertionError: ['condition 5: red and verify were recorded on different commits', 'condition 7: SCOPE row is not PASS (no SCOPE row)']",
+            "E   assert not True",
+            "E    +  where True = any(<generator object test_ob3_hp_05_condition5_ancestor_and_sweep_commits.<locals>.<genexpr> at 0x10b0c6a40>)",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ob3_task_checks_and_sweep_integration.py::test_ob3_hp_05_condition5_ancestor_and_sweep_commits",
+            "1 failed in 0.53s"
+          ],
+          "output_sha256": "584643d0be35a04d2eeebbb2438de308eab0984c812be24c1148adf1046c0f4c",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V2",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_task_checks_and_sweep_integration.py::test_ob3_ec_04_red_hold_back_tracked_and_untracked",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:17:00Z",
+          "finished": "2026-12-29T02:17:00Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______________ test_ob3_ec_04_red_hold_back_tracked_and_untracked ______________",
+            "tests/test_ob3_task_checks_and_sweep_integration.py:386: in test_ob3_ec_04_red_hold_back_tracked_and_untracked",
+            "    assert proc.returncode == 0, proc.stderr + proc.stdout",
+            "E   AssertionError: usage: run_task_checks.py [-h] [--timeout TIMEOUT] [--resume]",
+            "E                               {red,measure,verify,status} task",
+            "E     run_task_checks.py: error: unrecognized arguments: --hold-back tracked.py --hold-back staged_new.py --hold-back untracked.py",
+            "E     ",
+            "E   assert 2 == 0",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/<profile>/ai-agent-to...checks.py: error: unrecognized arguments: --hold-back tracked.py --hold-back staged_new.py --hold-back untracked.py\\n').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ob3_task_checks_and_sweep_integration.py::test_ob3_ec_04_red_hold_back_tracked_and_untracked",
+            "1 failed in 0.24s"
+          ],
+          "output_sha256": "74514eb85599c380d7447e38e79bdfc4a1a4b2591efd7466021be7af2ca23dec",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V3",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_task_checks_and_sweep_integration.py::test_ob3_ar_01_temp_worktree_import_no_sys_path_leak",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:17:00Z",
+          "finished": "2026-12-29T02:17:00Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____________ test_ob3_ar_01_temp_worktree_import_no_sys_path_leak _____________",
+            "tests/test_ob3_task_checks_and_sweep_integration.py:607: in test_ob3_ar_01_temp_worktree_import_no_sys_path_leak",
+            "    assert proc.returncode == 0, proc.stderr + proc.stdout",
+            "E   AssertionError: Traceback (most recent call last):",
+            "E       File \"<string>\", line 42, in <module>",
+            "E         assert_no_leak(f\"{name}:after_a\")",
+            "E         ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^",
+            "E       File \"<string>\", line 21, in assert_no_leak",
+            "E         assert not leaked, f\"{label}: leaked sys.path entries: {leaked}\"",
+            "E                ^^^^^^^^^^",
+            "E     AssertionError: audit_epic:after_a: leaked sys.path entries: ['/private/tmp/ag_duvthinh403/pytest-of-danhdueexoictif/pytest-379/test_ob3_ar_01_temp_worktree_i0/wt_a/skills/dev-implementation/resources/scripts', '/private/tmp/ag_duvthinh403/pytest-of-danhdueexoictif/pytest-379/test_ob3_ar_01_temp_worktree_i0/wt_a/skills/dev-implementation/resources/scripts']",
+            "E     ",
+            "E   assert 1 == 0",
+            "E    +  where 1 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '-c', 'import importlib.util\\nimport sys\\nfrom ...t-of-danhdueexoictif/pytest-379/test_ob3_ar_01_temp_worktree_i0/wt_a/skills/dev-implementation/resources/scripts\\']\\n').returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ob3_task_checks_and_sweep_integration.py::test_ob3_ar_01_temp_worktree_import_no_sys_path_leak",
+            "1 failed in 0.25s"
+          ],
+          "output_sha256": "67662cce3c490cdd6de3fc0001c2d5263ad498fbc5228fe6602d754b40acabaf",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "d1b65d03b637b973d6ff9ac7d7b72f9b209437c5",
+      "tree": "b4417312a40020febbb7bd28710cacb16de41ca8",
+      "patch_id": "412c497d626e278a4456fa75072eb72c0e770f07",
+      "started": "2026-12-29T02:31:24Z",
+      "finished": "2026-12-29T02:32:21Z",
+      "rows": [
+        {
+          "id": "V4",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_task_checks_and_sweep_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:31:24Z",
+          "finished": "2026-12-29T02:31:28Z",
+          "output_tail": [
+            "....                                                                     [100%]",
+            "4 passed in 4.04s"
+          ],
+          "output_sha256": "68c8f3afaab2ef3da6c535fa6d8f289e0ee32351e957e54a2e693fe67e525dac",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short skills/dev-implementation/resources/scripts/test_run_task_checks.py skills/dev-implementation/resources/scripts/test_manage_worker_pool.py && python3 -m unittest scripts/test_resume_context.py",
+          "expect": "exit 0; contains \"OK\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:31:28Z",
+          "finished": "2026-12-29T02:32:15Z",
+          "output_tail": [
+            ".............................................. [ 76%]",
+            "..............                                                           [100%]",
+            "60 passed, 26 subtests passed in 30.87s",
+            "...........................",
+            "----------------------------------------------------------------------",
+            "Ran 27 tests in 15.398s",
+            "OK"
+          ],
+          "output_sha256": "32ef5ef2d8ce17adeb38114cc5365c187ab51de5e0dcfe10ce817a1abd6be779",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-B",
+          "command": "ruff format --check skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/run_task_checks.py scripts/resume_context.py skills/dev-implementation/resources/scripts/manage_worker_pool.py skills/dev-implementation/resources/scripts/audit_epic.py skills/dev-implementation/resources/scripts/prove_epic_tests.py skills/dev-implementation/resources/scripts/sync_task_status.py evals/claim-evidence-rules/run_scenarios.py tests/test_ob3_task_checks_and_sweep_integration.py && ruff check skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/run_task_checks.py scripts/resume_context.py skills/dev-implementation/resources/scripts/manage_worker_pool.py skills/dev-implementation/resources/scripts/audit_epic.py skills/dev-implementation/resources/scripts/prove_epic_tests.py skills/dev-implementation/resources/scripts/sync_task_status.py evals/claim-evidence-rules/run_scenarios.py tests/test_ob3_task_checks_and_sweep_integration.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/web-quality-check/resources/scripts/run_safe_node_test.py skills/web-quality-check/resources/scripts/check_test_memory_hygiene.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py skills/dev-implementation/resources/scripts/task_contract.py skills/dev-implementation/resources/scripts/run_task_checks.py scripts/resume_context.py skills/dev-implementation/resources/scripts/manage_worker_pool.py skills/dev-implementation/resources/scripts/audit_epic.py skills/dev-implementation/resources/scripts/prove_epic_tests.py skills/dev-implementation/resources/scripts/sync_task_status.py evals/claim-evidence-rules/run_scenarios.py tests/test_ob3_task_checks_and_sweep_integration.py --ignore-missing-imports --follow-imports=silent",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:32:15Z",
+          "finished": "2026-12-29T02:32:15Z",
+          "output_tail": [
+            "9 files already formatted",
+            "All checks passed!",
+            "Success: no issues found in 22 source files"
+          ],
+          "output_sha256": "61b0d0607757607d6cbbc5d0e676820dc9f87ef7c7c0e71394cb78dfbbc6ae46",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V7",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ob3_task_checks_and_sweep_integration.py --junitxml=build/test-results/task_05_ob3.xml",
+          "expect": "exit 0; results build/test-results/task_05_ob3.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:32:15Z",
+          "finished": "2026-12-29T02:32:20Z",
+          "output_tail": [
+            "....                                                                     [100%]",
+            "4 passed in 4.11s"
+          ],
+          "output_sha256": "5fdb40d5cb948d82cb48f0b34e0a9fc7671b2bc2b560edd08950d4f705f0455e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/task_05_ob3.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 3,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_ob3_hp_05_condition5_ancestor_and_sweep_commits",
+                  "classname": "tests.test_ob3_task_checks_and_sweep_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ob3_ec_04_red_hold_back_tracked_and_untracked",
+                  "classname": "tests.test_ob3_task_checks_and_sweep_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ob3_ar_01_temp_worktree_import_no_sys_path_leak",
+                  "classname": "tests.test_ob3_task_checks_and_sweep_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "evals/claim-evidence-rules/run_scenarios.py",
+            "scripts/resume_context.py",
+            "skills/dev-designer/references/verification-row-grammar.md",
+            "skills/dev-implementation/resources/scripts/audit_epic.py",
+            "skills/dev-implementation/resources/scripts/manage_worker_pool.py",
+            "skills/dev-implementation/resources/scripts/prove_epic_tests.py",
+            "skills/dev-implementation/resources/scripts/run_task_checks.py",
+            "skills/dev-implementation/resources/scripts/sync_task_status.py",
+            "skills/dev-implementation/resources/scripts/task_contract.py",
+            "tests/test_ob3_task_checks_and_sweep_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-29T02:17:01Z",
+      "red_seq": 1,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V4",
+        "V6",
+        "V7"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=2: rerun passed after prior failure (V4, V6, V7); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}

@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib
+import importlib.util
 import json
 import os
 import re
@@ -33,18 +34,82 @@ from pathlib import Path
 from typing import Any
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent
-if str(_SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(_SCRIPTS_DIR))
-
-import _stack_lifecycle_registry as registry  # noqa: E402
-import audit_epic  # noqa: E402
-import proof_revert  # noqa: E402
-import proof_workspace  # noqa: E402
-import run_task_checks  # noqa: E402
-import task_contract  # noqa: E402
-from _epic_docs import is_task_markdown  # noqa: E402
-
 KIT_ROOT = Path(__file__).resolve().parents[4]
+
+
+def _module_origin_matches(mod: Any, target: Path) -> bool:
+    mod_file = getattr(mod, "__file__", None)
+    if not isinstance(mod_file, str) or not mod_file:
+        return False
+    try:
+        return Path(mod_file).resolve() == target.resolve()
+    except OSError:
+        return False
+
+
+def _load_module_from_path(
+    name: str,
+    module_path: Path,
+    *,
+    search_dirs: Sequence[Path] = (),
+) -> Any:
+    resolved = module_path.resolve()
+    existing = sys.modules.get(name)
+    if existing is not None and _module_origin_matches(existing, resolved):
+        return existing
+    added_dirs: list[str] = []
+    for candidate_dir in (resolved.parent, *search_dirs):
+        dir_str = str(candidate_dir.resolve())
+        if dir_str not in sys.path:
+            sys.path.insert(0, dir_str)
+            added_dirs.append(dir_str)
+    try:
+        spec = importlib.util.spec_from_file_location(name, resolved)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"cannot load module {name!r} from {resolved}")
+        mod = importlib.util.module_from_spec(spec)
+        prev = sys.modules.get(name)
+        sys.modules[name] = mod
+        try:
+            spec.loader.exec_module(mod)
+        except Exception:
+            if prev is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = prev
+            raise
+        return mod
+    finally:
+        for dir_str in reversed(added_dirs):
+            while dir_str in sys.path:
+                sys.path.remove(dir_str)
+
+
+_ed: Any = _load_module_from_path("_epic_docs", _SCRIPTS_DIR / "_epic_docs.py")
+is_task_markdown: Any = _ed.is_task_markdown
+registry: Any = _load_module_from_path(
+    "_stack_lifecycle_registry", _SCRIPTS_DIR / "_stack_lifecycle_registry.py"
+)
+_load_module_from_path("result_reports", _SCRIPTS_DIR / "result_reports.py")
+_load_module_from_path(
+    "check_bdd_traceability", _SCRIPTS_DIR / "check_bdd_traceability.py"
+)
+task_contract: Any = _load_module_from_path(
+    "task_contract", _SCRIPTS_DIR / "task_contract.py"
+)
+run_task_checks: Any = _load_module_from_path(
+    "run_task_checks", _SCRIPTS_DIR / "run_task_checks.py"
+)
+audit_epic: Any = _load_module_from_path("audit_epic", _SCRIPTS_DIR / "audit_epic.py")
+proof_revert: Any = _load_module_from_path(
+    "proof_revert", _SCRIPTS_DIR / "proof_revert.py"
+)
+proof_workspace: Any = _load_module_from_path(
+    "proof_workspace",
+    _SCRIPTS_DIR / "proof_workspace.py",
+    search_dirs=(KIT_ROOT / "scripts",),
+)
+
 QUALITY_SCRIPTS = KIT_ROOT / "skills" / "quality_check" / "resources" / "scripts"
 RECEIPT_PATH = Path("build") / "quality" / "negative_proof.json"
 DEFAULT_ROW_TIMEOUT = 600
@@ -259,9 +324,9 @@ def _blocked_row(unit: ProofUnit, detail: str) -> dict[str, Any]:
 
 
 def _code_tree_fingerprint(root: Path) -> str:
-    if str(QUALITY_SCRIPTS) not in sys.path:
-        sys.path.append(str(QUALITY_SCRIPTS))
-    module: Any = importlib.import_module("verify_polyglot_registry")
+    module: Any = _load_module_from_path(
+        "verify_polyglot_registry", QUALITY_SCRIPTS / "verify_polyglot_registry.py"
+    )
     return str(module.compute_code_tree_fingerprint(root))
 
 

@@ -1571,6 +1571,93 @@ def _is_devtool_only_ancestor(
     return True
 
 
+def _is_non_allowed_ancestor(
+    root: Path,
+    red_head: str,
+    verify_head: str,
+    allowed_patterns: Sequence[str],
+    max_commits: int = 20,
+    own_evidence_rel: str | None = None,
+) -> bool:
+    """True when `red_head` is a linear ancestor of `verify_head` within `max_commits` and no intervening commit touched `allowed_patterns` or `own_evidence_rel`."""
+    if not red_head or not verify_head or max_commits < 0:
+        return False
+    anc = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(root),
+            "merge-base",
+            "--is-ancestor",
+            red_head,
+            verify_head,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if anc.returncode != 0:
+        return False
+    rev = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(root),
+            "rev-list",
+            "--first-parent",
+            "--parents",
+            f"--max-count={max_commits + 1}",
+            f"{red_head}..{verify_head}",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if rev.returncode != 0:
+        return False
+    lines = [ln.strip() for ln in rev.stdout.splitlines() if ln.strip()]
+    if len(lines) > max_commits:
+        return False
+    shas: list[str] = []
+    for line in lines:
+        parts = line.split()
+        if not parts or len(parts) != 2:
+            return False
+        shas.append(parts[0])
+    touched_paths: set[str] = set()
+    for sha in shas:
+        dt = subprocess.run(
+            [
+                "git",
+                "-C",
+                str(root),
+                "-c",
+                "core.quotepath=false",
+                "diff-tree",
+                "--no-commit-id",
+                "--no-renames",
+                "--name-only",
+                "-r",
+                "-z",
+                sha,
+            ],
+            capture_output=True,
+            check=False,
+        )
+        if dt.returncode != 0:
+            return False
+        touched_paths.update(
+            p for p in dt.stdout.decode("utf-8", "replace").split("\0") if p
+        )
+    if own_evidence_rel is not None and own_evidence_rel in touched_paths:
+        return False
+    return not any(
+        path_matches(pattern, path)
+        for path in touched_paths
+        for pattern in allowed_patterns
+    )
+
+
 def _red_rows_match_table(rows: Sequence[Row], red_run: dict) -> bool:
     """True when every RED row in `red_run` and the task table match 1-to-1 in command and expect."""
     table_red = [row for row in rows if row.phase == "RED"]
@@ -1695,14 +1782,26 @@ def evaluate_done_gate(task_file: Path) -> list[str]:
         verify_head = verify.get("head")
         if red_head != verify_head:
             own_evidence_rel = layout.evidence.relative_to(layout.root).as_posix()
+            allowed_patterns = [
+                entry.pattern for entry in parse_allowed_files(task_text)
+            ]
             if not (
                 isinstance(red_head, str)
                 and isinstance(verify_head, str)
-                and _is_devtool_only_ancestor(
-                    layout.root,
-                    red_head,
-                    verify_head,
-                    own_evidence_rel=own_evidence_rel,
+                and (
+                    _is_devtool_only_ancestor(
+                        layout.root,
+                        red_head,
+                        verify_head,
+                        own_evidence_rel=own_evidence_rel,
+                    )
+                    or _is_non_allowed_ancestor(
+                        layout.root,
+                        red_head,
+                        verify_head,
+                        allowed_patterns,
+                        own_evidence_rel=own_evidence_rel,
+                    )
                 )
                 and _red_rows_match_table(rows, red)
             ):
