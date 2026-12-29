@@ -1044,8 +1044,23 @@ def package_epic(
     hld_doc_name = hld_doc.name if hld_doc is not None else None
     bdd_doc_name = bdd_doc.name if bdd_doc is not None else None
 
-    creator_pic = resume_context.detect_current_profile(root) or os.environ.get(
-        "USER", "unknown"
+    charter_path = root / ".agents" / "config" / "charter.json"
+    is_oss = False
+    if charter_path.is_file():
+        try:
+            charter_data = json.loads(charter_path.read_text(encoding="utf-8"))
+            is_oss = (
+                isinstance(charter_data, dict) and charter_data.get("tier") == "oss"
+            )
+        except (OSError, json.JSONDecodeError):
+            is_oss = False
+    creator_pic = (
+        "role-2.1-architect"
+        if is_oss
+        else (
+            resume_context.detect_current_profile(root)
+            or os.environ.get("USER", "unknown")
+        )
     )
 
     queued = _epic_has_backlog_tasks(epic_path)

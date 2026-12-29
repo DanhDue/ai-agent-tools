@@ -1556,12 +1556,14 @@ class _LandingQueueGateLink:
         self._started = process_start_time(self._pid)
         self._active = False
         self._matched_base_key = ""
+        self._has_state = False
         if self._lq is None or repo_root is None or not _is_git_repo(repo_root):
             return
         with contextlib.suppress(Exception):
             common_dir = self._lq.get_git_common_dir(repo_root)
+            self._common_dir = common_dir
             if self._lq.state_path(common_dir).is_file():
-                self._common_dir = common_dir
+                self._has_state = True
                 self._branch = (
                     _git_stdout(repo_root, "symbolic-ref", "--quiet", "--short", "HEAD")
                     or ""
@@ -1603,7 +1605,7 @@ class _LandingQueueGateLink:
         return None, None
 
     def enter_verifying(self) -> None:
-        if self._lq is None or self._common_dir is None:
+        if self._lq is None or self._common_dir is None or not self._has_state:
             return
         with contextlib.suppress(Exception):
             now = self._lq._utc_now()

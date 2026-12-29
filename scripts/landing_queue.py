@@ -48,6 +48,7 @@ SYNCING_TTL_SECONDS = 30 * 60
 VERIFYING_GRACE_SECONDS = 15 * 60
 AWAITING_OWNER_TTL_SECONDS = 55 * 60
 LANDING_TTL_SECONDS = 10 * 60
+PARKED_PRIORITY_TTL_SECONDS = 4 * 60 * 60
 
 ACTIVE_STATES = ("SYNCING", "VERIFYING", "AWAITING_OWNER", "LANDING")
 VALID_SET_STATES = (*ACTIVE_STATES, "PARKED_READY")
@@ -869,12 +870,37 @@ def evaluate_lazy_ttls(
 ) -> bool:
     """Evaluate sub-state TTLs and dead owner-pid leases lazily; return True if state changed."""
     bstate = _branch_state(state, base)
-    turn = bstate.get("active_turn")
-    if not isinstance(turn, dict):
-        return False
-
     cur = now or _utc_now()
     now_iso = _format_iso(cur)
+    changed = False
+
+    for pentry in bstate.get("parked") or ():
+        if not isinstance(pentry, dict) or pentry.get("resume_priority") is not True:
+            continue
+        raw_parked_at = pentry.get("parked_at")
+        parked_dt = (
+            _parse_iso(raw_parked_at) if isinstance(raw_parked_at, str) else None
+        )
+        if parked_dt is None:
+            continue
+        elapsed_parked = (cur - parked_dt).total_seconds()
+        if elapsed_parked >= PARKED_PRIORITY_TTL_SECONDS:
+            pentry["resume_priority"] = False
+            pentry["priority_expired_at"] = now_iso
+            append_history(
+                state,
+                base,
+                "PRIORITY_EXPIRED",
+                str(pentry.get("epic", "")),
+                f"PARKED_READY resume_priority expired after {int(elapsed_parked)}s",
+                now=cur,
+            )
+            changed = True
+
+    turn = bstate.get("active_turn")
+    if not isinstance(turn, dict):
+        return changed
+
     epic = str(turn.get("epic", ""))
     substate = str(turn.get("state", "SYNCING"))
 
@@ -1048,7 +1074,7 @@ def evaluate_lazy_ttls(
         )
         return True
 
-    return False
+    return changed
 
 
 def _priority_parked_entries(
@@ -1979,8 +2005,8 @@ def _cmd_claim(args: argparse.Namespace, repo_root: Path) -> int:
                 if not starving and blocker_parked is not None:
                     save_state(common_dir, state)
                     print(
-                        f"blocked: parked epic '{blocker_parked['epic']}' has resume_priority; "
-                        f"resume it with --epic {blocker_parked['epic']}",
+                        f"blocked: parked epic '{blocker_parked['epic']}' holds resume_priority; "
+                        "wait for its owner to resume or ask the owner to remove/reorder it",
                         file=sys.stderr,
                     )
                     return 2
@@ -1990,8 +2016,8 @@ def _cmd_claim(args: argparse.Namespace, repo_root: Path) -> int:
                 save_state(common_dir, state)
                 if priority_parked:
                     print(
-                        f"blocked: parked epic '{priority_parked[0]['epic']}' has resume_priority; "
-                        f"resume it with --epic {priority_parked[0]['epic']}",
+                        f"blocked: parked epic '{priority_parked[0]['epic']}' holds resume_priority; "
+                        "wait for its owner to resume or ask the owner to remove/reorder it",
                         file=sys.stderr,
                     )
                 else:
@@ -2011,8 +2037,8 @@ def _cmd_claim(args: argparse.Namespace, repo_root: Path) -> int:
             if not starving and blocker_parked is not None:
                 save_state(common_dir, state)
                 print(
-                    f"blocked: parked epic '{blocker_parked['epic']}' has resume_priority; "
-                    f"resume it with --epic {blocker_parked['epic']}",
+                    f"blocked: parked epic '{blocker_parked['epic']}' holds resume_priority; "
+                    "wait for its owner to resume or ask the owner to remove/reorder it",
                     file=sys.stderr,
                 )
                 return 2

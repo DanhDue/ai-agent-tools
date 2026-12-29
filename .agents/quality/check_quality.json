@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
+  "gate_min_free_disk_gb": 5.0,
   "providers": [
     {
       "id": "agent-tools-python",

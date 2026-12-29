@@ -780,3 +780,154 @@ def test_evaluate_lazy_ttls_keeps_lease_when_ps_start_time_unreadable(
     )
     assert changed_recycled is True
     assert state_recycled["branches"]["develop"]["active_turn"] is None
+
+
+def test_parked_priority_ttl_expires_and_block_message_omits_epic_flag(
+    tmp_path: Path, capsys: Any
+) -> None:
+    import argparse
+
+    import landing_queue  # type: ignore[import-not-found]
+
+    repo = _make_repo(tmp_path)
+    common = Path(_git(repo, "rev-parse", "--git-common-dir"))
+    if not common.is_absolute():
+        common = (repo / common).resolve()
+    t0 = datetime(2026, 12, 29, 12, 0, 0, tzinfo=timezone.utc)
+    t0_iso = landing_queue._format_iso(t0)
+    later_iso = landing_queue._format_iso(t0 + timedelta(minutes=10))
+    expired_dt = t0 + timedelta(seconds=landing_queue.PARKED_PRIORITY_TTL_SECONDS + 1)
+    expired_iso = landing_queue._format_iso(expired_dt)
+
+    state = landing_queue.default_state()
+    state["branches"]["develop"] = {
+        "active_turn": None,
+        "queue": [
+            {
+                "epic": "epic-waiter",
+                "branch": "epic/epic-waiter",
+                "state": "QUEUED",
+                "review_done_at": later_iso,
+                "enqueued_at": later_iso,
+                "owner_priority": 0,
+                "pass_over_count": 0,
+                "depends_on": [],
+                "changed_files": ["a.py"],
+                "contract_domains": [],
+                "migration_files": [],
+                "is_unit0_shared_only": False,
+            }
+        ],
+        "parked": [
+            {
+                "epic": "epic-parked",
+                "branch": "epic/epic-parked",
+                "state": "PARKED_READY",
+                "parked_at": t0_iso,
+                "review_done_at": t0_iso,
+                "owner_priority": 0,
+                "pass_over_count": 0,
+                "depends_on": [],
+                "changed_files": ["b.py"],
+                "contract_domains": [],
+                "migration_files": [],
+                "is_unit0_shared_only": False,
+                "resume_priority": True,
+                "parked_reason": "auto_park_ttl_55m",
+                "verified_head_sha": "deadbeef" * 5,
+            }
+        ],
+        "owner_overrides": [],
+    }
+    landing_queue.save_state(common, state)
+
+    ns_blocked = argparse.Namespace(
+        base="develop", epic=None, owner_pid=None, now=later_iso, json=False
+    )
+    assert landing_queue._cmd_claim(ns_blocked, repo) == 2
+    err = capsys.readouterr().err
+    assert "holds resume_priority" in err
+    assert "--epic" not in err
+
+    ns_after_ttl = argparse.Namespace(
+        base="develop", epic=None, owner_pid=None, now=expired_iso, json=False
+    )
+    assert landing_queue._cmd_claim(ns_after_ttl, repo) == 0
+    saved = landing_queue.load_state(common)
+    bstate = saved["branches"]["develop"]
+    assert bstate["active_turn"]["epic"] == "epic-waiter"
+    parked = bstate["parked"]
+    assert len(parked) == 1
+    assert parked[0]["epic"] == "epic-parked"
+    assert parked[0]["resume_priority"] is False
+    assert parked[0]["verified_head_sha"] == "deadbeef" * 5
+    assert parked[0]["priority_expired_at"] == expired_iso
+    assert any(h["event"] == "PRIORITY_EXPIRED" for h in saved["history"])
+
+
+def test_sync_contracts_brief_omits_all_rfcs() -> None:
+    sc_dir = KIT_ROOT / "skills" / "sync-shared-contracts" / "resources" / "scripts"
+    if str(sc_dir) not in sys.path:
+        sys.path.insert(0, str(sc_dir))
+    import sync_contracts  # type: ignore[import-not-found]
+
+    tmpl = (
+        KIT_ROOT
+        / "skills"
+        / "sync-shared-contracts"
+        / "resources"
+        / "templates"
+        / "contract_delta_brief.md.tmpl"
+    )
+    brief = sync_contracts.render_brief(
+        template_path=tmpl,
+        domain="demo",
+        mode="Satellite",
+        sync_status="OUT_OF_SYNC",
+        snapshot_id="sha256:abc123",
+        previous_version="1.0",
+        current_version="1.1",
+        hub_commit_range="a..b",
+        changed_files=["api_contract.md"],
+        endpoints=[],
+        payload_keys=[],
+        payload_fields={},
+        pipeline_steps=[],
+        rfcs={},
+    )
+    assert "--all-rfcs" not in brief
+    assert "--rfc <ID>" in brief
+
+
+def test_landing_queue_gate_link_sets_common_dir_without_state_file(
+    tmp_path: Path,
+) -> None:
+    qc_dir = KIT_ROOT / "skills" / "quality_check" / "resources" / "scripts"
+    if str(qc_dir) not in sys.path:
+        sys.path.insert(0, str(qc_dir))
+    import verify_polyglot_registry as vpr  # type: ignore[import-not-found]
+
+    repo = _make_repo(tmp_path)
+    link = vpr._LandingQueueGateLink(repo, base_branch="develop", epic_slug="e1")
+    assert link.common_dir is not None
+    assert link._has_state is False
+    link.enter_verifying()
+    assert not (link.common_dir / "d3nexus" / "landing-queue" / "state.json").exists()
+
+
+def test_handoff_template_and_oss_charter_omit_profile_identifiers() -> None:
+    tpl = (
+        KIT_ROOT / "skills" / "dev-lifecycle" / "references" / "handoff-template.md"
+    ).read_text(encoding="utf-8")
+    assert "(e.g." not in tpl
+    assert "PIC / Assigned Profile" in tpl
+    package_src = (
+        KIT_ROOT
+        / "skills"
+        / "dev-implementation"
+        / "resources"
+        / "scripts"
+        / "package_epic.py"
+    ).read_text(encoding="utf-8")
+    assert '"role-2.1-architect"' in package_src
+    assert 'charter_data.get("tier") == "oss"' in package_src

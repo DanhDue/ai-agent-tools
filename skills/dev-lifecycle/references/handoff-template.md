@@ -16,7 +16,7 @@
 - **Packaged**: <YYYY-MM-DD>
 - **Design commit**: `<sha>` — `HEAD` before the packaging commit, or `uncommitted` when `auto_commit` is false
 - **Base branch**: `<base_branch>`
-- **PIC / Assigned Profile**: `<profile_account_id>` (e.g. `danhdue`, `buivantrong8901`, `huynhminhtien0510`)
+- **PIC / Assigned Profile**: `<profile_account_id>`
 - **Gates passed**: 1 (spec), 2 (HLD and task breakdown)
 - **Next**: Stage 3, `dev-implementation`. Gate 3 (execution order) is automated upon entry.
 
