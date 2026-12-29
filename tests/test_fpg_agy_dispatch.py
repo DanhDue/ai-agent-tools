@@ -654,7 +654,7 @@ raise SystemExit(dc.main(sys.argv[1:]))
         assert rc_auth == 1
         assert len(auth_calls) == 1
         auth_out = json.loads(capsys.readouterr().out)
-        assert auth_out["status"] == "model_unavailable"
+        assert auth_out["status"] == "auth_expired"
 
         # Exhausted pool exits 2 with report (clear cached quota from previous run first)
         pool_mod.clear_exhausted(real_home=real_home)

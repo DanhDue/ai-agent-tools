@@ -1,13 +1,13 @@
 ---
 id: "task_03_dispatch_auth_expired_and_auto_memory"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "obs_batch3_code_fixes"
 dueDate: null
 created: "2026-12-29T08:35:00+07:00"
-modified: "2026-12-29T09:28:00+07:00"
-completedAt: null
+modified: "2026-12-29T02:41:02Z"
+completedAt: "2026-12-29T02:41:02Z"
 labels: ["security", "dispatch", "config"]
 order: "03"
 review_tier: "full"
@@ -120,8 +120,8 @@ Scenario: [OB3-FR-02] [Tier C - Integration] Expired CLI OAuth session on stdout
 
 ## Definition of Done
 
-- [ ] `persona_config.classify_dispatch_failure` inspects both `stdout` and `stderr` and returns `"auth_expired"` for OAuth/auth failures (V2, V3, V4, V6)
-- [ ] `agy_dispatch.py` surfaces `status="auth_expired"` with login command hint in `reason` and sets `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` in `_apply_headless_cli_env_defaults` without touching `headless_flags` (V1, V2, V3, V4, V6)
-- [ ] `dev-implementation/SKILL.md` (`<= 4470` words), `worker-execution-rules.md`, and `dev-config/SKILL.md` document `auth_expired` and prohibit silent in-session subagent fallback (V2, V5)
-- [ ] Regression suites and TIER-B checks pass cleanly (V4, V5, V7)
+- [x] `persona_config.classify_dispatch_failure` inspects both `stdout` and `stderr` and returns `"auth_expired"` for OAuth/auth failures (V2, V3, V4, V6) — V2 RED exit 1; V3 exit 0, 14 passed; V4 exit 0, 112 passed; V6 exit 0, 14 passed
+- [x] `agy_dispatch.py` surfaces `status="auth_expired"` with login command hint in `reason` and sets `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` in `_apply_headless_cli_env_defaults` without touching `headless_flags` (V1, V2, V3, V4, V6) — V1/V2 RED exit 1; V3 exit 0, 14 passed; V4 exit 0, 112 passed; V6 exit 0, 14 passed
+- [x] `dev-implementation/SKILL.md` (`<= 4470` words), `worker-execution-rules.md`, and `dev-config/SKILL.md` document `auth_expired` and prohibit silent in-session subagent fallback (V2, V5) — V2 RED exit 1; V5 exit 0, `IMPL_OK words=4456`
+- [x] Regression suites and TIER-B checks pass cleanly (V4, V5, V7) — V4 exit 0, 112 passed; V5 exit 0 (ruff/mypy 20 files/IMPL_OK words=4456); V7 exit 0 (12 + 40 + 39 passed)
 - [ ] Human review of Batch 3 code fixes completes (Gate 5)

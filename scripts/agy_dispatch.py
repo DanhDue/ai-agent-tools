@@ -72,6 +72,9 @@ _ps = _load_module_by_path("_process_safety", _SCRIPTS_DIR / "_process_safety.py
 _da = _load_module_by_path("_dispatch_answer", _SCRIPTS_DIR / "_dispatch_answer.py")
 _wr = _load_module_by_path("_worker_records", _SCRIPTS_DIR / "_worker_records.py")
 _box = _load_module_by_path("reviewer_sandbox", _SCRIPTS_DIR / "reviewer_sandbox.py")
+_exposure = _load_module_by_path(
+    "check_exposure", _SCRIPTS_DIR / "check_exposure.py", extra_sys_path=_SCRIPTS_DIR
+)
 
 
 _WORKTREE_STORAGE_LOCK = threading.Lock()
@@ -100,8 +103,22 @@ _HEADLESS_CLI_ENV_DEFAULTS: tuple[tuple[str, str], ...] = (
 )
 
 
+_AUTH_LOGIN_HINTS: dict[str, str] = {
+    "claude": "claude auth login",
+    "codex": "codex login",
+    "kiro": "kiro-cli login",
+    "agy": "agy auth",
+}
+
+
+def _auth_expired_reason(cli: str) -> str:
+    """Return an actionable auth_expired reason with a CLI login command hint."""
+    hint = _AUTH_LOGIN_HINTS.get(cli, f"{cli} auth")
+    return f"auth_expired: run `{hint}` to refresh CLI login"
+
+
 def _apply_headless_cli_env_defaults(env: Mapping[str, str]) -> dict[str, str]:
-    """Fill unset/blank headless pager and Flutter analytics vars unless opted out."""
+    """Fill unset/blank headless pager and Flutter analytics vars unless opted out, and disable Claude auto-memory."""
     out = dict(env)
     pager_disabled = (out.get("D3NEXUS_PAGER_GUARD") or "").strip() == "0"
     for key, value in _HEADLESS_CLI_ENV_DEFAULTS:
@@ -109,6 +126,7 @@ def _apply_headless_cli_env_defaults(env: Mapping[str, str]) -> dict[str, str]:
             continue
         if not (out.get(key) or "").strip():
             out[key] = value
+    out["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
     return out
 
 
@@ -143,15 +161,11 @@ def inject_worktree_kit_env(env: Mapping[str, str], cwd: Path) -> dict[str, str]
 def _isolate_launch_env(cwd_path: Path, env: dict[str, str]) -> dict[str, str]:
     ws = _load_worktree_storage()
     if ws is None:
-        return inject_worktree_kit_env(
-            _apply_headless_cli_env_defaults(env), cwd_path
-        )
+        return inject_worktree_kit_env(_apply_headless_cli_env_defaults(env), cwd_path)
     isolated: dict[str, str] = ws.build_command_python_env(cwd_path, env)[0]
     limited: dict[str, str] = ws.build_toolchain_env(isolated)
     tokened: dict[str, str] = ws.apply_worktree_tokens(limited, cwd_path)
-    return inject_worktree_kit_env(
-        _apply_headless_cli_env_defaults(tokened), cwd_path
-    )
+    return inject_worktree_kit_env(_apply_headless_cli_env_defaults(tokened), cwd_path)
 
 
 _AUTO_HOST = object()
@@ -342,6 +356,12 @@ class _AttemptLogStream:
         self._fh: Any = None
         self._at_line_start = True
         self._last_stream = ""
+        self._profile_re: re.Pattern[str] | None = _exposure.profile_pattern()
+
+    def _redact(self, text: str) -> str:
+        if self._profile_re is None or not text:
+            return text
+        return self._profile_re.sub("<profile>", text)
 
     def open_file(self) -> None:
         self._log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -349,7 +369,9 @@ class _AttemptLogStream:
             self._log_path, self._mode, encoding="utf-8", buffering=1
         )
         self._fh.write(
-            f"dispatch-profile: {self._profile_label} ({self._launch_mode})\n"
+            self._redact(
+                f"dispatch-profile: {self._profile_label} ({self._launch_mode})\n"
+            )
         )
         self._fh.flush()
         self._at_line_start = True
@@ -363,7 +385,7 @@ class _AttemptLogStream:
         with self._lock:
             if not self._at_line_start and self._last_stream != stream_id:
                 self._fh.write("\n")
-            self._fh.write(text)
+            self._fh.write(self._redact(text))
             self._fh.flush()
             self._at_line_start = text.endswith("\n")
             self._last_stream = stream_id
@@ -381,7 +403,7 @@ class _AttemptLogStream:
         with self._lock:
             if not self._at_line_start:
                 self._fh.write("\n")
-            self._fh.write(f"agy-profile={self._profile_label}\n")
+            self._fh.write(self._redact(f"agy-profile={self._profile_label}\n"))
             if quota_exhausted:
                 self._fh.write("agy-quota-exhausted=1\n")
             if idle_stall:
@@ -1875,9 +1897,12 @@ def _dispatch_direct_non_pool(
             exec_intervals=exec_ivs,
             review=_da.review_summary(out),
         )
-    status = (
-        "model_unavailable" if failure_kind == "model_unavailable" else "task_failure"
-    )
+    if failure_kind == "auth_expired":
+        status = "auth_expired"
+    elif failure_kind == "model_unavailable":
+        status = "model_unavailable"
+    else:
+        status = "task_failure"
     is_timeout = status == "task_failure" and (
         "timeout" in abort_reasons or (rc == 124 and err.startswith("Process timeout:"))
     )
@@ -1894,7 +1919,9 @@ def _dispatch_direct_non_pool(
     )
     reason: str | None
     report_lines: list[str] = []
-    if status == "model_unavailable":
+    if status == "auth_expired":
+        reason = _auth_expired_reason(binding.cli)
+    elif status == "model_unavailable":
         reason = "model_unavailable"
         if refusal is not None:
             report_lines.append(refusal)
@@ -1914,7 +1941,7 @@ def _dispatch_direct_non_pool(
         status=status,
         profile_used=profile_label,
         attempts=1,
-        exit_code=rc,
+        exit_code=1 if status == "auth_expired" else rc,
         reason=reason,
         report=report_lines,
         queued_seconds=q_sec,
@@ -2138,6 +2165,22 @@ def _run_leased_attempt(
                         f"{profile}: runtime agy rejected model '{model_id}' after work started",
                         *teardown_warnings,
                     ],
+                ),
+                1,
+                preflight_passed,
+                None,
+                interval,
+            )
+
+        if failure_kind == "auth_expired":
+            return (
+                DispatchResult(
+                    status="auth_expired",
+                    profile_used=profile,
+                    attempts=attempt_num,
+                    exit_code=1,
+                    reason=_auth_expired_reason("agy"),
+                    report=list(teardown_warnings),
                 ),
                 1,
                 preflight_passed,

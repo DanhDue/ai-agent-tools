@@ -308,7 +308,7 @@ def test_dspf_hp_03_pooled_required_model_and_runtime_unrecognized_rotation(
     assert any("p1" in line for line in unent_out["report"])
     assert any("p2" in line for line in unent_out["report"])
 
-    # 4. 401 Unauthorized still halts in a single attempt (no rotation) with status='model_unavailable', exit 1.
+    # 4. 401 Unauthorized still halts in a single attempt (no rotation) with status='auth_expired', exit 1.
     auth_seen: list[str | None] = []
 
     def auth_401_launcher(
@@ -333,7 +333,7 @@ def test_dspf_hp_03_pooled_required_model_and_runtime_unrecognized_rotation(
     assert rc_401 == 1
     assert len(auth_seen) == 1
     auth_out = json.loads(capsys.readouterr().out)
-    assert auth_out["status"] == "model_unavailable"
+    assert auth_out["status"] == "auth_expired"
 
     # 5. dev_config.py dispatch --help clarifies --wait vs --timeout and exposes --min-free-disk.
     for subcmd in ("dispatch", "dispatch-wave"):

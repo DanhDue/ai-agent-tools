@@ -1,0 +1,237 @@
+{
+  "schema": 1,
+  "task": "task_03_dispatch_auth_expired_and_auto_memory",
+  "runs": {
+    "red": {
+      "head": "80870b7fdf9a88480f00a864bbcd82dec7c85954",
+      "tree": "68e940dfcd69355e6fc994c580ab2468631bf60e",
+      "patch_id": "bf1f463bc1192c180904c0d7945dc638749594ed",
+      "started": "2026-12-29T02:32:37Z",
+      "finished": "2026-12-29T02:32:38Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_dispatch_auth_and_memory_integration.py::test_ob3_hp_03_claude_auto_memory_disabled_via_env",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:32:37Z",
+          "finished": "2026-12-29T02:32:37Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "______________ test_ob3_hp_03_claude_auto_memory_disabled_via_env ______________",
+            "tests/test_ob3_dispatch_auth_and_memory_integration.py:103: in test_ob3_hp_03_claude_auto_memory_disabled_via_env",
+            "    assert applied.get(\"CLAUDE_CODE_DISABLE_AUTO_MEMORY\") == \"1\", (",
+            "E   AssertionError: expected CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 for pager_guard='0'",
+            "E   assert '0' == '1'",
+            "E     ",
+            "E     - 1",
+            "E     + 0",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ob3_dispatch_auth_and_memory_integration.py::test_ob3_hp_03_claude_auto_memory_disabled_via_env",
+            "1 failed in 0.11s"
+          ],
+          "output_sha256": "9312f6fa8c3d85282387e2c36bcbe88269d4d89f10723ae660cafe4c313c8e08",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V2",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_dispatch_auth_and_memory_integration.py::test_ob3_fr_02_auth_expired_classification_and_docs",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:32:37Z",
+          "finished": "2026-12-29T02:32:38Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_____________ test_ob3_fr_02_auth_expired_classification_and_docs ______________",
+            "tests/test_ob3_dispatch_auth_and_memory_integration.py:170: in test_ob3_fr_02_auth_expired_classification_and_docs",
+            "    assert pc.classify_dispatch_failure(1, oauth_msg, \"\") == \"auth_expired\", (",
+            "E   AssertionError: stdout OAuth expiry must classify as auth_expired",
+            "E   assert 'task_failure' == 'auth_expired'",
+            "E     ",
+            "E     - auth_expired",
+            "E     + task_failure",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_ob3_dispatch_auth_and_memory_integration.py::test_ob3_fr_02_auth_expired_classification_and_docs",
+            "1 failed in 0.08s"
+          ],
+          "output_sha256": "90bce877573a61614395f8f1572dbb223bf2a38ce1e7cd08d52c928e9854515f",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "80870b7fdf9a88480f00a864bbcd82dec7c85954",
+      "tree": "05131a0d22fd156c1a6fefc523b2353e3ecf6d0c",
+      "patch_id": "3846e98d03c7ab22d28d141d1a4ba156b2c2e8b0",
+      "started": "2026-12-29T02:35:07Z",
+      "finished": "2026-12-29T02:36:38Z",
+      "rows": [
+        {
+          "id": "V3",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short tests/test_ob3_dispatch_auth_and_memory_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:35:07Z",
+          "finished": "2026-12-29T02:35:08Z",
+          "output_tail": [
+            "..............                                                           [100%]",
+            "14 passed in 0.18s"
+          ],
+          "output_sha256": "516c74215b632be378a5cc2fdac04d99d9ab3185cd240b8a3a97560c84031764",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short tests/test_fpg_persona_config.py tests/test_fpg_agy_dispatch.py tests/test_lte_headless_flags.py tests/test_erif_e2e_acceptance_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:35:08Z",
+          "finished": "2026-12-29T02:35:53Z",
+          "output_tail": [
+            "........................................................................ [ 64%]",
+            "........................................                                 [100%]",
+            "112 passed in 45.15s"
+          ],
+          "output_sha256": "0c74a1f1f83de8fd91c58411a881b6b5d0c0ee8617cd8affd8d05d10f45b82c5",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff format --check scripts/persona_config.py scripts/agy_dispatch.py tests/test_fpg_agy_dispatch.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_fpg_dispatch_and_quota.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py tests/test_ob3_dispatch_auth_and_memory_integration.py && ruff check scripts/persona_config.py scripts/agy_dispatch.py tests/test_fpg_agy_dispatch.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_fpg_dispatch_and_quota.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py tests/test_ob3_dispatch_auth_and_memory_integration.py && mypy skills/web-quality-check/resources/scripts/validate_web_quality.py skills/web-quality-check/resources/scripts/run_playwright_harness.py skills/quality_check/resources/scripts/verify_polyglot_registry.py skills/web-quality-check/resources/scripts/check_vanilla_js.py skills/web-quality-check/resources/scripts/run_safe_node_test.py skills/web-quality-check/resources/scripts/check_test_memory_hygiene.py skills/dev-implementation/resources/scripts/generate_smoke_checklist.py scripts/_state_envelope.py scripts/estimate_heartbeat.py scripts/_process_safety.py scripts/safe_command_runner.py scripts/macos_oom_guard.py hooks/pre_tool_command_guard.py scripts/persona_config.py scripts/agy_dispatch.py tests/test_fpg_agy_dispatch.py tests/test_erif_oauth_and_quota_preflight_integration.py tests/test_fpg_dispatch_and_quota.py tests/test_dspf_dispatch_supervision_and_telemetry_integration.py tests/test_ob3_dispatch_auth_and_memory_integration.py --ignore-missing-imports --follow-imports=silent && python3 -c 'from pathlib import Path; w = len(Path(\"skills/dev-implementation/SKILL.md\").read_text().split()); assert w <= 4470, w; print(f\"IMPL_OK words={w}\")'",
+          "expect": "exit 0; contains \"IMPL_OK\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:35:53Z",
+          "finished": "2026-12-29T02:35:53Z",
+          "output_tail": [
+            "7 files already formatted",
+            "All checks passed!",
+            "Success: no issues found in 20 source files",
+            "IMPL_OK words=4456"
+          ],
+          "output_sha256": "1045f63fa361894efbeb90954b4cb8d2ec3453ac39ebad01f75db9dd57ad13af",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_ob3_dispatch_auth_and_memory_integration.py --junitxml=build/test-results/task_03_ob3.xml",
+          "expect": "exit 0; results build/test-results/task_03_ob3.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:35:53Z",
+          "finished": "2026-12-29T02:35:54Z",
+          "output_tail": [
+            "..............                                                           [100%]",
+            "14 passed in 0.45s"
+          ],
+          "output_sha256": "89d64236f370778f85da8ac5e2019285579dc9ff7668fce2a2720b375393168e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/task_03_ob3.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 2,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_ob3_hp_03_claude_auto_memory_disabled_via_env",
+                  "classname": "tests.test_ob3_dispatch_auth_and_memory_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_ob3_fr_02_auth_expired_classification_and_docs",
+                  "classname": "tests.test_ob3_dispatch_auth_and_memory_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "V7",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short tests/test_erif_oauth_and_quota_preflight_integration.py && python3 -m pytest -q --tb=short tests/test_fpg_dispatch_and_quota.py && python3 -m pytest -q --tb=short tests/test_dspf_dispatch_supervision_and_telemetry_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T02:35:54Z",
+          "finished": "2026-12-29T02:36:37Z",
+          "output_tail": [
+            "............                                                             [100%]",
+            "12 passed in 0.08s",
+            "........................................                                 [100%]",
+            "40 passed in 0.28s",
+            ".......................................                                  [100%]",
+            "39 passed in 42.86s"
+          ],
+          "output_sha256": "d27aff4a1c8c528fce81f04ebcda4b8fee410759de47a4d42923a1ea253fe323",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "scripts/agy_dispatch.py",
+            "scripts/persona_config.py",
+            "skills/dev-config/SKILL.md",
+            "skills/dev-implementation/SKILL.md",
+            "skills/dev-implementation/references/worker-execution-rules.md",
+            "tests/test_dspf_dispatch_supervision_and_telemetry_integration.py",
+            "tests/test_erif_oauth_and_quota_preflight_integration.py",
+            "tests/test_fpg_agy_dispatch.py",
+            "tests/test_fpg_dispatch_and_quota.py",
+            "tests/test_ob3_dispatch_auth_and_memory_integration.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-29T02:32:38Z",
+      "red_seq": 1,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V5"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=1: rerun passed after prior failure (V5); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}

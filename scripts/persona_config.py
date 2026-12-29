@@ -155,6 +155,19 @@ _UNRECOGNIZED_MODEL_MARKERS: tuple[str, ...] = (
     "not entitled to model",
     "unsupported model",
 )
+_AUTH_EXPIRED_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
+    re.compile(pat, re.IGNORECASE)
+    for pat in (
+        r"\b401\b.*unauthori[sz]ed",
+        r"not authenticated",
+        r"please (log|sign) in",
+        r"login required",
+        r"need_login",
+        r"failed to authenticate",
+        r"oauth (?:token|session) (?:has )?expired",
+        r"(?:oauth|session|token|credential|auth)[^\n]*could not be refreshed",
+    )
+)
 _MODEL_FAILURE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
     re.compile(pat, re.IGNORECASE)
     for pat in (
@@ -166,11 +179,7 @@ _MODEL_FAILURE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"quota (exceeded|exhausted)",
         r"rate.?limit(ed)? exceeded",
         r"usage limit",
-        r"\b401\b.*unauthori[sz]ed",
         r"\b403\b.*forbidden",
-        r"not authenticated",
-        r"please (log|sign) in",
-        r"login required",
         r"eligibility check failed",
         r"not eligible for antigravity",
         r"verify your account.*to continue",
@@ -178,9 +187,6 @@ _MODEL_FAILURE_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"violation of terms of service",
         r"invalid model selection",
         r"not recognized as a known model",
-        r"failed to authenticate",
-        r"oauth (?:token|session) (?:has )?expired",
-        r"(?:oauth|session|token|credential|auth)[^\n]*could not be refreshed",
         r"^sandbox unavailable",
         r"InvalidModelError",
         r"model [^\n]*is not available",
@@ -1715,12 +1721,14 @@ def build_dispatch_env(
 
 
 def classify_dispatch_failure(exit_code: int, stdout: str, stderr: str) -> str | None:
-    """Classify non-zero dispatch outcome as 'model_unavailable' or 'task_failure'."""
-    _ = stdout
+    """Classify non-zero dispatch outcome as 'auth_expired', 'model_unavailable', or 'task_failure'."""
     if exit_code == 0:
         return None
     if exit_code == 127:
         return "model_unavailable"
+    for pattern in _AUTH_EXPIRED_PATTERNS:
+        if pattern.search(stderr) or pattern.search(stdout):
+            return "auth_expired"
     for pattern in _MODEL_FAILURE_PATTERNS:
         if pattern.search(stderr):
             return "model_unavailable"
