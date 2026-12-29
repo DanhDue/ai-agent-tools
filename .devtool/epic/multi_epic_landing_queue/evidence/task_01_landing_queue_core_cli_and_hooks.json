@@ -1,0 +1,246 @@
+{
+  "schema": 1,
+  "task": "task_01_landing_queue_core_cli_and_hooks",
+  "runs": {
+    "red": {
+      "head": "cf3257e653ef3d29d2ff171b0feada5bc15f8366",
+      "tree": "07f8267d6abe94b72f38a75891478fd774fb59db",
+      "patch_id": "61eb8614afd98d49a95a490fdb4f6134eac25fde",
+      "started": "2026-12-29T09:51:03Z",
+      "finished": "2026-12-29T09:51:06Z",
+      "rows": [
+        {
+          "id": "V1",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_landing_queue_integration.py::test_mlq_hp_03_advisor_deterministic_order",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T09:51:03Z",
+          "finished": "2026-12-29T09:51:05Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "__________________ test_mlq_hp_03_advisor_deterministic_order __________________",
+            "tests/test_mlq_landing_queue_integration.py:517: in test_mlq_hp_03_advisor_deterministic_order",
+            "    assert res.returncode == 0, res.stderr",
+            "E   AssertionError: d3nexus: unknown subcommand 'landing-queue'",
+            "E     Available subcommands: audit-account-block, audit-epic, back-pressure, base-gate, charter, check-bdd, check-contract, check-doc, check-exposure, check-impact, check-quota, check-readiness, check-spec-path, clean-cache, dev-config, doctor, external-review, full-auto, heavy-run, integrate, keychain-rotate, lifecycle-runner, obs-check, obs-close, obs-close-epic, obs-new, obs-next-id, obs-search, oom-guard, package-epic, prove-tests, quality-check, resolve-quality, resume-context, run-checks, run-external-review, safe-run, sync-status, token-report, tune, worktree-gc",
+            "E     ",
+            "E   assert 2 == 0",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/<profile>/ai-agent-to...ve-quality, resume-context, run-checks, run-external-review, safe-run, sync-status, token-report, tune, worktree-gc\\n\").returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mlq_landing_queue_integration.py::test_mlq_hp_03_advisor_deterministic_order",
+            "1 failed in 1.17s"
+          ],
+          "output_sha256": "7518a3c249abed9970a61912c776fcd87b92ffddfd6f26120e129e6b59e17663",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V2",
+          "phase": "RED",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_landing_queue_integration.py::test_mlq_hp_01_shared_queue_across_profiles",
+          "expect": "exit 1; contains \"FAILED\"",
+          "needs": [],
+          "exit": 1,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T09:51:05Z",
+          "finished": "2026-12-29T09:51:06Z",
+          "output_tail": [
+            "F                                                                        [100%]",
+            "=================================== FAILURES ===================================",
+            "_________________ test_mlq_hp_01_shared_queue_across_profiles __________________",
+            "tests/test_mlq_landing_queue_integration.py:168: in test_mlq_hp_01_shared_queue_across_profiles",
+            "    assert res_a.returncode == 0, res_a.stderr",
+            "E   AssertionError: d3nexus: unknown subcommand 'landing-queue'",
+            "E     Available subcommands: audit-account-block, audit-epic, back-pressure, base-gate, charter, check-bdd, check-contract, check-doc, check-exposure, check-impact, check-quota, check-readiness, check-spec-path, clean-cache, dev-config, doctor, external-review, full-auto, heavy-run, integrate, keychain-rotate, lifecycle-runner, obs-check, obs-close, obs-close-epic, obs-new, obs-next-id, obs-search, oom-guard, package-epic, prove-tests, quality-check, resolve-quality, resume-context, run-checks, run-external-review, safe-run, sync-status, token-report, tune, worktree-gc",
+            "E     ",
+            "E   assert 2 == 0",
+            "E    +  where 2 = CompletedProcess(args=['/opt/homebrew/opt/python@3.15/bin/python3.15', '/Users/danhdueexoictif/<profile>/ai-agent-to...ve-quality, resume-context, run-checks, run-external-review, safe-run, sync-status, token-report, tune, worktree-gc\\n\").returncode",
+            "=========================== short test summary info ============================",
+            "FAILED tests/test_mlq_landing_queue_integration.py::test_mlq_hp_01_shared_queue_across_profiles",
+            "1 failed in 0.49s"
+          ],
+          "output_sha256": "5c9b944bb17a555db97ec1252da016a7cb6bd668fa72699398d7042f1364ea54",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        }
+      ],
+      "passed": true,
+      "red_seq": 1
+    },
+    "verify": {
+      "head": "cf3257e653ef3d29d2ff171b0feada5bc15f8366",
+      "tree": "390c007d4ba557df73b32a6e506625d8fee16038",
+      "patch_id": "de42ed47852b27f7c12f450d4ed99e896aa4d9b4",
+      "started": "2026-12-29T11:56:22Z",
+      "finished": "2026-12-29T11:57:02Z",
+      "rows": [
+        {
+          "id": "V3",
+          "phase": "GREEN",
+          "command": "python3 -m pytest -q --tb=short tests/test_mlq_landing_queue_unit.py tests/test_mlq_landing_queue_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T11:56:22Z",
+          "finished": "2026-12-29T11:56:39Z",
+          "output_tail": [
+            ".....................                                                    [100%]",
+            "21 passed in 16.04s"
+          ],
+          "output_sha256": "670978e6400808e5aa4370e20cd899c8046285e390f48d321cbe968478321b5e",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V4",
+          "phase": "REGRESSION",
+          "command": "python3 -m pytest -q --tb=short tests/test_pcb_back_pressure_integration.py",
+          "expect": "exit 0; contains \"passed\"",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T11:56:39Z",
+          "finished": "2026-12-29T11:56:46Z",
+          "output_tail": [
+            ".........................                                                [100%]",
+            "25 passed in 6.98s"
+          ],
+          "output_sha256": "f9efec106e3a51f049671d474c7825c7ee51a50a6e6e969c6be84e79142fc169",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V5",
+          "phase": "TIER-B",
+          "command": "ruff format --check scripts/landing_queue.py tests/test_mlq_landing_queue_unit.py tests/test_mlq_landing_queue_integration.py && ruff check scripts/landing_queue.py tests/test_mlq_landing_queue_unit.py tests/test_mlq_landing_queue_integration.py && mypy --ignore-missing-imports scripts/landing_queue.py tests/test_mlq_landing_queue_unit.py tests/test_mlq_landing_queue_integration.py",
+          "expect": "exit 0",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T11:56:46Z",
+          "finished": "2026-12-29T11:56:46Z",
+          "output_tail": [
+            "3 files already formatted",
+            "All checks passed!",
+            "Success: no issues found in 3 source files"
+          ],
+          "output_sha256": "3c72064a6a8ff7ee3d11f04b775f7bb23738bbb6b25d92837fa5c637773fe4a3",
+          "slot_wait_seconds": 0.0
+        },
+        {
+          "id": "V6",
+          "phase": "TIER-C",
+          "command": "python3 -m pytest -q --tb=short --maxfail=3 tests/test_mlq_landing_queue_integration.py --junitxml=build/test-results/task_01_mlq.xml",
+          "expect": "exit 0; results build/test-results/task_01_mlq.xml",
+          "needs": [],
+          "exit": 0,
+          "outcome": "PASS",
+          "reason": null,
+          "started": "2026-12-29T11:56:46Z",
+          "finished": "2026-12-29T11:57:01Z",
+          "output_tail": [
+            "..........                                                               [100%]",
+            "10 passed in 14.36s"
+          ],
+          "output_sha256": "a11ef049cfc2880c0b4e7b68cf0c895cf00e77bbb5d9c4afc9385215a7cb5b2a",
+          "test_state_wait_seconds": 0.0,
+          "slot_wait_seconds": 0.0,
+          "results": {
+            "path": "build/test-results/task_01_mlq.xml",
+            "fresh": true,
+            "digest": {
+              "totals": {
+                "passed": 10,
+                "failed": 0,
+                "skipped": 0
+              },
+              "cases": [
+                {
+                  "name": "test_mlq_hp_01_shared_queue_across_profiles",
+                  "classname": "tests.test_mlq_landing_queue_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_hp_02_unified_status_command",
+                  "classname": "tests.test_mlq_landing_queue_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_hp_03_advisor_deterministic_order",
+                  "classname": "tests.test_mlq_landing_queue_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_ec_01_advisor_no_overlap_short_circuit",
+                  "classname": "tests.test_mlq_landing_queue_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_ec_02_advisor_cycle_and_skip_pass_over",
+                  "classname": "tests.test_mlq_landing_queue_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_st_01_awaiting_owner_auto_park_and_resume",
+                  "classname": "tests.test_mlq_landing_queue_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_st_02_stale_syncing_and_dead_owner_pid",
+                  "classname": "tests.test_mlq_landing_queue_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_ar_01_opt_in_chained_git_hooks",
+                  "classname": "tests.test_mlq_landing_queue_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_ar_02_exposure_safety_and_state_mode",
+                  "classname": "tests.test_mlq_landing_queue_integration",
+                  "status": "passed"
+                },
+                {
+                  "name": "test_mlq_fr_01_reorder_confirmation_and_atomicity",
+                  "classname": "tests.test_mlq_landing_queue_integration",
+                  "status": "passed"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "SCOPE",
+          "phase": "SCOPE",
+          "outcome": "PASS",
+          "changed": [
+            "bin/d3nexus",
+            "scripts/landing_queue.py",
+            "tests/test_mlq_landing_queue_integration.py",
+            "tests/test_mlq_landing_queue_unit.py"
+          ],
+          "violations": [],
+          "disclosed": []
+        }
+      ],
+      "passed": true,
+      "red_finished": "2026-12-29T09:51:06Z",
+      "red_seq": 1,
+      "rerun_after_failure": true,
+      "prior_failed_rows": [
+        "V5"
+      ],
+      "shared_state_diagnostic": "D3NEXUS_SLOT=1: rerun passed after prior failure (V5); serialize shared test-state suites or inspect slot contention"
+    }
+  }
+}
