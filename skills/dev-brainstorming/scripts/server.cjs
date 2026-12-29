@@ -231,9 +231,10 @@ function handleMessage(text) {
   }
   touchActivity();
   console.log(JSON.stringify({ source: 'user-event', ...event }));
-  if (event.choice) {
+  if (event.choice !== undefined || (event.type === 'choice' && event.value !== undefined)) {
+    const normalized = { ...event, choice: event.choice ?? event.value };
     const eventsFile = path.join(STATE_DIR, 'events');
-    fs.appendFileSync(eventsFile, JSON.stringify(event) + '\n');
+    fs.appendFileSync(eventsFile, JSON.stringify(normalized) + '\n');
   }
 }
 

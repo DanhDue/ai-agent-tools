@@ -1,13 +1,13 @@
 ---
 id: "task_04_companion_contracts_backpressure_and_runner_quota"
-status: "todo"
+status: "done"
 priority: "high"
 assignee: null
 epic: "obs_batch3_code_fixes"
 dueDate: null
 created: "2026-12-29T08:35:00+07:00"
-modified: "2026-12-29T08:35:00+07:00"
-completedAt: null
+modified: "2026-12-29T02:59:16Z"
+completedAt: "2026-12-29T02:59:16Z"
 labels: ["concurrency", "contracts", "lifecycle"]
 order: "04"
 review_tier: "full"
@@ -17,9 +17,9 @@ review_tier: "full"
 
 ## Epic Reference
 
-- **HLD**: [obs_batch3_code_fixes.md](../epic/obs_batch3_code_fixes/obs_batch3_code_fixes.md)
-- **Source Spec**: [2026-12-28-obs-batch3-code-fixes-design.md](../epic/obs_batch3_code_fixes/2026-12-28-obs-batch3-code-fixes-design.md)
-- **BDD Suite**: [bdd_scenarios.md](../epic/obs_batch3_code_fixes/bdd_scenarios.md)
+- **HLD**: [obs_batch3_code_fixes.md](../../epic/obs_batch3_code_fixes/obs_batch3_code_fixes.md)
+- **Source Spec**: [2026-12-28-obs-batch3-code-fixes-design.md](../../epic/obs_batch3_code_fixes/2026-12-28-obs-batch3-code-fixes-design.md)
+- **BDD Suite**: [bdd_scenarios.md](../../epic/obs_batch3_code_fixes/bdd_scenarios.md)
 - **Observations**: `#2607`, `#2609`, `#2553`, `#2622`, `#2544` (runner `strict=False` JSON parse), `#2626` (runner `auth_expired` stop propagation)
 
 ## Requirement Analysis
@@ -113,13 +113,13 @@ Scenario: [OB3-ST-02] [Tier C - Integration] lifecycle_runner runs quota gate wi
 
 ## Dependencies & Blockers
 
-- Blocked by: [Task 03](../epic/obs_batch3_code_fixes/task_03_dispatch_auth_expired_and_auto_memory.md) (`auth_expired` status propagation into `lifecycle_runner.py`)
+- Blocked by: [Task 03](../../epic/obs_batch3_code_fixes/task_03_dispatch_auth_expired_and_auto_memory.md) (`auth_expired` status propagation into `lifecycle_runner.py`)
 
 ## Definition of Done
 
-- [ ] `helper.js` and `server.cjs` persist `window.brainstorm.choice()` events to the session `events` file (V1, V4, V6, V7)
-- [ ] `check_task_contract.py` grounds `(new)` claims against `prereq_files | ancestor_new_files` (V1, V4, V5, V7)
-- [ ] `scripts/back_pressure.py` treats active post-Gate-4 Gate 5 rows as landed and reports `(no HLD, no Gate 5 row)` when unlanded (V1, V2, V4, V5, V7)
-- [ ] `lifecycle_runner.py` evaluates quota without process-wide `redirect_stdout` and parses subagent JSON with `strict=False` (V3, V4, V5, V7)
-- [ ] Regression suites and TIER-B node/ruff checks pass cleanly (V5, V6)
+- [x] `helper.js` and `server.cjs` persist `window.brainstorm.choice()` events to the session `events` file (V1, V4, V6, V7) — V1 RED exit 1, V4 GREEN exit 0 (3 passed), V6 TIER-B exit 0, V7 TIER-C exit 0 (3 passed)
+- [x] `check_task_contract.py` grounds `(new)` claims against `prereq_files | ancestor_new_files` (V1, V4, V5, V7) — V1 RED exit 1, V4 GREEN exit 0 (3 passed), V5 REGRESSION exit 0 (126 passed), V7 TIER-C exit 0 (3 passed)
+- [x] `scripts/back_pressure.py` treats active post-Gate-4 Gate 5 rows as landed and reports `(no HLD, no Gate 5 row)` when unlanded (V1, V2, V4, V5, V7) — V1/V2 RED exit 1, V4 GREEN exit 0 (3 passed), V5 REGRESSION exit 0 (126 passed), V7 TIER-C exit 0 (3 passed)
+- [x] `lifecycle_runner.py` evaluates quota without process-wide `redirect_stdout` and parses subagent JSON with `strict=False` (V3, V4, V5, V7) — V3 RED exit 1, V4 GREEN exit 0 (3 passed), V5 REGRESSION exit 0 (126 passed), V7 TIER-C exit 0 (3 passed)
+- [x] Regression suites and TIER-B node/ruff checks pass cleanly (V5, V6) — V5 exit 0 (126 passed), V6 exit 0 (4 files formatted, ruff clean, mypy 17 files clean)
 - [ ] Human review of Batch 3 code fixes completes (Gate 5)

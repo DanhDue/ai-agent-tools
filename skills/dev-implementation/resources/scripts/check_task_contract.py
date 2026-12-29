@@ -592,7 +592,7 @@ def check_allowed(
         check_amend(check, stem, entries, created or set())
         if task_status != "done" and not allow_existing_done_new:
             check_delete(check, stem, entries, created or set())
-        grounded_new = _grounded_new_claims(check, entries, ancestor_new_files or set())
+        grounded_new = _grounded_new_claims(check, entries, known_planned)
     for entry in entries:
         pattern = entry.pattern
         if entry.delete:

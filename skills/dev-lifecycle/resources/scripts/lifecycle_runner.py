@@ -11,7 +11,6 @@ import fcntl
 import fnmatch
 import importlib.util
 import inspect
-import io
 import json
 import os
 import re
@@ -22,6 +21,7 @@ import subprocess
 import sys
 
 _REAL_SUBPROCESS_POPEN = subprocess.Popen
+_REAL_SUBPROCESS_RUN = subprocess.run
 # Start of the line resume_context writes when an agy review brief will get its delta at dispatch.
 _REVIEW_DELTA_MARK = "REVIEW DELTA (epic `"
 import tempfile
@@ -210,9 +210,7 @@ def _call_with_round_identity(
         params = {}
         has_var_kw = True
     call_kw = dict(kwargs)
-    if expected_revision is not None and (
-        has_var_kw or "expected_revision" in params
-    ):
+    if expected_revision is not None and (has_var_kw or "expected_revision" in params):
         call_kw["expected_revision"] = expected_revision
     if expected_round_sha is not None and (
         has_var_kw or "expected_round_sha" in params
@@ -281,6 +279,8 @@ def _kit_subprocess_env(sync_script: Path | None = None) -> dict[str, str] | Non
     else:
         env.pop("PYTHONPATH", None)
     return env
+
+
 BACK_PRESSURE_RECOVERY = (
     "To continue: finish an epic of the queue, or run "
     '"d3nexus back-pressure --epic <slug> --release --confirm-text <words>"; '
@@ -630,7 +630,7 @@ def _extract_last_fenced_json(text: str) -> dict[str, Any] | None:
     if not blocks:
         return None
     try:
-        parsed = json.loads(blocks[-1].strip())
+        parsed = json.loads(blocks[-1].strip(), strict=False)
     except json.JSONDecodeError:
         return None
     return parsed if isinstance(parsed, dict) else None
@@ -1434,10 +1434,9 @@ class ModelDispatcher:
         if cli == "agy":
             resolved_home = pc.get_real_home(self.real_home)
             pool_cfg = _agy_pool().load_pool_config(real_home=resolved_home)
-            popen_is_mocked = (
-                subprocess.Popen is not _REAL_SUBPROCESS_POPEN
-                or type(subprocess.Popen).__module__.startswith("unittest.mock")
-            )
+            popen_is_mocked = subprocess.Popen is not _REAL_SUBPROCESS_POPEN or type(
+                subprocess.Popen
+            ).__module__.startswith("unittest.mock")
             if pool_cfg.get("pool") or not popen_is_mocked:
                 return self._dispatch_via_pool(cli, args, prompt)
 
@@ -2164,8 +2163,48 @@ class LifecycleRunner:
         return f"/d3nexus:dev-config set {persona} {fallback_alias} {chosen_effort}"
 
     def _invoke_quota_gate(self, personas: tuple[str, ...]) -> tuple[Any, str]:
-        buf = io.StringIO()
         gate_fn = self.quota_gate
+        is_default_gate = False
+        try:
+            is_default_gate = (
+                getattr(gate_fn, "__name__", "") == "cmd_quota_check"
+                and Path(inspect.getfile(gate_fn)).resolve()
+                == (KIT_ROOT / "scripts" / "dev_config.py").resolve()
+            )
+        except (TypeError, OSError):
+            is_default_gate = False
+
+        if is_default_gate:
+            cmd = [
+                sys.executable,
+                str(KIT_ROOT / "scripts" / "dev_config.py"),
+                "--project-root",
+                str(self.root),
+                "quota-check",
+                "--json",
+            ]
+            if personas:
+                cmd.extend(["--personas", ",".join(personas)])
+            env = dict(os.environ)
+            if self.config.real_home is not None:
+                env["HOME"] = str(self.config.real_home)
+                env["REAL_HOME"] = str(self.config.real_home)
+            try:
+                proc = _REAL_SUBPROCESS_RUN(
+                    cmd,
+                    cwd=self.root,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=120,
+                )
+            except (OSError, subprocess.SubprocessError) as exc:
+                return 2, str(exc)
+            return proc.returncode, (
+                proc.stdout if proc.stdout.strip() else proc.stderr
+            )
+
         kwargs: dict[str, Any] = {}
         try:
             sig = inspect.signature(gate_fn)
@@ -2196,12 +2235,11 @@ class LifecycleRunner:
                 "real_home": self.config.real_home,
             }
 
-        with contextlib.redirect_stdout(buf):
-            if accepts_pos:
-                raw_res = gate_fn(self.root, **kwargs)
-            else:
-                raw_res = gate_fn(**kwargs)
-        return raw_res, buf.getvalue()
+        if accepts_pos:
+            raw_res = gate_fn(self.root, **kwargs)
+        else:
+            raw_res = gate_fn(**kwargs)
+        return raw_res, ""
 
     def _run_quota_gate(
         self, personas: tuple[str, ...], *, wave: int | None = None
@@ -2223,26 +2261,29 @@ class LifecycleRunner:
 
         warnings_list: list[str] = []
         insufficient_lines: list[str] = []
-        if captured.strip():
+        payload: Any = None
+        if isinstance(raw_res, Mapping):
+            payload = raw_res
+        elif captured.strip():
             try:
                 payload = json.loads(captured)
             except json.JSONDecodeError:
                 payload = None
-            if isinstance(payload, Mapping):
-                for item in payload.get("personas", []):
-                    if not isinstance(item, Mapping):
-                        continue
-                    warn = item.get("warning")
-                    if isinstance(warn, str) and warn.strip():
-                        warnings_list.append(warn.strip())
-                    if not item.get("sufficient", True):
-                        p_name = str(item.get("persona") or "")
-                        cli_name = str(item.get("cli") or "")
-                        alias = str(item.get("alias") or "")
-                        q_line = str(item.get("quota_line") or "insufficient")
-                        insufficient_lines.append(
-                            f"{p_name} ({cli_name}/{alias}): {q_line}"
-                        )
+        if isinstance(payload, Mapping):
+            for item in payload.get("personas", []):
+                if not isinstance(item, Mapping):
+                    continue
+                warn = item.get("warning")
+                if isinstance(warn, str) and warn.strip():
+                    warnings_list.append(warn.strip())
+                if not item.get("sufficient", True):
+                    p_name = str(item.get("persona") or "")
+                    cli_name = str(item.get("cli") or "")
+                    alias = str(item.get("alias") or "")
+                    q_line = str(item.get("quota_line") or "insufficient")
+                    insufficient_lines.append(
+                        f"{p_name} ({cli_name}/{alias}): {q_line}"
+                    )
 
         if warnings_list:
             self._pending_quota_warning = "; ".join(warnings_list)
@@ -2394,16 +2435,21 @@ class LifecycleRunner:
                     else None
                 )
                 is_no_profile = dispatch_res is not None and res_status == "no_profile"
-                is_model_unavail = (
-                    dispatch_res is not None
-                    and res_status in ("model_unavailable", "preflight_failed")
-                ) or (
-                    dispatch_res is None
+                direct_cls = (
+                    pc.classify_dispatch_failure(exit_code, stdout, stderr)
+                    if dispatch_res is None
                     # A scope violation is a task failure, whatever the earlier stderr says.
                     and not stderr.startswith("scope_violation: ")
-                    and pc.classify_dispatch_failure(exit_code, stdout, stderr)
-                    == "model_unavailable"
+                    else ""
                 )
+                is_auth_expired = (
+                    dispatch_res is not None and res_status == "auth_expired"
+                ) or direct_cls == "auth_expired"
+                is_model_unavail = (
+                    dispatch_res is not None
+                    and res_status
+                    in ("model_unavailable", "preflight_failed", "auth_expired")
+                ) or direct_cls in ("model_unavailable", "auth_expired")
 
                 if already_halted and (is_no_profile or is_model_unavail):
                     return exit_code, stdout, stderr, False
@@ -2430,12 +2476,29 @@ class LifecycleRunner:
                     return exit_code, stdout, stderr, False
 
                 if not already_halted and is_model_unavail:
-                    hint_cmd = self._fallback_command_hint(persona, binding)
-                    detail = _tail_lines(stderr, 10) or f"exit={exit_code}"
-                    reason_text = (
-                        f"{persona} model '{binding.alias}' unavailable ({detail}). "
-                        f"Fallback: {hint_cmd}"
-                    )
+                    if is_auth_expired:
+                        dispatch_reason = (
+                            str(getattr(dispatch_res, "reason", "") or "").strip()
+                            if dispatch_res is not None
+                            else ""
+                        )
+                        detail = (
+                            dispatch_reason
+                            or _tail_lines(stderr, 10)
+                            or _tail_lines(stdout, 10)
+                            or f"exit={exit_code}"
+                        )
+                        reason_text = (
+                            f"{persona} authentication expired ({binding.alias}): "
+                            f"{detail}. Re-authenticate before resuming."
+                        )
+                    else:
+                        hint_cmd = self._fallback_command_hint(persona, binding)
+                        detail = _tail_lines(stderr, 10) or f"exit={exit_code}"
+                        reason_text = (
+                            f"{persona} model '{binding.alias}' unavailable ({detail}). "
+                            f"Fallback: {hint_cmd}"
+                        )
                     self._halt_with_decision(
                         halt_reason="MODEL_UNAVAILABLE",
                         checkpoint_event="model_unavailable",
@@ -3904,11 +3967,7 @@ class LifecycleRunner:
     ) -> bool:
         """Apply minor review revisions and commit changes."""
         file = self.root / ".devtool" / "epic" / self.epic_slug / "principal_review.md"
-        if (
-            expected_revision is None
-            and expected_round_sha is None
-            and file.is_file()
-        ):
+        if expected_revision is None and expected_round_sha is None and file.is_file():
             expected_revision, expected_round_sha = _capture_active_round_identity(
                 file, round_num
             )
@@ -4009,7 +4068,9 @@ class LifecycleRunner:
                     check=False,
                 )
                 if dec_status.returncode == 0 and dec_status.stdout.strip():
-                    subprocess.run(["git", "add", str(file)], cwd=self.root, check=False)
+                    subprocess.run(
+                        ["git", "add", str(file)], cwd=self.root, check=False
+                    )
                     commit_title = f"[{self.epic_slug.upper()}] Record Principal Review decisions for round {round_num}"
                     subprocess.run(
                         ["git", "commit", "-m", commit_title],
@@ -4034,11 +4095,7 @@ class LifecycleRunner:
     ) -> bool:
         """Apply aligned technical revisions and commit changes."""
         file = self.root / ".devtool" / "epic" / self.epic_slug / "principal_review.md"
-        if (
-            expected_revision is None
-            and expected_round_sha is None
-            and file.is_file()
-        ):
+        if expected_revision is None and expected_round_sha is None and file.is_file():
             expected_revision, expected_round_sha = _capture_active_round_identity(
                 file, round_num
             )
@@ -4143,7 +4200,9 @@ class LifecycleRunner:
                     check=False,
                 )
                 if dec_status.returncode == 0 and dec_status.stdout.strip():
-                    subprocess.run(["git", "add", str(file)], cwd=self.root, check=False)
+                    subprocess.run(
+                        ["git", "add", str(file)], cwd=self.root, check=False
+                    )
                     commit_title = f"[{self.epic_slug.upper()}] Record Principal Review decisions for round {round_num}"
                     subprocess.run(
                         ["git", "commit", "-m", commit_title],
@@ -4404,12 +4463,17 @@ class LifecycleRunner:
             or _triage_field(r"^[•-]\s*Reviewer:\s*([A-Za-z0-9_.-]+)")
         ).strip().strip("`").strip().lower() or "unknown"
         sha = (
-            meta.get("sha")
-            or _triage_field(r"^-\s+\*\*SHA\*\*:\s*([^\n]+)")
-            or _triage_field(r"^[•-]\s*Candidate SHA:\s*([0-9a-fA-F]+)")
-            or self._git_head_sha(self.root)
-            or "unknown"
-        ).strip().strip("`").strip()
+            (
+                meta.get("sha")
+                or _triage_field(r"^-\s+\*\*SHA\*\*:\s*([^\n]+)")
+                or _triage_field(r"^[•-]\s*Candidate SHA:\s*([0-9a-fA-F]+)")
+                or self._git_head_sha(self.root)
+                or "unknown"
+            )
+            .strip()
+            .strip("`")
+            .strip()
+        )
 
         findings = self._extract_review_findings(
             kind, round_num, triage_stdout, armed_mode=True
@@ -4425,10 +4489,7 @@ class LifecycleRunner:
                 triage_stdout,
                 re.MULTILINE | re.IGNORECASE,
             )
-            or (
-                not findings
-                and re.search(r"\b[1-9]\d*\s+Critical\b", triage_stdout)
-            )
+            or (not findings and re.search(r"\b[1-9]\d*\s+Critical\b", triage_stdout))
         ):
             critical_count = 1
 
@@ -5384,7 +5445,9 @@ class LifecycleRunner:
         interrupt: BaseException | None = None
         if len(pending_batch) == 1:
             outcomes.append(
-                self._run_task_in_slot(pool_mod, repo_root, 1, pending_batch[0], wave_num)
+                self._run_task_in_slot(
+                    pool_mod, repo_root, 1, pending_batch[0], wave_num
+                )
             )
         else:
             executor = ThreadPoolExecutor(max_workers=len(pending_batch))
@@ -5466,9 +5529,7 @@ class LifecycleRunner:
             return True
 
         merge_lock = threading.Lock()
-        in_flight: dict[
-            int, tuple[Future[_SlotOutcome], str, list[str], int]
-        ] = {}
+        in_flight: dict[int, tuple[Future[_SlotOutcome], str, list[str], int]] = {}
         wave_num = 0
         wave_expected: dict[int, set[str]] = {}
         wave_done: dict[int, list[str]] = {}
@@ -6586,9 +6647,7 @@ class LifecycleRunner:
             )
             decision_ids: list[str] = []
             for payload, _ in prepared:
-                rec = fam.log_decision(
-                    self.root, self.epic_slug, payload, **log_kwargs
-                )
+                rec = fam.log_decision(self.root, self.epic_slug, payload, **log_kwargs)
                 dec_id = str(rec.get("decision_id") or "").strip()
                 if dec_id:
                     decision_ids.append(dec_id)
