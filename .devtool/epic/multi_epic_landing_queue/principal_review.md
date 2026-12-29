@@ -46,3 +46,43 @@ Position: oppose
 Strongest-Objection: Unrefreshed `SYNCING`/`VERIFYING` leases expire mid-run during 1-hour Gate 4 executions (`LCD-1`), and `--finalize-pre-review` / `--mark-gate4-complete` can certify stale pinned or mid-run-moved receipts (`LCD-3`).
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-29T09:35:05Z
+- **SHA**: 16afd6a03bf1401e08c6da73ac035c9b1e133e40
+- **Base**: main
+- **CLI**: agy
+- **Profile**: pool
+- **Model**: gemini-4-carbon-medium
+- **Thinking**: medium
+- **Status**: completed
+- **Verdict**: CHANGES REQUIRED
+- **Family**: google (same-family fallback)
+- **Sandbox**: provider limits
+- **Secrets**: none copied
+- **Skipped**: claude/default: SKIPPED (quota: 5H=100.0%, 7D=1.0%, status=ACTIVE — below 7d_min_fraction 2.0%, 7D resets=30/12 07:00 (14h 34m)); codex/default: SKIPPED (quota: 5H=0.0%, 7D=69.0%, status=EXHAUSTED, 5H resets=18:36:39 (2h 11m)); kiro/default: SKIPPED (quota: monthly=0.0% (0.0 credits), status=EXHAUSTED, monthly resets=2d 14h (01/01)); 14 agy pool profiles (14 disabled)
+- **Kind**: principal
+- **Scope**: delta from round 1 (1fa9bb7)
+- **Position**: concerns
+- **Strongest-Objection**: Task 05 lists three pre-existing tracked test suites in Allowed files without `(amend) — <reason>`, which deterministically fails both `run_task_checks.py verify` SCOPE and `audit_epic.py` under enforce-mode verification integrity, while Task 01 and Task 02 resolve different machine lock directories when `REAL_HOME` overrides an Antigravity profile `HOME`.
+- **Raw log**: `build/reviews/multi_epic_landing_queue_principal_round2_16afd6a.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. Editing existing `ack` lines in `test_sync_contracts.py`, `tests/test_asdl_sync_contracts_integration.py`, and `tests/test_ohk_cmr_and_contracts.py` without `(amend) — <reason>` in `task_05` `Allowed files` fails `run_task_checks.py` condition 7 (`SCOPE`) and `audit_epic.py` (`audit_existing_tests`) in `enforce` mode.
+2. Calling `persona_config.get_real_home()` with no argument in `scripts/landing_queue.py` (`task_01`) ignores `REAL_HOME` whenever `HOME` contains `/antigravity_homes/<profile>`, diverging from `_host_heavy_semaphore.resolve_lock_dir()` (`task_02`) on `heavy_gate_holder.json` / `heavy_gate_turn.lock` and writing `repos_seen.json` outside `REAL_HOME` in hermetic tests.
+3. Passing `--allow-on-base` at `tests/test_ohk_cmr_and_contracts.py:566` (`task_05` line 63) targets a call that is already checked out on `feat/ui-polish` (`L470`), not on `main`.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Important | .devtool/epic/multi_epic_landing_queue/task_05_sync_contracts_two_phase_and_guards.md:## Files | `[NEW_REGRESSION]` In `1fa9bb78b1ad..16afd6a03bf1` (at `1fa9bb78b1ad`, `task_05` listed no pre-existing test files in `Allowed files:`), lines 49-51 add tracked pre-existing test suites `skills/sync-shared-contracts/resources/scripts/test_sync_contracts.py`, `tests/test_asdl_sync_contracts_integration.py`, and `tests/test_ohk_cmr_and_contracts.py` without `(amend) — <reason>` while line 63 instructs editing existing `ack` lines in them; because `.agents/quality/check_quality.json:1-11` runs in `enforce` mode (`skills/dev-implementation/resources/scripts/task_contract.py:1532-1544`) and all three match `is_test_path()` (`skills/dev-implementation/resources/scripts/_stack_lifecycle_registry.py:2312-2332,2822-2831`), `run_task_checks.py verify` (`skills/dev-implementation/resources/scripts/run_task_checks.py:998-1005,1479`) fails `SCOPE` with `existing test modified without (amend)` and `audit_epic.py` (`skills/dev-implementation/resources/scripts/audit_epic.py:568-587,821-834`) fails Gate 4 with `unauthorised (changed-lines)` (also note `tests/test_ohk_cmr_and_contracts.py:566` is already on branch `feat/ui-polish` from `L470`, unlike `L444` on `main`). Proposed: Annotate all three pre-existing test bullets in `task_05_sync_contracts_two_phase_and_guards.md:## Files` (`L49-L51`) with `(amend) — pass --allow-on-base on intentional base-branch fixture setup ack calls` (matching `ALLOWED_BULLET` at `task_contract.py:100-102` and `check_amend` at `check_task_contract.py:456-481`), and trim `tests/test_ohk_cmr_and_contracts.py` at `L63` from `(L444, L566)` to `(L444)`. |  |
+| 2 | Important | .devtool/epic/multi_epic_landing_queue/task_01_landing_queue_core_cli_and_hooks.md:## Requirement Analysis | `[INCOMPLETE_FIX]` (Shared-State & Sibling-Reader/Writer Symmetry with Round 1 #3): `task_02` (`L27,69`) updated `_host_heavy_semaphore.resolve_lock_dir()` to enforce `D3NEXUS_LOCK_DIR` > `REAL_HOME` > `HOME` `/antigravity_homes/<profile>` stripping, but sibling `<lock_dir>` reader/writer `task_01` (`L40` and `## Decisions Already Made` `L64`) still instructs `scripts/landing_queue.py` to call `persona_config.get_real_home()`, which in `scripts/persona_config.py:271-280` strips `/antigravity_homes/` from `os.path.expanduser("~")` (`HOME`) *before* checking `os.environ.get("REAL_HOME")`; whenever `D3NEXUS_LOCK_DIR` is unset, `HOME` is an Antigravity profile path, and `REAL_HOME` is set (including hermetic `tmp_path` runs per `multi_epic_landing_queue.md:171`), `landing_queue.py` resolves `heavy_gate_holder.json`, `heavy_gate_turn.lock`, and `repos_seen.json` to the host parent of `HOME` instead of `$REAL_HOME/.d3nexus/locks`. Proposed: Update `task_01_landing_queue_core_cli_and_hooks.md` (`L40` and `L64`) so `landing_queue.py` resolves `<lock_dir>` with the identical `D3NEXUS_LOCK_DIR` > `REAL_HOME` > `persona_config.get_real_home(os.environ.get("REAL_HOME") or None)` (stripping `/antigravity_homes/<profile>` from `HOME` when `REAL_HOME` is unset) precedence used by `task_02`, keeping Wave 1 parallel execution and post-merge lock paths symmetric. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: Task 05 lists three pre-existing tracked test suites in Allowed files without `(amend) — <reason>`, which deterministically fails both `run_task_checks.py verify` SCOPE and `audit_epic.py` under enforce-mode verification integrity, while Task 01 and Task 02 resolve different machine lock directories when `REAL_HOME` overrides an Antigravity profile `HOME`.
+Verdict: CHANGES REQUIRED
+```
