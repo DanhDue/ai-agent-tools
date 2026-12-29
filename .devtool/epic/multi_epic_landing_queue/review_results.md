@@ -40,3 +40,40 @@ Position: concerns
 Strongest-Objection: When `/bin/ps` is unavailable, `evaluate_lazy_ttls` takes an empty process start time to mean the owner is dead, so any queue command releases a live owner's turn and another epic can claim it.
 Verdict: CHANGES REQUIRED
 ```
+
+## Round 2
+
+- **Date**: 2026-12-29T14:45:28Z
+- **SHA**: 5136a32a490c67040b7d27ac0a3465b8f0358050
+- **Base**: main
+- **CLI**: claude
+- **Profile**: default
+- **Model**: opus
+- **Thinking**: high
+- **Status**: completed
+- **Verdict**: PASS
+- **Family**: anthropic
+- **Sandbox**: sandbox-exec; open: login keychain
+- **Secrets**: 0 removed by name; not searched: .mypy_cache, .pytest_cache, .ruff_cache, files and output of the checks
+- **Scope**: delta from round 1 (f3b3dab)
+- **Position**: concerns
+- **Strongest-Objection**: The new token-mismatch success branch in `_release_landing_lease` can record LANDED side effects a second time after a concurrent LANDING-TTL ancestry check already recorded them, double-incrementing `pass_over_count`.
+- **Raw log**: `build/reviews/multi_epic_landing_queue_code_round2_5136a32.raw.log`
+
+### Red-Team Top-3 Risks
+
+1. Parked epics with `resume_priority`, including ones auto-parked after their owner crashed, now block every later-arriving queued epic until someone runs `claim --epic` or `remove`; there is no parked TTL.
+2. Mid-merge TTL expiry can double-apply `apply_landed_side_effects`, pushing a waiting epic into starvation priority after a single landing.
+3. The block message tells other agents to "resume it with --epic <parked>", inviting a foreign orchestrator to claim another epic's turn.
+
+| # | Severity | Location | Problem | Decision |
+|---|----------|----------|---------|----------|
+| 1 | Minor | skills/finishing-a-development-branch/resources/scripts/integrate_branch.py:1235-1252 | on token mismatch after a successful merge, `apply_landed_side_effects` runs even when a concurrent `evaluate_lazy_ttls` LANDING-TTL path already recorded LANDED for the epic (merged by ancestry), so `pass_over_count` is incremented twice and a duplicate LANDED history event is written (a probe gives pass_over_count 2 and events ['LANDED','LANDED']). Proposed: apply side effects only when the epic slug still appears in active_turn, queue, or parked, or when no LANDED history event for it exists since the lease's `since`; otherwise only print the warning. |  |
+
+Raw output:
+
+```text
+Position: concerns
+Strongest-Objection: The new token-mismatch success branch in `_release_landing_lease` can record LANDED side effects a second time after a concurrent LANDING-TTL ancestry check already recorded them, double-incrementing `pass_over_count`.
+Verdict: PASS
+```
